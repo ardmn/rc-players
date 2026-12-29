@@ -273,7 +273,10 @@ public struct RemoteModifiedContent<Content: RemoteView>: RemoteView, RemotePrim
     }
     if case .themePadding(let edges) = modifier {
       let length = RemoteFloat(writer.environment.baseTheme.defaultPadding)
-      return try content.padding(edges, length).write(to: writer)
+      let padding = RemoteModifierElement.padding(RemoteEdgeInsets(edges, length))
+      return try writer.withModifier(padding) { () throws(RemoteEncodingError) in
+        try writer.write(content)
+      }
     }
     try writer.withModifier(modifier) { () throws(RemoteEncodingError) in
       try writer.write(content)

@@ -9,7 +9,7 @@ import RcCreation
 /// An icon is decorative to assistive technologies unless given an `accessibilityLabel`.
 public struct RemoteIcon: RemoteView {
   let symbol: RemoteSymbol
-  /// The side of the square it is drawn in, or NaN for the theme's `iconSize`. An optional would
+  /// The side of the square it is drawn in, or NaN for the theme's `iconSize`: an optional would
   /// make each icon 8 bytes larger.
   private var sizeOrNaN: Double
   /// The icon's own colour, or `nil` for the environment's foreground style.
@@ -17,8 +17,8 @@ public struct RemoteIcon: RemoteView {
 
   /// - Parameters:
   ///   - symbol: What to draw.
-  ///   - size: The side of the square it is drawn in, in points, or the theme's
-  ///     `iconSize` unless given.
+  ///   - size: The side of the square it is drawn in, in points. The theme's `iconSize` when it is
+  ///     `nil` or NaN.
   public init(_ symbol: RemoteSymbol, size: Double? = nil) {
     self.symbol = symbol
     sizeOrNaN = size ?? .nan
@@ -31,7 +31,7 @@ public struct RemoteIcon: RemoteView {
     return copy
   }
 
-  /// The side of the square the icon is drawn in, in points.
+  /// The side of the square the icon is drawn in, in points; the theme's `iconSize` when it is NaN.
   public func iconSize(_ size: Double) -> RemoteIcon {
     var copy = self
     copy.sizeOrNaN = size
