@@ -48,6 +48,24 @@ import Testing
       wire.values.map(\.type).sorted() == [ComponentValue.width, ComponentValue.height].sorted())
   }
 
+  /// The player measures it in pixels, which a drawing takes.
+  @Test func aLengthThatIsTheSizeIsDrawnWithoutScalingIt() throws {
+    let document = RemoteDocument(
+      width: Self.documentSide, height: Self.documentSide, displayScale: 2
+    ) {
+      RemoteCanvas { context, size in
+        context.fill(
+          .circle(center: RemotePoint(x: 0, y: 0), radius: size.width), with: .red)
+      }
+    }
+
+    let wire = try CanvasSizeWire(document)
+
+    let drawing = try #require(wire.drawings.first)
+    let width = try #require(wire.values.first { $0.type == ComponentValue.width })
+    #expect(drawing.reads == [width.valueID])
+  }
+
   @Test func theSizeValuesStandInTheContentTheyName() throws {
     let document = Self.document { Self.boundsFill(.red) }
 
