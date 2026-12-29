@@ -94,7 +94,7 @@ struct FractionalImage: CustomTestStringConvertible {
     let inward = rounding + Self.coverageLostTwice / pixelsPerPoint
     let isInPlace =
       page.edgeSmoothing == .none
-      ? Self.fillsPixels(painted, of: expected, within: rounding, pixelsPerPoint: pixelsPerPoint)
+      ? Self.fillsPixels(painted, of: place, within: rounding, pixelsPerPoint: pixelsPerPoint)
       : expected.insetBy(dx: -rounding, dy: -rounding).contains(painted)
         && painted.insetBy(dx: -inward, dy: -inward).contains(expected)
     guard isInPlace else { return "\(painted) is painted, expected \(expected)" }
@@ -105,22 +105,31 @@ struct FractionalImage: CustomTestStringConvertible {
     return part.wrong == 0 ? nil : "wrong part of the picture: \(part.wrong) px"
   }
 
-  /// Whether `painted` is every pixel that `expected` touches and no other, where an edge of it may
-  /// be `tolerance` away.
+  /// Whether `painted` is every pixel that the part of the picture in its box touches and no other.
+  /// The picture may end `tolerance` away from its place; the box cuts it where it is.
   private static func fillsPixels(
-    _ painted: CGRect, of expected: CGRect, within tolerance: CGFloat, pixelsPerPoint: CGFloat
+    _ painted: CGRect, of place: ImagePlace, within tolerance: CGFloat, pixelsPerPoint: CGFloat
   ) -> Bool {
-    func isWhole(
-      _ edge: CGFloat, from expectedEdge: CGFloat, _ rule: FloatingPointRoundingRule
-    ) -> Bool {
-      let pixel = (edge * pixelsPerPoint).rounded()
-      let first = ((expectedEdge - tolerance) * pixelsPerPoint).rounded(rule)
-      return first...((expectedEdge + tolerance) * pixelsPerPoint).rounded(rule) ~= pixel
+    func pixels(_ edge: CGFloat) -> CGFloat {
+      // A sum of `float` lengths that should be whole counts as whole.
+      let pixels = edge * pixelsPerPoint
+      return abs(pixels - pixels.rounded()) < 0.001 ? pixels.rounded() : pixels
     }
-    return isWhole(painted.minX, from: expected.minX, .down)
-      && isWhole(painted.minY, from: expected.minY, .down)
-      && isWhole(painted.maxX, from: expected.maxX, .up)
-      && isWhole(painted.maxY, from: expected.maxY, .up)
+    func startsAt(_ edge: CGFloat, picture: CGFloat, box: CGFloat) -> Bool {
+      let first = max(pixels(picture - tolerance), pixels(box)).rounded(.down)
+      let last = max(pixels(picture + tolerance), pixels(box)).rounded(.down)
+      return first...last ~= pixels(edge)
+    }
+    func endsAt(_ edge: CGFloat, picture: CGFloat, box: CGFloat) -> Bool {
+      let first = min(pixels(picture - tolerance), pixels(box)).rounded(.up)
+      let last = min(pixels(picture + tolerance), pixels(box)).rounded(.up)
+      return first...last ~= pixels(edge)
+    }
+    let (picture, box) = (place.picture, place.box)
+    return startsAt(painted.minX, picture: picture.minX, box: box.minX)
+      && startsAt(painted.minY, picture: picture.minY, box: box.minY)
+      && endsAt(painted.maxX, picture: picture.maxX, box: box.maxX)
+      && endsAt(painted.maxY, picture: picture.maxY, box: box.maxY)
   }
 
   /// The part of a pixel that a few of a channel's 255 steps stand for.

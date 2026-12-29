@@ -13,9 +13,8 @@
     private var drawCommand: NativeSwiftImageDrawSnapshot
     /// The box of the last placement; nil once the picture or its command has changed.
     private var placedBox: CGRect?
-    /// The part of the picture that shows, as shares of its width and height.
-    private var part = wholePicture
-    private static let wholePicture = CGRect(x: 0, y: 0, width: 1, height: 1)
+    /// Where the whole picture is, in this view, which is the part of it that shows.
+    private var picture = CGRect.zero
 
     init(image: NSImage, draw: NativeSwiftImageDrawSnapshot, alpha: Float) {
       self.image = image
@@ -40,15 +39,14 @@
 
     override var wantsUpdateLayer: Bool { !isPainted }
 
+    /// The part of a layer's picture is counted from the top, as `picture` is.
+    override var isFlipped: Bool { true }
+
     override func draw(_ dirtyRect: NSRect) {
-      let size = CGSize(width: bounds.width / part.width, height: bounds.height / part.height)
-      let whole = CGRect(
-        x: -part.minX * size.width, y: -part.minY * size.height, width: size.width,
-        height: size.height)
       // A view may paint outside its bounds unless it cuts what it paints.
       bounds.clip()
       image.draw(
-        in: whole, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true,
+        in: picture, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true,
         hints: nil)
     }
 
@@ -57,21 +55,16 @@
       layer?.contents = image.cgImage(forProposedRect: nil, context: nil, hints: nil)
     }
 
-    /// Another screen has pixels of another size to align the picture to.
-    override func viewDidChangeBackingProperties() {
-      super.viewDidChangeBackingProperties()
-      placedBox = nil
-      superview?.needsLayout = true
-    }
-
     /// Shows another picture or command; the component's next layout puts it in its place.
     func update(image: NSImage, draw: NativeSwiftImageDrawSnapshot, alpha: Float) {
       show(alpha: alpha)
       guard self.image !== image || drawCommand != draw else { return }
 
-      if self.image !== image || drawCommand.scaleType != draw.scaleType { needsDisplay = true }
+      let wasPainted = isPainted
+      let isAnotherImage = self.image !== image
       self.image = image
       drawCommand = draw
+      if isAnotherImage || isPainted != wasPainted { needsDisplay = true }
       placedBox = nil
       describe(draw)
     }
@@ -85,24 +78,31 @@
         source: CGRect(origin: .zero, size: image.size), destination: box,
         scaleType: drawCommand.scaleType, scaleFactor: CGFloat(drawCommand.scaleFactor),
         cutsToWholePixels: false)
-      let whole = scaled.size == image.size ? alignedToPixels(scaled) : scaled
+      let whole =
+        scaled.size == image.size
+        ? CGRect(origin: Self.origin(ofUnscaled: image.size, in: box), size: image.size) : scaled
       let shown = whole.intersection(box)
       isHidden = shown.isEmpty
       guard !isHidden else { return }
 
-      let part = NativeImageGeometry.part(of: whole, in: shown)
-      if isPainted, frame.size != shown.size || part != self.part { needsDisplay = true }
+      let picture = whole.offsetBy(dx: -shown.minX, dy: -shown.minY)
+      if isPainted, frame.size != shown.size || picture != self.picture { needsDisplay = true }
       frame = shown
-      self.part = part
-      // The part is cut the same at both ends, so it does not matter which way the layer counts.
-      let layerPart = isPainted ? Self.wholePicture : part
+      self.picture = picture
+      let layerPart =
+        isPainted
+        ? CGRect(x: 0, y: 0, width: 1, height: 1) : NativeImageGeometry.part(of: whole, in: shown)
       if layer?.contentsRect != layerPart { layer?.contentsRect = layerPart }
     }
 
-    /// `picture` moved by less than a pixel to where each of its own is one of the screen's, not a
-    /// mixture of two.
-    private func alignedToPixels(_ picture: CGRect) -> CGRect {
-      superview?.backingAlignedRect(picture, options: .alignAllEdgesNearest) ?? picture
+    /// The middle of `box`, a whole number of points from its corner as ImageScaling.java:172 casts
+    /// it: half a point more would mix each two pixels of a picture that is not scaled.
+    private static func origin(ofUnscaled size: CGSize, in box: CGRect) -> CGPoint {
+      func offset(_ room: CGFloat, _ length: CGFloat) -> CGFloat {
+        ((room.rounded(.down) - length) / 2).rounded(.towardZero)
+      }
+      return CGPoint(
+        x: box.minX + offset(box.width, size.width), y: box.minY + offset(box.height, size.height))
     }
 
     private func show(alpha: Float) {

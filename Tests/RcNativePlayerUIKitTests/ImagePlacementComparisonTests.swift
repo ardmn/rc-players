@@ -164,6 +164,30 @@ import Testing
     #expect(try difference(bottom: excess(over: seen.maxY)) != nil)
   }
 
+  /// A box cuts its picture at a pixel: one more on any side of it is not the picture's.
+  @Test(arguments: FractionalImage.all)
+  func aPictureOnePixelOutsideItsBoxIsRefused(image: FractionalImage) throws {
+    let place = try image.place()
+    guard let seen = place.visiblePicture else { return }
+    let page = try image.page()
+    let pixel = 1 / CGFloat(page.pixelsPerPoint)
+    /// As much of the pixel after the one with `edge` as makes it painted.
+    func onePixelPast(_ edge: CGFloat) -> CGFloat {
+      ((edge / pixel - 0.001).rounded(.up) + 0.5) * pixel
+    }
+    func difference(_ edges: (CGRect) -> CGRect) throws -> String? {
+      try image.difference(from: Self.unsmoothedPage(place, showing: edges(seen), on: page))
+    }
+
+    let (left, top) = (-onePixelPast(-place.box.minX), -onePixelPast(-place.box.minY))
+    let (right, bottom) = (onePixelPast(place.box.maxX), onePixelPast(place.box.maxY))
+
+    #expect(try difference { $0.union(CGRect(x: left, y: $0.minY, width: 0, height: 1)) } != nil)
+    #expect(try difference { $0.union(CGRect(x: $0.minX, y: top, width: 1, height: 0)) } != nil)
+    #expect(try difference { $0.union(CGRect(x: right, y: $0.minY, width: 0, height: 1)) } != nil)
+    #expect(try difference { $0.union(CGRect(x: $0.minX, y: bottom, width: 1, height: 0)) } != nil)
+  }
+
   /// `place` with every pixel that `shown` touches painted whole.
   private static func unsmoothedPage(
     _ place: ImagePlace, showing shown: CGRect, on scale: PageScale
