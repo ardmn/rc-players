@@ -162,18 +162,53 @@
 
     /// The layer cuts its picture: a box of another size does not need the bitmap again.
     @Test func anotherPartOfThePictureIsNotDrawnAgain() throws {
-      let view = NativeMacImageView(
-        image: try picture(.landscape), draw: drawCommand(.none), alpha: 1)
-      let window = OffscreenWindow()
+      let picture = CountedPicture(.landscape)
+      let view = NativeMacImageView(image: picture.image, draw: drawCommand(.none), alpha: 1)
+      let window = OffscreenWindow(contentSize: CGSize(width: 60, height: 60))
       window.contentView?.addSubview(view)
       view.place(in: CGRect(x: 0, y: 0, width: 60, height: 20))
-      view.displayIfNeeded()
+      view.layer?.displayIfNeeded()
+      let firstCount = picture.drawCount
 
       view.place(in: CGRect(x: 0, y: 0, width: 30, height: 20))
+      view.layer?.displayIfNeeded()
 
-      #expect(!view.needsDisplay)
+      #expect(firstCount == 1)
+      #expect(picture.drawCount == firstCount)
       #expect(
         view.layer?.contentsRect == CGRect(x: 0.25, y: 0.25, width: 0.5, height: 0.5))
+    }
+
+    /// A crop is painted for its box, and the layer then shows all of what is painted.
+    @Test func aCropIsDrawnForEachBox() throws {
+      let picture = CountedPicture(.landscape)
+      let view = NativeMacImageView(image: picture.image, draw: drawCommand(.none), alpha: 1)
+      let window = OffscreenWindow(contentSize: CGSize(width: 60, height: 60))
+      window.contentView?.addSubview(view)
+      let (wide, narrow) = (
+        CGRect(x: 0, y: 0, width: 60, height: 20), CGRect(x: 0, y: 0, width: 30, height: 20)
+      )
+      view.place(in: wide)
+      view.layer?.displayIfNeeded()
+
+      view.update(image: picture.image, draw: drawCommand(.crop), alpha: 1)
+      view.place(in: wide)
+      view.layer?.displayIfNeeded()
+      let countAsACrop = picture.drawCount
+      view.place(in: narrow)
+      view.layer?.displayIfNeeded()
+
+      #expect(countAsACrop == 2)
+      #expect(picture.drawCount == 3)
+      #expect(view.layer?.contentsRect == CGRect(x: 0, y: 0, width: 1, height: 1))
+    }
+
+    /// Without it a layer skips pixels of a picture that it makes much smaller.
+    @Test func aReducedPictureIsSmoothed() throws {
+      let view = NativeMacImageView(
+        image: try picture(.landscape), draw: drawCommand(.fit), alpha: 1)
+
+      #expect(view.layer?.minificationFilter == .trilinear)
     }
 
     /// Lengths of a box and of a picture as large as it is drawn, and the picture's offset from the
@@ -182,6 +217,8 @@
       [(room: CGFloat, length: CGFloat, offset: CGFloat)] = [
         (77, 32, 22), (76, 32, 22), (32.75, 32, 0), (33.5, 32, 0), (35.9, 32, 1), (31, 32, 0),
         (31.5, 33, -1), (29, 32, -1), (20, 32, -6),
+        // 0.7 of 90 points less paddings of 0.2 and 0.8, which is 62.
+        (61.99999998509884, 60, 1), (61.99, 60, 0),
       ]
 
     /// Between two pixels each of the picture's own would be a mixture of two.
@@ -198,14 +235,20 @@
       let whole = CGRect(
         x: corner.x + lengths.offset, y: corner.y + lengths.offset, width: lengths.length,
         height: lengths.length)
-      #expect(view.frame == whole.intersection(box))
+      let shown = whole.intersection(box)
+      #expect(view.frame == shown)
+      #expect(
+        view.layer?.contentsRect.origin
+          == CGPoint(
+            x: (shown.minX - whole.minX) / whole.width, y: (shown.minY - whole.minY) / whole.height)
+      )
     }
 
     @Test(arguments: FractionalImage.unscaledStarts, [ImageScale.none, .inside, .fixedScale])
     func aPictureOfItsOwnSizeInAShareIsWhereAndroidXPutsIt(
-      placed: (frames: [[ImageModifier]], start: CGPoint), scale: ImageScale
+      placed: (frames: [[ImageModifier]], bitmap: BitmapSize, start: CGPoint), scale: ImageScale
     ) throws {
-      let image = FractionalImage(frames: placed.frames, bitmap: .landscape, scale: scale)
+      let image = FractionalImage(frames: placed.frames, bitmap: placed.bitmap, scale: scale)
       let player = try NativeAppKitWindowController.makeView(
         data: ImagePlacementDocument.data(image))
 
@@ -342,10 +385,30 @@
     }
   }
 
+  /// A picture that counts how often it is drawn.
+  @MainActor private final class CountedPicture {
+    private(set) var drawCount = 0
+    private(set) lazy var image: NSImage = {
+      let image = NSImage(size: size, flipped: false) { [unowned self] rect in
+        MainActor.assumeIsolated { drawCount += 1 }
+        NSColor.red.setFill()
+        rect.fill()
+        return true
+      }
+      image.cacheMode = .never
+      return image
+    }()
+    private let size: NSSize
+
+    init(_ bitmap: BitmapSize) { size = NSSize(width: bitmap.width, height: bitmap.height) }
+  }
+
   /// Deferred and never shown, so WindowServer has none.
   private final class OffscreenWindow: NSWindow {
-    init() {
-      super.init(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+    init(contentSize: CGSize = .zero) {
+      super.init(
+        contentRect: CGRect(origin: .zero, size: contentSize), styleMask: .borderless,
+        backing: .buffered, defer: true)
       isReleasedWhenClosed = false
     }
   }

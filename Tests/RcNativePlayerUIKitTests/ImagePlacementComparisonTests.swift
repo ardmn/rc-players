@@ -155,7 +155,8 @@ import Testing
         x: seen.minX - left, y: seen.minY, width: seen.width + left + right,
         height: seen.height + bottom)
       return try image.difference(
-        from: Self.unsmoothedPage(image.place(), showing: shown, on: page))
+        from: Self.unsmoothedPage(
+          Self.onWholePixels(image.place(), showing: shown, on: page), on: page))
     }
 
     #expect(try difference() == nil)
@@ -176,7 +177,9 @@ import Testing
       ((edge / pixel - 0.001).rounded(.up) + 0.5) * pixel
     }
     func difference(_ edges: (CGRect) -> CGRect) throws -> String? {
-      try image.difference(from: Self.unsmoothedPage(place, showing: edges(seen), on: page))
+      try image.difference(
+        from: Self.unsmoothedPage(
+          Self.onWholePixels(place, showing: edges(seen), on: page), on: page))
     }
 
     let (left, top) = (-onePixelPast(-place.box.minX), -onePixelPast(-place.box.minY))
@@ -190,24 +193,28 @@ import Testing
 
   /// Where an edge is not smoothed its pixel is painted whole or not at all.
   @Test func anEdgeThatIsHalfPaintedIsRefusedWhereNothingIsSmoothed() throws {
-    let insidePixels = try #require(
-      try FractionalImage.all.first { image in
-        let pixelsPerPoint = CGFloat(try image.page().pixelsPerPoint)
-        let edge = try image.place().box.minX * pixelsPerPoint
-        return image.scale == .fillBounds && abs(edge - edge.rounded()) > 0.1
-      })
-    var drawn = try Self.page([insidePixels.place()], on: insidePixels.page())
-    #expect(try insidePixels.difference(from: drawn) == nil)
+    // It starts at 20.2 points, so near the end of a pixel that the next one may be its first too:
+    // half of this one is between the two.
+    let image = FractionalImage(
+      frames: [[.width(2), .height(2), .padding(0.2, 0.8)]], bitmap: .landscape,
+      scale: .fillBounds)
+    let (place, scale) = (try image.place(), try image.page())
+    let whole = Self.onWholePixels(
+      place, showing: try #require(place.visiblePicture), on: scale)
+    let halfAPixel = 0.5 / CGFloat(scale.pixelsPerPoint)
+    var half = whole
+    half.box = CGRect(
+      x: whole.box.minX + halfAPixel, y: whole.box.minY, width: whole.box.width - halfAPixel,
+      height: whole.box.height)
 
-    drawn.edgeSmoothing = .none
-
-    #expect(try insidePixels.difference(from: drawn) != nil)
+    #expect(try image.difference(from: Self.unsmoothedPage(whole, on: scale)) == nil)
+    #expect(try image.difference(from: Self.unsmoothedPage(half, on: scale)) != nil)
   }
 
   /// `place` with every pixel that `shown` touches painted whole.
-  private static func unsmoothedPage(
+  private static func onWholePixels(
     _ place: ImagePlace, showing shown: CGRect, on scale: PageScale
-  ) throws -> PlacementPixels {
+  ) -> ImagePlace {
     let pixelsPerPoint = CGFloat(scale.pixelsPerPoint)
     let pixels = shown.applying(CGAffineTransform(scaleX: pixelsPerPoint, y: pixelsPerPoint))
       .integral
@@ -216,7 +223,13 @@ import Testing
       CGAffineTransform(scaleX: 1 / pixelsPerPoint, y: 1 / pixelsPerPoint))
     // The picture goes on past its edges as far as the pixels do.
     whole.picture = place.picture.union(whole.box)
-    var page = try page([whole], on: scale)
+    return whole
+  }
+
+  private static func unsmoothedPage(
+    _ place: ImagePlace, on scale: PageScale
+  ) throws -> PlacementPixels {
+    var page = try page([place], on: scale)
     page.edgeSmoothing = .none
     return page
   }

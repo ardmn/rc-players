@@ -119,10 +119,8 @@ extension NativeLayoutEngine {
     return bounded <= CGFloat(Float.greatestFiniteMagnitude) ? bounded : minimum
   }
 
-  /// In `Float`: there 0.7 of 120 is 84, and in `Double` a little less, which a picture that starts
-  /// at a whole point would show a point away.
-  private static func share(_ share: Float, of length: CGFloat) -> CGFloat {
-    CGFloat(Float(length) * (share < 1 ? (share > 0 ? share : 0) : 1))
+  private static func clampFillFraction(_ value: CGFloat) -> CGFloat {
+    value < 1 ? (value > 0 ? value : 0) : 1
   }
 
   /// `shrinkAxis`.
@@ -255,7 +253,7 @@ extension NativeLayoutEngine {
         case NativeSwiftDimensionType.fill:
           if !Self.isUnbounded(axisMax) {
             let target = Self.clampAxis(
-              axisMin, axisMax, Self.share(value, of: axisMax))
+              axisMin, axisMax, axisMax * Self.clampFillFraction(CGFloat(value)))
             next = (target, target)
           }
         case NativeSwiftDimensionType.fillParentMaxWidth where horizontal,
@@ -263,7 +261,7 @@ extension NativeLayoutEngine {
           let basis = axisViewport >= 0 ? axisViewport : (!Self.isUnbounded(axisMax) ? axisMax : -1)
           if basis >= 0 {
             let target = Self.clampAxis(
-              axisMin, axisMax, Self.share(value, of: basis))
+              axisMin, axisMax, basis * Self.clampFillFraction(CGFloat(value)))
             next = (target, target)
           }
         case NativeSwiftDimensionType.intrinsicMin, NativeSwiftDimensionType.intrinsicMax:
