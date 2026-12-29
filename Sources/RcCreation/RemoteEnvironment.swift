@@ -20,37 +20,22 @@ public protocol RemoteEnvironmentKey {
 
 /// The values a view's surroundings set, by key.
 public struct RemoteEnvironmentValues: Sendable {
-  @usableFromInline var values = RemoteKeyedValues()
-  /// The nearest theme's base values, or `nil` outside any theme.
-  var nearestBaseTheme: RemoteBaseTheme?
+  // Reading is inlined: a call for any key type costs as much as the lookup. Writing is not: an
+  // application's own copy of the dictionary's code can take the place of the library's faster one.
+  @usableFromInline var values: [ObjectIdentifier: any Sendable] = [:]
+  /// The nearest theme, or `nil` outside any.
+  package var nearestTheme: (any NearestTheme)?
 
   public init() {}
 
   public subscript<Key: RemoteEnvironmentKey>(key: Key.Type) -> Key.Value {
     @inlinable get { self[set: key] ?? Key.defaultValue }
-    set { values.set(newValue, for: key) }
+    set { values[ObjectIdentifier(key)] = newValue }
   }
 
   /// The value set for `key`, or `nil` where none is. Setting `nil` removes it.
   @usableFromInline
   subscript<Key: RemoteEnvironmentKey>(set key: Key.Type) -> Key.Value? {
-    @inlinable get { values[key] }
-    set { values[key] = newValue }
-  }
-}
-
-/// Values of any type, each under the type of its key.
-@usableFromInline
-struct RemoteKeyedValues: Sendable {
-  // Reading is inlined: a call for any key type costs as much as the lookup. Writing is not: an
-  // application's own copy of the dictionary's code can take the place of the library's faster one.
-  @usableFromInline var values: [ObjectIdentifier: any Sendable] = [:]
-
-  init() {}
-
-  /// The value set for `key`, or `nil` where none is. Setting `nil` removes it.
-  @usableFromInline
-  subscript<Key: RemoteEnvironmentKey>(key: Key.Type) -> Key.Value? {
     @inlinable get {
       // Without a value there is nothing to cast: a cast of `nil` is slow, and gives an optional
       // `Key.Value` instead of its default.
@@ -58,11 +43,6 @@ struct RemoteKeyedValues: Sendable {
       return storedValue as? Key.Value
     }
     set { values[ObjectIdentifier(key)] = newValue }
-  }
-
-  /// Sets a value that is there: as an optional it would be stored through a slow cast.
-  mutating func set<Key: RemoteEnvironmentKey>(_ value: Key.Value, for key: Key.Type) {
-    values[ObjectIdentifier(key)] = value
   }
 }
 
@@ -83,7 +63,7 @@ extension RemoteEnvironmentValues {
   /// value read back is always a concrete colour.
   public var foregroundStyle: RemoteColor {
     get {
-      self[set: ForegroundStyleKey.self] ?? nearestBaseTheme?.label
+      self[set: ForegroundStyleKey.self] ?? nearestTheme?.label
         ?? ForegroundStyleKey.defaultValue
     }
     set { self[ForegroundStyleKey.self] = newValue.resolved(against: foregroundStyle) }
@@ -91,7 +71,7 @@ extension RemoteEnvironmentValues {
 
   /// The accent colour controls take, as SwiftUI's `tint`: the one set around them, or the theme's.
   public var tint: RemoteColor {
-    get { self[set: TintKey.self] ?? nearestBaseTheme?.accent ?? TintKey.defaultValue }
+    get { self[set: TintKey.self] ?? nearestTheme?.accent ?? TintKey.defaultValue }
     set { self[TintKey.self] = newValue }
   }
 }

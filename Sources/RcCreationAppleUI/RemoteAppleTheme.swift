@@ -13,124 +13,41 @@ import RcCreationFoundation
 /// any theme. The titles of controls, a switch's track and a destructive button do not take those
 /// yet: they draw the theme's colours.
 public struct RemoteAppleTheme: Sendable {
-  fileprivate struct Surfaces: Sendable {
-    var secondaryLabel = RemoteColor.secondaryLabel
-    var tertiaryLabel = RemoteColor.tertiaryLabel
-    var separator = RemoteColor.separator
-    var separatorThickness = 0.5
-    var fill = RemoteColor.systemFill
-    var tertiaryFill = RemoteColor.tertiarySystemFill
-    var groupedBackground = RemoteColor.systemGroupedBackground
-    var groupedRowBackground = RemoteColor.secondarySystemGroupedBackground
-    var widgetBackground = RemoteColor.systemBackground
-  }
-
-  fileprivate struct Controls: Sendable {
-    var toggleOn = RemoteColor.systemGreen
-    var toggleOff = RemoteColor.systemFill
-    var thumb = RemoteColor.white
-    var stepperFill = RemoteColor.tertiarySystemFill
-    var stepperDivider = RemoteColor.separator
-    var selectedSegment = RemoteColor.adaptive(light: .white, dark: .hex(0x636366))
-    var destructive = RemoteColor.systemRed
-    var onAccent = RemoteColor.white
-  }
-
-  /// A theme's own values without its base. Two references, so that a theme is cheap to copy and
-  /// changing a colour copies half of them.
-  fileprivate struct Palette: Sendable {
-    fileprivate var surfaces: SharedThemeValues<Surfaces>
-    fileprivate var controls: SharedThemeValues<Controls>
-  }
-
   /// The values that text and dividers take as well: the environment's `baseTheme`.
   public var base: RemoteBaseTheme
-  fileprivate var palette: Palette
-
-  public var secondaryLabel: RemoteColor {
-    get { palette.surfaces.values.secondaryLabel }
-    set { palette.surfaces.values.secondaryLabel = newValue }
-  }
-  public var tertiaryLabel: RemoteColor {
-    get { palette.surfaces.values.tertiaryLabel }
-    set { palette.surfaces.values.tertiaryLabel = newValue }
-  }
+  public var secondaryLabel = RemoteColor.secondaryLabel
+  public var tertiaryLabel = RemoteColor.tertiaryLabel
   /// The lines between a list's rows.
-  public var separator: RemoteColor {
-    get { palette.surfaces.values.separator }
-    set { palette.surfaces.values.separator = newValue }
-  }
+  public var separator = RemoteColor.separator
   /// The width of ``separator``'s lines, in points.
-  public var separatorThickness: Double {
-    get { palette.surfaces.values.separatorThickness }
-    set { palette.surfaces.values.separatorThickness = newValue }
-  }
+  public var separatorThickness = 0.5
   /// The track of a progress view and a gauge, and of a disabled switch that is off.
-  public var fill: RemoteColor {
-    get { palette.surfaces.values.fill }
-    set { palette.surfaces.values.fill = newValue }
-  }
+  public var fill = RemoteColor.systemFill
   /// A segmented control's background, a disabled button's and the track of a disabled switch that
   /// is on.
-  public var tertiaryFill: RemoteColor {
-    get { palette.surfaces.values.tertiaryFill }
-    set { palette.surfaces.values.tertiaryFill = newValue }
-  }
+  public var tertiaryFill = RemoteColor.tertiarySystemFill
   /// Behind a list's sections.
-  public var groupedBackground: RemoteColor {
-    get { palette.surfaces.values.groupedBackground }
-    set { palette.surfaces.values.groupedBackground = newValue }
-  }
+  public var groupedBackground = RemoteColor.systemGroupedBackground
   /// A list section's rows.
-  public var groupedRowBackground: RemoteColor {
-    get { palette.surfaces.values.groupedRowBackground }
-    set { palette.surfaces.values.groupedRowBackground = newValue }
-  }
+  public var groupedRowBackground = RemoteColor.secondarySystemGroupedBackground
   /// A widget's container background.
-  public var widgetBackground: RemoteColor {
-    get { palette.surfaces.values.widgetBackground }
-    set { palette.surfaces.values.widgetBackground = newValue }
-  }
+  public var widgetBackground = RemoteColor.systemBackground
   /// A switch's on track: green, as iOS draws it, unless changed.
-  public var toggleOn: RemoteColor {
-    get { palette.controls.values.toggleOn }
-    set { palette.controls.values.toggleOn = newValue }
-  }
+  public var toggleOn = RemoteColor.systemGreen
   /// A switch's off track.
-  public var toggleOff: RemoteColor {
-    get { palette.controls.values.toggleOff }
-    set { palette.controls.values.toggleOff = newValue }
-  }
+  public var toggleOff = RemoteColor.systemFill
   /// A switch's knob.
-  public var thumb: RemoteColor {
-    get { palette.controls.values.thumb }
-    set { palette.controls.values.thumb = newValue }
-  }
+  public var thumb = RemoteColor.white
   /// Behind a stepper's two buttons.
-  public var stepperFill: RemoteColor {
-    get { palette.controls.values.stepperFill }
-    set { palette.controls.values.stepperFill = newValue }
-  }
+  public var stepperFill = RemoteColor.tertiarySystemFill
   /// The line between a stepper's two buttons.
-  public var stepperDivider: RemoteColor {
-    get { palette.controls.values.stepperDivider }
-    set { palette.controls.values.stepperDivider = newValue }
-  }
+  public var stepperDivider = RemoteColor.separator
   /// The selected segment of a segmented control.
-  public var selectedSegment: RemoteColor {
-    get { palette.controls.values.selectedSegment }
-    set { palette.controls.values.selectedSegment = newValue }
-  }
+  public var selectedSegment = RemoteColor.adaptive(light: .white, dark: .hex(0x636366))
   /// Destructive buttons and badges.
-  public var destructive: RemoteColor {
-    get { palette.controls.values.destructive }
-    set { palette.controls.values.destructive = newValue }
-  }
+  public var destructive = RemoteColor.systemRed
   /// Text on an accent-coloured background.
-  public var onAccent: RemoteColor {
-    get { palette.controls.values.onAccent }
-    set { palette.controls.values.onAccent = newValue }
-  }
+  public var onAccent = RemoteColor.white
 
   /// `base.label`: the text of controls, and of every view outside any `foregroundStyle`.
   public var label: RemoteColor {
@@ -138,39 +55,24 @@ public struct RemoteAppleTheme: Sendable {
     set { base.label = newValue }
   }
 
-  private init(base: RemoteBaseTheme, surfaces: Surfaces, controls: Controls) {
-    self.init(
-      base: base,
-      palette: Palette(
-        surfaces: SharedThemeValues(surfaces), controls: SharedThemeValues(controls)))
-  }
-
-  fileprivate init(base: RemoteBaseTheme, palette: Palette) {
-    self.base = base
-    self.palette = palette
-  }
-
   /// The colours of iOS 18 and earlier: the theme of a view outside any `appleTheme`.
-  public static let iOS18 = RemoteAppleTheme(
-    base: .iOS18, surfaces: Surfaces(), controls: Controls())
+  public static let iOS18 = RemoteAppleTheme(base: .iOS18)
 
   /// The colours of iOS 26 and 27. The sizes and shapes of controls are those of ``iOS18``.
   public static let iOS27 = RemoteAppleTheme(
     base: .iOS27,
-    surfaces: Surfaces(
-      separator: .adaptive(
-        light: .hex(0x3C3C43, opacity: 0.12), dark: .hex(0x545458, opacity: 0.5)),
-      separatorThickness: 1),
-    controls: Controls(
-      toggleOff: .adaptive(
-        light: .hex(0x3C3C43, opacity: 0.298), dark: .hex(0xEBEBF5, opacity: 0.298)),
-      stepperFill: .adaptive(
-        light: .hex(0x3A3A46, opacity: 0.086), dark: .hex(0xE5E5F2, opacity: 0.078)),
-      // The line and the selected segment are drawn over their control's fill.
-      stepperDivider: .adaptive(
-        light: .hex(0x3C3C43, opacity: 0.298), dark: .hex(0xEBEBF5, opacity: 0.298)),
-      selectedSegment: .adaptive(light: .white, dark: .hex(0xEBEBF5, opacity: 0.298)),
-      destructive: .adaptive(light: .hex(0xFF383C), dark: .hex(0xFF4245))))
+    separator: .adaptive(
+      light: .hex(0x3C3C43, opacity: 0.12), dark: .hex(0x545458, opacity: 0.5)),
+    separatorThickness: 1,
+    toggleOff: .adaptive(
+      light: .hex(0x3C3C43, opacity: 0.298), dark: .hex(0xEBEBF5, opacity: 0.298)),
+    stepperFill: .adaptive(
+      light: .hex(0x3A3A46, opacity: 0.086), dark: .hex(0xE5E5F2, opacity: 0.078)),
+    // The line and the selected segment are drawn over their control's fill.
+    stepperDivider: .adaptive(
+      light: .hex(0x3C3C43, opacity: 0.298), dark: .hex(0xEBEBF5, opacity: 0.298)),
+    selectedSegment: .adaptive(light: .white, dark: .hex(0xEBEBF5, opacity: 0.298)),
+    destructive: .adaptive(light: .hex(0xFF383C), dark: .hex(0xFF4245)))
 
   /// White on a clear background at decreasing opacities: how WidgetKit draws an accessory widget
   /// (its vibrant rendering mode) on the Lock Screen and in complications.
@@ -178,31 +80,48 @@ public struct RemoteAppleTheme: Sendable {
     func white(_ opacity: Double) -> RemoteColor { .fixed(.white.opacity(opacity)) }
     return RemoteAppleTheme(
       base: RemoteBaseTheme(label: .white, accent: .white, dividerColor: white(0.3)),
-      surfaces: Surfaces(
-        secondaryLabel: white(0.7), tertiaryLabel: white(0.45), separator: white(0.3),
-        fill: white(0.25), tertiaryFill: white(0.15), groupedBackground: .clear,
-        groupedRowBackground: white(0.15), widgetBackground: .clear),
-      controls: Controls(
-        toggleOn: .white, toggleOff: white(0.25), thumb: .black, stepperFill: white(0.15),
-        stepperDivider: white(0.3), selectedSegment: white(0.4), destructive: .white,
-        onAccent: .black))
+      secondaryLabel: white(0.7), tertiaryLabel: white(0.45), separator: white(0.3),
+      fill: white(0.25), tertiaryFill: white(0.15), groupedBackground: .clear,
+      groupedRowBackground: white(0.15), widgetBackground: .clear,
+      toggleOn: .white, toggleOff: white(0.25), thumb: .black, stepperFill: white(0.15),
+      stepperDivider: white(0.3), selectedSegment: white(0.4), destructive: .white,
+      onAccent: .black)
   }()
 }
 
-/// The nearest theme without its base, which only the environment's `baseTheme` holds.
-private struct ApplePaletteKey: RemoteEnvironmentKey {
-  static let defaultValue = RemoteAppleTheme.iOS18.palette
+private final class NearestAppleTheme: NearestTheme {
+  let theme: RemoteAppleTheme
+
+  init(_ theme: RemoteAppleTheme) { self.theme = theme }
+
+  var base: RemoteBaseTheme { theme.base }
+  var label: RemoteColor { theme.base.label }
+  var accent: RemoteColor { theme.base.accent }
+
+  func replacingBase(_ base: RemoteBaseTheme) -> any NearestTheme {
+    var theme = theme
+    theme.base = base
+    return NearestAppleTheme(theme)
+  }
 }
 
 extension RemoteEnvironmentValues {
   /// The theme the Apple controls in this view draw with. Its `base` is the environment's
   /// `baseTheme`, whichever of the two set it last.
   public var appleTheme: RemoteAppleTheme {
-    get { RemoteAppleTheme(base: baseTheme, palette: self[ApplePaletteKey.self]) }
-    set {
-      self[ApplePaletteKey.self] = newValue.palette
-      baseTheme = newValue.base
+    // Lent, not copied.
+    _read {
+      if let nearest = nearestTheme as? NearestAppleTheme {
+        yield nearest.theme
+      } else if nearestTheme == nil {
+        yield RemoteAppleTheme.iOS18
+      } else {
+        var theme = RemoteAppleTheme.iOS18
+        theme.base = baseTheme
+        yield theme
+      }
     }
+    set { nearestTheme = NearestAppleTheme(newValue) }
   }
 }
 
