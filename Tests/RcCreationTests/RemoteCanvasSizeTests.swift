@@ -21,6 +21,21 @@ import Testing
 
   // MARK: Written operations
 
+  /// Outside its canvas a size has no component to be measured.
+  @Test(arguments: [1.0, 2.0])
+  func aCanvasSizeOutsideItsCanvasIsRefused(displayScale: Double) {
+    var keptWidth: RemoteFloat = 0
+    let canvas = RemoteCanvas { _, size in keptWidth = size.width }
+    let document = RemoteDocument(
+      width: Self.documentSide, height: Self.documentSide, displayScale: displayScale
+    ) {
+      canvas
+      RemoteColor.red.frame(width: keptWidth)
+    }
+
+    #expect(throws: RemoteEncodingError.canvasSizeOutsideCanvas) { try document.encodedData() }
+  }
+
   @Test func aDrawingThatReadsNoSizeWritesNoSizeValue() throws {
     let document = Self.document {
       RemoteCanvas { context, _ in
