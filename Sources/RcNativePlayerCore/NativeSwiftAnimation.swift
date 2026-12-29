@@ -565,8 +565,8 @@ final class NativeSwiftFloatAnimationRuntime {
       return (displacement * displacement + velocityWeight * velocity * velocity).squareRoot()
     }
 
-    /// Whether sub-steps one after another do not run away from the target.
-    var isStable: Bool { velocityPerDisplacement <= 0 }
+    /// Whether sub-steps one after another come to the target: at 0 they leave a spring where it is.
+    var isStable: Bool { velocityPerDisplacement < 0 }
   }
 }
 

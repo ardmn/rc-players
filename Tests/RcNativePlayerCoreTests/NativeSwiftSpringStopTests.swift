@@ -282,11 +282,12 @@ extension NativeSwiftAnimationResolutionTests {
       stiffness: stiffness, damping: SpringDescription.damping(stiffness: stiffness, ratio: 1)
     ).runtime(startingAt: 0, target: target)
 
-    let positions = (1...frames).map {
-      runtime.evaluate(target: target, at: Float($0) * frameSeconds)
+    var position: Float = 0
+    for frame in 1...frames {
+      position = runtime.evaluate(target: target, at: Float(frame) * frameSeconds)
     }
 
-    #expect(positions.last == target)
+    #expect(position == target)
     #expect(!runtime.isAnimating(at: Float(frames) * frameSeconds))
   }
 
@@ -486,6 +487,30 @@ extension NativeSwiftAnimationResolutionTests {
       abs(Double(position - start) - travelled) < Self.exactSolutionTolerance, "\(position)")
   }
 
+  /// With this damping the acceleration in the middle of a sub-step of 1/64 s is exactly zero.
+  @Test func aSpringOnTheEdgeOfItsSubStepsReachesItsTarget() throws {
+    // Powers of two, so that every frame has exactly this length.
+    let (frameSeconds, shownSeconds, playedSeconds): (Float, Int, Int) = (1 / 64, 128, 1024)
+    let (stiffness, damping, stopThreshold): (Float, Float, Float) = (1, 128 - 1 / 128, 0.001)
+    let runtime = try SpringDescription(
+      stiffness: stiffness, damping: damping, stopThreshold: stopThreshold
+    ).runtime(startingAt: 0, target: 1)
+    let framesPerSecond = Int(1 / frameSeconds)
+
+    var shown: Float = 0
+    for frame in 1...(playedSeconds * framesPerSecond) {
+      let position = runtime.evaluate(target: 1, at: Float(frame) * frameSeconds)
+      if frame == shownSeconds * framesPerSecond { shown = position }
+    }
+
+    let frequency = Double(stiffness).squareRoot()
+    let expected = Self.exactPosition(
+      at: Double(shownSeconds), frequency: frequency,
+      dampingRatio: Double(damping) / (2 * frequency))
+    #expect(abs(Double(shown) - expected) < Self.exactSolutionTolerance, "\(shown)")
+    #expect(!runtime.isAnimating(at: Float(playedSeconds)))
+  }
+
   /// A spring that starts beyond a boundary, which stands before its start and not before its target.
   struct ReturningSpring: Sendable, CustomTestStringConvertible {
     let boundaryMode: NativeSwiftSpringBoundaryMode
@@ -513,15 +538,19 @@ extension NativeSwiftAnimationResolutionTests {
       stiffness: stiffness, damping: damping, boundaryMode: spring.boundaryMode
     ).runtime(startingAt: spring.start, target: spring.target)
 
-    let positions = (1...allFrames).map {
-      runtime.evaluate(target: spring.target, at: Float($0) * frameSeconds)
+    func position(after frames: ClosedRange<Int>) -> Float {
+      frames.reduce(spring.start) { _, frame in
+        runtime.evaluate(target: spring.target, at: Float(frame) * frameSeconds)
+      }
     }
+    let shown = position(after: 1...shownFrames)
+    let atTheEnd = position(after: (shownFrames + 1)...allFrames)
 
     let seconds = Double(frameSeconds) * Double(shownFrames - 1)
     let left = exp(-Double(stiffness / damping) * seconds)
     let expected = Double(spring.target) + (spring.boundary - Double(spring.target)) * left
-    #expect(abs(Double(positions[shownFrames - 1]) - expected) < Self.exactSolutionTolerance)
-    #expect(positions.last == spring.rest)
+    #expect(abs(Double(shown) - expected) < Self.exactSolutionTolerance)
+    #expect(atTheEnd == spring.rest)
     #expect(!runtime.isAnimating(at: Float(allFrames) * frameSeconds))
   }
 
