@@ -189,8 +189,8 @@ package final class RemoteWriter {
   /// The id of a float holding `node`, for a field that takes an id rather than a word.
   func floatID(_ node: RemoteFloat.Node) throws(RemoteEncodingError) -> Int32 {
     // A canvas size is this canvas's: resolved before the cache, so another canvas's expression
-    // is never reused for it.
-    let node = node.readsCanvasSize ? try resolvingCanvasSize(node) : node
+    // is never reused for it. Outside a canvas there is none to look for, and the `switch` refuses it.
+    let node = canvasSize != nil && node.readsCanvasSize ? try resolvingCanvasSize(node) : node
     if let id = floatIDs[node] { return id }
     let id: Int32
     switch node {
@@ -345,7 +345,7 @@ package final class RemoteWriter {
   func intID(_ node: RemoteInt.Node) throws(RemoteEncodingError) -> Int32 {
     if case .constant(let value) = node { return intID(try Self.int32(value)) }
     // A canvas size is this canvas's: resolved before the cache, as `floatID` resolves it.
-    let node = node.readsCanvasSize ? try resolvingCanvasSize(node) : node
+    let node = canvasSize != nil && node.readsCanvasSize ? try resolvingCanvasSize(node) : node
     if let id = intNodeIDs[node] { return id }
     let id: Int32
     switch node {
