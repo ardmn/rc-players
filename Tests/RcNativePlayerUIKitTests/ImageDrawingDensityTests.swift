@@ -13,6 +13,24 @@
       #expect(differences == [])
     }
 
+    /// Its box has whole pixels at each of these densities, and ImageScaling.java works in them.
+    @Test(arguments: [ImageScale.fit, .crop, .fillBounds, .fillWidth, .fillHeight])
+    func aReducedPictureFillsWholePixels(scale: ImageScale) throws {
+      let scene = Scene(.landscape, scale, in: CGRect(x: 20, y: 20, width: 100, height: 80))
+      let page = try ImageViewPage(scene.content)
+
+      for density in [CGFloat(0.25), 0.5, 0.75, 0.8] {
+        let drawing = try PlacementWindow.showing(page.view) {
+          try DensityDrawing(of: page.view, density: density)
+        }
+
+        let expected = scene.place(density: density).visiblePicture
+        #expect(
+          drawing.pixels.paintedBounds(pixelsPerPoint: 1) == expected,
+          "\(density) pixels a point")
+      }
+    }
+
     @Test(arguments: Scene.ofThinAndSmallPictures)
     func aThinOrSmallPictureDoesNotVanish(scene: Scene) throws {
       let differences = try Self.differencesInBitmaps(of: scene)
@@ -275,17 +293,10 @@
   }
 
   extension ImagePlace {
-    /// In pixels: from `ImageScaling` in them, or in whole points where a pixel is more than one.
+    /// In pixels: from `ImageScaling` in them, or in whole points where that leaves less than one.
     fileprivate init(_ bitmap: BitmapSize, in box: CGRect, _ scale: ImageScale, density: CGFloat) {
       let toPixels = CGAffineTransform(scaleX: density, y: density)
       let boxInPixels = box.applying(toPixels)
-      guard density >= 1 else {
-        let picture = AndroidXImageScaling.picture(bitmap, in: box.size, scale)
-          .offsetBy(dx: box.minX, dy: box.minY)
-        self.init(bitmap: bitmap, box: boxInPixels, picture: picture.applying(toPixels))
-        return
-      }
-
       let ownSize = BitmapSize(
         width: Int(CGFloat(bitmap.width) * density), height: Int(CGFloat(bitmap.height) * density))
       let isSmallerThanBox =
@@ -299,6 +310,13 @@
           AndroidXImageScaling.picture(ownSize, in: boxInPixels.size, .none)
         default: AndroidXImageScaling.picture(bitmap, in: boxInPixels.size, scale)
         }
+      guard density >= 1 || !picture.isEmpty else {
+        let inPoints = AndroidXImageScaling.picture(bitmap, in: box.size, scale)
+          .offsetBy(dx: box.minX, dy: box.minY)
+        self.init(bitmap: bitmap, box: boxInPixels, picture: inPoints.applying(toPixels))
+        return
+      }
+
       self.init(
         bitmap: bitmap, box: boxInPixels,
         picture: picture.offsetBy(dx: boxInPixels.minX, dy: boxInPixels.minY))

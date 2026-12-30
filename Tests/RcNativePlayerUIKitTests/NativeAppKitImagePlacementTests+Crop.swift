@@ -44,11 +44,12 @@
     }
 
     /// A turned square of 50 points keeps its area, but for its smooth edge.
-    @Test(arguments: [CGFloat(44), 45, 46, 90])
-    func aCropKeepsItsSizeInATurnedParent(degrees: CGFloat) throws {
+    @Test(arguments: [CGFloat(44), 45, 46, 90], [ImageScale.crop, .none])
+    func aCutPictureKeepsItsSizeInATurnedParent(degrees: CGFloat, scale: ImageScale) throws {
       let side = Self.cropSide
+      let larger = BitmapSize(width: 80, height: 80)
 
-      let context = try drawnCrop { context, side in
+      let context = try drawn(larger, scale) { context, side in
         context.translateBy(x: side, y: 0)
         context.rotate(by: degrees * .pi / 180)
       }
@@ -127,11 +128,17 @@
 
     private static let cropSide: CGFloat = 50
 
-    /// A square crop of `cropSide` points, drawn into a bitmap that `place` has moved or turned.
     private func drawnCrop(_ place: (CGContext, CGFloat) -> Void) throws -> CGContext {
+      try drawn(.landscape, .crop, place)
+    }
+
+    /// A square box of `cropSide` points, drawn into a bitmap that `place` has moved or turned.
+    private func drawn(
+      _ bitmap: BitmapSize, _ scale: ImageScale, _ place: (CGContext, CGFloat) -> Void
+    ) throws -> CGContext {
       let side = Self.cropSide
       let view = try NativeMacImageView(
-        image: redPicture(.landscape), draw: drawCommand(.crop), alpha: 1)
+        image: redPicture(bitmap), draw: drawCommand(scale), alpha: 1)
       view.place(in: CGRect(x: 0, y: 0, width: side, height: side))
       let context = try bitmapContext(width: Int(2 * side), height: Int(2 * side))
       place(context, side)

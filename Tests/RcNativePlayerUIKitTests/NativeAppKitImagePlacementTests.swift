@@ -38,7 +38,7 @@
         data: ImagePlacementDocument.data(image))
 
       let painted = try PlacementWindow.pixels(
-        of: player, on: image.page(), edgeSmoothing: .none)
+        of: player, on: image.page(), edgeSmoothing: image.scale == .crop ? .once : .none)
 
       let difference = try image.differenceOnWholePixels(from: painted)
       #expect(difference == nil)
