@@ -453,6 +453,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       return cached.snapshot
     }
     lastMeasuredComponents = measuredComponents
+    // The effects of a frame that can't be shown must not reach the host with a later snapshot.
+    var isBuilt = false
+    defer { if !isBuilt { pendingFrameEffects.removeAll() } }
     if isFrame {
       try resolveFrameAndRunDocument(timeSeconds: timeSeconds, wallClock: wallClock)
       advanceImpulses(values: floats, timeSeconds: timeSeconds)
@@ -521,6 +524,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       conformanceShaderUniformNames: document.shaderUniformNames,
       conformanceConditionalTraces: document.conditionalTraces,
       hostStrings: hostTextIDs.compactMap { texts[$0] })
+    isBuilt = true
     if canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock) {
       staticSnapshotCache = StaticSnapshotCache(
         measuredComponents: measuredComponents, snapshot: snapshot)

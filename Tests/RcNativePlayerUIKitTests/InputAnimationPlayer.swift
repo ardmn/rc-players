@@ -144,12 +144,13 @@
       }
     }
 
-    func comeBack(from absence: PlayerAbsence) async throws {
+    /// - Parameter waiting: false looks at the player before it did any work.
+    func comeBack(from absence: PlayerAbsence, waiting: Bool = true) async throws {
       switch absence {
       case .outsideAWindow: window.addSubview(view)
       case .inTheBackground: view.perform(NSSelectorFromString("sceneDidActivate"))
       }
-      try await settle()
+      if waiting { try await settle() }
     }
 
     /// Changes the setting of the system, which tells the player.

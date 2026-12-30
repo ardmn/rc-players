@@ -284,8 +284,9 @@
     var pendingFrame: NativeDocumentInstant?
     /// A `renderFrame(at:)` time that arrived while input was outstanding, retried once it drains.
     var deferredFrameTime: TimeInterval?
-    /// A continuous frame was asked for and has not come yet.
-    var owesFrame = false
+    /// The frames its document asks for. An input adds to them and never takes one away: it does
+    /// no work of a frame, so a frame that was asked for before it still comes.
+    var frameSchedule = NativeFrameSchedule.idle
     /// The task draining this presentation's work, while there is any.
     var pump: Task<Void, Never>?
     /// The starting values it was opened without (each broke a limit). The variable still holds
@@ -313,6 +314,13 @@
       self.resources = resources
       self.leftOut = leftOut
       takenHostWrites = startedFrom.takenHostWrites
+    }
+
+    /// Keeps what an accepted input asks for, also when a queued input passes its frame over.
+    func addFrames(askedForBy update: NativePlayerEngine.Update) {
+      if update.frame?.snapshot.needsContinuousFrames == true {
+        frameSchedule.needsContinuousFrames = true
+      }
     }
 
     var hasOutstandingInput: Bool { activity == .input || !inputs.isEmpty }
@@ -530,7 +538,8 @@
       []
     private let clock: any RemoteComposeNativePlayerClock
     private var animationTimeline = NativeAnimationTimeline()
-    private var frameSchedule = NativeFrameSchedule.idle
+    /// The schedule of the open document. Nothing while the next one opens.
+    private var frameSchedule: NativeFrameSchedule { openPresentation?.frameSchedule ?? .idle }
     private(set) var displayLink: CADisplayLink?
     private lazy var displayLinkTarget = NativeDisplayLinkTarget(owner: self)
     private var delayedWakeTask: Task<Void, Never>?
@@ -1566,8 +1575,6 @@
       on presentation: NativePlayerPresentation, generation: UInt64
     ) -> NativeInputOutcome {
       let outcome: NativeInputOutcome = update.accepted ? .accepted : .declined
-      // Kept also from a result that a queued input passes over.
-      if update.frame?.snapshot.needsContinuousFrames == true { presentation.owesFrame = true }
       do {
         let supersededByQueuedInput = presentation.queuesInputThatInstallsAFrame
         guard let frame = update.frame, !supersededByQueuedInput || Self.isNamedWrite(input) else {
@@ -1575,6 +1582,7 @@
           // its own: deliver the events without building this frame.
           var budget = NativeFrameBudget(hostStrings: update.frame?.snapshot.hostStrings ?? [])
           try validateEvents(update.events, budget: &budget)
+          presentation.addFrames(askedForBy: update)
           dispatch(update.events, generation: generation)
           return outcome
         }
@@ -1587,6 +1595,7 @@
         try Self.validateExecution(model, events: update.events)
         try validate(model)
         guard generation == self.generation else { return outcome }
+        presentation.addFrames(askedForBy: update)
         // Checked again: `validate` calls the host's diagnostics handler, which may queue input.
         if !presentation.queuesInputThatInstallsAFrame {
           try install(model, for: presentation, ofInput: true)
@@ -1728,14 +1737,9 @@
         replaceDocumentView(with: nextView)
       }
       invalidateIntrinsicContentSize()
-      // An input does no work of a frame, so a frame that was asked for before it still comes, at
-      // the player's return where nobody sees it.
-      frameSchedule = model.frameSchedule
-      if ofInput {
-        frameSchedule.needsContinuousFrames = presentation.owesFrame
-      } else {
-        presentation.owesFrame = frameSchedule.needsContinuousFrames
-      }
+      let owesFrame = ofInput && presentation.frameSchedule.needsContinuousFrames
+      presentation.frameSchedule = model.frameSchedule
+      if owesFrame { presentation.frameSchedule.needsContinuousFrames = true }
       wakeCountdown.reset(after: frameSchedule.wakeAfter)
       errorLabel.isHidden = true
       updateFrameDriver()

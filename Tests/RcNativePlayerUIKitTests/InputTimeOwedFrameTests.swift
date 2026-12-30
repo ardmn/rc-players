@@ -98,6 +98,44 @@
       try await expectOneLastFrame(of: player, after: stepsBefore)
     }
 
+    @Test func aRefusedWriteAsksForNoFrame() async throws {
+      var errors: [RemoteComposeNativePlayerError] = []
+      let player = try await InputAnimationPlayer(
+        InputAnimationDocument(.spring, beside: .stepCounter, limitedRect: .target),
+        executionLimits: RemoteComposeNativeExecutionLimits(
+          maximumCoordinateMagnitude: Double(InputAnimationDocument.largestCoordinate)),
+        onError: { errors.append($0) })
+      try await player.playFrames(1)
+      try #require(!player.asksForFrames)
+
+      let pastTheLimit = RemoteComposeNativeNamedValue.float(
+        InputAnimationDocument.largestCoordinate + 1)
+      let reply = await player.view.submit(pastTheLimit, for: InputAnimationDocument.targetName)
+      try #require(reply != .accepted)
+      try #require(errors.count == 1, "\(errors)")
+      try await player.settle()
+      try await player.writeOther(1)
+
+      #expect(!player.asksForFrames)
+    }
+
+    /// The first document is in motion, and the view comes back to its window while the second one
+    /// opens.
+    @Test func aDocumentThatOpensAsksForNoFrameOfTheOneBefore() async throws {
+      let player = try await InputAnimationPlayer(InputAnimationDocument(.tween, beside: .clock))
+      try #require(player.asksForFrames)
+
+      player.view.load(InputAnimationDocument(.tween).encoded)
+      try #require(player.view.isOpeningDocument)
+      player.leave(.outsideAWindow)
+      try await player.comeBack(from: .outsideAWindow, waiting: false)
+
+      #expect(player.view.isOpeningDocument)
+      #expect(!player.asksForFrames)
+      try await player.settle()
+      #expect(!player.asksForFrames)
+    }
+
     /// The second document fails at its opening on the haptic of its frame, and a write repairs it.
     @Test func aNewDocumentOwesNoFrameOfTheOneBefore() async throws {
       let failing = NativeTestDocuments.labelWithAFrameHaptic()
@@ -199,7 +237,7 @@
     @Test func theLastFrameComesAfterAWriteThatRepairsAFailedFrame() async throws {
       var errors: [RemoteComposeNativePlayerError] = []
       let player = try await InputAnimationPlayer(
-        InputAnimationDocument(.tween, beside: .stepCounter, hasLimitedRect: true),
+        InputAnimationDocument(.tween, beside: .stepCounter, limitedRect: .animatedNumber),
         executionLimits: RemoteComposeNativeExecutionLimits(
           maximumCoordinateMagnitude: Double(InputAnimationDocument.largestCoordinate)),
         onError: { errors.append($0) })

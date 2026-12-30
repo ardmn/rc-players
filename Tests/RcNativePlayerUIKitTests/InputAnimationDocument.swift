@@ -22,6 +22,13 @@ struct InputAnimationDocument {
     case secondsFromLoad
   }
 
+  /// What a rect of the document adds to the other number for its width.
+  enum LimitedRect {
+    case animatedNumber
+    /// A write of the target is refused at once, before the animation shows a step.
+    case target
+  }
+
   /// The float a host writes to set the target.
   static let targetName = "target"
   static let start: Float = 0
@@ -62,20 +69,25 @@ struct InputAnimationDocument {
 
   let encoded: Data
 
-  /// - Parameter hasLimitedRect: a rect as wide as the animated number plus the other one, so that
-  ///   a frame past `largestCoordinate` is refused.
+  /// - Parameter limitedRect: a rect as wide as this number plus the other one, so that what would
+  ///   draw it past `largestCoordinate` is refused.
   init(
     _ animation: Animation, beside neighbour: Neighbour = .none, playsHaptics: Bool = false,
-    hasLimitedRect: Bool = false
+    limitedRect: LimitedRect? = nil
   ) {
     let wire = NativeTestWire()
     wire.header(width: Self.side, height: Self.side)
     Self.writeAnimation(animation, in: wire)
     wire.u8(Op.dataFloat).int(Self.otherID).float(0)
     wire.named(Self.otherID, NativeTestWire.NamedType.float, Self.otherName)
-    if hasLimitedRect {
+    if let limitedRect {
+      let numberID =
+        switch limitedRect {
+        case .animatedNumber: Self.animatedID
+        case .target: Self.targetID
+        }
       InputTimeReadoutDocument.writeSum(
-        Self.limitedEdgeID, of: NativeTestWire.reference(Self.animatedID),
+        Self.limitedEdgeID, of: NativeTestWire.reference(numberID),
         and: NativeTestWire.reference(Self.otherID), in: wire)
     }
     switch neighbour {
@@ -100,7 +112,7 @@ struct InputAnimationDocument {
       wire.text(id: Self.neighbourTextID, reading: Self.neighbourStringID)
     }
     if playsHaptics { wire.u8(Op.hapticFeedback).int(Self.hapticType) }
-    if hasLimitedRect {
+    if limitedRect != nil {
       Self.writeLimitedRect(in: wire)
     } else {
       Self.writeBox(Self.otherBoxID, width: NativeTestWire.reference(Self.otherID), in: wire)

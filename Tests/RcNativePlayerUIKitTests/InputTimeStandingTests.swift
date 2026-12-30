@@ -162,7 +162,7 @@
       let refusedSeconds = 3 * shownSeconds
       var errors: [RemoteComposeNativePlayerError] = []
       let player = try await InputAnimationPlayer(
-        InputAnimationDocument(.tween, beside: .clock, hasLimitedRect: true),
+        InputAnimationDocument(.tween, beside: .clock, limitedRect: .animatedNumber),
         reducesMotion: true,
         executionLimits: RemoteComposeNativeExecutionLimits(
           maximumCoordinateMagnitude: Double(InputAnimationDocument.largestCoordinate)),
