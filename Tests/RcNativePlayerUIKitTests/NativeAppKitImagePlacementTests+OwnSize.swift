@@ -11,16 +11,21 @@
     private nonisolated static let unscaledOffsets:
       [(room: CGFloat, length: CGFloat, offset: CGFloat)] = [
         // The middle is a whole point, or between two.
-        (76, 32, 22), (77, 32, 22), (31, 32, 0), (20, 32, -6), (29, 32, -1),
+        (room: 76, length: 32, offset: 22), (room: 77, length: 32, offset: 22),
+        (room: 31, length: 32, offset: 0), (room: 20, length: 32, offset: -6),
+        (room: 29, length: 32, offset: -1),
         // A room a hundred-thousandth off is a whole one that was rounded.
-        (75.99999, 32, 22), (76.00001, 32, 22), (76.99999, 32, 22), (77.00001, 32, 22),
-        (28.99999, 32, -1), (29.00001, 32, -1),
+        (room: 75.99999, length: 32, offset: 22), (room: 76.00001, length: 32, offset: 22),
+        (room: 76.99999, length: 32, offset: 22), (room: 77.00001, length: 32, offset: 22),
+        (room: 28.99999, length: 32, offset: -1), (room: 29.00001, length: 32, offset: -1),
         // 2000 filled by 0.97 less 40, by 0.92 less 48 and by 0.97: 1649 with AndroidX's rounding.
-        (1649.000130459312, 32, 808),
+        (room: 1649.000130459312, length: 32, offset: 808),
         // The fraction of a room does not count.
-        (32.75, 32, 0), (33.5, 32, 0), (35.9, 32, 1), (31.5, 33, -1),
+        (room: 32.75, length: 32, offset: 0), (room: 33.5, length: 32, offset: 0),
+        (room: 35.9, length: 32, offset: 1), (room: 31.5, length: 33, offset: -1),
         // A thousandth of a point is a fraction, not a rounding.
-        (28.999, 32, -2), (29.001, 32, -1), (76.999, 32, 22), (77.001, 32, 22),
+        (room: 28.999, length: 32, offset: -2), (room: 29.001, length: 32, offset: -1),
+        (room: 76.999, length: 32, offset: 22), (room: 77.001, length: 32, offset: 22),
       ]
 
     /// Between two pixels each of the picture's own would be a mixture of two.
@@ -104,13 +109,9 @@
 
       let painted = try PlacementWindow.pixels(of: player).paintedBounds(pixelsPerPoint: 1)
 
-      // The room starts 0.2 within a pixel, so the strongest column of the line is that much paler,
-      // and an edge is measured by its strength.
-      let lostStrength: CGFloat = 0.2
-      let channelRounding: CGFloat = 1 / 64
-      let rows = try #require(painted)
-      #expect(abs(rows.minY - 20) <= lostStrength + channelRounding)
-      #expect(abs(rows.maxY - 100) <= lostStrength + channelRounding)
+      let firstRow: CGFloat = 20
+      #expect(painted?.minY == firstRow)
+      #expect(painted?.height == CGFloat(bitmap.height))
     }
   }
 #endif

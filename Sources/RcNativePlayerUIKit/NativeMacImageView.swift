@@ -53,8 +53,11 @@
       let start = context.convertToUserSpace(CGPoint(x: corner.x.rounded(), y: corner.y.rounded()))
       let place = placeOfWholePicture(
         pixelsPerPoint: Self.length(context.convertToDeviceSpace(Self.pointAlongX)))
-      // A view may paint outside its bounds unless it cuts what it paints.
+      // A view may paint outside its bounds unless it cuts what it paints. A crop is cut smoothly, as
+      // in a window; any other picture keeps the whole of a pixel that its room starts in.
+      context.setShouldAntialias(isPainted)
       room.clip()
+      context.setShouldAntialias(true)
       // Quartz draws a bitmap with its first row at the largest y.
       context.translateBy(x: start.x + place.minX, y: start.y + place.maxY)
       context.scaleBy(x: 1, y: -1)
