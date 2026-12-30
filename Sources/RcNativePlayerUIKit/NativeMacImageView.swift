@@ -52,9 +52,10 @@
       let room = box.offsetBy(dx: -frame.minX, dy: -frame.minY)
       let alongX = context.convertToDeviceSpace(Self.pointAlongX)
       let alongY = context.convertToDeviceSpace(Self.pointAlongY)
-      // A page of a PDF has no pixels, whatever its scale.
+      // A bitmap has pixels of its own. A layer records the drawing for its window's pixels.
       let hasPixels = context.width > 0
-      let place = placeOfWholePicture(pixelsPerPoint: hasPixels ? Self.length(alongX) : 1)
+      let place = placeOfWholePicture(
+        pixelsPerPoint: hasPixels ? Self.length(alongX) : pixelsPerPointWithoutBitmap)
       var (start, cut) = (room.origin, room)
       let pixels = Self.nearestPixels(to: context.convertToDeviceSpace(room))
       if hasPixels, Self.isLevel(alongX), Self.isLevel(alongY), !pixels.isEmpty {
@@ -69,6 +70,12 @@
       context.translateBy(x: picture.minX, y: picture.maxY)
       context.scaleBy(x: 1, y: -1)
       context.draw(bitmap, in: CGRect(origin: .zero, size: picture.size))
+    }
+
+    /// The density of a drawing that has no pixels itself: the window's, or 1 on a page of a PDF.
+    private var pixelsPerPointWithoutBitmap: CGFloat {
+      let isForLayer = NSGraphicsContext.current?.isDrawingToScreen == true
+      return isForLayer ? Self.length(convertToBacking(Self.pointAlongX)) : 1
     }
 
     override func updateLayer() { layer?.contents = isOnScreen ? bitmap : nil }
