@@ -36,6 +36,22 @@ import Testing
     #expect(engine.workCount.copies == copiesBefore)
   }
 
+  /// The frame before a write keeps the session it came from, and the write goes to a copy.
+  @Test func aWriteOfANamedFloatCopiesNothingForTheFrameBeforeIt() async throws {
+    let maximumName = "scrollMaximum"
+    let (engine, _) = try await NativePlayerEngine.open(
+      data: NativeTestDocuments.scrolledRow(maximumName: maximumName),
+      maximumDocumentBytes: ScrollMetricsDocument.maximumDocumentBytes)
+    let copiesBefore = engine.workCount.copies
+
+    for maximum: Float in [1, 2] {
+      let written = try await engine.apply(.setNamed(maximumName, value: .float(maximum)))
+      try #require(written.accepted)
+    }
+
+    #expect(engine.workCount.copies == copiesBefore)
+  }
+
   /// A layout the view could not show gets a frame even when the session already holds it.
   @Test func anUnshownScrollLayoutGetsAFrame() async throws {
     let (engine, pager) = try await openPaged()

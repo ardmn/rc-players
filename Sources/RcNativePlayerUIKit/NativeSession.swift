@@ -135,7 +135,13 @@
       /// The document time `frame` was resolved at.
       let timeSeconds: TimeInterval
       /// The state before a write of a named float, which a refusal puts back.
-      var beforeNamedFloat: NativeSwiftDocumentSession?
+      fileprivate(set) var beforeNamedFloat: State?
+    }
+
+    /// The document's state after a frame or an input.
+    struct State: Sendable {
+      fileprivate let session: NativeSwiftDocumentSession
+      fileprivate let latestFrameCopy: NativeFrameSessionCopy?
     }
 
     /// The open document's state. Read through `changingSession()` by anything that may change
@@ -320,22 +326,31 @@
     private func applyNamedWrite(
       _ name: String, at time: TimeInterval, write: (NativeSwiftDocumentSession) -> Bool
     ) throws -> Update {
-      let session = changingSession()
-      let previous = declarations.accepts(.float(0), for: name) ? session.detachedCopy() : nil
+      guard declarations.accepts(.float(0), for: name) else {
+        return try update(accepted: write(changingSession()), timeSeconds: time)
+      }
+      // The write goes to a copy, so the state before it stays whole, with its frame's own copy.
+      let previous = State(session: liveSession, latestFrameCopy: latestFrameCopy)
+      liveSession = previous.session.detachedCopy()
+      latestFrameCopy = nil
       do {
-        var result = try update(accepted: write(session), timeSeconds: time)
+        var result = try update(accepted: write(liveSession), timeSeconds: time)
         result.beforeNamedFloat = previous
         return result
       } catch {
-        if let previous { liveSession = previous }
+        goBack(to: previous)
         throw error
       }
     }
 
+    private func goBack(to previous: State) {
+      liveSession = previous.session
+      latestFrameCopy = previous.latestFrameCopy
+    }
+
     func restoreNamedFloat(after update: Update) -> Bool {
       guard let previous = update.beforeNamedFloat else { return false }
-      latestFrameCopy = nil
-      liveSession = previous
+      goBack(to: previous)
       return true
     }
 

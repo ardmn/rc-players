@@ -1,3 +1,4 @@
+import Foundation
 import RcNativePlayerTestDocuments
 import Testing
 
@@ -6,7 +7,7 @@ import Testing
 /// The effects of a frame go with that frame: one that can't be shown leaves none behind.
 @Suite struct FailedFrameEffectsTests {
   private static let sizeID = 40
-  private static let sizeName = "size"
+  static let sizeName = "size"
   private static let textID = 41
   private static let hapticType = 1
   private static let soundID = 42
@@ -15,7 +16,7 @@ import Testing
   private static let toneHertz: Float = 440
   private static let sineWave: Float = 0
   /// A text of this size is refused.
-  private static let refusedSize: Float = 0
+  static let refusedSize: Float = 0
   /// As the length of a tone, in seconds, it stays below the longest one that is played.
   private static let shownSize: Float = 1
 
@@ -27,9 +28,7 @@ import Testing
   }
 
   /// A text whose size a host writes, and an effect on every frame.
-  private static func session(playing effect: FrameEffect = .haptic) throws
-    -> NativeSwiftDocumentSession
-  {
+  static func document(playing effect: FrameEffect) -> Data {
     typealias Op = NativeSwiftWireOpcode
     let wire = NativeTestWire()
     wire.header(width: 100, height: 100)
@@ -57,7 +56,13 @@ import Testing
     case .tone: wire.u8(Op.playSound).int(soundID)
     }
     wire.end()
-    return try NativeSwiftDocumentSession.open(data: wire.data)
+    return wire.data
+  }
+
+  private static func session(playing effect: FrameEffect = .haptic) throws
+    -> NativeSwiftDocumentSession
+  {
+    try NativeSwiftDocumentSession.open(data: document(playing: effect))
   }
 
   @Test(arguments: [FrameEffect.haptic, .tone])
