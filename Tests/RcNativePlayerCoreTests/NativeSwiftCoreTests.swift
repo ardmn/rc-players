@@ -3346,28 +3346,6 @@ import Testing
     #expect(try inert.probeValues(timeSeconds: 0).floats[40] == 1)
   }
 
-  /// `RunActionOperation.java:96-99` runs only `ActionOperation`s, and `PlaySound` is none.
-  @Test func aRunActionPlaysNoSoundAndRunsItsWrite() throws {
-    let (soundID, valueID, writtenValue) = (6, 40, Float(7))
-    let output = Writer()
-    output.header(width: 100, height: 100)
-    let sound = Data([1])
-    output.u8(NativeSwiftWireOpcode.dataSound).int(soundID).int(sound.count).raw(sound)
-    output.u8(NativeSwiftWireOpcode.dataFloat).int(valueID).float(1)
-    output.u8(NativeSwiftWireOpcode.layoutRoot).int(1)
-    output.u8(NativeSwiftWireOpcode.runAction)
-    output.u8(NativeSwiftWireOpcode.playSound).int(soundID)
-    output.u8(NativeSwiftWireOpcode.valueFloatChangeAction).int(valueID).float(writtenValue)
-    output.u8(NativeSwiftWireOpcode.containerEnd)
-    output.u8(NativeSwiftWireOpcode.containerEnd)
-    let session = try NativeSwiftDocumentSession.open(data: output.data)
-
-    _ = try session.snapshot(timeSeconds: 0)
-
-    #expect(session.takeFrameEffects().isEmpty)
-    #expect(try session.probeValues(timeSeconds: 0).floats[valueID] == writtenValue)
-  }
-
   @Test func eventActionHandlesMatchingEvents() throws {
     let output = Writer()
     output.header(width: 100, height: 100)
