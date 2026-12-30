@@ -229,13 +229,15 @@ enum NativeImageGeometry {
   ///
   /// Without `cutsToWholePixels` nothing is cast: a caller that measures in points would lose a
   /// whole point. A length of the destination within `roomRounding` of a whole one is cast to it.
+  /// `ownScale` is the length in the destination of one pixel of a picture that keeps its own size.
   static func destination(
     source: CGRect,
     destination: CGRect,
     scaleType: Int,
     scaleFactor: CGFloat,
     cutsToWholePixels: Bool = true,
-    roomRounding: CGFloat = 0
+    roomRounding: CGFloat = 0,
+    ownScale: CGFloat = 1
   ) -> CGRect {
     // Java's `(int)` cast: toward zero, saturating at the `Int32` bounds, NaN to 0.
     func truncatedToInt32(_ value: CGFloat) -> CGFloat {
@@ -255,6 +257,8 @@ enum NativeImageGeometry {
     else { return .zero }
     let sourceWidth = truncatedToInt32(source.width)
     let sourceHeight = truncatedToInt32(source.height)
+    let ownWidth = truncatedToInt32(sourceWidth * ownScale)
+    let ownHeight = truncatedToInt32(sourceHeight * ownScale)
     func roomLength(_ length: CGFloat) -> CGFloat {
       let whole = length.rounded()
       return truncatedToInt32(abs(length - whole) <= roomRounding ? whole : length)
@@ -267,10 +271,10 @@ enum NativeImageGeometry {
     var height = destinationHeight
     switch scaleType {
     case NativeUIKitImageScaleType.none:
-      width = sourceWidth
-      height = sourceHeight
+      width = ownWidth
+      height = ownHeight
     case NativeUIKitImageScaleType.inside:
-      if !(destinationHeight > sourceHeight && destinationWidth > sourceWidth) {
+      if !(destinationHeight > ownHeight && destinationWidth > ownWidth) {
         if singlePrecisionProduct(sourceWidth, destination.height)
           > singlePrecisionProduct(destination.width, sourceHeight)
         {
@@ -279,8 +283,8 @@ enum NativeImageGeometry {
           width = truncatedToInt32(destinationHeight * sourceWidth / sourceHeight)
         }
       } else {
-        width = sourceWidth
-        height = sourceHeight
+        width = ownWidth
+        height = ownHeight
       }
     case NativeUIKitImageScaleType.fitWidth:
       height = truncatedToInt32(destinationWidth * sourceHeight / sourceWidth)
@@ -304,8 +308,8 @@ enum NativeImageGeometry {
       }
     case NativeUIKitImageScaleType.fillBounds: break
     case NativeUIKitImageScaleType.fixed:
-      width = truncatedToInt32(singlePrecisionProduct(sourceWidth, scaleFactor))
-      height = truncatedToInt32(singlePrecisionProduct(sourceHeight, scaleFactor))
+      width = truncatedToInt32(singlePrecisionProduct(sourceWidth, scaleFactor) * ownScale)
+      height = truncatedToInt32(singlePrecisionProduct(sourceHeight, scaleFactor) * ownScale)
     default: return .zero
     }
     let result = CGRect(

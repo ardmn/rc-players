@@ -60,8 +60,8 @@
       #expect(try abs(paintedArea(of: context) - side * side) <= 2 * side)
     }
 
-    /// The edge of the view cuts the pixel it goes through; the picture itself starts on a whole one.
-    @Test func aCropInAViewBetweenTwoPixelsIsCutOnlyByTheEdgeOfTheView() throws {
+    /// The picture starts where the view does, so no strip of the view stays empty.
+    @Test func aCropInAViewBetweenTwoPixelsFillsTheView() throws {
       let box = CGRect(x: 0, y: 0, width: 50, height: 50)
       let shareOfTheFirstPixel: CGFloat = 0.75
       let view = try NativeMacImageView(
@@ -72,10 +72,11 @@
 
       draw(view, in: context)
 
-      // The picture is wider than the view, and as high: its last row of pixels is the view's 50th.
-      let shownHeight = box.height - 1 + shareOfTheFirstPixel
-      let alphaRounding: CGFloat = 1
-      #expect(try abs(paintedArea(of: context) - box.width * shownHeight) <= alphaRounding)
+      // The picture is as high as the view: in the first and the last row a share `s` of a pixel is
+      // painted as `s * s`, at most a quarter less.
+      let mostLostInTwoRows = 2 * box.width / 4
+      let lost = try box.width * box.height - paintedArea(of: context)
+      #expect(0...mostLostInTwoRows ~= lost)
     }
 
     /// In pixels; one that is half transparent counts as a half.

@@ -48,11 +48,14 @@
       guard let context = NSGraphicsContext.current?.cgContext, let bitmap else { return }
 
       let room = box.offsetBy(dx: -frame.minX, dy: -frame.minY)
-      let corner = context.convertToDeviceSpace(room.origin)
-      // Quartz takes longer for a picture that ends between two pixels.
-      let start = context.convertToUserSpace(CGPoint(x: corner.x.rounded(), y: corner.y.rounded()))
-      let place = placeOfWholePicture(
-        pixelsPerPoint: Self.length(context.convertToDeviceSpace(Self.pointAlongX)))
+      let pixelsPerPoint = Self.length(context.convertToDeviceSpace(Self.pointAlongX))
+      let place = placeOfWholePicture(pixelsPerPoint: pixelsPerPoint)
+      var start = room.origin
+      if !isPainted, pixelsPerPoint >= 1 {
+        // Quartz takes longer for a picture that ends between two pixels.
+        let corner = context.convertToDeviceSpace(start)
+        start = context.convertToUserSpace(CGPoint(x: corner.x.rounded(), y: corner.y.rounded()))
+      }
       // A view may paint outside its bounds unless it cuts what it paints. A crop is cut smoothly, as
       // in a window; any other picture keeps the whole of a pixel that its room starts in.
       context.setShouldAntialias(isPainted)
@@ -134,19 +137,19 @@
     }
 
     /// Where `ImageScaling` puts the picture from the corner of its box, in whole pixels of a screen
-    /// or a drawing.
+    /// or a drawing. Of one with fewer pixels than points it is in whole points, or a thin picture
+    /// would be cut to nothing.
     private func placeOfWholePicture(pixelsPerPoint: CGFloat) -> CGRect {
-      func pixels(_ size: CGSize) -> CGRect {
-        CGRect(
-          x: 0, y: 0, width: size.width * pixelsPerPoint, height: size.height * pixelsPerPoint)
-      }
+      let unitsPerPoint = max(pixelsPerPoint, 1)
       let place = NativeImageGeometry.destination(
-        source: pixels(image.size), destination: pixels(box.size),
+        source: CGRect(origin: .zero, size: image.size),
+        destination: CGRect(
+          x: 0, y: 0, width: box.width * unitsPerPoint, height: box.height * unitsPerPoint),
         scaleType: drawCommand.scaleType, scaleFactor: CGFloat(drawCommand.scaleFactor),
-        roomRounding: Self.roomRounding * pixelsPerPoint)
+        roomRounding: Self.roomRounding * unitsPerPoint, ownScale: unitsPerPoint)
       return CGRect(
-        x: place.minX / pixelsPerPoint, y: place.minY / pixelsPerPoint,
-        width: place.width / pixelsPerPoint, height: place.height / pixelsPerPoint)
+        x: place.minX / unitsPerPoint, y: place.minY / unitsPerPoint,
+        width: place.width / unitsPerPoint, height: place.height / unitsPerPoint)
     }
 
     private static let wholePart = CGRect(x: 0, y: 0, width: 1, height: 1)
