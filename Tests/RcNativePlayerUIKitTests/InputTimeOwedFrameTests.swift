@@ -1,9 +1,10 @@
 #if canImport(UIKit)
   import Foundation
+  import RcNativePlayerTestDocuments
   import Testing
 
   @testable import RcNativePlayerCore
-  @testable import RcNativePlayerUIKit
+  @_spi(RemoteComposeController) @testable import RcNativePlayerUIKit
 
   /// An input that comes after the end of an animation, before the frame that shows the end, does
   /// not take that frame away: the work of a frame (`RunActionOperation.java:80`) still runs in it.
@@ -73,6 +74,59 @@
 
       let stepsBefore = try player.shownNeighbour
       try await expectOneLastFrame(of: player, after: stepsBefore)
+    }
+
+    /// The write of the target is passed over for the one queued behind it, which comes past the
+    /// end of the tween that the first one started.
+    @Test func aPassedOverWriteOfTheTargetLeavesTheLastFrame() async throws {
+      let player = try await InputAnimationPlayer(
+        InputAnimationDocument(.tween, beside: .stepCounter))
+      try await player.playFrames(1)
+      try #require(!player.asksForFrames)
+      let secondsBetween = Double(InputAnimationDocument.tweenSeconds) + Self.secondsPastTheEnd
+      var appliedWrites = 0
+      player.view.onInputApplied = { [clock = player.clock] _ in
+        appliedWrites += 1
+        if appliedWrites == 1 { clock.advance(by: secondsBetween) }
+      }
+
+      try player.queueTarget()
+      try player.queueOthers([1])
+      try await player.settle()
+
+      let stepsBefore = try player.shownNeighbour
+      try await expectOneLastFrame(of: player, after: stepsBefore)
+    }
+
+    /// The second document fails at its opening on the haptic of its frame, and a write repairs it.
+    @Test func aNewDocumentOwesNoFrameOfTheOneBefore() async throws {
+      let failing = NativeTestDocuments.labelWithAFrameHaptic()
+      let (_, frame) = try await NativePlayerEngine.open(
+        data: failing, maximumDocumentBytes: failing.count)
+      let model = try NativeDocument(frame: frame, timeSeconds: 0, limits: .init())
+      // The document fits exactly; its haptic does not.
+      let limits = try RemoteComposeNativeExecutionLimits(
+        maximumFrameWork: model.executionBudget.work)
+      var errors: [RemoteComposeNativePlayerError] = []
+      var haptics = 0
+      let player = try await InputAnimationPlayer(
+        data: InputTimeReadoutDocument(.tween).encoded, executionLimits: limits,
+        onError: { errors.append($0) })
+      player.view.hapticHandler = { _ in haptics += 1 }
+      try #require(player.asksForFrames)
+      try #require(errors.isEmpty, "\(errors)")
+      player.view.load(failing)
+      try await player.settle()
+      try #require(errors.count == 1, "\(errors)")
+
+      // Shorter than the label's first text, so that the frame and its haptic fit.
+      let repair = await player.view.submit(.text("I"), for: NativeTestDocuments.labelName)
+      try #require(repair == .accepted)
+      try await player.settle()
+
+      #expect(!player.asksForFrames)
+      try await player.refreshTheDisplay()
+      #expect(haptics == 0)
     }
 
     @Test func aWriteToAStillDocumentAsksForNoFrame() async throws {

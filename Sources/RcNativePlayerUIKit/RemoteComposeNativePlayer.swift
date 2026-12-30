@@ -284,6 +284,8 @@
     var pendingFrame: NativeDocumentInstant?
     /// A `renderFrame(at:)` time that arrived while input was outstanding, retried once it drains.
     var deferredFrameTime: TimeInterval?
+    /// A continuous frame was asked for and has not come yet.
+    var owesFrame = false
     /// The task draining this presentation's work, while there is any.
     var pump: Task<Void, Never>?
     /// The starting values it was opened without (each broke a limit). The variable still holds
@@ -1564,6 +1566,8 @@
       on presentation: NativePlayerPresentation, generation: UInt64
     ) -> NativeInputOutcome {
       let outcome: NativeInputOutcome = update.accepted ? .accepted : .declined
+      // Kept also from a result that a queued input passes over.
+      if update.frame?.snapshot.needsContinuousFrames == true { presentation.owesFrame = true }
       do {
         let supersededByQueuedInput = presentation.queuesInputThatInstallsAFrame
         guard let frame = update.frame, !supersededByQueuedInput || Self.isNamedWrite(input) else {
@@ -1726,9 +1730,12 @@
       invalidateIntrinsicContentSize()
       // An input does no work of a frame, so a frame that was asked for before it still comes, at
       // the player's return where nobody sees it.
-      let owesFrame = ofInput && frameSchedule.needsContinuousFrames
       frameSchedule = model.frameSchedule
-      if owesFrame { frameSchedule.needsContinuousFrames = true }
+      if ofInput {
+        frameSchedule.needsContinuousFrames = presentation.owesFrame
+      } else {
+        presentation.owesFrame = frameSchedule.needsContinuousFrames
+      }
       wakeCountdown.reset(after: frameSchedule.wakeAfter)
       errorLabel.isHidden = true
       updateFrameDriver()
