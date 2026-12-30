@@ -568,7 +568,7 @@ package final class RemoteWriter {
   private func appendPending(_ modifier: RemoteModifierElement) {
     guard case .themePadding(let edges) = modifier else { return pendingModifiers.append(modifier) }
     pendingModifiers.append(
-      .padding(RemoteEdgeInsets(edges, environment.baseTheme.defaultPadding)))
+      .padding(RemoteEdgeInsets(edges, environment.nearestDefaultPadding)))
   }
 
   /// The root: every view of the document, under `RootLayout`.
