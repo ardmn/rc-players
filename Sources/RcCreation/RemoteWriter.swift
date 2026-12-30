@@ -259,34 +259,72 @@ package final class RemoteWriter {
     case .unary, .binary:
       var words: [Float] = []
       try appendRPN(node, to: &words)
-      guard words.count <= WireLimits.maxExpressionSize else {
-        throw RemoteEncodingError.expressionTooLong(
-          terms: words.count, limit: WireLimits.maxExpressionSize)
-      }
-      id = newDataID()
-      declare(.floatExpression(FloatExpression(id: id, expression: words)))
+      id = expressionID(declaring: words)
     }
     floatIDs[node] = id
     return id
   }
 
-  /// Flattens nested arithmetic into one reverse-Polish expression, as AndroidX's writer does.
+  /// Flattens nested arithmetic into one reverse-Polish expression, as AndroidX's writer does. An
+  /// operand that no longer fits beside the rest becomes an expression of its own, so `node` never
+  /// takes more words than an expression holds.
   private func appendRPN(_ node: RemoteFloat.Node, to words: inout [Float])
     throws(RemoteEncodingError)
   {
+    let limit = WireLimits.maxExpressionSize
+    let start = words.count
     switch node {
     case .constant(let literal): words.append(try Self.finite(literal.number))
     case .variable, .declared, .measured, .integerView, .state:
       words.append(Self.reference(try resolvedFloatID(node)))
     case .unary(let operation, let operand):
       try appendRPN(operand, to: &words)
+      if words.count - start == limit { moveToOwnExpression(start..<words.count, of: &words) }
       words.append(Self.operatorWord(operation))
     case .binary(let operation, let lhs, let rhs):
       try appendRPN(lhs, to: &words)
+      let middle = words.count
       try appendRPN(rhs, to: &words)
+      let (lhsLength, rhsLength) = (middle - start, words.count - middle)
+      if lhsLength + rhsLength >= limit {
+        // The longer one goes; both do when the other one alone leaves no room.
+        let bothGo = min(lhsLength, rhsLength) > limit - 2
+        // The right one first: the left one's place stays the same.
+        if bothGo || rhsLength > lhsLength {
+          moveToOwnExpression(middle..<words.count, of: &words)
+        }
+        if bothGo || lhsLength >= rhsLength { moveToOwnExpression(start..<middle, of: &words) }
+      }
       words.append(Self.operatorWord(operation))
     }
   }
+
+  /// Leaves a reference to an expression with the words of `operand` in their place.
+  private func moveToOwnExpression(_ operand: Range<Int>, of words: inout [Float]) {
+    if partIDs == nil {
+      partIDs = [:]
+      for case .floatExpression(let declared) in declarations {
+        partIDs?[declared.expression.map(\.bitPattern)] = declared.id
+      }
+    }
+    let id = expressionID(declaring: Array(words[operand]))
+    words.replaceSubrange(operand, with: CollectionOfOne(Self.reference(id)))
+  }
+
+  /// The id of the expression with these words, declared here unless it is already.
+  private func expressionID(declaring words: [Float]) -> Int32 {
+    // References are NaNs, which are equal to nothing.
+    let bits = partIDs == nil ? [] : words.map(\.bitPattern)
+    if let declaredID = partIDs?[bits] { return declaredID }
+    let newID = newDataID()
+    declare(.floatExpression(FloatExpression(id: newID, expression: words)))
+    partIDs?[bits] = newID
+    return newID
+  }
+
+  /// The declared expressions by the bits of their words. Nil until one is written in parts: only
+  /// then can two have the same words.
+  private var partIDs: [[UInt32]: Int32]?
 
   /// `node` with the canvas being drawn's size in place of each read of it: its
   /// `ComponentValue`s, which are pixels, over the scale where the reader wanted points.
@@ -1032,7 +1070,7 @@ package final class RemoteWriter {
       let minimum = Self.spacerMinimum(
         minLength: minLength, nearestStackAxisIsWidth: nearestStackAxisIsWidth,
         flexibleMembersInStack: flexibleMembersInStack, exactFrame: exactFrame,
-        weightedBoxPadding: axisIsWidth.map(weightedSpacerBoxPadding) ?? 0)
+        weightedBoxPadding: axisIsWidth.map(weightedSpacerBoxPadding) ?? BoxPadding())
       if minimum.width != nil || minimum.height != nil {
         pendingModifiers.append(.minimumSize(width: minimum.width, height: minimum.height))
       }
@@ -1050,15 +1088,27 @@ package final class RemoteWriter {
       self = length.constant.map { .points(Double($0)) } ?? .variable(length)
     }
 
-    var isZero: Bool { if case .points(0) = self { true } else { false } }
-
-    /// Numbers are added in `Double`: the sum is rounded once, when it is written.
-    func adding(_ padding: Double) -> RemoteFloat {
-      switch self {
-      case .points(let length): RemoteFloat(length + padding)
-      case .variable(let length): padding == 0 ? length : length + RemoteFloat(padding)
+    /// Nil for no minimum at all. Numbers are added in `Double` and rounded once.
+    func adding(_ padding: BoxPadding) -> RemoteFloat? {
+      switch (self, padding.variable) {
+      case (.points(0), nil): nil
+      case (.points(let length), nil): RemoteFloat(length + padding.points)
+      case (.points(let length), let variable?):
+        Self.sum(variable, points: length + padding.points)
+      case (.variable(let length), let variable):
+        Self.sum(variable.map { length + $0 } ?? length, points: padding.points)
       }
     }
+
+    private static func sum(_ length: RemoteFloat, points: Double) -> RemoteFloat {
+      points == 0 ? length : length + RemoteFloat(points)
+    }
+  }
+
+  /// The padding inside a box along one axis: its numbers, and what the host may change.
+  struct BoxPadding {
+    var points = 0.0
+    var variable: RemoteFloat?
   }
 
   /// A flexible spacer's minimum per axis, in points (`nil`: none). Only a stack's sole flexible
@@ -1070,31 +1120,34 @@ package final class RemoteWriter {
   ///   - nearestStackAxisIsWidth: Whether the nearest enclosing stack is a row; `nil` outside one.
   ///   - flexibleMembersInStack: How many children share that stack's leftover space.
   ///   - exactFrame: The axes an exact frame on the spacer fixes.
-  ///   - weightedBoxPadding: The constant padding, in points, inside a weighted spacer's box along
-  ///     its stack.
+  ///   - weightedBoxPadding: The padding inside a weighted spacer's box along its stack.
   static func spacerMinimum(
     minLength: SpacerMinLength, nearestStackAxisIsWidth: Bool?, flexibleMembersInStack: Int,
-    exactFrame: (width: Bool, height: Bool), weightedBoxPadding: Double
+    exactFrame: (width: Bool, height: Bool), weightedBoxPadding: BoxPadding
   ) -> (width: RemoteFloat?, height: RemoteFloat?) {
-    guard !minLength.isZero, flexibleMembersInStack <= 1 else { return (nil, nil) }
+    guard flexibleMembersInStack <= 1, let length = minLength.adding(weightedBoxPadding) else {
+      return (nil, nil)
+    }
 
-    let length = minLength.adding(weightedBoxPadding)
     let holdsOnWidth = nearestStackAxisIsWidth != false && !exactFrame.width
     let holdsOnHeight = nearestStackAxisIsWidth != true && !exactFrame.height
     return (width: holdsOnWidth ? length : nil, height: holdsOnHeight ? length : nil)
   }
 
-  /// The constant padding, in points, that a spacer weighted along a row (`axisIsWidth`) or a
-  /// column has inside its box on that axis: the caller's padding and the row's gap. A padding
-  /// computed at play time adds nothing.
-  private func weightedSpacerBoxPadding(axisIsWidth: Bool) -> Double {
-    let rowGap = pendingRowGap.map { Double($0 / displayScale) } ?? 0
-    return pendingModifiers.reduce(rowGap) { padding, modifier in
-      guard case .padding(let insets) = modifier else { return padding }
-
-      let edges = axisIsWidth ? [insets.leading, insets.trailing] : [insets.top, insets.bottom]
-      return edges.compactMap(\.constant).reduce(padding) { sum, edge in sum + Double(edge) }
+  /// The padding that a spacer weighted along a row (`axisIsWidth`) or a column has inside its box
+  /// on that axis: the caller's padding and the row's gap.
+  private func weightedSpacerBoxPadding(axisIsWidth: Bool) -> BoxPadding {
+    var padding = BoxPadding(points: pendingRowGap.map { Double($0 / displayScale) } ?? 0)
+    for case .padding(let insets) in pendingModifiers {
+      for edge in axisIsWidth ? [insets.leading, insets.trailing] : [insets.top, insets.bottom] {
+        if let points = edge.constant {
+          padding.points += Double(points)
+        } else {
+          padding.variable = padding.variable.map { $0 + edge } ?? edge
+        }
+      }
     }
+    return padding
   }
 
   /// Whether a stack of `kind` runs along the width: `nil` for anything but a row or column.
@@ -1493,9 +1546,12 @@ package final class RemoteWriter {
       let valueID: Int32
       switch value {
       case .none: (type, valueID) = (HostNamedAction.noneType, IdEncoding.noId)
-      case .float(let float): (type, valueID) = (HostNamedAction.floatType, try floatID(float))
+      case .float(let float):
+        try Self.refuseParts(of: float.node)
+        (type, valueID) = (HostNamedAction.floatType, try floatID(float))
       case .int(let int): (type, valueID) = (HostNamedAction.intType, try intID(int))
       case .string(let string):
+        try Self.refuseParts(of: string.node)
         (type, valueID) = (HostNamedAction.stringType, try stringID(string))
       }
       return .hostNamedAction(HostNamedAction(textId: nameID, type: type, valueId: valueID))
@@ -1549,9 +1605,12 @@ package final class RemoteWriter {
   /// (a variable, a system value) is wrapped in a one-word expression that reads it.
   func floatExpressionID(_ node: RemoteFloat.Node) throws(RemoteEncodingError) -> Int32 {
     switch node {
-    case .unary, .binary: return try floatID(node)
+    case .unary, .binary:
+      try Self.refuseParts(of: node)
+      return try floatID(node)
     default:
       if let id = floatReferenceExpressionIDs[node] { return id }
+      try Self.refuseParts(of: node)
       let word = Self.reference(try floatID(node))
       let id = newDataID()
       declare(.floatExpression(FloatExpression(id: id, expression: [word])))
@@ -1560,11 +1619,58 @@ package final class RemoteWriter {
     }
   }
 
+  /// Throws for an action's value that takes several expressions: a press evaluates at most the one
+  /// that the action names, so a part would hold an old value.
+  private static func refuseParts(of node: RemoteFloat.Node) throws(RemoteEncodingError) {
+    let terms = try wordCount(of: node)
+    guard terms <= WireLimits.maxExpressionSize else {
+      throw RemoteEncodingError.expressionTooLong(terms: terms, limit: WireLimits.maxExpressionSize)
+    }
+  }
+
+  private static func refuseParts(of node: RemoteInt.Node) throws(RemoteEncodingError) {
+    switch node {
+    case .constant, .variable, .state: break
+    case .floatView(let float): try refuseParts(of: float)
+    case .unary(_, let operand): try refuseParts(of: operand)
+    case .binary(_, let lhs, let rhs):
+      try refuseParts(of: lhs)
+      try refuseParts(of: rhs)
+    }
+  }
+
+  private static func refuseParts(of node: RemoteString.Node) throws(RemoteEncodingError) {
+    switch node {
+    case .constant, .variable, .state: break
+    case .number(let float, _, _, _): try refuseParts(of: float)
+    case .concatenation(let first, let second):
+      try refuseParts(of: first)
+      try refuseParts(of: second)
+    case .select(let condition, let ifTrue, let ifFalse):
+      try refuseParts(of: condition)
+      try refuseParts(of: ifTrue)
+      try refuseParts(of: ifFalse)
+    }
+  }
+
+  private static func wordCount(of node: RemoteFloat.Node) throws(RemoteEncodingError) -> Int {
+    switch node {
+    case .constant, .variable, .declared, .measured, .state: return 1
+    case .integerView(let integer):
+      try refuseParts(of: integer)
+      return 1
+    case .unary(_, let operand): return try wordCount(of: operand) + 1
+    case .binary(_, let lhs, let rhs):
+      return try wordCount(of: lhs) + wordCount(of: rhs) + 1
+    }
+  }
+
   private var floatReferenceExpressionIDs: [RemoteFloat.Node: Int32] = [:]
 
   /// The id of an `IntegerExpression` for `node`, as an action's source must be: a variable is
   /// wrapped in a one-word expression that reads it.
   private func intExpressionID(_ node: RemoteInt.Node) throws(RemoteEncodingError) -> Int32 {
+    try Self.refuseParts(of: node)
     switch node {
     case .unary, .binary: return try intID(node)
     default:

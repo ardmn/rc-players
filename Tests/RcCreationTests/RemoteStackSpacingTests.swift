@@ -11,6 +11,7 @@ import Testing
   /// (Apple, `Spacer.init(minLength:)`), 8 points in a rendered `HStack` on iOS 27.2 and macOS 27,
   /// and on both axes of a `ZStack { Spacer() }` measured on macOS 27.
   private static let swiftUISpacerMinLength: Float = 8
+  private static let retinaDisplayScale = 2.0
   /// An explicit minimum length unlike any SwiftUI default.
   private static let explicitLength: Float = 6
   /// An exact frame length below every minimum these tests use, as the SwiftUI probes' 4-pt frame.
@@ -50,11 +51,10 @@ import Testing
 
   @Test func aSpacerMinimumIsWrittenInDocumentPixels() throws {
     // A display scale other than 1, so points and pixels differ.
-    let retinaDisplayScale = 2.0
     let zStack = RemoteZStack { RemoteSpacer(minLength: Double(Self.explicitLength)) }
-    let pixels = Self.explicitLength * Float(retinaDisplayScale)
+    let pixels = Self.explicitLength * Float(Self.retinaDisplayScale)
 
-    let minimum = try spacerMinimum(zStack, displayScale: retinaDisplayScale)
+    let minimum = try spacerMinimum(zStack, displayScale: Self.retinaDisplayScale)
 
     #expect(minimum == (pixels, pixels))
   }
@@ -447,14 +447,6 @@ import Testing
     #expect(try writtenMinimums(row) == .init(widths: [Self.swiftUISpacerMinLength], heights: []))
   }
 
-  /// A padding the player computes has no length when the document is written.
-  @Test func aWeightedSpacerMinimumLeavesOutPlayTimePadding() throws {
-    let inset = RemoteVariable("inset", default: Double(Self.spacerPaddingLength))
-    let row = RemoteHStack { RemoteSpacer().padding(.horizontal, RemoteFloat(inset)) }
-
-    #expect(try writtenMinimums(row) == .init(widths: [Self.swiftUISpacerMinLength], heights: []))
-  }
-
   /// Outside a stack AndroidX adds a box's padding outside its minimum
   /// (`LayoutComponent.java:700` at eea249910d72), so the minimum is the spacer's own.
   @Test func aSpacerOutsideAStackLeavesOutItsPadding() throws {
@@ -481,7 +473,7 @@ import Testing
       let minimum = RemoteWriter.spacerMinimum(
         minLength: .points(Double(Self.explicitLength)),
         nearestStackAxisIsWidth: expectation.nearestStackAxisIsWidth, flexibleMembersInStack: 1,
-        exactFrame: expectation.exactFrame, weightedBoxPadding: 0)
+        exactFrame: expectation.exactFrame, weightedBoxPadding: .init())
 
       #expect(
         (minimum.width != nil, minimum.height != nil) == expectation.expected, "\(expectation)")
@@ -493,7 +485,7 @@ import Testing
   func aSpacerMinimumIsWrittenOnlyForItsStacksSoleFlexibleMember(stackAxisIsWidth: Bool) {
     let minimum = RemoteWriter.spacerMinimum(
       minLength: .points(Double(Self.explicitLength)), nearestStackAxisIsWidth: stackAxisIsWidth,
-      flexibleMembersInStack: 2, exactFrame: (false, false), weightedBoxPadding: 0)
+      flexibleMembersInStack: 2, exactFrame: (false, false), weightedBoxPadding: .init())
 
     #expect(minimum.width == nil && minimum.height == nil)
   }

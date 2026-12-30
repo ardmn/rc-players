@@ -32,6 +32,7 @@ enum LiveLengthReader: CaseIterable, Sendable {
   case row, rowOfThree, rowInRow, plainButtonInRow, rowWithFlexibleSpacer
   case spacerInRow, spacerInColumn, paddedSpacerInRow, paddedSpacerInColumn, linearGauge
   case horizontalPadding, verticalPadding, leadingPadding, topPadding, nilPadding
+  case spacersPaddingInRow, spacersPaddingInColumn
   case label, headlineLabel, symbolButton
   case horizontalDivider, verticalDivider
 
@@ -39,6 +40,7 @@ enum LiveLengthReader: CaseIterable, Sendable {
 
   /// The constant padding around a spacer.
   private static let spacersPadding = 5.0
+  private static let spacersLeastLength = 7.0
   private static let squareSide = 10.0
   /// `RemoteFont.body` and `.headline` (Apple HIG, Typography) times the system's 1.2.
   private static let symbolSide = 17 * 1.2
@@ -50,7 +52,8 @@ enum LiveLengthReader: CaseIterable, Sendable {
     case .row, .rowOfThree, .rowInRow, .plainButtonInRow, .rowWithFlexibleSpacer, .spacerInRow,
       .spacerInColumn, .paddedSpacerInRow, .paddedSpacerInColumn, .linearGauge:
       .stackSpacing
-    case .horizontalPadding, .verticalPadding, .leadingPadding, .topPadding, .nilPadding:
+    case .horizontalPadding, .verticalPadding, .leadingPadding, .topPadding, .nilPadding,
+      .spacersPaddingInRow, .spacersPaddingInColumn:
       .defaultPadding
     case .label, .headlineLabel, .symbolButton: .labelIconSpacing
     case .horizontalDivider, .verticalDivider: .dividerThickness
@@ -61,7 +64,7 @@ enum LiveLengthReader: CaseIterable, Sendable {
   var axis: PlayedLengths.Axis {
     switch self {
     case .spacerInColumn, .paddedSpacerInColumn, .verticalPadding, .topPadding,
-      .horizontalDivider:
+      .spacersPaddingInColumn, .horizontalDivider:
       .vertical
     default: .horizontal
     }
@@ -115,6 +118,22 @@ enum LiveLengthReader: CaseIterable, Sendable {
     case .leadingPadding: AnyRemoteView(square.padding(.leading))
     case .topPadding: AnyRemoteView(square.padding(.top))
     case .nilPadding: AnyRemoteView(square.padding(.horizontal, nil))
+    case .spacersPaddingInRow:
+      AnyRemoteView(
+        RemoteHStack(spacing: 0) {
+          square
+          RemoteSpacer(minLength: Self.spacersLeastLength).padding()
+            .padding(.leading, RemoteFloat(Self.spacersPadding))
+          square
+        })
+    case .spacersPaddingInColumn:
+      AnyRemoteView(
+        RemoteVStack {
+          square
+          RemoteSpacer(minLength: Self.spacersLeastLength).padding()
+            .padding(.top, RemoteFloat(Self.spacersPadding))
+          square
+        })
     case .label: SpacingReader.label.view
     case .headlineLabel: SpacingReader.headlineLabel.view
     case .symbolButton: SpacingReader.symbolButton.view
@@ -133,6 +152,10 @@ enum LiveLengthReader: CaseIterable, Sendable {
       PlayedLengths(empty: [0, length, length, 0], painted: [side, side, side])
     case .paddedSpacerInRow, .paddedSpacerInColumn:
       PlayedLengths(empty: [0, length + Self.spacersPadding, 0], painted: [side, side])
+    case .spacersPaddingInRow, .spacersPaddingInColumn:
+      PlayedLengths(
+        empty: [0, Self.spacersPadding + length + Self.spacersLeastLength + length, 0],
+        painted: [side, side])
     case .linearGauge:
       PlayedLengths(empty: [0, length, 0], painted: [Self.textLength, Self.textLength])
     case .horizontalPadding, .verticalPadding, .nilPadding:

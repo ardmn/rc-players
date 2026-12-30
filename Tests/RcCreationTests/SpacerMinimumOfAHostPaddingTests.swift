@@ -1,0 +1,121 @@
+import RcCreation
+import RcNativePlayerCore
+import RcWireOperations
+import Testing
+
+/// A flexible spacer in a row is at least its least length plus the padding inside it, also while
+/// the host changes that padding.
+@Suite struct SpacerMinimumOfAHostPaddingTests {
+  /// SwiftUI's least length of a `Spacer()`.
+  private static let swiftUIMinLength: Double = 8
+  private static let retinaDisplayScale: Double = 2
+  private static let scales = [1, retinaDisplayScale]
+  private static let startPadding: Double = 2
+  private static let paddingName = "inset"
+  private static let hostPadding = RemoteFloat(
+    RemoteVariable(paddingName, default: startPadding))
+
+  @Test(arguments: [0, swiftUIMinLength], scales)
+  func theMinimumFollowsThePadding(minLength: Double, displayScale: Double) throws {
+    let spacer = RemoteSpacer(minLength: minLength).padding(.horizontal, Self.hostPadding)
+
+    try expectMinimum(of: spacer, displayScale: displayScale) { minLength + 2 * $0 }
+  }
+
+  /// One padding fits the 32 words of an expression (`Limits.java:66`), both sides do not.
+  @Test(arguments: scales)
+  func theMinimumFollowsAPaddingThatIsALongExpression(displayScale: Double) throws {
+    let additions = 7
+    let padding = (0..<additions).reduce(Self.hostPadding) { sum, _ in sum + 1 }
+    let spacer = RemoteSpacer(minLength: Self.swiftUIMinLength).padding(.horizontal, padding)
+
+    try expectMinimum(of: spacer, displayScale: displayScale) {
+      Self.swiftUIMinLength + 2 * ($0 + Double(additions))
+    }
+  }
+
+  @Test(arguments: scales)
+  func theMinimumFollowsManyPaddings(displayScale: Double) throws {
+    let padding = Self.hostPadding
+    let spacer = RemoteSpacer(minLength: Self.swiftUIMinLength)
+      .padding(padding).padding(padding).padding(padding).padding(padding).padding(padding)
+      .padding(padding).padding(padding).padding(padding).padding(padding)
+    let paddings = 9
+
+    try expectMinimum(of: spacer, displayScale: displayScale) {
+      Self.swiftUIMinLength + Double(2 * paddings) * $0
+    }
+  }
+
+  /// The theme's gap is the least length of a spacer that names none.
+  @Test func theMinimumFollowsALongGapOfTheTheme() throws {
+    let additions = 15
+    let gap = (0..<additions).reduce(Self.hostPadding) { sum, _ in sum + 1 }
+    let sidePadding: Double = 3
+    let spacer = RemoteSpacer().padding(.horizontal, RemoteFloat(sidePadding))
+      .environment(\.baseTheme.stackSpacing, gap)
+
+    try expectMinimum(of: spacer, displayScale: 1) {
+      $0 + Double(additions) + 2 * sidePadding
+    }
+  }
+
+  /// An exact width leaves no minimum to write: the one expression is the padding in pixels.
+  @Test func aSpacerWithAnExactWidthWritesOnlyItsPadding() throws {
+    let framed = RemoteSpacer().padding(.horizontal, Self.hostPadding + 1).frame(width: 100)
+    let document = Self.document(framed, displayScale: Self.retinaDisplayScale)
+
+    let expressions = try WireDocument.load(from: document.encode()).operations.filter {
+      if case .floatExpression = $0 { true } else { false }
+    }
+
+    #expect(expressions.count == 1)
+  }
+
+  /// `0` and `-0` are one variable, declared with the default that the document reads first: the
+  /// padding's top is written before its trailing edge.
+  @Test func theFirstReadOfAVariableGivesItsDefault() throws {
+    func read(_ defaultValue: Double) -> RemoteFloat {
+      RemoteFloat(RemoteVariable(Self.paddingName, default: defaultValue))
+    }
+    let spacer = RemoteSpacer().padding(RemoteEdgeInsets(top: read(0), trailing: read(-0.0)))
+
+    let operations = try WireDocument.load(from: Self.document(spacer, displayScale: 1).encode())
+      .operations
+    let defaults = operations.compactMap { operation -> Float? in
+      if case .floatConstant(let constant) = operation { constant.value } else { nil }
+    }
+
+    #expect(defaults.map(\.sign) == [.plus])
+  }
+
+  private static func document(_ spacer: some RemoteView, displayScale: Double) -> RemoteDocument {
+    RemoteDocument(width: 100, height: 100, displayScale: displayScale) {
+      RemoteHStack { spacer }
+    }
+  }
+
+  /// Plays `spacer`, then lets the host double the padding.
+  private func expectMinimum(
+    of spacer: some RemoteView, displayScale: Double,
+    sourceLocation: SourceLocation = #_sourceLocation, isPoints points: (Double) -> Double
+  ) throws {
+    let session = try NativeSwiftDocumentSession.open(
+      data: Self.document(spacer, displayScale: displayScale).encodedData())
+
+    for padding in [Self.startPadding, 2 * Self.startPadding] {
+      #expect(session.setFloat(Float(padding), for: Self.paddingName))
+      let row = try #require(Self.shownChildren(of: try session.snapshot().root).first)
+      let played = try #require(Self.shownChildren(of: row).first)
+
+      #expect(
+        played.minimumWidth == Float(points(padding) * displayScale),
+        "a padding of \(padding)", sourceLocation: sourceLocation)
+    }
+  }
+
+  /// The children of `node`, past the player's own `content` node.
+  private static func shownChildren(of node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
+    node.children.flatMap { $0.kind == .content ? $0.children : [$0] }
+  }
+}
