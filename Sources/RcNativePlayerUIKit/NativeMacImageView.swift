@@ -63,7 +63,7 @@
         // Quartz takes longer for a picture that ends between two pixels.
         let corner = context.convertToDeviceSpace(start)
         start = context.convertToUserSpace(CGPoint(x: corner.x.rounded(), y: corner.y.rounded()))
-        cut = context.convertToUserSpace(pixels)
+        cut = context.convertToUserSpace(pixels.insetBy(dx: Self.sliver, dy: Self.sliver))
       }
       context.setShouldAntialias(isPainted && isTurned)
       cut.clip()
@@ -168,6 +168,10 @@
 
     /// The sine of quarter turns, which are a last digit away from whole numbers, is below it.
     private static let leastTurn: CGFloat = 1e-6
+
+    /// Of a pixel. A cut that is not smooth paints each pixel it touches, so the last digits of its
+    /// edge must not reach the next one.
+    private static let sliver: CGFloat = 0.001
 
     private static func nearestPixels(to rect: CGRect) -> CGRect {
       let (minX, minY) = (rect.minX.rounded(), rect.minY.rounded())
