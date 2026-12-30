@@ -171,7 +171,7 @@
     private var onEvent: (RemoteComposeNativePlayerEvent) -> Void = { _ in }
     private var onDiagnostics: (RemoteComposeNativePlayerDiagnostics) -> Void = { _ in }
 
-    public override var isFlipped: Bool { true }
+    public nonisolated override var isFlipped: Bool { true }
 
     func updateHandlers(
       onEvent: @escaping (RemoteComposeNativePlayerEvent) -> Void,

@@ -1,6 +1,7 @@
 package ee.schimke.composeai.rccreation.common
 
 import ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation
+import ee.schimke.composeai.rcplayer.protocol.RcOperation
 
 /**
  * Platform-neutral write surface consumed by the typed Creation Compose document program.
@@ -155,6 +156,19 @@ public interface RemoteWriter {
   public fun extensionOperation(
     operation: RcExtensionOperation,
     reads: Set<Int> = emptySet(),
+  ): Unit = throw UnsupportedOperationException("This writer writes no vendor's operations")
+
+  /**
+   * LOCAL PATCH (rc-players): as [extensionOperation], with a [fallback]: operations of the
+   * document's own, for a player that leaves [operation] out to run in its place. They may declare
+   * the ids [operation] does. [reads] are the ids that either reads.
+   *
+   * A profile that has no `Skip` can't hold both, and gets [operation] alone.
+   */
+  public fun extensionOperation(
+    operation: RcExtensionOperation,
+    reads: Set<Int>,
+    fallback: List<RcOperation>,
   ): Unit = throw UnsupportedOperationException("This writer writes no vendor's operations")
 
   /**

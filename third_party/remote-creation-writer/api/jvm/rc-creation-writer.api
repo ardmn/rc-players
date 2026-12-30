@@ -1149,6 +1149,7 @@ public final class ee/schimke/composeai/rccreation/common/RemoteDocumentWriter :
 	public fun endStateLayout ()V
 	public fun endTextComponent ()V
 	public fun extensionOperation (Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Ljava/util/Set;)V
+	public fun extensionOperation (Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Ljava/util/Set;Ljava/util/List;)V
 	public fun floatExpression ([F)F
 	public fun floatExpression ([F[F)F
 	public final fun getAtPartBoundary ()Z
@@ -1421,6 +1422,20 @@ public final class ee/schimke/composeai/rccreation/common/RemoteModifierOperatio
 public final class ee/schimke/composeai/rccreation/common/RemoteModifierOperation$DrawContent : ee/schimke/composeai/rccreation/common/RemoteModifierOperation {
 	public static final field INSTANCE Lee/schimke/composeai/rccreation/common/RemoteModifierOperation$DrawContent;
 	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rccreation/common/RemoteModifierOperation$Extension : ee/schimke/composeai/rccreation/common/RemoteModifierOperation {
+	public fun <init> (Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Ljava/util/Set;)V
+	public synthetic fun <init> (Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Ljava/util/Set;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;
+	public final fun component2 ()Ljava/util/Set;
+	public final fun copy (Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Ljava/util/Set;)Lee/schimke/composeai/rccreation/common/RemoteModifierOperation$Extension;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rccreation/common/RemoteModifierOperation$Extension;Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Ljava/util/Set;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/common/RemoteModifierOperation$Extension;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getOperation ()Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;
+	public final fun getReads ()Ljava/util/Set;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -1847,6 +1862,7 @@ public abstract interface class ee/schimke/composeai/rccreation/common/RemoteWri
 	public abstract fun endStateLayout ()V
 	public abstract fun endTextComponent ()V
 	public fun extensionOperation (Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Ljava/util/Set;)V
+	public fun extensionOperation (Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Ljava/util/Set;Ljava/util/List;)V
 	public static synthetic fun extensionOperation$default (Lee/schimke/composeai/rccreation/common/RemoteWriter;Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Ljava/util/Set;ILjava/lang/Object;)V
 	public abstract fun floatExpression ([F)F
 	public abstract fun floatExpression ([F[F)F
@@ -1945,6 +1961,7 @@ public final class ee/schimke/composeai/rccreation/common/RemoteWriter$DefaultIm
 	public static fun endExtension (Lee/schimke/composeai/rccreation/common/RemoteWriter;)V
 	public static fun endGlobal (Lee/schimke/composeai/rccreation/common/RemoteWriter;)V
 	public static fun extensionOperation (Lee/schimke/composeai/rccreation/common/RemoteWriter;Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Ljava/util/Set;)V
+	public static fun extensionOperation (Lee/schimke/composeai/rccreation/common/RemoteWriter;Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Ljava/util/Set;Ljava/util/List;)V
 	public static synthetic fun extensionOperation$default (Lee/schimke/composeai/rccreation/common/RemoteWriter;Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Ljava/util/Set;ILjava/lang/Object;)V
 	public static fun getBuffer (Lee/schimke/composeai/rccreation/common/RemoteWriter;)Lee/schimke/composeai/rccreation/common/RemoteWriter;
 	public static fun getOpenExtensions (Lee/schimke/composeai/rccreation/common/RemoteWriter;)I

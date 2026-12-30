@@ -2014,6 +2014,9 @@ private constructor(
       is RcColorTheme -> applyColorTheme(operation, requestedTheme)
       is RcColorExpression -> applyColorExpression(operation)
       is RcColorAttribute -> applyColorAttribute(operation)
+      // A field of a time, or how far off it is: a text in the layout reads it as it reads any
+      // other value, so leaving it to the draw pass showed that text without it.
+      is RcTimeAttribute -> applyTimeAttribute(operation)
       // An image's width or height declared outside the canvas that draws it (a writer that puts
       // declarations ahead of the layout does that) is read by that canvas's draws, whose own pass
       // never reaches this operation: without it `drawBitmap(image, 0, 0, image.width, …)` drew a
