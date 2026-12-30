@@ -284,18 +284,45 @@ final class NativeSwiftFloatAnimationRuntime {
     wrap = other.wrap
     directionalSnap = other.directionalSnap
     initialValue = other.initialValue
-    targetValue = other.targetValue
-    lastTarget = other.lastTarget
-    lastChange = other.lastChange
     springStiffness = other.springStiffness
     springDamping = other.springDamping
     springStopThreshold = other.springStopThreshold
     springBoundaryMode = other.springBoundaryMode
-    springTarget = other.springTarget
-    springPosition = other.springPosition
-    springVelocity = other.springVelocity
-    springLastTime = other.springLastTime
-    springHasMoved = other.springHasMoved
+    motion = other.motion
+  }
+
+  /// Where the animation is between its values, without what the document declares of it.
+  struct Motion: Sendable {
+    fileprivate let initialValue: Float
+    fileprivate let targetValue: Float
+    fileprivate let lastTarget: Float
+    fileprivate let lastChange: Float
+    fileprivate let springTarget: Double
+    fileprivate let springPosition: Double
+    fileprivate let springVelocity: Double
+    fileprivate let springLastTime: Float
+    fileprivate let springHasMoved: Bool
+  }
+
+  var motion: Motion {
+    get {
+      Motion(
+        initialValue: initialValue, targetValue: targetValue, lastTarget: lastTarget,
+        lastChange: lastChange, springTarget: springTarget, springPosition: springPosition,
+        springVelocity: springVelocity, springLastTime: springLastTime,
+        springHasMoved: springHasMoved)
+    }
+    set {
+      initialValue = newValue.initialValue
+      targetValue = newValue.targetValue
+      lastTarget = newValue.lastTarget
+      lastChange = newValue.lastChange
+      springTarget = newValue.springTarget
+      springPosition = newValue.springPosition
+      springVelocity = newValue.springVelocity
+      springLastTime = newValue.springLastTime
+      springHasMoved = newValue.springHasMoved
+    }
   }
 
   func detachedCopy() -> NativeSwiftFloatAnimationRuntime {

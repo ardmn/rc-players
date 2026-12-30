@@ -11,6 +11,8 @@ public struct NativeSwiftNamedFloatCheckpoint: Sendable {
   let isClaimed: Bool
   let wasWritten: Bool
   let settle: NativeSwiftScrollSettle?
+  /// By the id of the expression. The write may give an animation another target.
+  let animations: [Int: NativeSwiftFloatAnimationRuntime.Motion]
 }
 
 // A host's writes by name, and carrying them into a new session.
@@ -158,8 +160,9 @@ extension NativeSwiftDocumentSession {
       integer: integers[variableID],
       isOverridden: overriddenFloats.contains(variableID),
       isClaimed: claimedSystemIDs.contains(variableID),
-      wasWritten: writtenFloatIDs.contains(variableID), settle: scrollSettles.settle(of: variableID)
-    )
+      wasWritten: writtenFloatIDs.contains(variableID),
+      settle: scrollSettles.settle(of: variableID),
+      animations: floatAnimationRuntimes.mapValues(\.motion))
   }
 
   @_spi(RemoteComposeController)
@@ -189,6 +192,14 @@ extension NativeSwiftDocumentSession {
       scrollSettles.start(settle: settle, of: variableID)
     } else {
       scrollSettles.end(of: variableID)
+    }
+    for (expressionID, animation) in floatAnimationRuntimes {
+      if let motion = previous.animations[expressionID] {
+        animation.motion = motion
+      } else {
+        // It began with the write that is taken back.
+        floatAnimationRuntimes[expressionID] = nil
+      }
     }
     invalidateResolution()
   }

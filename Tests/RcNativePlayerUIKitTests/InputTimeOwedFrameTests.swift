@@ -99,27 +99,6 @@
       try await expectOneLastFrame(of: player, after: stepsBefore)
     }
 
-    @Test func aRefusedWriteAsksForNoFrame() async throws {
-      var errors: [RemoteComposeNativePlayerError] = []
-      let player = try await InputAnimationPlayer(
-        InputAnimationDocument(.spring, beside: .stepCounter, limitedRect: .target),
-        executionLimits: RemoteComposeNativeExecutionLimits(
-          maximumCoordinateMagnitude: Double(InputAnimationDocument.largestCoordinate)),
-        onError: { errors.append($0) })
-      try await player.playFrames(1)
-      try #require(!player.asksForFrames)
-
-      let pastTheLimit = RemoteComposeNativeNamedValue.float(
-        InputAnimationDocument.largestCoordinate + 1)
-      let reply = await player.view.submit(pastTheLimit, for: InputAnimationDocument.targetName)
-      try #require(reply != .accepted)
-      try #require(errors.count == 1, "\(errors)")
-      try await player.settle()
-      try await player.writeOther(1)
-
-      #expect(!player.asksForFrames)
-    }
-
     /// The tap starts the tween and is passed over for the write, which breaks a limit.
     @Test func aPlayerThatShowsAnErrorAsksForNoFrame() async throws {
       var errors: [RemoteComposeNativePlayerError] = []

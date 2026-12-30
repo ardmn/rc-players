@@ -124,7 +124,7 @@ extension NativeSwiftDocumentSession {
         }
       case .floatExpression(let targetID, let expressionID):
         // The target of the id's last declared expression, not the number its animation shows
-        // (`CoreDocument.java:705-711`).
+        // (`CoreDocument.java:716-723`).
         guard let expression = document.floatExpressions[expressionID] else { continue }
         overrideFloat(targetID, try evaluatedFloat(expression, resolveAnimatedValues: false))
       case .integerValue(let targetID, let value):
