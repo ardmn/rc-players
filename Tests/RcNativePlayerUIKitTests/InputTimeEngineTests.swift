@@ -150,7 +150,8 @@ import Testing
   /// The wall clock `seconds` after the document's load.
   private func wallClock(after seconds: TimeInterval) -> NativeSwiftWallClock {
     NativeSwiftWallClock(
-      epochMillis: InputTimeReadoutDocument.loadMillis + Int64((seconds * 1000).rounded()))
+      epochMillis: InputTimeReadoutDocument.loadMillis
+        + Int64((seconds * InputTimeReadoutDocument.millisPerSecond).rounded()))
   }
 
   /// The instant is fixed, so it stays as far from the load (`TimeAttribute.java:314`).
@@ -214,8 +215,9 @@ import Testing
     let written = timeline.inputTime(at: openedAt + writtenAfter, isShown: true)
     _ = try await engine.apply(writeTarget(InputAnimationDocument.target), at: written)
 
-    for tenth in 1...10 {
-      let elapsed = Double(tenth) / 10
+    let steps = 10
+    for step in 1...steps {
+      let elapsed = Double(step) / Double(steps)
       let seconds = timeline.advance(
         to: firstFrameSeconds + elapsed, at: openedAt + writtenAfter + elapsed)
       let frame = try await engine.frame(at: seconds, wallClock: nil)
