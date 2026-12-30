@@ -99,7 +99,8 @@ import Testing
     var timeline = NativeAnimationTimeline()
     timeline.reset(at: Self.startedAt, active: true)
 
-    let times = [Self.leftAt, Self.halfSecondIn].map { timeline.documentTime(at: $0, isShown: true) }
+    let clockReadings = [Self.leftAt, Self.halfSecondIn]
+    let times = clockReadings.map { timeline.documentTime(at: $0, isShown: true) }
 
     #expect(times == [1, 1])
   }
