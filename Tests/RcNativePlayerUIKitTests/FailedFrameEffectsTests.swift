@@ -18,7 +18,7 @@ import Testing
   /// A text of this size is refused.
   static let refusedSize: Float = 0
   /// As the length of a tone, in seconds, it stays below the longest one that is played.
-  private static let shownSize: Float = 1
+  static let shownSize: Float = 1
 
   /// What every frame of the document plays.
   enum FrameEffect: Sendable {

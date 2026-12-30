@@ -18,7 +18,7 @@ extension NativeSwiftDocumentSession {
   /// Ends the settle of `id` for a float write of `value`, which AndroidX's `overrideFloat` makes
   /// an override, and `apply` adopts, only when it changes the value the id holds.
   func endSettleOnFloatOverride(of id: Int, value: Float?) {
-    if value != floats[id] { scrollSettles.end(of: id) }
+    if scrollSettles.isSettling, value != floats[id] { scrollSettles.end(of: id) }
   }
 
   /// Both numeric views of a float write, without ending a settle: the settle's own writes.

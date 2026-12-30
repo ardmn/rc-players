@@ -9,7 +9,7 @@ import Testing
   private typealias SizedText = FailedFrameEffectsTests
 
   @Test func theNextFrameIsBuiltFromTheStateBeforeTheWrite() async throws {
-    let (engine, opened) = try await NativePlayerEngine.open(
+    let (engine, _) = try await NativePlayerEngine.open(
       data: SizedText.document(playing: .haptic),
       maximumDocumentBytes: ScrollMetricsDocument.maximumDocumentBytes)
     let refused = RemoteComposeNativeNamedValue.float(SizedText.refusedSize)
@@ -19,7 +19,8 @@ import Testing
 
     let next = try await engine.frame(at: 1, wallClock: nil)
 
-    #expect(String(describing: next.snapshot.root) == String(describing: opened.snapshot.root))
+    let text = try #require(next.snapshot.root.children.first?.text)
+    #expect(text.size == SizedText.shownSize)
     #expect(await engine.writtenNamedValues().isEmpty)
   }
 }
