@@ -18,6 +18,8 @@
     case denseBitmap
     case pdf
 
+    /// Those that need no Metal.
+    static let files: [ImageDrawingOutput] = [.bitmap, .denseBitmap, .pdf]
     /// Those with one pixel a point.
     static let ofOneDensity: [ImageDrawingOutput] = [.layer, .bitmap, .pdf]
 
@@ -136,8 +138,10 @@
 
     let view: NSView = FlippedView()
     let imageView: NativeMacImageView
+    private var bitmap: BitmapSize
 
     init(_ content: Content) throws {
+      bitmap = content.bitmap
       imageView = NativeMacImageView(
         image: try Self.image(content.bitmap), draw: Self.command(content.scale),
         alpha: content.alpha)
@@ -146,10 +150,12 @@
       imageView.place(in: content.box)
     }
 
+    /// The view keeps its image until the bitmap changes: a new one would be drawn in any case.
     func show(_ content: Content) throws {
-      imageView.update(
-        image: try Self.image(content.bitmap), draw: Self.command(content.scale),
-        alpha: content.alpha)
+      let image =
+        content.bitmap == bitmap ? imageView.image : try Self.image(content.bitmap)
+      bitmap = content.bitmap
+      imageView.update(image: image, draw: Self.command(content.scale), alpha: content.alpha)
       imageView.place(in: content.box)
     }
 

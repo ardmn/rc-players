@@ -209,6 +209,7 @@ import Testing
 
     #expect(try image.difference(from: Self.unsmoothedPage(whole, on: scale)) == nil)
     #expect(try image.difference(from: Self.unsmoothedPage(half, on: scale)) != nil)
+    #expect(try image.differenceOnWholePixels(from: Self.unsmoothedPage(half, on: scale)) != nil)
   }
 
   /// `place` with every pixel that `shown` touches painted whole.

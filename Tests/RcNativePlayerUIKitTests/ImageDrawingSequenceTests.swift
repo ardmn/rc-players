@@ -62,14 +62,17 @@
       of outputs: [ImageDrawingOutput], in page: ImageViewPage, from content: ImageViewPage.Content
     ) throws -> [String] {
       try outputs.compactMap { output in
-        let difference = try output.pixels(of: page.view).difference(
-          from: [content.place(pixelsPerPoint: output.pixelsPerPoint)], alpha: content.alpha
-        ).map { "\(output.testDescription): \($0)" }
-        guard output == .pdf, content.alpha < 1 else { return difference }
-        withKnownIssue("AppKit draws a view into a PDF without its alpha.") {
-          #expect(difference == nil)
+        let pixels = try output.pixels(of: page.view)
+        func difference(alpha: Float) -> String? {
+          pixels.difference(
+            from: [content.place(pixelsPerPoint: output.pixelsPerPoint)], alpha: alpha
+          ).map { "\(output.testDescription): \($0)" }
         }
-        return nil
+        guard output == .pdf, content.alpha < 1 else { return difference(alpha: content.alpha) }
+        withKnownIssue("AppKit draws a view into a PDF without its alpha.") {
+          #expect(difference(alpha: content.alpha) == nil)
+        }
+        return difference(alpha: 1)
       }
     }
   }

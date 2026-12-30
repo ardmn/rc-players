@@ -6,13 +6,15 @@
 
   /// Every scale type with every kind of picture and of box, in everything a view is drawn into.
   @MainActor @Suite(.serialized) struct ImageDrawingSpaceTests {
-    @Test(arguments: Scene.all)
-    func everyOutputHasThePictureOnAndroidXsPixels(scene: Scene) throws {
+    @Test(arguments: Scene.all, [ImageDrawingOutput.files, [.layer]])
+    func everyOutputHasThePictureOnAndroidXsPixels(
+      scene: Scene, outputs: [ImageDrawingOutput]
+    ) throws {
       let player = try NativeAppKitWindowController.makeView(
         data: ImagePlacementDocument.data(scene.image))
 
       let differences = try PlacementWindow.showing(player) {
-        try ImageDrawingOutput.allCases.compactMap { output in
+        try outputs.compactMap { output in
           let place = scene.place(pixelsPerPoint: output.pixelsPerPoint)
           return try Self.difference(of: output.pixels(of: player), from: place)
             .map { "\(output.testDescription): \($0)" }

@@ -37,7 +37,8 @@
       let player = try NativeAppKitWindowController.makeView(
         data: ImagePlacementDocument.data(image))
 
-      let painted = try PlacementWindow.pixels(of: player, on: image.page(), edgeSmoothing: .once)
+      let painted = try PlacementWindow.pixels(
+        of: player, on: image.page(), edgeSmoothing: image.scale == .crop ? .once : .none)
 
       let difference = try image.differenceOnWholePixels(from: painted)
       #expect(difference == nil)
