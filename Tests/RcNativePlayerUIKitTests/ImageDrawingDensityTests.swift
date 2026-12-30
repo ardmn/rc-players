@@ -30,25 +30,28 @@
 
     @Test(arguments: Turn.allCases, [CGFloat(0), 44, 90])
     func aTurnedParentShowsTheWholeLine(turn: Turn, degrees: CGFloat) throws {
-      let line = Scene(.line, .fit, in: CGRect(x: 30, y: 30, width: 100, height: 100))
-      let page = try ImageViewPage(line.content)
+      for line in Scene.lines {
+        let page = try ImageViewPage(line.content)
 
-      let areas = try PlacementWindow.showing(turn.root(turning: page.view, by: degrees)) {
-        try Self.densitiesOfTurnedParents.map { density in
-          (density, try DensityDrawing(of: page.view.superview, density: density).paintedArea)
+        let areas = try PlacementWindow.showing(turn.root(turning: page.view, by: degrees)) {
+          try Self.densitiesOfTurnedParents.map { density in
+            (density, try DensityDrawing(of: page.view.superview, density: density).paintedArea)
+          }
         }
-      }
 
-      for (density, area) in areas {
-        let expected = line.place(density: density).picture
-        #expect(Self.areas(around: expected).contains(area), "\(density) pixels a point")
+        for (density, area) in areas {
+          let expected = Self.areas(around: line.place(density: density).picture)
+          #expect(expected.contains(area), "\(line.scale), \(density) pixels a point")
+        }
       }
     }
 
-    @Test(arguments: Scene.croppedInAZoomedParent, ZoomedParent.allCases)
-    func aCropDrawnZoomedOutFillsItsBoxAtFullSize(scene: Scene, parent: ZoomedParent) throws {
-      for output in [ImageDrawingOutput.layer, .bitmap] {
-        for scale in [CGFloat(0.25), 0.5] {
+    @Test(arguments: ZoomedParent.allCases, [ImageDrawingOutput.layer, .bitmap])
+    func aCropDrawnZoomedOutFillsItsBoxAtFullSize(
+      parent: ZoomedParent, output: ImageDrawingOutput
+    ) throws {
+      for scene in Scene.croppedInAZoomedParent {
+        for scale in Self.densities.prefix(2) {
           let root = parent.root(around: try ImageViewPage(scene.content).view)
 
           let (zoomedOut, atFullSize) = try PlacementWindow.showing(root) {
@@ -58,7 +61,7 @@
             return (zoomedOut, try output.pixels(of: root))
           }
 
-          let row = Comment("\(output.testDescription), zoomed to \(scale)")
+          let row = Comment("\(scene.testDescription), zoomed to \(scale)")
           #expect(zoomedOut.paintedBounds(pixelsPerPoint: 1) != nil, row)
           #expect(atFullSize.paintedBounds(pixelsPerPoint: 1) == scene.box, row)
           #expect(Self.difference(of: atFullSize, from: scene.place(density: 1)) == nil, row)
@@ -71,7 +74,7 @@
 
   extension ImageDrawingDensityTests {
     private static let densities: [CGFloat] = [0.25, 0.5, 0.75, 1.25, 1.5, 2.5]
-    private static let densitiesOfTurnedParents: [CGFloat] = [0.5, 1, 1.5, 2.5]
+    private static let densitiesOfTurnedParents: [CGFloat] = [0.5, 1, 1.5, 2, 2.5]
     /// A place is cut to whole pixels. Below density 1 a pixel is also more than a point.
     private static let pixelOfTheCut: CGFloat = 1
 
@@ -103,7 +106,7 @@
       return part.wrong == 0 ? nil : "wrong part of the picture: \(part.wrong) px"
     }
 
-    /// Half a pixel more or less along the edge, which crosses pixels, but never under half of it.
+    /// Half a pixel more or less along the edge, and half of the area at least.
     private static func areas(around picture: CGRect) -> ClosedRange<CGFloat> {
       let area = picture.width * picture.height
       let halfAPixelAlongTheEdge = picture.width + picture.height
@@ -200,6 +203,10 @@
       static let ofCutPictures = [
         Scene(.landscape, .crop, in: .square), Scene(.odd, .none, in: .small),
       ]
+
+      static let lines = [ImageScale.none, .inside, .fixedScale, .fit].map {
+        Scene(.line, $0, in: CGRect(x: 30, y: 30, width: 100, height: 100))
+      }
 
       static let croppedInAZoomedParent = [BitmapSize(width: 160, height: 160), .landscape].map {
         Scene($0, .crop, in: CGRect(x: 10, y: 10, width: 80, height: 80))

@@ -72,24 +72,33 @@
 
       draw(view, in: context)
 
-      // The picture is as high as the view: in the first and the last row a share `s` of a pixel is
-      // painted as `s * s`, at most a quarter less.
-      let mostLostInTwoRows = 2 * box.width / 4
-      let lost = try box.width * box.height - paintedArea(of: context)
-      #expect(0...mostLostInTwoRows ~= lost)
+      // Where the picture and the view end in one pixel, a share `s` of it is painted as `s * s`.
+      let shareOfTheLastPixel = 1 - shareOfTheFirstPixel
+      let expected = [shareOfTheLastPixel, 1, shareOfTheFirstPixel].map { $0 * $0 * box.width }
+      let rows = try paintedRows(of: context).filter { $0 > 0 }
+      try #require(rows.count == Int(box.height) + 1)
+      let alphaRounding = box.width / 100
+      for (row, share) in zip([rows[0], rows[1], rows[rows.count - 1]], expected) {
+        #expect(abs(row - share) <= alphaRounding)
+      }
     }
 
     /// In pixels; one that is half transparent counts as a half.
     private func paintedArea(of context: CGContext) throws -> CGFloat {
+      try paintedRows(of: context).reduce(0, +)
+    }
+
+    /// The painted area of each row of pixels, from the top.
+    private func paintedRows(of context: CGContext) throws -> [CGFloat] {
       let bytesPerPixel = context.bitsPerPixel / context.bitsPerComponent
       let alphaOffset = bytesPerPixel - 1
       let bytes = try #require(context.data).assumingMemoryBound(to: UInt8.self)
-      let alphas = (0..<context.height).flatMap { row in
-        (0..<context.width).map { column in
-          bytes[row * context.bytesPerRow + column * bytesPerPixel + alphaOffset]
+      return (0..<context.height).map { row in
+        (0..<context.width).reduce(0) { area, column in
+          let alpha = bytes[row * context.bytesPerRow + column * bytesPerPixel + alphaOffset]
+          return area + CGFloat(alpha) / CGFloat(UInt8.max)
         }
       }
-      return alphas.reduce(0) { $0 + CGFloat($1) } / CGFloat(UInt8.max)
     }
 
     /// In pixels, of which a point has `scales` along each axis.
