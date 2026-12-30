@@ -8,9 +8,9 @@
   /// While the time of a document stands (Reduce Motion, out of sight), an input happens at the
   /// last frame: it moves no clock.
   @MainActor @Suite struct InputTimeStandingTests {
-    /// Why the time of a document stands.
+    /// Why the time of a document stands. In the background a player takes no writes.
     enum Standstill: CaseIterable, Sendable {
-      case reduceMotion, outsideAWindow, inTheBackground
+      case reduceMotion, outsideAWindow
     }
 
     /// What makes a player open its document again.
@@ -71,7 +71,6 @@
       switch standstill {
       case .reduceMotion: try await player.setReducesMotion(true)
       case .outsideAWindow: player.leave(.outsideAWindow)
-      case .inTheBackground: player.leave(.inTheBackground)
       }
 
       player.clock.advance(by: Self.pauseSeconds)

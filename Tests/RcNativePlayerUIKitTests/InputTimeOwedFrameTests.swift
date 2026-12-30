@@ -112,33 +112,30 @@
       try await expectOneLastFrame(of: player, after: stepsBefore)
     }
 
-    /// The write is queued, and the player leaves before it is applied.
-    @Test(arguments: PlayerAbsence.allCases)
-    func theLastFrameComesWhenThePlayerLeavesDuringTheWrite(
-      absence: PlayerAbsence
-    ) async throws {
+    /// The write is queued, and the player leaves its window before it is applied. In the background
+    /// the document would open again instead.
+    @Test func theLastFrameComesWhenThePlayerLeavesDuringTheWrite() async throws {
       let player = try await playerPastTheEnd()
 
       try player.queueOthers([1])
-      player.leave(absence)
+      player.leave(.outsideAWindow)
       try await player.settle()
       let stepsBefore = try player.shownNeighbour
       player.clock.advance(by: Self.absenceSeconds)
-      try await player.comeBack(from: absence)
+      try await player.comeBack(from: .outsideAWindow)
 
       try await expectOneLastFrame(of: player, after: stepsBefore)
     }
 
-    @Test(arguments: PlayerAbsence.allCases)
-    func theLastFrameComesAfterASecondWriteOutOfSight(absence: PlayerAbsence) async throws {
+    @Test func theLastFrameComesAfterASecondWriteOutOfSight() async throws {
       let player = try await playerPastTheEnd()
       try await player.writeOther(1)
 
-      player.leave(absence)
+      player.leave(.outsideAWindow)
       player.clock.advance(by: Self.absenceSeconds)
       let stepsBefore = try await steps(of: player, writing: 2)
       #expect(!player.asksForFrames)
-      try await player.comeBack(from: absence)
+      try await player.comeBack(from: .outsideAWindow)
 
       try await expectOneLastFrame(of: player, after: stepsBefore)
     }
