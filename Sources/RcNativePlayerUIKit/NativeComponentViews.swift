@@ -132,12 +132,16 @@
         for command in node.commands {
           try budget.recordCommand(
             pathElementCount: command.path.count, strings: command.typesetStrings, limits: limits)
-          try budget.validateNumbers(
-            command.geometryValues.map(Double.init)
-              + [Double(command.strokeWidth), Double(command.alpha)]
-              + command.typesetTextSizes.map(Double.init)
-              + command.path.flatMap { $0.values.map(Double.init) },
-            componentID: node.componentID, field: "draw", limits: limits)
+          // Group by group: Swift 6.1 cannot type-check the sum of all four after `map`.
+          func validate(_ numbers: [Float]) throws {
+            try budget.validateNumbers(
+              numbers.map(Double.init), componentID: node.componentID, field: "draw",
+              limits: limits)
+          }
+          try validate(command.geometryValues)
+          try validate([command.strokeWidth, command.alpha])
+          try validate(command.typesetTextSizes)
+          try validate(command.path.flatMap(\.values))
         }
         if let custom = node.custom {
           try budget.recordWork(custom.properties.count, limits: limits)
