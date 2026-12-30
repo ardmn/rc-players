@@ -10,7 +10,8 @@ import Testing
 
   @Test func theNextFrameIsBuiltFromTheStateBeforeTheWrite() async throws {
     let (engine, opened) = try await NativePlayerEngine.open(
-      data: SizedText.document(playing: .haptic), maximumDocumentBytes: 1 << 20)
+      data: SizedText.document(playing: .haptic),
+      maximumDocumentBytes: ScrollMetricsDocument.maximumDocumentBytes)
     let refused = RemoteComposeNativeNamedValue.float(SizedText.refusedSize)
     await #expect(throws: NativeSwiftCoreError.self) {
       try await engine.apply(.setNamed(SizedText.sizeName, value: refused))
