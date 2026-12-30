@@ -307,7 +307,8 @@
         case .inside where !isSmallerThanBox:
           AndroidXImageScaling.picture(bitmap, in: boxInPixels.size, .fit)
         case .none, .inside, .fixedScale:
-          AndroidXImageScaling.picture(ownSize, in: boxInPixels.size, .none)
+          ownSize.width == 0 || ownSize.height == 0
+            ? .zero : AndroidXImageScaling.picture(ownSize, in: boxInPixels.size, .none)
         default: AndroidXImageScaling.picture(bitmap, in: boxInPixels.size, scale)
         }
       guard density >= 1 || !picture.isEmpty else {

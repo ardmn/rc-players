@@ -43,7 +43,8 @@
       #expect(painted == CGSize(width: side * scales.width, height: side * scales.height))
     }
 
-    /// A turned square of 50 points keeps its area, but for its smooth edge.
+    /// A turned square of 50 points keeps its area, but for its edge: of a crop it is smooth, and of
+    /// another picture it takes each pixel that it touches.
     @Test(arguments: [CGFloat(44), 45, 46, 90], [ImageScale.crop, .none])
     func aCutPictureKeepsItsSizeInATurnedParent(degrees: CGFloat, scale: ImageScale) throws {
       let side = Self.cropSide
@@ -54,7 +55,8 @@
         context.rotate(by: degrees * .pi / 180)
       }
 
-      #expect(try abs(paintedArea(of: context) - side * side) <= 2 * side)
+      let areaOfItsEdge = (scale == .crop ? 2 : 4) * side
+      #expect(try abs(paintedArea(of: context) - side * side) <= areaOfItsEdge)
     }
 
     /// A row through the middle goes from one cut to the other: a line between two sides of the square.

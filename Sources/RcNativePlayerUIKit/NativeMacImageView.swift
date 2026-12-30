@@ -52,12 +52,14 @@
       let room = box.offsetBy(dx: -frame.minX, dy: -frame.minY)
       let alongX = context.convertToDeviceSpace(Self.pointAlongX)
       let pixelsPerPoint = Self.length(alongX)
-      let place = placeOfWholePicture(pixelsPerPoint: pixelsPerPoint)
+      // A page of a PDF has no pixels, whatever its scale.
+      let hasPixels = context.width > 0
+      let place = placeOfWholePicture(pixelsPerPoint: hasPixels ? pixelsPerPoint : 1)
       var (start, cut) = (room.origin, room)
       // The cut of a crop is its edge, which is smooth where it is turned.
       let isTurned = min(abs(alongX.width), abs(alongX.height)) > Self.leastTurn * pixelsPerPoint
       let pixels = Self.nearestPixels(to: context.convertToDeviceSpace(room))
-      if !isTurned, !pixels.isEmpty {
+      if hasPixels, !isTurned, !pixels.isEmpty {
         // Quartz takes longer for a picture that ends between two pixels.
         let corner = context.convertToDeviceSpace(start)
         start = context.convertToUserSpace(CGPoint(x: corner.x.rounded(), y: corner.y.rounded()))
