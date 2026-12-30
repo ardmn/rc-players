@@ -17,6 +17,8 @@
     private typealias Op = NativeSwiftWireOpcode
     private static let largestCoordinate: Float = 500
     private static let componentID = 3
+    /// Of the document, in pixels: within the limit.
+    private static let side = 200
 
     /// The error that refuses the document of `data`; nil if it loads.
     private static func refusal(of data: Data) throws -> RemoteComposeNativeLimitError? {
@@ -35,7 +37,7 @@
 
     private static func textOnAPath(_ numbers: [DrawNumber: Float]) -> Data {
       func float(_ number: DrawNumber) -> Float { numbers[number] ?? 1 }
-      let (textID, pathID, side) = (7, 8, 200)
+      let (textID, pathID) = (7, 8)
       let wire = NativeTestWire()
       wire.header(width: side, height: side)
       wire.u8(Op.dataText).int(textID).utf8("A")
@@ -47,7 +49,7 @@
         float(.pathPoint).bitPattern, Float(1).bitPattern,
       ]
       wire.u8(Op.dataPath).int(pathID).int(path.count)
-      for word in path { wire.int(Int(Int32(bitPattern: word))) }
+      for pathWord in path { wire.int(Int(Int32(bitPattern: pathWord))) }
       wire.beginRoot()
       wire.u8(Op.layoutContent).int(2)
       wire.u8(Op.layoutCanvas).int(componentID).int(NativeTestWire.noAnimationID)

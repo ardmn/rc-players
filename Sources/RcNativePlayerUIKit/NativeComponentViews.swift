@@ -132,7 +132,7 @@
         for command in node.commands {
           try budget.recordCommand(
             pathElementCount: command.path.count, strings: command.typesetStrings, limits: limits)
-          // Apart, as Swift 6.1 cannot type-check one sum of them all.
+          // Group by group: Swift 6.1 cannot type-check the sum of all four after `map`.
           func validate(_ numbers: [Float]) throws {
             try budget.validateNumbers(
               numbers.map(Double.init), componentID: node.componentID, field: "draw",
