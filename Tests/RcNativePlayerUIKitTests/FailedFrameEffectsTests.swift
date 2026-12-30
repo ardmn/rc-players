@@ -48,7 +48,7 @@ import Testing
       ]
       wire.u8(Op.soundExpression).int(soundID).float(volume).float(volume).float(rate)
       wire.int(tone.count)
-      for word in tone { wire.int(word) }
+      for toneWord in tone { wire.int(toneWord) }
     }
     wire.beginRoot()
     wire.textLayout(
