@@ -51,27 +51,24 @@
 
       let room = box.offsetBy(dx: -frame.minX, dy: -frame.minY)
       let alongX = context.convertToDeviceSpace(Self.pointAlongX)
-      let pixelsPerPoint = Self.length(alongX)
+      let alongY = context.convertToDeviceSpace(Self.pointAlongY)
       // A page of a PDF has no pixels, whatever its scale.
       let hasPixels = context.width > 0
-      let place = placeOfWholePicture(pixelsPerPoint: hasPixels ? pixelsPerPoint : 1)
+      let place = placeOfWholePicture(pixelsPerPoint: hasPixels ? Self.length(alongX) : 1)
       var (start, cut) = (room.origin, room)
-      // The cut of a crop is its edge, which is smooth where it is turned.
-      let isTurned = min(abs(alongX.width), abs(alongX.height)) > Self.leastTurn * pixelsPerPoint
       let pixels = Self.nearestPixels(to: context.convertToDeviceSpace(room))
-      if hasPixels, !isTurned, !pixels.isEmpty {
+      if hasPixels, Self.isLevel(alongX), Self.isLevel(alongY), !pixels.isEmpty {
         // Quartz takes longer for a picture that ends between two pixels.
         let corner = context.convertToDeviceSpace(start)
         start = context.convertToUserSpace(CGPoint(x: corner.x.rounded(), y: corner.y.rounded()))
-        cut = context.convertToUserSpace(pixels.insetBy(dx: Self.sliver, dy: Self.sliver))
+        cut = context.convertToUserSpace(pixels)
       }
-      context.setShouldAntialias(isPainted && isTurned)
-      cut.clip()
-      context.setShouldAntialias(true)
+      let picture = place.offsetBy(dx: start.x, dy: start.y)
+      if !cut.contains(picture) { cut.clip() }
       // Quartz draws a bitmap with its first row at the largest y.
-      context.translateBy(x: start.x + place.minX, y: start.y + place.maxY)
+      context.translateBy(x: picture.minX, y: picture.maxY)
       context.scaleBy(x: 1, y: -1)
-      context.draw(bitmap, in: CGRect(origin: .zero, size: place.size))
+      context.draw(bitmap, in: CGRect(origin: .zero, size: picture.size))
     }
 
     override func updateLayer() { layer?.contents = isOnScreen ? bitmap : nil }
@@ -165,13 +162,15 @@
     private static let wholePart = CGRect(x: 0, y: 0, width: 1, height: 1)
     /// Turned by a parent it keeps its length, and neither of its sides is the scale.
     private static let pointAlongX = CGSize(width: 1, height: 0)
+    private static let pointAlongY = CGSize(width: 0, height: 1)
 
     /// The sine of quarter turns, which are a last digit away from whole numbers, is below it.
     private static let leastTurn: CGFloat = 1e-6
 
-    /// Of a pixel. A cut that is not smooth paints each pixel it touches, so the last digits of its
-    /// edge must not reach the next one.
-    private static let sliver: CGFloat = 0.001
+    /// Whether `line` runs along a side of the pixels.
+    private static func isLevel(_ line: CGSize) -> Bool {
+      min(abs(line.width), abs(line.height)) <= leastTurn * length(line)
+    }
 
     private static func nearestPixels(to rect: CGRect) -> CGRect {
       let (minX, minY) = (rect.minX.rounded(), rect.minY.rounded())
