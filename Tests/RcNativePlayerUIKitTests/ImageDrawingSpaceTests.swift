@@ -82,8 +82,8 @@
       rectangle == rectangle.integral
     }
 
-    /// The part of a pixel that a few of a channel's 255 steps stand for.
-    private static let channelRounding: CGFloat = 1 / 64
+    /// The part of a pixel that four of a channel's 255 steps stand for.
+    private static let channelRounding: CGFloat = 4 / 255
     /// An edge is measured by the channel that a colour lacks. Where a pixel mixes the colours of a
     /// reduced picture, half of it can be there: green, twice magenta and yellow.
     private static let palenessOfMixedColours: CGFloat = 0.5 + channelRounding

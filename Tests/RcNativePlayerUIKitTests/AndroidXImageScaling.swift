@@ -2,9 +2,8 @@ import CoreGraphics
 
 /// Where a picture stands in its content box, in whole pixels from the corner of the box.
 ///
-/// Ported so that a box, a scale or a density without a printed row has an expected place too:
+/// Ported (Apache License 2.0) for the places that have no printed row:
 /// https://github.com/androidx/androidx/blob/81a15b38f0c7/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/utilities/ImageScaling.java#L134-L232
-/// (Apache License 2.0). `AndroidXImageScalingTests` holds it to what AndroidX printed.
 enum AndroidXImageScaling {
   /// `boxSize` is in pixels. Every cast to `Int` and every whole division is the reference's.
   static func picture(_ bitmap: BitmapSize, in boxSize: CGSize, _ scale: ImageScale) -> CGRect {

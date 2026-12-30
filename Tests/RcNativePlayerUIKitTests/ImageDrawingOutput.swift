@@ -1,5 +1,8 @@
 #if canImport(AppKit) && !targetEnvironment(macCatalyst)
   import AppKit
+  import CoreImage
+  import Metal
+  import QuartzCore
   import RcNativePlayerTestDocuments
   import Testing
 
@@ -41,12 +44,7 @@
         CATransaction.flush()
         let layer = try #require(view.layer)
         Self.display(layer)
-        return try PlacementPixels(width: Int(view.bounds.width), height: Int(view.bounds.height)) {
-          // The layer counts its rows from the top.
-          $0.translateBy(x: 0, y: view.bounds.height)
-          $0.scaleBy(x: 1, y: -1)
-          layer.render(in: $0)
-        }
+        return try Self.composedPixels(of: layer)
       case .pdf:
         return try Self.pixels(ofPDF: view.dataWithPDF(inside: view.bounds))
       }
@@ -57,24 +55,64 @@
       layer.sublayers?.forEach(display)
     }
 
+    /// `layer` as Core Animation composes it with Metal for a screen. `render(in:)` composes it another
+    /// way, and rounds the end of a cut bitmap up to one more row in some places.
+    @MainActor private static func composedPixels(of layer: CALayer) throws -> PlacementPixels {
+      let (width, height) = (Int(layer.bounds.width), Int(layer.bounds.height))
+      let device = try #require(MTLCreateSystemDefaultDevice())
+      let queue = try #require(device.makeCommandQueue())
+      let description = MTLTextureDescriptor.texture2DDescriptor(
+        pixelFormat: .rgba8Unorm, width: width, height: height, mipmapped: false)
+      description.usage = [.renderTarget, .shaderRead]
+      let texture = try #require(device.makeTexture(descriptor: description))
+
+      let renderer = CARenderer(
+        mtlTexture: texture,
+        options: [
+          kCARendererColorSpace: PlacementBitmap.colourSpace,
+          kCARendererMetalCommandQueue: queue,
+        ])
+      compose(layer, with: renderer)
+      // The renderer's own commands were given to the queue before this one.
+      let last = try #require(queue.makeCommandBuffer())
+      last.commit()
+      last.waitUntilCompleted()
+
+      let image = try #require(
+        CIImage(mtlTexture: texture, options: [.colorSpace: PlacementBitmap.colourSpace]))
+      let bitmap = try #require(
+        CIContext(mtlDevice: device).createCGImage(
+          image, from: image.extent, format: .RGBA8, colorSpace: PlacementBitmap.colourSpace))
+      return try PlacementPixels(bitmap)
+    }
+
+    /// The renderer takes a layer that stands in no other: `layer` leaves its window's for a moment.
+    @MainActor private static func compose(_ layer: CALayer, with renderer: CARenderer) {
+      let parent = layer.superlayer
+      let page = CALayer()
+      page.frame = layer.bounds
+      page.backgroundColor = .white
+      page.addSublayer(layer)
+      renderer.layer = page
+      renderer.bounds = page.bounds
+      CATransaction.flush()
+      renderer.beginFrame(atTime: CACurrentMediaTime(), timeStamp: nil)
+      renderer.addUpdate(renderer.bounds)
+      renderer.render()
+      renderer.endFrame()
+      parent?.addSublayer(layer)
+      CATransaction.flush()
+    }
+
     /// The first page of `file`, one pixel a point.
     private static func pixels(ofPDF file: Data) throws -> PlacementPixels {
       let document = try #require(
         CGDataProvider(data: file as CFData).flatMap { CGPDFDocument($0) })
       let page = try #require(document.page(at: 1))
       let size = page.getBoxRect(.mediaBox).size
-      // AppKit writes the colours of a PDF for another space. In this one they come out as the
-      // bitmap has them, within 8 of 255.
-      let space = try #require(CGColorSpace(name: CGColorSpace.genericRGBLinear))
-      let context = try #require(
-        CGContext(
-          data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8,
-          bytesPerRow: 0,
-          space: space,
-          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-      context.drawPDFPage(page)
-      let image = try #require(context.makeImage()?.copy(colorSpace: PlacementBitmap.colourSpace))
-      return try PlacementPixels(image)
+      return try PlacementPixels(width: Int(size.width), height: Int(size.height)) {
+        $0.drawPDFPage(page)
+      }
     }
   }
 

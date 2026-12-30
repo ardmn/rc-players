@@ -13,21 +13,39 @@
     /// The box starts at (20, 20). The rows and columns are those of ImageScaling.java:152-196.
     @Test(
       arguments: [
-        (bitmap: thin, side: 100, scale: .fit, columns: 20..<120, rows: 68..<71),
-        (.landscape, 80, .fit, 20..<100, 33..<86),
-        (.landscape, 20, .fit, 20..<40, 23..<36),
-        (.landscape, 100, .fit, 20..<120, 37..<103),
-        (.landscape, 100, .inside, 40..<100, 50..<90),
-        (.landscape, 100, .none, 40..<100, 50..<90),
-        (thinnest, 100, .fit, 20..<120, 69..<70),
+        (bitmap: thin, side: 100, scale: .fit, place: CGRect(x: 20, y: 68, width: 100, height: 3)),
+        (
+          bitmap: .landscape, side: 80, scale: .fit,
+          place: CGRect(x: 20, y: 33, width: 80, height: 53)
+        ),
+        (
+          bitmap: .landscape, side: 20, scale: .fit,
+          place: CGRect(x: 20, y: 23, width: 20, height: 13)
+        ),
+        (
+          bitmap: .landscape, side: 100, scale: .fit,
+          place: CGRect(x: 20, y: 37, width: 100, height: 66)
+        ),
+        (
+          bitmap: .landscape, side: 100, scale: .inside,
+          place: CGRect(x: 40, y: 50, width: 60, height: 40)
+        ),
+        (
+          bitmap: .landscape, side: 100, scale: .none,
+          place: CGRect(x: 40, y: 50, width: 60, height: 40)
+        ),
+        (
+          bitmap: thinnest, side: 100, scale: .fit,
+          place: CGRect(x: 20, y: 69, width: 100, height: 1)
+        ),
       ]
         as [(
-          bitmap: BitmapSize, side: Int, scale: ImageScale, columns: Range<Int>, rows: Range<Int>
+          bitmap: BitmapSize, side: Int, scale: ImageScale, place: CGRect
         )],
       ImageDrawingOutput.ofOneDensity)
     func everyOutputHasThePictureOnTheSamePixels(
       scene: (
-        bitmap: BitmapSize, side: Int, scale: ImageScale, columns: Range<Int>, rows: Range<Int>
+        bitmap: BitmapSize, side: Int, scale: ImageScale, place: CGRect
       ), output: ImageDrawingOutput
     ) throws {
       let player = try player(of: scene.bitmap, side: scene.side, scene.scale)
@@ -36,7 +54,7 @@
         try output.pixels(of: player).paintedBounds(pixelsPerPoint: 1)
       }
 
-      #expect(painted == rectangle(scene.columns, scene.rows))
+      #expect(painted == scene.place)
     }
 
     /// 90 pixels across it is 0.9 high, which is cut to nothing; 180 across it is 1.8, one row.
@@ -53,7 +71,7 @@
       }
 
       #expect(sparse == [nil, nil, nil])
-      #expect(dense == rectangle(40..<220, 129..<130))
+      #expect(dense == CGRect(x: 40, y: 129, width: 180, height: 1))
     }
 
     /// A copy that the bitmap's drawing left in the layer would have the bitmap's pixels, not the
@@ -77,11 +95,6 @@
       return try NativeAppKitWindowController.makeView(
         data: ImagePlacementDocument.data(
           ImagePlacementScene(surroundings: .exact(box), scale: scale, bitmaps: [bitmap])))
-    }
-
-    private func rectangle(_ columns: Range<Int>, _ rows: Range<Int>) -> CGRect {
-      CGRect(
-        x: columns.lowerBound, y: rows.lowerBound, width: columns.count, height: rows.count)
     }
   }
 #endif
