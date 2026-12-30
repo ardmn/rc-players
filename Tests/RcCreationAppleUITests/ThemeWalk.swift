@@ -11,7 +11,7 @@ enum ThemeWalk {
 
   static func values(of theme: Any) -> [Leaf] {
     Mirror(reflecting: theme).children.flatMap { child in
-      child.value is RemoteColor || child.value is Double
+      child.value is RemoteColor || child.value is RemoteFloat
         ? [Leaf(name: child.label ?? "", content: child.value)] : values(of: child.value)
     }
   }

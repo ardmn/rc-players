@@ -2,7 +2,7 @@
 /// its own. Start from a system's theme and change it:
 ///
 /// ```swift
-/// SettingsScreen().environment(\.baseTheme.accent, .systemIndigo)
+/// SettingsScreen().environment(\.baseTheme.accent, .hex(0x5856D6))
 /// ```
 public struct RemoteBaseTheme: Sendable {
   /// Text and icons outside any `foregroundStyle`. A hierarchical style set here is the label it
@@ -15,7 +15,7 @@ public struct RemoteBaseTheme: Sendable {
   /// A `RemoteDivider` that names no colour.
   public var dividerColor: RemoteColor
   /// The width of the line of a `RemoteDivider` that names none, and of a stepper's, in points.
-  public var dividerThickness = 0.5
+  public var dividerThickness: RemoteFloat = 0.5
   private var ownValues = RemoteEnvironmentValues()
 
   package init(

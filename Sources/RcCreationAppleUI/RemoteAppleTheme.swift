@@ -20,7 +20,7 @@ public struct RemoteAppleTheme: Sendable {
   /// The lines between a list's rows.
   public var separator = RemoteColor.separator
   /// The width of ``separator``'s lines, in points.
-  public var separatorThickness = 0.5
+  public var separatorThickness: RemoteFloat = 0.5
   /// The track of a progress view and a gauge, and of a disabled switch that is off.
   public var fill = RemoteColor.systemFill
   /// A segmented control's background, a disabled button's and the track of a disabled switch that
@@ -58,7 +58,8 @@ public struct RemoteAppleTheme: Sendable {
   /// The colours of iOS 18 and earlier: the theme of a view outside any `appleTheme`.
   public static let iOS18 = RemoteAppleTheme(base: .iOS18)
 
-  /// The colours of iOS 26 and 27. The sizes and shapes of controls are those of ``iOS18``.
+  /// The colours of iOS 26 and 27, and the thicker lines of their lists. The sizes and shapes of
+  /// controls are those of ``iOS18``.
   public static let iOS27 = RemoteAppleTheme(
     base: .iOS27,
     separator: .adaptive(
