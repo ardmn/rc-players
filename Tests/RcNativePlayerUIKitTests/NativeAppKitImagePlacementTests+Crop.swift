@@ -65,6 +65,7 @@
       }
 
       let rows = try paintedRows(of: context).filter { $0 > 0 }
+      try #require(!rows.isEmpty)
       let middle = rows[rows.count / 2]
 
       // A cut on whole pixels is a fifth of a pixel off.
@@ -80,6 +81,48 @@
       let rows = try paintedRows(of: context).filter { $0 > 0 }
 
       #expect(rows == Array(repeating: Self.cropSide, count: Int(Self.cropSide)))
+    }
+
+    /// The sine of a quarter turn or of a whole one is a last digit away from a whole number.
+    @Test(arguments: [CGFloat(90), 180, 270, 360])
+    func aCropTurnedByQuartersFillsWholePixels(degrees: CGFloat) throws {
+      let offset = 0.25
+      let context = try drawnCrop { context, side in
+        context.translateBy(x: side + offset, y: side + offset)
+        context.rotate(by: degrees * .pi / 180)
+      }
+
+      let rows = try paintedRows(of: context).filter { $0 > 0 }
+
+      #expect(rows == Array(repeating: Self.cropSide, count: Int(Self.cropSide)))
+    }
+
+    /// Each edge of the room goes to the nearest pixel, so none reaches into the padding
+    /// (ImageLayout.java:149-152 clips to the room).
+    @Test(arguments: [
+      (ImageScale.crop, CGFloat(1)), (.fillHeight, 1), (.none, 1), (.none, 3),
+    ])
+    func aPictureBetweenTwoPixelsStaysInItsRoom(scale: ImageScale, density: CGFloat) throws {
+      let room = CGRect(x: 0.75, y: 0.75, width: 20.25, height: 20.25)
+      let view = try NativeMacImageView(
+        image: redPicture(.landscape), draw: drawCommand(scale), alpha: 1)
+      view.place(in: CGRect(origin: .zero, size: room.size))
+      let page = CGRect(x: 0, y: 0, width: 30 * density, height: 30 * density)
+      let context = try bitmapContext(width: Int(page.width), height: Int(page.height))
+      context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+      context.fill(page)
+      context.scaleBy(x: density, y: density)
+      context.translateBy(x: room.minX, y: room.minY)
+
+      draw(view, in: context)
+
+      let painted = try PlacementPixels(#require(context.makeImage()), edgeSmoothing: .none)
+        .paintedBounds(pixelsPerPoint: 1)
+      let start = (room.minX * density).rounded()
+      let length = (room.maxX * density).rounded() - start
+      // The bitmap counts its rows from the other end.
+      let top = page.height - start - length
+      #expect(painted == CGRect(x: start, y: top, width: length, height: length))
     }
 
     private static let cropSide: CGFloat = 50
