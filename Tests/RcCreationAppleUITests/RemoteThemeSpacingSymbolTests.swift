@@ -55,8 +55,8 @@ import Testing
 
     #expect(
       try SpacingDocument.bytes(
-        label.environment(\.baseTheme.iconSize, Self.themesIconSize)
-          .environment(\.baseTheme.stackSpacing, Self.themesSpacing))
+        label.environment(\.baseTheme.iconSize, RemoteFloat(Self.themesIconSize))
+          .environment(\.baseTheme.stackSpacing, RemoteFloat(Self.themesSpacing)))
         == SpacingDocument.bytes(label))
   }
 
@@ -80,7 +80,7 @@ import Testing
 
     let withoutTheme = try boxes { button }
     let themed = try boxes {
-      button.environment(\.baseTheme.labelIconSpacing, Self.themesSpacing)
+      button.environment(\.baseTheme.labelIconSpacing, RemoteFloat(Self.themesSpacing))
         .environment(\.baseTheme.labelIconScale, Self.themesScale)
     }
 
@@ -104,7 +104,8 @@ import Testing
     }
 
     #expect(
-      try SpacingDocument.bytes(views.environment(\.baseTheme.iconSize, Self.themesIconSize))
+      try SpacingDocument.bytes(
+        views.environment(\.baseTheme.iconSize, RemoteFloat(Self.themesIconSize)))
         == SpacingDocument.bytes(
           RemoteVStack {
             authored
@@ -118,7 +119,8 @@ import Testing
     let icon = RemoteIcon(.heartFill, size: nil)
 
     #expect(
-      try SpacingDocument.bytes(icon.environment(\.baseTheme.iconSize, Self.themesIconSize))
+      try SpacingDocument.bytes(
+        icon.environment(\.baseTheme.iconSize, RemoteFloat(Self.themesIconSize)))
         == SpacingDocument.bytes(RemoteIcon(.heartFill, size: Self.themesIconSize)))
   }
 
@@ -139,7 +141,8 @@ import Testing
   }
 
   @Test func theFontDoesNotChangeAnIcon() throws {
-    let icon = RemoteIcon(.heartFill).environment(\.baseTheme.iconSize, Self.themesIconSize)
+    let icon = RemoteIcon(.heartFill).environment(
+      \.baseTheme.iconSize, RemoteFloat(Self.themesIconSize))
 
     #expect(
       try SpacingDocument.bytes(icon.font(.largeTitle))

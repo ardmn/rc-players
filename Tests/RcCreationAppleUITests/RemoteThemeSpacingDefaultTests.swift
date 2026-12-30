@@ -12,10 +12,10 @@ import Testing
     let expected = ExpectedSpacing.defaultValue(of: field)
 
     for base in [RemoteBaseTheme.iOS18, .iOS27, RemoteAppleTheme.vibrant.base] {
-      #expect(base[keyPath: field.themePath] == expected)
+      #expect(field.amount(in: base) == expected)
     }
     for system in SystemTheme.allCases {
-      #expect(system.theme.base[keyPath: field.themePath] == expected)
+      #expect(field.amount(in: system.theme.base) == expected)
     }
   }
 
@@ -40,14 +40,15 @@ import Testing
     }
 
     #expect(
-      try SpacingDocument.bytes(column.environment(\.baseTheme.stackSpacing, Self.themesLength))
+      try SpacingDocument.bytes(
+        column.environment(\.baseTheme.stackSpacing, RemoteFloat(Self.themesLength)))
         == SpacingDocument.bytes(column))
   }
 
   @Test(arguments: SpacingField.allCases)
   func aClientsComponentReadsTheThemesLength(field: SpacingField) throws {
     let component = SpacingReader.client(field).view
-      .environment(field.path, Self.themesLength)
+      .environment(field.place, setTo: Self.themesLength)
 
     #expect(
       try SpacingDocument.bytes(component)

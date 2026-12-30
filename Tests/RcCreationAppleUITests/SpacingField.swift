@@ -5,33 +5,52 @@ import RcCreationAppleUI
 enum SpacingField: String, CaseIterable, Sendable {
   case stackSpacing, defaultPadding, labelIconSpacing, labelIconScale, iconSize
 
-  var path: ThemeField.EnvironmentPath<Double> {
+  /// Where a field stands under `Root`: a length may be a variable, a factor is a number.
+  enum Place<Root> {
+    case length(WritableKeyPath<Root, RemoteFloat> & Sendable)
+    case factor(WritableKeyPath<Root, Double> & Sendable)
+  }
+
+  var place: Place<RemoteEnvironmentValues> {
     switch self {
-    case .stackSpacing: \.baseTheme.stackSpacing
-    case .defaultPadding: \.baseTheme.defaultPadding
-    case .labelIconSpacing: \.baseTheme.labelIconSpacing
-    case .labelIconScale: \.baseTheme.labelIconScale
-    case .iconSize: \.baseTheme.iconSize
+    case .stackSpacing: .length(\.baseTheme.stackSpacing)
+    case .defaultPadding: .length(\.baseTheme.defaultPadding)
+    case .labelIconSpacing: .length(\.baseTheme.labelIconSpacing)
+    case .labelIconScale: .factor(\.baseTheme.labelIconScale)
+    case .iconSize: .length(\.baseTheme.iconSize)
     }
   }
 
-  var pathThroughAppleTheme: ThemeField.EnvironmentPath<Double> {
+  var placeThroughAppleTheme: Place<RemoteEnvironmentValues> {
     switch self {
-    case .stackSpacing: \.appleTheme.base.stackSpacing
-    case .defaultPadding: \.appleTheme.base.defaultPadding
-    case .labelIconSpacing: \.appleTheme.base.labelIconSpacing
-    case .labelIconScale: \.appleTheme.base.labelIconScale
-    case .iconSize: \.appleTheme.base.iconSize
+    case .stackSpacing: .length(\.appleTheme.base.stackSpacing)
+    case .defaultPadding: .length(\.appleTheme.base.defaultPadding)
+    case .labelIconSpacing: .length(\.appleTheme.base.labelIconSpacing)
+    case .labelIconScale: .factor(\.appleTheme.base.labelIconScale)
+    case .iconSize: .length(\.appleTheme.base.iconSize)
     }
   }
 
-  var themePath: WritableKeyPath<RemoteBaseTheme, Double> {
+  /// `nil` for a length that is not a number.
+  func amount(in theme: RemoteBaseTheme) -> Double? {
+    let length: RemoteFloat? =
+      switch self {
+      case .stackSpacing: theme.stackSpacing
+      case .defaultPadding: theme.defaultPadding
+      case .labelIconSpacing: theme.labelIconSpacing
+      case .iconSize: theme.iconSize
+      case .labelIconScale: nil
+      }
+    return self == .labelIconScale ? theme.labelIconScale : length?.constant.map { Double($0) }
+  }
+
+  func set(_ amount: Double, in theme: inout RemoteBaseTheme) {
     switch self {
-    case .stackSpacing: \.stackSpacing
-    case .defaultPadding: \.defaultPadding
-    case .labelIconSpacing: \.labelIconSpacing
-    case .labelIconScale: \.labelIconScale
-    case .iconSize: \.iconSize
+    case .stackSpacing: theme.stackSpacing = RemoteFloat(amount)
+    case .defaultPadding: theme.defaultPadding = RemoteFloat(amount)
+    case .labelIconSpacing: theme.labelIconSpacing = RemoteFloat(amount)
+    case .labelIconScale: theme.labelIconScale = amount
+    case .iconSize: theme.iconSize = RemoteFloat(amount)
     }
   }
 
@@ -84,9 +103,9 @@ enum SpacingLayer: Sendable {
 
   func applied(to view: AnyRemoteView) -> AnyRemoteView {
     switch self {
-    case .field(let field, let length): AnyRemoteView(view.environment(field.path, length))
+    case .field(let field, let length): view.environment(field.place, setTo: length)
     case .fieldThroughAppleTheme(let field, let length):
-      AnyRemoteView(view.environment(field.pathThroughAppleTheme, length))
+      view.environment(field.placeThroughAppleTheme, setTo: length)
     case .theme(let system, let spacing):
       AnyRemoteView(view.appleTheme(Self.theme(system, with: spacing)))
     case .baseTheme(let spacing):
@@ -115,7 +134,7 @@ enum SpacingLayer: Sendable {
     _ original: RemoteBaseTheme, with spacing: ExpectedSpacing
   ) -> RemoteBaseTheme {
     SpacingField.allCases.reduce(into: original) { theme, field in
-      theme[keyPath: field.themePath] = spacing[field]
+      field.set(spacing[field], in: &theme)
     }
   }
 }
@@ -133,7 +152,25 @@ extension [SpacingLayer] {
   }
 }
 
+extension RemoteEnvironmentValues {
+  subscript(place: SpacingField.Place<RemoteEnvironmentValues>) -> RemoteFloat {
+    switch place {
+    case .length(let path): self[keyPath: path]
+    case .factor(let path): RemoteFloat(self[keyPath: path])
+    }
+  }
+}
+
 extension RemoteView {
+  func environment(
+    _ place: SpacingField.Place<RemoteEnvironmentValues>, setTo amount: Double
+  ) -> AnyRemoteView {
+    switch place {
+    case .length(let path): AnyRemoteView(environment(path, RemoteFloat(amount)))
+    case .factor(let path): AnyRemoteView(environment(path, amount))
+    }
+  }
+
   /// This view inside `layers`, the outermost first.
   func inside(_ layers: [SpacingLayer]) -> AnyRemoteView {
     layers.reversed().reduce(AnyRemoteView(self)) { view, layer in layer.applied(to: view) }

@@ -479,7 +479,7 @@ import Testing
 
     for expectation in table {
       let minimum = RemoteWriter.spacerMinimum(
-        minLength: Double(Self.explicitLength),
+        minLength: RemoteFloat(Self.explicitLength),
         nearestStackAxisIsWidth: expectation.nearestStackAxisIsWidth, flexibleMembersInStack: 1,
         exactFrame: expectation.exactFrame, weightedBoxPadding: 0)
 
@@ -492,7 +492,7 @@ import Testing
   @Test(arguments: [true, false])
   func aSpacerMinimumIsWrittenOnlyForItsStacksSoleFlexibleMember(stackAxisIsWidth: Bool) {
     let minimum = RemoteWriter.spacerMinimum(
-      minLength: Double(Self.explicitLength), nearestStackAxisIsWidth: stackAxisIsWidth,
+      minLength: RemoteFloat(Self.explicitLength), nearestStackAxisIsWidth: stackAxisIsWidth,
       flexibleMembersInStack: 2, exactFrame: (false, false), weightedBoxPadding: 0)
 
     #expect(minimum.width == nil && minimum.height == nil)
