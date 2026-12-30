@@ -5,10 +5,12 @@ struct ExpectedDrawing {
   let isBuiltIn: Bool
   /// From the innermost outwards.
   let paddings: [Double]
-  /// The styles in force for a control in the label.
-  let layersInLabel: [ControlStyleLayer]
+  /// The styles that the control has not used: in force for a control in the label, except a button.
+  let layersLeft: [ControlStyleLayer]
+  /// Whether a style's body sets the built-in one, for the label too.
+  var isLabelReset = false
 
-  private static let builtIn = ExpectedDrawing(isBuiltIn: true, paddings: [], layersInLabel: [])
+  private static let builtIn = ExpectedDrawing(isBuiltIn: true, paddings: [], layersLeft: [])
 
   /// - Parameter layers: The styles set around the control, the nearest first.
   static func of(_ layers: [ControlStyleLayer]) -> ExpectedDrawing {
@@ -19,15 +21,16 @@ struct ExpectedDrawing {
     case .automatic: builtIn
     case .style(.around, let padding): of(around).padded(padding)
     case .style(.labelOnly, let padding):
-      ExpectedDrawing(isBuiltIn: false, paddings: [padding], layersInLabel: around)
+      ExpectedDrawing(isBuiltIn: false, paddings: [padding], layersLeft: around)
     case .style(.automaticInBody, let padding), .style(.automaticByHand, let padding):
-      builtIn.padded(padding)
+      ExpectedDrawing(isBuiltIn: true, paddings: [padding], layersLeft: [], isLabelReset: true)
     }
   }
 
   private func padded(_ padding: Double) -> ExpectedDrawing {
     ExpectedDrawing(
-      isBuiltIn: isBuiltIn, paddings: paddings + [padding], layersInLabel: layersInLabel)
+      isBuiltIn: isBuiltIn, paddings: paddings + [padding], layersLeft: layersLeft,
+      isLabelReset: isLabelReset)
   }
 }
 
@@ -55,8 +58,13 @@ struct NestedControls: CustomStringConvertible, Sendable {
     guard let layers = levels.first else { return AnyRemoteView(controlTitle) }
 
     let drawing = ExpectedDrawing.of(layers + inside)
-    let label = written(
-      kind, levels: levels.dropFirst(), inside: drawing.layersInLabel)
+    let layersInLabel =
+      switch kind {
+      case .dial: drawing.layersLeft
+      // As before there were styles that add to each other: every style around both.
+      case .button: drawing.isLabelReset ? [] : layers + inside
+      }
+    let label = written(kind, levels: levels.dropFirst(), inside: layersInLabel)
     return drawing.isBuiltIn
       ? kind.builtIn(label: label, paddings: drawing.paddings)
       : kind.labelOnly(label: label, paddings: drawing.paddings)

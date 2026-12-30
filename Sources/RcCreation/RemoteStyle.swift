@@ -124,6 +124,23 @@ private struct ControlStyleKey<Configuration: RemoteStyleConfiguration>: RemoteE
   static var defaultValue: NearestStyle<Configuration> { NearestStyle() }
 }
 
+/// A view written as if only `stylesBeingDrawn` were being drawn.
+private struct ViewWhileDrawing: RemoteView, RemotePrimitive, RemoteContentWrapping {
+  typealias Body = Never
+
+  let content: AnyRemoteView
+  let stylesBeingDrawn: [ObjectIdentifier]
+
+  var wrappedContent: any RemoteStackContent { content }
+
+  func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
+    let stylesInside = writer.stylesBeingDrawn
+    writer.stylesBeingDrawn = stylesBeingDrawn
+    defer { writer.stylesBeingDrawn = stylesInside }
+    try writer.write(content)
+  }
+}
+
 /// A control as its style draws it, ready to write.
 private struct StyledControl {
   enum Style { case builtIn, setAround }
@@ -167,13 +184,27 @@ extension RemoteWriter {
       if let plainLabel {
         plainLabel
       } else if let style {
-        AnyRemoteView(try style.body(configuration, self))
+        AnyRemoteView(try style.body(withStylesInLabel(configuration), self))
       } else {
         AnyRemoteView(try installedBody(of: Configuration.builtInStyle, for: configuration))
       }
     if let style { stylesBeingDrawn.append(ObjectIdentifier(style)) }
     return StyledControl(
       view: view, isPlainButton: plainLabel != nil, drawnBy: style == nil ? .builtIn : .setAround)
+  }
+
+  /// A button in the label of a button takes the same styles as that one: the label gets back the
+  /// styles that are not being drawn now.
+  private func withStylesInLabel<Configuration: RemoteStyleConfiguration>(
+    _ configuration: Configuration
+  ) -> Configuration {
+    guard let button = configuration as? RemoteButtonStyleConfiguration else {
+      return configuration
+    }
+    let label = ViewWhileDrawing(content: button.label, stylesBeingDrawn: stylesBeingDrawn)
+    let withStyles = RemoteButtonStyleConfiguration(
+      label: AnyRemoteView(label), role: button.role, isEnabled: button.isEnabled)
+    return withStyles as? Configuration ?? configuration
   }
 
   @inline(never)

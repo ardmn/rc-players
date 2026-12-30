@@ -4,8 +4,8 @@ import Testing
 /// Which style draws a control that stands in the label of a control of its own kind.
 @Suite struct ControlStyleLabelTests {
   /// SwiftUI: a button in the label of one in a style of 100 is 234 wide, 34 of them its own.
-  @Test(arguments: ControlKind.allCases)
-  func aStyleDoesNotReachItsOwnLabel(kind: ControlKind) throws {
+  @Test func aStyleDoesNotReachItsOwnLabel() throws {
+    let kind = ControlKind.dial
     let nested = kind.control(label: kind.control(label: controlTitle))
 
     let styled = try screenBytes { kind.set([.labelOnly(MeasuredPadding.far)], on: nested) }
@@ -16,8 +16,8 @@ import Testing
   }
 
   /// SwiftUI: 230 wide with label-only styles of 10 and 100.
-  @Test(arguments: ControlKind.allCases)
-  func aControlInALabelTakesTheStyleAroundTheOneThatDrawsIt(kind: ControlKind) throws {
+  @Test func aControlInALabelTakesTheStyleAroundTheOneThatDrawsIt() throws {
+    let kind = ControlKind.dial
     let nested = kind.control(label: kind.control(label: controlTitle))
 
     let styled = try screenBytes {
@@ -27,6 +27,19 @@ import Testing
     let inner = kind.labelOnly(label: controlTitle, paddings: [MeasuredPadding.far])
     #expect(
       try styled == screenBytes { kind.labelOnly(label: inner, paddings: [MeasuredPadding.near]) })
+  }
+
+  /// As before there were styles that add to each other. Two buttons on one component would run
+  /// both actions if the inner one had no look of its own.
+  @Test func aButtonInALabelTakesTheStyleOfTheButtonAroundIt() throws {
+    let kind = ControlKind.button
+    let nested = kind.control(label: kind.control(label: controlTitle))
+
+    let styled = try screenBytes { kind.set([.labelOnly(MeasuredPadding.far)], on: nested) }
+
+    let inner = kind.labelOnly(label: controlTitle, paddings: [MeasuredPadding.far])
+    #expect(
+      try styled == screenBytes { kind.labelOnly(label: inner, paddings: [MeasuredPadding.far]) })
   }
 
   /// A style of another kind stays in force in a label.
