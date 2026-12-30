@@ -1,0 +1,153 @@
+#if canImport(AppKit) && !targetEnvironment(macCatalyst)
+  import AppKit
+  import Testing
+  @testable import RcNativePlayerCore
+  @testable import RcNativePlayerUIKit
+
+  /// A picture whose box, bitmap, scale type or alpha changes while the document plays.
+  extension NativeAppKitImagePlacementTests {
+    @Test func aHostThatLoadsAnotherImageDrawsItInItsPlace() throws {
+      let host = NativeMacRepresentableHost()
+      for (step, scene) in ImagePlacementScene.reloads.enumerated() {
+        let places = try placesOnPixels(scene)
+        let player = RemoteComposeNativePlayerRepresentable(
+          data: try ImagePlacementDocument.data(scene))
+        host.load(
+          data: player.data, policy: player.compatibilityPolicy,
+          executionLimits: player.executionLimits)
+
+        let painted = try PlacementWindow.pixels(of: host)
+
+        #expect(painted.difference(from: places) == nil, "step \(step): \(scene.testDescription)")
+      }
+    }
+
+    @Test(arguments: ImageScale.allCases)
+    func aResizedPictureIsScaledAgain(scale: ImageScale) throws {
+      let player = try NativeAppKitWindowController.makeView(
+        data: ImagePlacementDocument.filling(.landscape, scale))
+      for (step, content) in ImagePlacementScene.resizes.enumerated() {
+        let scene = ImagePlacementScene(
+          surroundings: .exact(content), scale: scale,
+          bitmaps: [.landscape])
+        let places = try placesOnPixels(scene)
+
+        let painted = try PlacementWindow.pixels(
+          of: player, width: content.width + 2 * ImagePlacementDocument.inset,
+          height: content.height + 2 * ImagePlacementDocument.inset)
+
+        #expect(painted.difference(from: places) == nil, "step \(step): \(scene.testDescription)")
+      }
+    }
+
+    /// A picture drawn inside an image component can name its bitmap by a variable.
+    @Test func anUpdatedViewShowsItsNewPictureInItsPlace() throws {
+      let box = CGRect(x: 0, y: 0, width: 60, height: 60)
+      let (portrait, square) = (try picture(.portrait), try picture(.square))
+      let view = NativeMacImageView(
+        image: try picture(.landscape), draw: drawCommand(.fit), alpha: 1)
+      let window = OffscreenWindow()
+      window.contentView?.addSubview(view)
+      view.place(in: box)
+      view.displayIfNeeded()
+
+      view.update(image: portrait, draw: drawCommand(.fit), alpha: 1)
+      view.place(in: box)
+      view.displayIfNeeded()
+      let portraitPlace = view.frame
+      let portraitContents = try shownBitmap(of: view)
+      view.update(image: square, draw: drawCommand(.none), alpha: 1)
+      view.place(in: box)
+      view.displayIfNeeded()
+
+      #expect(portraitPlace == CGRect(x: 10, y: 0, width: 40, height: 60))
+      #expect(portraitContents == .portrait)
+      #expect(view.frame == CGRect(x: 14, y: 14, width: 32, height: 32))
+      #expect(try shownBitmap(of: view) == .square)
+    }
+
+    /// A crop is painted and any other picture is its layer's, in the same view.
+    @Test func aPictureThatBecomesACropAndBackIsShownEachTime() throws {
+      let surroundings = ImageSurroundings.exact(.square)
+      let fit = ImagePlacementScene(
+        surroundings: surroundings, scale: .fit, bitmaps: [.landscape])
+      let host = NativeMacRepresentableHost()
+      let document = RemoteComposeNativePlayerRepresentable(
+        data: try ImagePlacementDocument.data(fit))
+      host.load(
+        data: document.data, policy: document.compatibilityPolicy,
+        executionLimits: document.executionLimits)
+      _ = try PlacementWindow.pixels(of: host)
+      let view = try #require(imageView(in: host))
+
+      for scale in [ImageScale.crop, .fit, .crop] {
+        view.update(image: view.image, draw: drawCommand(scale), alpha: 1)
+        view.superview?.needsLayout = true
+        let painted = try PlacementWindow.pixels(of: host)
+
+        let scene = ImagePlacementScene(
+          surroundings: surroundings, scale: scale, bitmaps: [.landscape])
+        #expect(painted.difference(from: try scene.places()) == nil, "\(scale)")
+      }
+    }
+
+    /// The layer cuts its picture: a box of another size does not need the bitmap again.
+    @Test func anotherPartOfThePictureIsNotDrawnAgain() throws {
+      let picture = CountedPicture(.landscape)
+      let view = NativeMacImageView(image: picture.image, draw: drawCommand(.none), alpha: 1)
+      let window = OffscreenWindow(contentSize: CGSize(width: 60, height: 60))
+      window.contentView?.addSubview(view)
+      view.place(in: CGRect(x: 0, y: 0, width: 60, height: 20))
+      view.layer?.displayIfNeeded()
+      let firstCount = picture.drawCount
+
+      view.place(in: CGRect(x: 0, y: 0, width: 30, height: 20))
+      view.layer?.displayIfNeeded()
+
+      #expect(firstCount == 1)
+      #expect(picture.drawCount == firstCount)
+      #expect(
+        view.layer?.contentsRect == CGRect(x: 0.25, y: 0.25, width: 0.5, height: 0.5))
+    }
+
+    /// A crop is painted for its box, and the layer then shows all of what is painted.
+    @Test func aCropIsDrawnForEachBox() throws {
+      let picture = CountedPicture(.landscape)
+      let view = NativeMacImageView(image: picture.image, draw: drawCommand(.none), alpha: 1)
+      let window = OffscreenWindow(contentSize: CGSize(width: 60, height: 60))
+      window.contentView?.addSubview(view)
+      let (wide, narrow) = (
+        CGRect(x: 0, y: 0, width: 60, height: 20), CGRect(x: 0, y: 0, width: 30, height: 20)
+      )
+      view.place(in: wide)
+      view.layer?.displayIfNeeded()
+
+      view.update(image: picture.image, draw: drawCommand(.crop), alpha: 1)
+      view.place(in: wide)
+      view.layer?.displayIfNeeded()
+      let countAsACrop = picture.drawCount
+      view.place(in: narrow)
+      view.layer?.displayIfNeeded()
+
+      #expect(countAsACrop == 2)
+      #expect(picture.drawCount == 3)
+      #expect(view.layer?.contentsRect == CGRect(x: 0, y: 0, width: 1, height: 1))
+    }
+
+    @Test(arguments: ImageScale.allCases)
+    func aNewAlphaLeavesThePictureInItsPlace(scale: ImageScale) throws {
+      let places = try placesOnPixels(
+        ImagePlacementScene(
+          surroundings: .exact(.square), scale: scale, bitmaps: [.landscape]))
+      let player = try NativeAppKitWindowController.makeView(
+        data: ImagePlacementDocument.fading(.landscape, scale))
+      let opaque = try PlacementWindow.pixels(of: player)
+
+      #expect(try image(in: player).accessibilityPerformPress())
+      let faded = try PlacementWindow.pixels(of: player)
+
+      #expect(opaque.difference(from: places) == nil)
+      #expect(faded.difference(from: places, alpha: ImagePlacementDocument.fadedAlpha) == nil)
+    }
+  }
+#endif

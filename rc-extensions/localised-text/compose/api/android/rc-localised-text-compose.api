@@ -1,0 +1,68 @@
+public final class ee/schimke/composeai/rclocalised/compose/CurrentLocaleSettings_androidKt {
+	public static final fun currentLocaleSettings (Landroidx/compose/runtime/Composer;I)Lee/schimke/composeai/rclocalised/compose/RcLocaleSettings;
+}
+
+public final class ee/schimke/composeai/rclocalised/compose/IcuLocaleFormatterKt {
+	public static final fun platformLocaleFormatter (Lee/schimke/composeai/rclocalised/compose/RcLocaleSettings;)Lee/schimke/composeai/rclocalised/compose/RcLocaleFormatter;
+}
+
+public final class ee/schimke/composeai/rclocalised/compose/RcDurationPart {
+	public static final field $stable I
+	public fun <init> (JLee/schimke/composeai/rclocalised/RcTimeUnit;)V
+	public final fun component1 ()J
+	public final fun component2 ()Lee/schimke/composeai/rclocalised/RcTimeUnit;
+	public final fun copy (JLee/schimke/composeai/rclocalised/RcTimeUnit;)Lee/schimke/composeai/rclocalised/compose/RcDurationPart;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rclocalised/compose/RcDurationPart;JLee/schimke/composeai/rclocalised/RcTimeUnit;ILjava/lang/Object;)Lee/schimke/composeai/rclocalised/compose/RcDurationPart;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAmount ()J
+	public final fun getUnit ()Lee/schimke/composeai/rclocalised/RcTimeUnit;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class ee/schimke/composeai/rclocalised/compose/RcLocaleFormatter {
+	public abstract fun dateTime (JLee/schimke/composeai/rclocalised/RcTimeFormat;Ljava/lang/String;)Ljava/lang/String;
+	public abstract fun duration (Ljava/util/List;Lee/schimke/composeai/rclocalised/RcTextWidth;)Ljava/lang/String;
+	public fun getTimeZone ()Ljava/lang/String;
+	public abstract fun number (DLee/schimke/composeai/rclocalised/RcNumberFormat;Ljava/lang/String;Lee/schimke/composeai/rclocalised/RcTextWidth;)Ljava/lang/String;
+	public abstract fun relativeTime (JLee/schimke/composeai/rclocalised/RcTimeUnit;Lee/schimke/composeai/rclocalised/RcTextWidth;)Ljava/lang/String;
+	public abstract fun timeRange (JJLee/schimke/composeai/rclocalised/RcTimeFields;Ljava/lang/String;)Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rclocalised/compose/RcLocaleFormatter$DefaultImpls {
+	public static fun getTimeZone (Lee/schimke/composeai/rclocalised/compose/RcLocaleFormatter;)Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rclocalised/compose/RcLocaleSettings {
+	public static final field $stable I
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Boolean;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Boolean;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/Boolean;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Boolean;)Lee/schimke/composeai/rclocalised/compose/RcLocaleSettings;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rclocalised/compose/RcLocaleSettings;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Boolean;ILjava/lang/Object;)Lee/schimke/composeai/rclocalised/compose/RcLocaleSettings;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHour24 ()Ljava/lang/Boolean;
+	public final fun getLanguage ()Ljava/lang/String;
+	public final fun getTimeZone ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rclocalised/compose/RcLocalisedTextExtension : ee/schimke/composeai/rcplayer/compose/RcPlayerExtension {
+	public static final field $stable I
+	public fun <init> (Lee/schimke/composeai/rclocalised/compose/RcLocaleFormatter;)V
+	public fun connect (Lkotlin/jvm/functions/Function1;)Lee/schimke/composeai/rcplayer/compose/RcExtensionConnection;
+	public fun createRewriter (Lee/schimke/composeai/rcplayer/protocol/RcWireExtensions;)Lee/schimke/composeai/rcplayer/runtime/RcDocumentRewriter;
+	public fun createSession (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Lee/schimke/composeai/rcplayer/runtime/RcPlayerState;)Lee/schimke/composeai/rcplayer/compose/RcExtensionSession;
+	public final fun getFormatter ()Lee/schimke/composeai/rclocalised/compose/RcLocaleFormatter;
+	public fun getWire ()Lee/schimke/composeai/rclocalised/RcLocalisedText;
+	public synthetic fun getWire ()Lee/schimke/composeai/rcplayer/protocol/RcWireExtension;
+	public final fun setFormatter (Lee/schimke/composeai/rclocalised/compose/RcLocaleFormatter;)V
+}
+
+public final class ee/schimke/composeai/rclocalised/compose/RcLocalisedTextExtensionKt {
+	public static final fun rememberRcLocalisedText (Lee/schimke/composeai/rclocalised/compose/RcLocaleSettings;Landroidx/compose/runtime/Composer;II)Lee/schimke/composeai/rclocalised/compose/RcLocalisedTextExtension;
+}
+

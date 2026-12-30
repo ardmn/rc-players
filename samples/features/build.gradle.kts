@@ -14,8 +14,12 @@ kotlin {
     optIn.addAll(
       "ee.schimke.composeai.rccreation.bridge.ExperimentalRcCreationApi",
       "ee.schimke.composeai.rcdata.ExperimentalRcStructuredData",
+      "ee.schimke.composeai.rcmedia.ExperimentalRcLiveMedia",
+      "ee.schimke.composeai.rclocalised.ExperimentalRcLocalisedText",
       "ee.schimke.composeai.rcplayer.compose.ExperimentalRcPlayerApi",
       "ee.schimke.composeai.rcplayer.protocol.ExperimentalRcWireExtension",
+      "ee.schimke.composeai.rctimeseries.ExperimentalRcTimeSeries",
+      "ee.schimke.composeai.rcvisibility.ExperimentalRcPartVisibility",
     )
   }
 }
@@ -24,8 +28,16 @@ dependencies {
   implementation(project(":rc-creation-bridge"))
   implementation(project(":rc-creation-compose-ui"))
   implementation(project(":rc-extension-expansion"))
+  implementation(project(":rc-part-visibility-creation"))
+  implementation(project(":rc-part-visibility-compose"))
+  implementation(project(":rc-live-media-creation"))
+  implementation(project(":rc-live-media-compose"))
+  implementation(project(":rc-localised-text-creation"))
+  implementation(project(":rc-localised-text-compose"))
   implementation(project(":rc-reactive-data-creation"))
   implementation(project(":rc-reactive-data-compose"))
+  implementation(project(":rc-time-series-creation"))
+  implementation(project(":rc-time-series-compose"))
   @Suppress("DEPRECATION") implementation(compose.desktop.currentOs)
   testImplementation(kotlin("test"))
   testImplementation(libs.jetbrains.compose.ui.test)

@@ -32,13 +32,14 @@ An operation carries its own codec, so a document that holds one can be encoded,
 optimised with no list of extensions. Only decoding needs the list: `RcDocumentCodec.decode(bytes,
 extensions)`, `RcWireIndex.of(bytes, extensions)`.
 
-## Four kinds of operation
+## Five kinds of operation
 
 | | In creation | In the operation | In the player's session |
 | --- | --- | --- | --- |
 | A drawing | `RemoteDrawScope.drawExtension(paint) { … }` | | `draw(operation, scope)` |
 | A value | `remoteExtensionFloat`, `Int`, `Boolean`, `String`, `Color` | `declaredIds` | `evaluate(operation, values)` |
 | An action | `remoteExtensionAction { … }`, wherever a `RemoteAction` goes | | `perform(operation, values)` |
+| A modifier | `RemoteModifier.extension { … }` | | `placed(placement)`, `removed(placement)` |
 | A container | `RemoteExtensionContainer({ … }) { content }`; `RemoteDrawScope.extensionContainer` in a canvas | `opensContainer`, `expand(body)` | nothing more: it is expanded as the document is linked |
 
 The lambdas build the operation from the document's values as it is written: `id(value)` for a field
@@ -56,15 +57,38 @@ fun rememberInitials(text: RemoteString): RemoteString = remember(text) {
   the host sets by name wins over what is evaluated.
 - **An action** runs where the player's own do, in order with them, and what it sets stays. A tap on
   an action nobody handles is an error, reported as any other failed action.
+- **A modifier** says something of a component to the extension, and does nothing by itself. It
+  declares no values and has no content.
 - **A container** says what becomes of its content: `body.play()` once, `body.repeat(ids)` for a copy
   that reads other ids in place of the container's own, or neither. Each copy gets ids of its own for
   what it declares, as `MacroForEach`'s copies do; it is the same code.
+- **A value that follows the clock** has to ask for it. Resolving the float `TIME_IN_SEC` has the
+  document drawn each second, and `TIME_IN_MIN` each minute; reading the integer `EPOCH_SECOND` alone
+  does not.
 
 What a container's content declares is each copy's own when it reads something of the copy's, directly
 or through other values. Anything else is written ahead of the container, and is one for all the
 copies. A state is the exception, since nothing about it says what it is for: one that the content
 makes, `remember { MutableRemoteBoolean(false) }`, is each copy's own, and one made outside the
 content is one that all of them share, as in a loop of Compose's.
+
+## Where a component is
+
+A session with `tracksPlacement` is told where each component is that holds an operation of its
+extension, as a modifier or in what it draws: `placed` when it is first laid out and whenever it
+moves, changes size, is clipped otherwise or becomes invisible, and `removed` when it is gone or a
+collapsible layout drops it. The `RcExtensionPlacement` has the component's `bounds` in the window,
+the `visible` part of them, and which `operations` it holds. This is not about drawing: a player
+draws rows that are outside the window, and a scroll can move one with nothing drawn again.
+
+It costs a layout callback for each such component while a session asks, and nothing otherwise.
+
+- `bounds` are outside the component's padding, and before an offset or a graphics layer of its own.
+- What covers a component isn't known, nor whether the app is in the background.
+- When a new version of the document plays, its session is a new one: the last one's components are
+  removed, and the new one's placed in the same frame.
+
+[Part visibility](RC_PART_VISIBILITY.md) is an extension that uses it.
 
 ## Documents that follow the host
 
@@ -122,11 +146,19 @@ operation.
 From document API 7, each operation is written after a `Skip` that a player without `PROFILE_OEM`
 follows past it, so the rest of the document plays. A container that declares something for its
 content is skipped with its content, which would read ids nobody declared. One that declares nothing
-is skipped alone, and its content plays as if it weren't there. Content for such a player to show
-instead can't be written yet.
+is skipped alone, and its content plays as if it weren't there.
+
+A text can have another for such a player to show: `remoteExtensionString(fallback) { … }`. The
+fallback is behind the opposite `Skip`, so a player reads either the operation or the fallback, and a
+document that is read and written again has only the half that was read. `RemoteWriter`'s
+`extensionOperation(operation, reads, fallback)` takes any operations as the fallback, but there are no
+functions yet to give one to a drawing or a container.
 
 A player that does set `PROFILE_OEM` and doesn't know this vendor's operations refuses the document,
 as AndroidX's format gives no length to pass over an unknown one.
+
+An extension can also have an edit that writes its operations with built-in ones, for a document that
+is to play anywhere: see [`RC_EXTENSION_LOWERING.md`](RC_EXTENSION_LOWERING.md).
 
 ## Streams
 
