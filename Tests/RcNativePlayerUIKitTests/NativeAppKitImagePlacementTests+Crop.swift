@@ -56,16 +56,19 @@
       #expect(try abs(paintedArea(of: context) - side * side) <= 2 * side)
     }
 
-    /// The cut goes through pixels, which show a part of the picture's red.
-    @Test func aCropInATurnedParentHasASmoothEdge() throws {
+    /// A row through the middle goes from one cut to the other: a line between two sides of the square.
+    @Test func aCropInATurnedParentHasASmoothCut() throws {
+      let (side, angle) = (Self.cropSide, CGFloat.pi / 9)
       let context = try drawnCrop { context, side in
         context.translateBy(x: side / 2, y: 0)
-        context.rotate(by: .pi / 9)
+        context.rotate(by: angle)
       }
 
-      let rows = try paintedRows(of: context)
+      let rows = try paintedRows(of: context).filter { $0 > 0 }
+      let middle = rows[rows.count / 2]
 
-      #expect(rows.contains { $0 != $0.rounded() })
+      // A cut on whole pixels is a fifth of a pixel off.
+      #expect(abs(middle - side / cos(angle)) <= 0.05)
     }
 
     /// Quartz takes twice as long for a picture that ends between two pixels.

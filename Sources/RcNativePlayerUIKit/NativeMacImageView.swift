@@ -54,13 +54,9 @@
       let pixelsPerPoint = Self.length(alongX)
       let place = placeOfWholePicture(pixelsPerPoint: pixelsPerPoint)
       var start = room.origin
-      // The cut of a crop is its edge, which is smooth where it is turned. A window can keep what a
-      // crop paints for another zoom, where its place is not on whole pixels.
+      // The cut of a crop is its edge, which is smooth where it is turned.
       let isTurned = alongX.width != 0 && alongX.height != 0
-      // AppKit says of a bitmap too that it is the screen; only a bitmap has bytes.
-      let isInWindow =
-        NSGraphicsContext.currentContextDrawingToScreen() && context.data == nil
-      let staysSmooth = isPainted && (isTurned || isInWindow)
+      let staysSmooth = isPainted && isTurned
       if !staysSmooth, pixelsPerPoint >= 1 {
         // Quartz takes longer for a picture that ends between two pixels.
         let corner = context.convertToDeviceSpace(start)
