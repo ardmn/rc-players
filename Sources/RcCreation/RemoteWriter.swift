@@ -206,6 +206,26 @@ package final class RemoteWriter {
     return try floatWord(displayScale == 1 ? points : points * RemoteFloat(displayScale))
   }
 
+  /// `pixelWord` for a sum of any length: `sum` is the writer's own, so a client can't shorten it.
+  private func pixelWord(splitting sum: RemoteFloat) throws(RemoteEncodingError) -> Float {
+    // One value and one operator are left for the display scale.
+    let limit = WireLimits.maxExpressionSize - 2
+    return try pixelWord(RemoteFloat(node: try split(sum.node, longerThan: limit)))
+  }
+
+  /// `node` with the two sides of an operation of more than `limit` words read from expressions of
+  /// their own.
+  private func split(_ node: RemoteFloat.Node, longerThan limit: Int) throws(RemoteEncodingError)
+    -> RemoteFloat.Node
+  {
+    guard case .binary(let operation, let lhs, let rhs) = node, node.wordCount > limit else {
+      return node
+    }
+    return .binary(
+      operation, .declared(try floatID(try split(lhs, longerThan: limit))),
+      .declared(try floatID(try split(rhs, longerThan: limit))))
+  }
+
   /// The id of one axis of the size of the canvas being drawn, in pixels.
   private func canvasSizeID(_ axis: RemoteCanvasAxis) throws(RemoteEncodingError) -> Int32 {
     guard let canvasSize else { throw RemoteEncodingError.canvasSizeOutsideCanvas }
@@ -1027,16 +1047,10 @@ package final class RemoteWriter {
       let exactFrame = pendingFrameAxes { length in
         if case .exact = length { true } else { false }
       }
-      let boxPadding =
-        if let axisIsWidth, flexibleMembersInStack <= 1 {
-          try weightedSpacerBoxPadding(axisIsWidth: axisIsWidth)
-        } else {
-          BoxPadding()
-        }
       let minimum = Self.spacerMinimum(
         minLength: minLength, nearestStackAxisIsWidth: nearestStackAxisIsWidth,
         flexibleMembersInStack: flexibleMembersInStack, exactFrame: exactFrame,
-        weightedBoxPadding: boxPadding)
+        weightedBoxPadding: axisIsWidth.map(weightedSpacerBoxPadding) ?? BoxPadding())
       if minimum.width != nil || minimum.height != nil {
         pendingModifiers.append(.minimumSize(width: minimum.width, height: minimum.height))
       }
@@ -1102,18 +1116,14 @@ package final class RemoteWriter {
 
   /// The padding that a spacer weighted along a row (`axisIsWidth`) or a column has inside its box
   /// on that axis: the caller's padding and the row's gap.
-  private func weightedSpacerBoxPadding(axisIsWidth: Bool) throws(RemoteEncodingError)
-    -> BoxPadding
-  {
+  private func weightedSpacerBoxPadding(axisIsWidth: Bool) -> BoxPadding {
     var padding = BoxPadding(points: pendingRowGap.map { Double($0 / displayScale) } ?? 0)
     for case .padding(let insets) in pendingModifiers {
       for edge in axisIsWidth ? [insets.leading, insets.trailing] : [insets.top, insets.bottom] {
         if let points = edge.constant {
           padding.points += Double(points)
         } else {
-          // By its id: a sum of long expressions, written out, is longer than the format takes.
-          let evaluated = RemoteFloat(node: .declared(try floatID(edge.node)))
-          padding.variable = padding.variable.map { $0 + evaluated } ?? evaluated
+          padding.variable = padding.variable.map { $0 + edge } ?? edge
         }
       }
     }
@@ -1409,12 +1419,12 @@ package final class RemoteWriter {
       if let width {
         emit(
           .widthInModifierOperation(
-            WidthInModifierOperation(min: try pixelWord(width), max: openMaximum)))
+            WidthInModifierOperation(min: try pixelWord(splitting: width), max: openMaximum)))
       }
       if let height {
         emit(
           .heightInModifierOperation(
-            HeightInModifierOperation(min: try pixelWord(height), max: openMaximum)))
+            HeightInModifierOperation(min: try pixelWord(splitting: height), max: openMaximum)))
       }
     case .themePadding: preconditionFailure("a theme's padding is resolved where it is written")
     case .padding(let insets):

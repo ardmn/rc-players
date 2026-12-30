@@ -226,6 +226,15 @@ extension RemoteFloat.Node {
     case .binary(_, let lhs, let rhs): lhs.readsCanvasSize || rhs.readsCanvasSize
     }
   }
+
+  /// How many words this takes in an expression.
+  var wordCount: Int {
+    switch self {
+    case .constant, .variable, .declared, .measured, .integerView, .state: 1
+    case .unary(_, let operand): operand.wordCount + 1
+    case .binary(_, let lhs, let rhs): lhs.wordCount + rhs.wordCount + 1
+    }
+  }
 }
 
 extension RemoteInt.Node {

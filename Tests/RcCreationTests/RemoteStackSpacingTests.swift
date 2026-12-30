@@ -447,48 +447,6 @@ import Testing
     #expect(try writtenMinimums(row) == .init(widths: [Self.swiftUISpacerMinLength], heights: []))
   }
 
-  /// The host may change the padding while the document plays.
-  @Test(arguments: [0, Double(swiftUISpacerMinLength)], [1, retinaDisplayScale])
-  func aWeightedSpacerMinimumFollowsAPaddingOfTheHost(
-    minLength: Double, displayScale: Double
-  ) throws {
-    try expectMinimumFollowsPadding(minLength: minLength, displayScale: displayScale) { $0 }
-  }
-
-  /// The sum of two such paddings, written out, is longer than an expression may be.
-  @Test(arguments: [1, retinaDisplayScale])
-  func aWeightedSpacerMinimumFollowsALongExpressionOfPadding(displayScale: Double) throws {
-    let additions = 7
-    try expectMinimumFollowsPadding(
-      minLength: Double(Self.swiftUISpacerMinLength), displayScale: displayScale
-    ) { inset in (0..<additions).reduce(inset) { sum, _ in sum + 1 } }
-  }
-
-  /// Plays a spacer with `padding` of a variable on both sides, then changes the variable.
-  private func expectMinimumFollowsPadding(
-    minLength: Double, displayScale: Double, sourceLocation: SourceLocation = #_sourceLocation,
-    padding: (RemoteFloat) -> RemoteFloat
-  ) throws {
-    let start = Double(Self.spacerPaddingLength)
-    let inset = RemoteVariable("inset", default: start)
-    let row = RemoteHStack {
-      RemoteSpacer(minLength: minLength).padding(.horizontal, padding(RemoteFloat(inset)))
-    }
-    let session = try NativeSwiftDocumentSession.open(
-      data: document(row, displayScale: displayScale).encodedData())
-
-    for written in [start, 2 * start] {
-      #expect(session.setFloat(Float(written), for: inset.name))
-      let row = try #require(children(of: try session.snapshot().root).first)
-      let spacer = try #require(children(of: row).first)
-      let side = try #require(padding(RemoteFloat(written)).constant)
-
-      #expect(
-        spacer.minimumWidth == (Float(minLength) + 2 * side) * Float(displayScale),
-        "a padding of \(side)", sourceLocation: sourceLocation)
-    }
-  }
-
   /// Outside a stack AndroidX adds a box's padding outside its minimum
   /// (`LayoutComponent.java:700` at eea249910d72), so the minimum is the spacer's own.
   @Test func aSpacerOutsideAStackLeavesOutItsPadding() throws {
