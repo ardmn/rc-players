@@ -50,17 +50,22 @@
       guard let context = NSGraphicsContext.current?.cgContext, let bitmap else { return }
 
       let room = box.offsetBy(dx: -frame.minX, dy: -frame.minY)
-      let pixelsPerPoint = Self.length(context.convertToDeviceSpace(Self.pointAlongX))
+      let alongX = context.convertToDeviceSpace(Self.pointAlongX)
+      let pixelsPerPoint = Self.length(alongX)
       let place = placeOfWholePicture(pixelsPerPoint: pixelsPerPoint)
       var start = room.origin
-      if !isPainted, pixelsPerPoint >= 1 {
+      // The cut of a crop is its edge, which is smooth where it is turned. A window can keep what a
+      // crop paints for another zoom, where its place is not on whole pixels.
+      let isTurned = alongX.width != 0 && alongX.height != 0
+      let staysSmooth =
+        isPainted && (isTurned || NSGraphicsContext.currentContextDrawingToScreen())
+      if !staysSmooth, pixelsPerPoint >= 1 {
         // Quartz takes longer for a picture that ends between two pixels.
         let corner = context.convertToDeviceSpace(start)
         start = context.convertToUserSpace(CGPoint(x: corner.x.rounded(), y: corner.y.rounded()))
       }
-      // A crop is cut smoothly, as in a window; any other picture keeps the whole of a pixel that its
-      // room starts in.
-      context.setShouldAntialias(isPainted)
+      // Cut at whole pixels, the picture keeps all of one that its room starts in.
+      context.setShouldAntialias(staysSmooth)
       room.clip()
       context.setShouldAntialias(true)
       // Quartz draws a bitmap with its first row at the largest y.

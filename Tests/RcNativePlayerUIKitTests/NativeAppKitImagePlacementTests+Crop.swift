@@ -46,41 +46,50 @@
     /// A turned square of 50 points keeps its area, but for its smooth edge.
     @Test(arguments: [CGFloat(44), 45, 46, 90])
     func aCropKeepsItsSizeInATurnedParent(degrees: CGFloat) throws {
-      let side: CGFloat = 50
-      let paper = Int(2 * side)
-      let view = try NativeMacImageView(
-        image: redPicture(.landscape), draw: drawCommand(.crop), alpha: 1)
-      view.place(in: CGRect(x: 0, y: 0, width: side, height: side))
-      let context = try bitmapContext(width: paper, height: paper)
-      context.translateBy(x: side, y: 0)
-      context.rotate(by: degrees * .pi / 180)
+      let side = Self.cropSide
 
-      draw(view, in: context)
+      let context = try drawnCrop { context, side in
+        context.translateBy(x: side, y: 0)
+        context.rotate(by: degrees * .pi / 180)
+      }
 
       #expect(try abs(paintedArea(of: context) - side * side) <= 2 * side)
     }
 
-    /// The picture starts where the view does, so no strip of the view stays empty.
-    @Test func aCropInAViewBetweenTwoPixelsFillsTheView() throws {
-      let box = CGRect(x: 0, y: 0, width: 50, height: 50)
-      let shareOfTheFirstPixel: CGFloat = 0.75
+    /// The cut goes through pixels, which show a part of the picture's red.
+    @Test func aCropInATurnedParentHasASmoothEdge() throws {
+      let context = try drawnCrop { context, side in
+        context.translateBy(x: side / 2, y: 0)
+        context.rotate(by: .pi / 9)
+      }
+
+      let rows = try paintedRows(of: context)
+
+      #expect(rows.contains { $0 != $0.rounded() })
+    }
+
+    /// Quartz takes twice as long for a picture that ends between two pixels.
+    @Test(arguments: [CGFloat(0.25), 0.5, 0.75])
+    func aCropInABitmapFillsWholePixels(offset: CGFloat) throws {
+      let context = try drawnCrop { context, _ in context.translateBy(x: offset, y: offset) }
+
+      let rows = try paintedRows(of: context).filter { $0 > 0 }
+
+      #expect(rows == Array(repeating: Self.cropSide, count: Int(Self.cropSide)))
+    }
+
+    private static let cropSide: CGFloat = 50
+
+    /// A square crop of `cropSide` points, drawn into a bitmap that `place` has moved or turned.
+    private func drawnCrop(_ place: (CGContext, CGFloat) -> Void) throws -> CGContext {
+      let side = Self.cropSide
       let view = try NativeMacImageView(
         image: redPicture(.landscape), draw: drawCommand(.crop), alpha: 1)
-      view.place(in: box)
-      let context = try bitmapContext(width: 60, height: 60)
-      context.translateBy(x: 1 - shareOfTheFirstPixel, y: 1 - shareOfTheFirstPixel)
-
+      view.place(in: CGRect(x: 0, y: 0, width: side, height: side))
+      let context = try bitmapContext(width: Int(2 * side), height: Int(2 * side))
+      place(context, side)
       draw(view, in: context)
-
-      // Where the picture and the view end in one pixel, a share `s` of it is painted as `s * s`.
-      let shareOfTheLastPixel = 1 - shareOfTheFirstPixel
-      let expected = [shareOfTheLastPixel, 1, shareOfTheFirstPixel].map { $0 * $0 * box.width }
-      let rows = try paintedRows(of: context).filter { $0 > 0 }
-      try #require(rows.count == Int(box.height) + 1)
-      let alphaRounding = box.width / 100
-      for (row, share) in zip([rows[0], rows[1], rows[rows.count - 1]], expected) {
-        #expect(abs(row - share) <= alphaRounding)
-      }
+      return context
     }
 
     /// In pixels; one that is half transparent counts as a half.
