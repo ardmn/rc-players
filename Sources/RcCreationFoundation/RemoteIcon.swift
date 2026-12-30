@@ -143,19 +143,25 @@ public struct RemoteLabel: RemoteView {
       let theme = environment.baseTheme
       let icon = RemoteIcon(label.symbol, size: environment.font.pointSize * theme.labelIconScale)
         .foregroundStyle(environment.iconStyle ?? environment.foregroundStyle)
-      if let spacing = theme.labelIconSpacing.constant {
-        RemoteHStack(alignment: .center, spacing: Double(spacing)) {
-          icon
-          RemoteText(label.title)
-        }
-      } else {
-        // The gap of a row is a number; a padding may be a variable.
-        RemoteHStack(alignment: .center, spacing: 0) {
-          icon
-          RemoteText(label.title).padding(.leading, theme.labelIconSpacing)
-        }
+      let gap = theme.labelIconSpacing
+      RemoteHStack(alignment: .center, spacing: Double(gap.constant ?? 0)) {
+        icon
+        LabelTitle(title: label.title, gap: gap)
       }
     }
+  }
+}
+
+/// The title of a label, behind the gap where that is a variable: a row's own gap is a number.
+private struct LabelTitle: RemoteView, RemotePrimitive {
+  typealias Body = Never
+
+  let title: RemoteString
+  let gap: RemoteFloat
+
+  func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
+    if gap.constant == nil { try writer.write(RemoteSpacer(length: gap)) }
+    try writer.write(RemoteText(title))
   }
 }
 

@@ -479,7 +479,7 @@ import Testing
 
     for expectation in table {
       let minimum = RemoteWriter.spacerMinimum(
-        minLength: RemoteFloat(Self.explicitLength),
+        minLength: .points(Double(Self.explicitLength)),
         nearestStackAxisIsWidth: expectation.nearestStackAxisIsWidth, flexibleMembersInStack: 1,
         exactFrame: expectation.exactFrame, weightedBoxPadding: 0)
 
@@ -492,10 +492,24 @@ import Testing
   @Test(arguments: [true, false])
   func aSpacerMinimumIsWrittenOnlyForItsStacksSoleFlexibleMember(stackAxisIsWidth: Bool) {
     let minimum = RemoteWriter.spacerMinimum(
-      minLength: RemoteFloat(Self.explicitLength), nearestStackAxisIsWidth: stackAxisIsWidth,
+      minLength: .points(Double(Self.explicitLength)), nearestStackAxisIsWidth: stackAxisIsWidth,
       flexibleMembersInStack: 2, exactFrame: (false, false), weightedBoxPadding: 0)
 
     #expect(minimum.width == nil && minimum.height == nil)
+  }
+
+  /// 1.2 and 0.1 are added before the sum is rounded to a `Float`, which gives 1.3.
+  @Test func aMinimumAndItsPaddingAreRoundedOnce() throws {
+    let row = RemoteHStack(spacing: 0) { RemoteSpacer(minLength: 1.2).padding(.leading, 0.1) }
+
+    #expect(try spacerMinimum(row) == (1.3, 0))
+  }
+
+  /// Too short for a `Float`, it is a minimum of nothing all the same.
+  @Test func aMinimumThatRoundsToNothingIsWritten() throws {
+    let row = RemoteHStack(spacing: 0) { RemoteSpacer(minLength: 1e-50) }
+
+    #expect(try writtenMinimums(row) == WrittenMinimums(widths: [0], heights: []))
   }
 
   /// No `WidthIn` minimum can be negative or not finite, so such a minimum is refused rather than

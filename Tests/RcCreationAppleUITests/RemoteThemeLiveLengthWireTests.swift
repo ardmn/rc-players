@@ -44,6 +44,18 @@ import Testing
     #expect(spacings.allSatisfy { $0.isFinite })
   }
 
+  /// The iPhone player draws a text at the start of its view, padding or not: the gap is a box.
+  @Test(arguments: labels)
+  func aLabelsVariableGapIsNoPaddingOfItsTitle(label: LiveLengthReader) throws {
+    let bytes = try SpacingDocument.bytes(
+      label.view.themed(.labelIconSpacing, LiveLengthSession.variable()))
+    let withoutVariable = try SpacingDocument.bytes(label.view)
+
+    #expect(
+      try LiveLengthWire.paddingCount(in: bytes) == LiveLengthWire.paddingCount(in: withoutVariable)
+    )
+  }
+
   // MARK: The author's own length
 
   @Test(arguments: viewsThatReadNothing)
@@ -140,5 +152,23 @@ import Testing
     #expect(try lineWidths() == [Float(Self.start)])
     #expect(session.write(Self.written))
     #expect(try lineWidths() == [Float(Self.written)])
+  }
+
+  @Test func aListsLineFollowsTheHost() throws {
+    let line = ThemeFieldValue.nearest.color
+    let session = try LiveLengthSession {
+      ThemeReader.list.view
+        .environment(\.appleTheme.separator, line.remoteColor)
+        .environment(\.appleTheme.separatorThickness, LiveLengthSession.variable())
+    }
+    func lineHeights() throws -> Set<Float> {
+      Set(
+        try session.session.shownNodes(in: .light)
+          .filter { $0.backgroundARGB == line.light.argb }.map(\.heightValue))
+    }
+
+    #expect(try lineHeights() == [Float(Self.start)])
+    #expect(session.write(Self.written))
+    #expect(try lineHeights() == [Float(Self.written)])
   }
 }

@@ -115,7 +115,7 @@ import Testing
       .environment(\.baseTheme.stackSpacing, RemoteFloat(Self.themesSpacing))
     }
 
-    #expect(distances.last == Self.themesSpacing)
+    #expect(distances == [0, Self.themesSpacing])
   }
 
   @Test func aSpacerTakesTheValueSetOnItself() throws {
@@ -243,7 +243,7 @@ import Testing
   @Test func aSpacersLengthIsInsideItsPadding() throws {
     let (length, padding) = (Float(4), Float(5))
     let row = RemoteHStack(spacing: 0) {
-      RemoteSpacer(length: RemoteFloat(Double(length))).padding(RemoteFloat(Double(padding)))
+      RemoteSpacer(length: RemoteFloat(length)).padding(RemoteFloat(padding))
     }
 
     let spacer = try ThemeSession { row }.root(in: .light).allNodes.first {
