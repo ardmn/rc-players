@@ -42,7 +42,7 @@
       switch view {
       case is NativeMacInputView: [textInput]
       case is NativeMacCanvasView: [canvas]
-      case is NSImageView: [picture]
+      case is NativeMacImageView: [picture]
       case is NSTextField: [label]
       default: [view.accessibilityIdentifier()] + indented(view.subviews.flatMap { of($0) })
       }
