@@ -447,12 +447,21 @@ import Testing
     #expect(try writtenMinimums(row) == .init(widths: [Self.swiftUISpacerMinLength], heights: []))
   }
 
-  /// A padding the player computes has no length when the document is written.
-  @Test func aWeightedSpacerMinimumLeavesOutPlayTimePadding() throws {
+  /// The host may change the padding while the document plays.
+  @Test func aWeightedSpacerMinimumFollowsAPaddingOfTheHost() throws {
     let inset = RemoteVariable("inset", default: Double(Self.spacerPaddingLength))
     let row = RemoteHStack { RemoteSpacer().padding(.horizontal, RemoteFloat(inset)) }
+    let session = try NativeSwiftDocumentSession.open(data: document(row).encodedData())
+    func minimumWidth() throws -> Float {
+      let row = try #require(children(of: try session.snapshot().root).first)
+      return try #require(children(of: row).first).minimumWidth
+    }
 
-    #expect(try writtenMinimums(row) == .init(widths: [Self.swiftUISpacerMinLength], heights: []))
+    #expect(try minimumWidth() == Self.swiftUISpacerMinLength + 2 * Self.spacerPaddingLength)
+
+    let written = 2 * Self.spacerPaddingLength
+    #expect(session.setFloat(written, for: inset.name))
+    #expect(try minimumWidth() == Self.swiftUISpacerMinLength + 2 * written)
   }
 
   /// Outside a stack AndroidX adds a box's padding outside its minimum
@@ -481,7 +490,7 @@ import Testing
       let minimum = RemoteWriter.spacerMinimum(
         minLength: .points(Double(Self.explicitLength)),
         nearestStackAxisIsWidth: expectation.nearestStackAxisIsWidth, flexibleMembersInStack: 1,
-        exactFrame: expectation.exactFrame, weightedBoxPadding: 0)
+        exactFrame: expectation.exactFrame, weightedBoxPadding: .init())
 
       #expect(
         (minimum.width != nil, minimum.height != nil) == expectation.expected, "\(expectation)")
@@ -493,7 +502,7 @@ import Testing
   func aSpacerMinimumIsWrittenOnlyForItsStacksSoleFlexibleMember(stackAxisIsWidth: Bool) {
     let minimum = RemoteWriter.spacerMinimum(
       minLength: .points(Double(Self.explicitLength)), nearestStackAxisIsWidth: stackAxisIsWidth,
-      flexibleMembersInStack: 2, exactFrame: (false, false), weightedBoxPadding: 0)
+      flexibleMembersInStack: 2, exactFrame: (false, false), weightedBoxPadding: .init())
 
     #expect(minimum.width == nil && minimum.height == nil)
   }

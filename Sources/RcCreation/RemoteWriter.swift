@@ -1030,7 +1030,7 @@ package final class RemoteWriter {
       let minimum = Self.spacerMinimum(
         minLength: minLength, nearestStackAxisIsWidth: nearestStackAxisIsWidth,
         flexibleMembersInStack: flexibleMembersInStack, exactFrame: exactFrame,
-        weightedBoxPadding: axisIsWidth.map(weightedSpacerBoxPadding) ?? 0)
+        weightedBoxPadding: axisIsWidth.map(weightedSpacerBoxPadding) ?? BoxPadding())
       if minimum.width != nil || minimum.height != nil {
         pendingModifiers.append(.minimumSize(width: minimum.width, height: minimum.height))
       }
@@ -1051,12 +1051,21 @@ package final class RemoteWriter {
     var isZero: Bool { if case .points(0) = self { true } else { false } }
 
     /// Numbers are added in `Double`: the sum is rounded once, when it is written.
-    func adding(_ padding: Double) -> RemoteFloat {
-      switch self {
-      case .points(let length): RemoteFloat(length + padding)
-      case .variable(let length): padding == 0 ? length : length + RemoteFloat(padding)
-      }
+    func adding(_ padding: BoxPadding) -> RemoteFloat {
+      let length =
+        switch self {
+        case .points(let length): RemoteFloat(length + padding.points)
+        case .variable(let length):
+          padding.points == 0 ? length : length + RemoteFloat(padding.points)
+        }
+      return padding.variable.map { length + $0 } ?? length
     }
+  }
+
+  /// The padding inside a box along one axis: its numbers, and what the host may change.
+  struct BoxPadding {
+    var points = 0.0
+    var variable: RemoteFloat?
   }
 
   /// A flexible spacer's minimum per axis, in points (`nil`: none). Only a stack's sole flexible
@@ -1068,11 +1077,10 @@ package final class RemoteWriter {
   ///   - nearestStackAxisIsWidth: Whether the nearest enclosing stack is a row; `nil` outside one.
   ///   - flexibleMembersInStack: How many children share that stack's leftover space.
   ///   - exactFrame: The axes an exact frame on the spacer fixes.
-  ///   - weightedBoxPadding: The constant padding, in points, inside a weighted spacer's box along
-  ///     its stack.
+  ///   - weightedBoxPadding: The padding inside a weighted spacer's box along its stack.
   static func spacerMinimum(
     minLength: SpacerMinLength, nearestStackAxisIsWidth: Bool?, flexibleMembersInStack: Int,
-    exactFrame: (width: Bool, height: Bool), weightedBoxPadding: Double
+    exactFrame: (width: Bool, height: Bool), weightedBoxPadding: BoxPadding
   ) -> (width: RemoteFloat?, height: RemoteFloat?) {
     guard !minLength.isZero, flexibleMembersInStack <= 1 else { return (nil, nil) }
 
@@ -1082,17 +1090,20 @@ package final class RemoteWriter {
     return (width: holdsOnWidth ? length : nil, height: holdsOnHeight ? length : nil)
   }
 
-  /// The constant padding, in points, that a spacer weighted along a row (`axisIsWidth`) or a
-  /// column has inside its box on that axis: the caller's padding and the row's gap. A padding
-  /// computed at play time adds nothing.
-  private func weightedSpacerBoxPadding(axisIsWidth: Bool) -> Double {
-    let rowGap = pendingRowGap.map { Double($0 / displayScale) } ?? 0
-    return pendingModifiers.reduce(rowGap) { padding, modifier in
-      guard case .padding(let insets) = modifier else { return padding }
-
-      let edges = axisIsWidth ? [insets.leading, insets.trailing] : [insets.top, insets.bottom]
-      return edges.compactMap(\.constant).reduce(padding) { sum, edge in sum + Double(edge) }
+  /// The padding that a spacer weighted along a row (`axisIsWidth`) or a column has inside its box
+  /// on that axis: the caller's padding and the row's gap.
+  private func weightedSpacerBoxPadding(axisIsWidth: Bool) -> BoxPadding {
+    var padding = BoxPadding(points: pendingRowGap.map { Double($0 / displayScale) } ?? 0)
+    for case .padding(let insets) in pendingModifiers {
+      for edge in axisIsWidth ? [insets.leading, insets.trailing] : [insets.top, insets.bottom] {
+        if let points = edge.constant {
+          padding.points += Double(points)
+        } else {
+          padding.variable = padding.variable.map { $0 + edge } ?? edge
+        }
+      }
     }
+    return padding
   }
 
   /// Whether a stack of `kind` runs along the width: `nil` for anything but a row or column.
