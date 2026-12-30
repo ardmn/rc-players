@@ -13,10 +13,11 @@ import Testing
 
   #if canImport(AppKit) && !targetEnvironment(macCatalyst)
     @Test func theMacKeepsANodeAndItsSizesInABlockOf320Bytes() {
-      let part = NativeMacLayoutPart(layoutNode: NativeLayoutNode(kind: .box))
       let blockOfOneNodeAndItsSizes = 320
 
-      #expect(malloc_size(Unmanaged.passUnretained(part).toOpaque()) == blockOfOneNodeAndItsSizes)
+      let block = malloc_good_size(class_getInstanceSize(NativeMacLayoutPart.self))
+
+      #expect(block == blockOfOneNodeAndItsSizes)
     }
   #endif
 }
