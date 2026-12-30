@@ -26,9 +26,9 @@ import Testing
   @Test func aValueOnOneChildLeavesTheRowsGap() throws {
     let distances = try distances {
       RemoteHStack {
-        Reader.square().environment(\.baseTheme.stackSpacing, Self.themesSpacing)
+        Reader.square().environment(\.baseTheme.stackSpacing, RemoteFloat(Self.themesSpacing))
         Reader.square()
-        Reader.square().environment(\.baseTheme.stackSpacing, Self.themesSpacing)
+        Reader.square().environment(\.baseTheme.stackSpacing, RemoteFloat(Self.themesSpacing))
       }
     }
 
@@ -38,10 +38,10 @@ import Testing
   @Test func aValueOnOneChildLeavesTheGapOfTheThemeAroundTheRow() throws {
     let distances = try distances {
       RemoteHStack {
-        Reader.square().environment(\.baseTheme.stackSpacing, Self.outerSpacing)
+        Reader.square().environment(\.baseTheme.stackSpacing, RemoteFloat(Self.outerSpacing))
         Reader.square()
       }
-      .environment(\.baseTheme.stackSpacing, Self.themesSpacing)
+      .environment(\.baseTheme.stackSpacing, RemoteFloat(Self.themesSpacing))
     }
 
     #expect(distances == [Self.themesSpacing])
@@ -71,7 +71,7 @@ import Testing
         }
         .environment(\.baseTheme.stackSpacing, 0)
       }
-      .environment(\.baseTheme.stackSpacing, Self.themesSpacing)
+      .environment(\.baseTheme.stackSpacing, RemoteFloat(Self.themesSpacing))
     }
 
     #expect(distances == [Self.themesSpacing, 0])
@@ -97,9 +97,9 @@ import Testing
           Reader.square()
           Reader.square()
         }
-        .environment(\.baseTheme.stackSpacing, Self.themesSpacing)
+        .environment(\.baseTheme.stackSpacing, RemoteFloat(Self.themesSpacing))
       }
-      .environment(\.baseTheme.stackSpacing, Self.outerSpacing)
+      .environment(\.baseTheme.stackSpacing, RemoteFloat(Self.outerSpacing))
     }
 
     #expect(distances == [Self.outerSpacing, Self.themesSpacing])
@@ -112,7 +112,7 @@ import Testing
         Reader.square()
         Reader.square()
       }
-      .environment(\.baseTheme.stackSpacing, Self.themesSpacing)
+      .environment(\.baseTheme.stackSpacing, RemoteFloat(Self.themesSpacing))
     }
 
     #expect(distances.last == Self.themesSpacing)
@@ -121,14 +121,14 @@ import Testing
   @Test func aSpacerTakesTheValueSetOnItself() throws {
     let themed = RemoteHStack(spacing: 0) {
       Reader.square()
-      RemoteSpacer().environment(\.baseTheme.stackSpacing, Self.themesSpacing)
+      RemoteSpacer().environment(\.baseTheme.stackSpacing, RemoteFloat(Self.themesSpacing))
       Reader.square()
     }
-    .environment(\.baseTheme.stackSpacing, Self.outerSpacing)
+    .environment(\.baseTheme.stackSpacing, RemoteFloat(Self.outerSpacing))
     let authored = RemoteHStack(spacing: 0) {
       Reader.square()
       RemoteSpacer(minLength: Self.themesSpacing)
-        .environment(\.baseTheme.stackSpacing, Self.outerSpacing)
+        .environment(\.baseTheme.stackSpacing, RemoteFloat(Self.outerSpacing))
       Reader.square()
     }
 
@@ -137,7 +137,7 @@ import Testing
 
   @Test func aSpacersNilMinimumIsTheThemes() throws {
     let themed = RemoteVStack { RemoteSpacer(minLength: nil) }
-      .environment(\.baseTheme.stackSpacing, Self.themesSpacing)
+      .environment(\.baseTheme.stackSpacing, RemoteFloat(Self.themesSpacing))
     let authored = RemoteVStack { RemoteSpacer(minLength: Self.themesSpacing) }
 
     #expect(try SpacingDocument.bytes(themed) == SpacingDocument.bytes(authored))
@@ -147,7 +147,7 @@ import Testing
     let distances = try distances {
       RemoteVStack {
         RemoteHStack(spacing: Self.authorsSpacing) {
-          Reader.square().environment(\.baseTheme.stackSpacing, Self.outerSpacing)
+          Reader.square().environment(\.baseTheme.stackSpacing, RemoteFloat(Self.outerSpacing))
           Reader.square()
         }
         RemoteHStack {
@@ -155,7 +155,7 @@ import Testing
           Reader.square()
         }
       }
-      .environment(\.baseTheme.stackSpacing, Self.themesSpacing)
+      .environment(\.baseTheme.stackSpacing, RemoteFloat(Self.themesSpacing))
     }
 
     #expect(distances == [Self.authorsSpacing, Self.themesSpacing])
@@ -168,7 +168,7 @@ import Testing
         Reader.square()
         Reader.square()
       }
-      .environment(\.baseTheme.stackSpacing, Self.themesSpacing)
+      .environment(\.baseTheme.stackSpacing, RemoteFloat(Self.themesSpacing))
     }
 
     #expect(distances == [Self.themesSpacing])
@@ -180,7 +180,7 @@ import Testing
       Reader.square()
       Reader.square()
     }
-    .environment(\.baseTheme.stackSpacing, Self.themesSpacing)
+    .environment(\.baseTheme.stackSpacing, RemoteFloat(Self.themesSpacing))
     let withoutGap = RemoteHStack(spacing: 0, distribution: distribution) {
       Reader.square()
       Reader.square()
@@ -197,7 +197,7 @@ import Testing
     }
 
     let pixels = try distances(displayScale: retinaScale) {
-      row.environment(\.baseTheme.stackSpacing, Self.themesSpacing)
+      row.environment(\.baseTheme.stackSpacing, RemoteFloat(Self.themesSpacing))
     }
 
     #expect(pixels == [Self.themesSpacing * retinaScale])
@@ -269,7 +269,8 @@ import Testing
 
     let withoutTheme = try boxes(of: row, gap: Self.systemSpacing)
     let themed = try boxes(
-      of: row.environment(\.baseTheme.stackSpacing, Self.themesSpacing), gap: Self.themesSpacing)
+      of: row.environment(\.baseTheme.stackSpacing, RemoteFloat(Self.themesSpacing)),
+      gap: Self.themesSpacing)
 
     #expect(themed == withoutTheme)
   }

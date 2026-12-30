@@ -5,7 +5,7 @@ import Testing
 
 /// A stack spacing no row can have stops the document where a view reads it, and only there.
 @Suite struct RemoteThemeSpacingErrorTests {
-  static let negativeOrNotFiniteSpacings = [-1, -0.001, -Double.infinity, .infinity, .nan]
+  static let negativeOrNotFiniteSpacings = [-1, -0.125, -Double.infinity, .infinity, .nan]
 
   static let spacingReaders = SpacingReader.readingViews.filter {
     if case .client = $0 { false } else { $0.fields.contains(.stackSpacing) }
@@ -29,14 +29,14 @@ import Testing
 
   @Test(arguments: spacingReaders, negativeOrNotFiniteSpacings)
   func aViewThatReadsSuchASpacingThrowsIt(reader: SpacingReader, spacing: Double) {
-    let view = reader.view.environment(\.baseTheme.stackSpacing, spacing)
+    let view = reader.view.environment(\.baseTheme.stackSpacing, RemoteFloat(spacing))
 
     #expect(spacingThrown(by: view) == spacing.bitPattern)
   }
 
   @Test(arguments: otherViews, negativeOrNotFiniteSpacings)
   func aViewThatDoesNotReadItEncodes(reader: SpacingReader, spacing: Double) throws {
-    let view = reader.view.environment(\.baseTheme.stackSpacing, spacing)
+    let view = reader.view.environment(\.baseTheme.stackSpacing, RemoteFloat(spacing))
 
     #expect(try SpacingDocument.bytes(view) == SpacingDocument.bytes(reader.view))
   }
@@ -44,10 +44,10 @@ import Testing
   @Test(arguments: negativeOrNotFiniteSpacings)
   func aNearerSpacingOf8HidesSuchAnOuterOne(spacing: Double) throws {
     let row = SpacingReader.row.view
-      .environment(\.baseTheme.stackSpacing, ExpectedSpacing.defaultValue(of: .stackSpacing))
+      .environment(\.baseTheme.stackSpacing, 8)
 
     #expect(
-      try SpacingDocument.bytes(row.environment(\.baseTheme.stackSpacing, spacing))
+      try SpacingDocument.bytes(row.environment(\.baseTheme.stackSpacing, RemoteFloat(spacing)))
         == SpacingDocument.bytes(SpacingReader.row.view))
   }
 

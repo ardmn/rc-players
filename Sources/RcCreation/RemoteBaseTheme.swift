@@ -3,7 +3,7 @@
 /// and change it:
 ///
 /// ```swift
-/// SettingsScreen().environment(\.baseTheme.accent, .systemIndigo)
+/// SettingsScreen().environment(\.baseTheme.accent, .hex(0x5856D6))
 /// ```
 public struct RemoteBaseTheme: Sendable {
   /// Text and icons outside any `foregroundStyle`. A hierarchical style set here is the label it
@@ -16,18 +16,19 @@ public struct RemoteBaseTheme: Sendable {
   /// A `RemoteDivider` that names no colour.
   public var dividerColor: RemoteColor
   /// The width of the line of a `RemoteDivider` that names none, and of a stepper's, in points.
-  public var dividerThickness = 0.5
+  public var dividerThickness: RemoteFloat = 0.5
   /// Between the views of a row that names no spacing, and the least a spacer takes, in points. The
   /// views of a `RemoteVStack` that names none touch. `encode()` refuses a negative one.
-  public var stackSpacing = 8.0
+  public var stackSpacing: RemoteFloat = 8
   /// What `padding()` adds without a length, in points.
-  public var defaultPadding = 16.0
+  public var defaultPadding: RemoteFloat = 16
   /// Between a label's symbol and its title, in points.
-  public var labelIconSpacing = 8.0
+  public var labelIconSpacing: RemoteFloat = 8
   /// The size of a label's symbol over its font's point size.
   public var labelIconScale = 1.2
-  /// The size of an icon that names none, in points.
-  public var iconSize = 20.0
+  /// The size of an icon that names none, in points. `encode()` refuses a variable: the lines of a
+  /// symbol are written at one size.
+  public var iconSize: RemoteFloat = 20
   private var ownValues = RemoteEnvironmentValues()
 
   package init(
@@ -68,7 +69,7 @@ package protocol NearestTheme: AnyObject, Sendable {
   // Every text or icon reads one of these; `base` would copy all values for it.
   var label: RemoteColor { get }
   var accent: RemoteColor { get }
-  var iconSize: Double { get }
+  var iconSize: RemoteFloat { get }
 
   /// The same theme on other base values.
   func replacingBase(_ base: RemoteBaseTheme) -> any NearestTheme
@@ -82,7 +83,7 @@ private final class NearestBaseTheme: NearestTheme {
 
   var label: RemoteColor { base.label }
   var accent: RemoteColor { base.accent }
-  var iconSize: Double { base.iconSize }
+  var iconSize: RemoteFloat { base.iconSize }
 
   func replacingBase(_ base: RemoteBaseTheme) -> any NearestTheme { NearestBaseTheme(base) }
 }
@@ -95,7 +96,7 @@ extension RemoteEnvironmentValues {
   }
 
   /// `baseTheme.iconSize` without a copy of the other values.
-  package var nearestIconSize: Double {
+  package var nearestIconSize: RemoteFloat {
     nearestTheme?.iconSize ?? RemoteBaseTheme.iOS18.iconSize
   }
 }

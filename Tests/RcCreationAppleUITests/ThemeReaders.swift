@@ -148,8 +148,7 @@ private struct ThemeFieldReader: RemoteView {
       case .color(_, let path):
         environment[keyPath: path].frame(width: ThemeReader.markSide, height: ThemeReader.markSide)
       case .length(_, let path):
-        RemoteColor.black.frame(
-          width: ThemeReader.markSide, height: RemoteFloat(environment[keyPath: path]))
+        RemoteColor.black.frame(width: ThemeReader.markSide, height: environment[keyPath: path])
       }
     }
   }

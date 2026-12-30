@@ -96,7 +96,7 @@ package final class RemoteWriter {
     let kind: ParentKind
     /// The gap that a row puts between its children by itself, in points: of the theme around the
     /// row, not around a child. `nil` where there is none.
-    var automaticGap: Float?
+    var automaticGap: RemoteFloat?
     /// Whether it or a component around it has such a gap, so that its children's edges matter.
     var isInAutomaticRow = false
     /// Whether it is the box of an aligned frame. The view in it then reports its own sides, and the
@@ -565,8 +565,8 @@ package final class RemoteWriter {
   @inline(never)
   private func appendPending(_ modifier: RemoteModifierElement) {
     guard case .themePadding(let edges) = modifier else { return pendingModifiers.append(modifier) }
-    let length = RemoteFloat(environment.baseTheme.defaultPadding)
-    pendingModifiers.append(.padding(RemoteEdgeInsets(edges, length)))
+    pendingModifiers.append(
+      .padding(RemoteEdgeInsets(edges, environment.baseTheme.defaultPadding)))
   }
 
   /// The root: every view of the document, under `RootLayout`.
@@ -653,7 +653,7 @@ package final class RemoteWriter {
     _ kind: ParentKind, spacesAutomatically: Bool, rowGap: Double, isAlignedFrame: Bool
   ) throws(RemoteEncodingError) {
     let spacing = spacesAutomatically ? try stackSpacing() : 0
-    let automaticGap = spacing > 0 ? Float(spacing) : nil
+    let automaticGap = spacing.constant == 0 ? nil : spacing
     let isInAutomaticRow = automaticGap != nil || parents.last?.isInAutomaticRow == true
     parents.append(
       OpenComponent(
@@ -695,7 +695,7 @@ package final class RemoteWriter {
       componentId: newComponentID(), animationId: IdEncoding.noId,
       horizontalPositioning: BoxLayout.start, verticalPositioning: BoxLayout.top)
     let width = WidthModifierOperation(
-      type: WidthModifierOperation.exact, value: try Self.finite(gap * displayScale))
+      type: WidthModifierOperation.exact, value: try pixelWord(gap))
     body.insert(
       contentsOf: [
         .boxLayout(box), .widthModifierOperation(width),
@@ -988,18 +988,18 @@ package final class RemoteWriter {
     static let notchesSingleEven: Int32 = 7
   }
 
-  /// The theme's `stackSpacing`, refused unless it is a length a gap can have.
-  func stackSpacing() throws(RemoteEncodingError) -> Double {
+  /// The theme's `stackSpacing`, refused where it is a number that no gap can have.
+  func stackSpacing() throws(RemoteEncodingError) -> RemoteFloat {
     let spacing = environment.baseTheme.stackSpacing
-    guard spacing >= 0, spacing.isFinite else { throw .invalidStackSpacing(spacing) }
+    if let points = spacing.constant, points < 0 || !points.isFinite {
+      throw .invalidStackSpacing(Double(points))
+    }
     return spacing
   }
 
   /// A spacer: flexible space along the enclosing stack, at least `minLength` points, or a fixed
   /// gap.
-  func writeSpacer(length: RemoteFloat?, minLength: Double) throws(RemoteEncodingError) {
-    guard minLength >= 0, minLength.isFinite else { throw .invalidSpacerMinLength(minLength) }
-
+  func writeSpacer(length: RemoteFloat?, minLength: RemoteFloat) throws(RemoteEncodingError) {
     // A box around a spacer would not carry its share of the stack.
     let saved = pendingModifiers
     defer { pendingModifiers = saved }
@@ -1050,12 +1050,12 @@ package final class RemoteWriter {
   ///   - weightedBoxPadding: The constant padding, in points, inside a weighted spacer's box along
   ///     its stack.
   static func spacerMinimum(
-    minLength: Double, nearestStackAxisIsWidth: Bool?, flexibleMembersInStack: Int,
+    minLength: RemoteFloat, nearestStackAxisIsWidth: Bool?, flexibleMembersInStack: Int,
     exactFrame: (width: Bool, height: Bool), weightedBoxPadding: Double
-  ) -> (width: Double?, height: Double?) {
-    guard minLength > 0, flexibleMembersInStack <= 1 else { return (nil, nil) }
+  ) -> (width: RemoteFloat?, height: RemoteFloat?) {
+    guard minLength.constant != 0, flexibleMembersInStack <= 1 else { return (nil, nil) }
 
-    let length = minLength + weightedBoxPadding
+    let length = weightedBoxPadding == 0 ? minLength : minLength + RemoteFloat(weightedBoxPadding)
     let holdsOnWidth = nearestStackAxisIsWidth != false && !exactFrame.width
     let holdsOnHeight = nearestStackAxisIsWidth != true && !exactFrame.height
     return (width: holdsOnWidth ? length : nil, height: holdsOnHeight ? length : nil)
@@ -1363,12 +1363,12 @@ package final class RemoteWriter {
       if let width {
         emit(
           .widthInModifierOperation(
-            WidthInModifierOperation(min: try pixels(width), max: openMaximum)))
+            WidthInModifierOperation(min: try pixelWord(width), max: openMaximum)))
       }
       if let height {
         emit(
           .heightInModifierOperation(
-            HeightInModifierOperation(min: try pixels(height), max: openMaximum)))
+            HeightInModifierOperation(min: try pixelWord(height), max: openMaximum)))
       }
     case .themePadding: preconditionFailure("a theme's padding is resolved where it is written")
     case .padding(let insets):

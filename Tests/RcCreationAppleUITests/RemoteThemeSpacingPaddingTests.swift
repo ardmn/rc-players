@@ -29,9 +29,11 @@ import Testing
     let authored = square.padding(edges, RemoteFloat(Self.themesPadding))
 
     try expectSameDocument(
-      square.padding(edges).environment(\.baseTheme.defaultPadding, Self.themesPadding), authored)
+      square.padding(edges).environment(
+        \.baseTheme.defaultPadding, RemoteFloat(Self.themesPadding)), authored)
     try expectSameDocument(
-      square.padding(edges, nil).environment(\.baseTheme.defaultPadding, Self.themesPadding),
+      square.padding(edges, nil).environment(
+        \.baseTheme.defaultPadding, RemoteFloat(Self.themesPadding)),
       authored)
   }
 
@@ -46,7 +48,7 @@ import Testing
     let square = SpacingReader.square()
 
     try expectSameDocument(
-      square.environment(\.baseTheme.defaultPadding, Self.themesPadding).padding(),
+      square.environment(\.baseTheme.defaultPadding, RemoteFloat(Self.themesPadding)).padding(),
       square.padding(Self.systemPadding))
   }
 
@@ -55,9 +57,9 @@ import Testing
 
     try expectSameDocument(
       square.padding()
-        .environment(\.baseTheme.defaultPadding, Self.themesPadding)
+        .environment(\.baseTheme.defaultPadding, RemoteFloat(Self.themesPadding))
         .padding(.horizontal)
-        .environment(\.baseTheme.defaultPadding, Self.outerPadding),
+        .environment(\.baseTheme.defaultPadding, RemoteFloat(Self.outerPadding)),
       square.padding(RemoteFloat(Self.themesPadding))
         .padding(.horizontal, RemoteFloat(Self.outerPadding)))
   }
@@ -67,13 +69,13 @@ import Testing
     let authored = square.padding(Self.authorsPadding)
 
     try expectSameDocument(
-      authored.environment(\.baseTheme.defaultPadding, Self.themesPadding), authored)
+      authored.environment(\.baseTheme.defaultPadding, RemoteFloat(Self.themesPadding)), authored)
     try expectSameDocument(
-      square.environment(\.baseTheme.defaultPadding, Self.themesPadding)
+      square.environment(\.baseTheme.defaultPadding, RemoteFloat(Self.themesPadding))
         .padding(Self.authorsPadding), authored)
     // The same theme without an author.
     try expectSameDocument(
-      square.padding().environment(\.baseTheme.defaultPadding, Self.themesPadding),
+      square.padding().environment(\.baseTheme.defaultPadding, RemoteFloat(Self.themesPadding)),
       square.padding(RemoteFloat(Self.themesPadding)))
   }
 
@@ -81,7 +83,7 @@ import Testing
     let unpadded = SpacingReader.square().padding(0)
 
     try expectSameDocument(
-      unpadded.environment(\.baseTheme.defaultPadding, Self.themesPadding), unpadded)
+      unpadded.environment(\.baseTheme.defaultPadding, RemoteFloat(Self.themesPadding)), unpadded)
   }
 
   @Test func aThemesZeroIsAnAuthorsZeroInARow() throws {
@@ -117,7 +119,7 @@ import Testing
     }
 
     try expectSameDocument(
-      themed.environment(\.baseTheme.defaultPadding, Self.themesPadding), authored)
+      themed.environment(\.baseTheme.defaultPadding, RemoteFloat(Self.themesPadding)), authored)
   }
 
   @Test func thePaddingKeepsItsPlaceAmongTheModifiers() throws {
@@ -126,7 +128,7 @@ import Testing
 
     try expectSameDocument(
       square.padding().background(.red).padding(.top).offset(x: 4)
-        .environment(\.baseTheme.defaultPadding, Self.themesPadding),
+        .environment(\.baseTheme.defaultPadding, RemoteFloat(Self.themesPadding)),
       square.padding(padding).background(.red).padding(.top, padding).offset(x: 4))
   }
 }

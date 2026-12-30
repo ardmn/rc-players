@@ -92,7 +92,7 @@
       let titleStart = try side + labelIconSpacing + letterInset()
 
       let label = try drawnLabel {
-        $0.environment(\.baseTheme.labelIconSpacing, labelIconSpacing)
+        $0.environment(\.baseTheme.labelIconSpacing, RemoteFloat(labelIconSpacing))
       }
 
       expect(label.symbol, try symbolInk(side: side))
@@ -142,7 +142,7 @@
       .background(Paint.green.remote)
       let picture = try remotePicture {
         if let stackSpacing {
-          gauge.environment(\.baseTheme.stackSpacing, stackSpacing)
+          gauge.environment(\.baseTheme.stackSpacing, RemoteFloat(stackSpacing))
         } else {
           gauge
         }

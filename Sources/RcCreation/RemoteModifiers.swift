@@ -235,7 +235,7 @@ enum RemoteModifierElement: Sendable {
     width: Length?, height: Length?, alignment: RemoteAlignment? = nil, role: FrameRole = .view)
   /// The least length the view takes on each axis, in points, even when offered less; `nil`
   /// leaves that axis free.
-  case minimumSize(width: Double?, height: Double?)
+  case minimumSize(width: RemoteFloat?, height: RemoteFloat?)
   case padding(RemoteEdgeInsets)
   /// The theme's `defaultPadding` on these edges.
   case themePadding(RemoteEdgeSet)

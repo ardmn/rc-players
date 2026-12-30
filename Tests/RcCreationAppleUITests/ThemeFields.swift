@@ -16,7 +16,7 @@ enum ThemeField: String, CaseIterable, Sendable {
   /// Where a field stands among the expected numbers and in the environment.
   enum Place {
     case color(WritableKeyPath<ExpectedTheme, ExpectedColor>, EnvironmentPath<RemoteColor>)
-    case length(WritableKeyPath<ExpectedTheme, Double>, EnvironmentPath<Double>)
+    case length(WritableKeyPath<ExpectedTheme, Double>, EnvironmentPath<RemoteFloat>)
   }
 
   var place: Place {
@@ -83,7 +83,7 @@ extension RemoteView {
   ) -> AnyRemoteView {
     switch place {
     case .color(_, let path): AnyRemoteView(environment(path, newValue.color.remoteColor))
-    case .length(_, let path): AnyRemoteView(environment(path, newValue.length))
+    case .length(_, let path): AnyRemoteView(environment(path, RemoteFloat(newValue.length)))
     }
   }
 }

@@ -47,7 +47,7 @@ public struct RemoteIcon: RemoteView {
     return RemoteEnvironmentReader { environment in
       icon.canvas(
         color: icon.color ?? environment.foregroundStyle,
-        size: icon.sizeOrNaN.isNaN ? environment.nearestIconSize : icon.sizeOrNaN)
+        size: icon.sizeOrNaN.isNaN ? environment.themesIconSize : icon.sizeOrNaN)
     }
   }
 
@@ -81,13 +81,15 @@ public struct RemoteDivider: RemoteView {
 
   let axis: Axis
   let color: RemoteColor?
-  let thickness: Double?
+  let thickness: RemoteFloat?
 
   /// - Parameters:
   ///   - axis: The direction the line runs.
   ///   - color: The line's colour, or the theme's `dividerColor` unless given.
   ///   - thickness: The line's width in points, or the theme's `dividerThickness` unless given.
-  public init(_ axis: Axis = .horizontal, color: RemoteColor? = nil, thickness: Double? = nil) {
+  public init(
+    _ axis: Axis = .horizontal, color: RemoteColor? = nil, thickness: RemoteFloat? = nil
+  ) {
     self.axis = axis
     self.color = color
     self.thickness = thickness
@@ -98,7 +100,7 @@ public struct RemoteDivider: RemoteView {
     return RemoteEnvironmentReader { environment in
       let theme = environment.baseTheme
       let color = divider.color ?? theme.dividerColor
-      let thickness = RemoteFloat(divider.thickness ?? theme.dividerThickness)
+      let thickness = divider.thickness ?? theme.dividerThickness
       switch divider.axis {
       case .horizontal: color.frame(maxWidth: .infinity, height: thickness)
       case .vertical: color.frame(width: thickness, maxHeight: .infinity)
@@ -139,13 +141,27 @@ public struct RemoteLabel: RemoteView {
     let label = self
     return RemoteEnvironmentReader { environment in
       let theme = environment.baseTheme
-      RemoteHStack(alignment: .center, spacing: theme.labelIconSpacing) {
-        RemoteIcon(label.symbol, size: environment.font.pointSize * theme.labelIconScale)
-          .foregroundStyle(environment.iconStyle ?? environment.foregroundStyle)
-        RemoteText(label.title)
+      let icon = RemoteIcon(label.symbol, size: environment.font.pointSize * theme.labelIconScale)
+        .foregroundStyle(environment.iconStyle ?? environment.foregroundStyle)
+      if let spacing = theme.labelIconSpacing.constant {
+        RemoteHStack(alignment: .center, spacing: Double(spacing)) {
+          icon
+          RemoteText(label.title)
+        }
+      } else {
+        // The gap of a row is a number; a padding may be a variable.
+        RemoteHStack(alignment: .center, spacing: 0) {
+          icon
+          RemoteText(label.title).padding(.leading, theme.labelIconSpacing)
+        }
       }
     }
   }
+}
+
+extension RemoteEnvironmentValues {
+  /// Not finite, which `encode()` refuses, for a variable.
+  fileprivate var themesIconSize: Double { nearestIconSize.constant.map(Double.init) ?? .infinity }
 }
 
 private struct IconStyleKey: RemoteEnvironmentKey {

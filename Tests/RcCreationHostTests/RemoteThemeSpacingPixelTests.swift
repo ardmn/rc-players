@@ -53,7 +53,7 @@
       }
 
       let picture = try remotePicture {
-        row.environment(\.baseTheme.stackSpacing, stackSpacing)
+        row.environment(\.baseTheme.stackSpacing, RemoteFloat(stackSpacing))
       }
 
       #expect(try gap(between: .red, and: .green, in: picture) == stackSpacing)
@@ -68,7 +68,7 @@
       }
 
       let picture = try remotePicture {
-        row.environment(\.baseTheme.stackSpacing, stackSpacing)
+        row.environment(\.baseTheme.stackSpacing, RemoteFloat(stackSpacing))
       }
 
       #expect(try gap(between: .red, and: .green, in: picture) == stackSpacing)
@@ -104,7 +104,7 @@
     @Test(arguments: lengths.filter { $0 > 0 })
     func paddingIsTheThemesOnEveryEdge(defaultPadding: Double) throws {
       let picture = try remotePicture {
-        paddedSquare.environment(\.baseTheme.defaultPadding, defaultPadding)
+        paddedSquare.environment(\.baseTheme.defaultPadding, RemoteFloat(defaultPadding))
       }
 
       try expectInsets(of: .red, in: .blue, defaultPadding, picture)
@@ -132,7 +132,7 @@
     func anIconHasTheThemesSide(iconSize: Double) throws {
       let icon = RemoteIcon(.heartFill).background(Paint.blue.remote)
 
-      let box = try iconBox { icon.environment(\.baseTheme.iconSize, iconSize) }
+      let box = try iconBox { icon.environment(\.baseTheme.iconSize, RemoteFloat(iconSize)) }
 
       #expect(box == CGSize(width: iconSize, height: iconSize))
     }

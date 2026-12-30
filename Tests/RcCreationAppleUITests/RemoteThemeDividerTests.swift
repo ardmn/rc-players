@@ -42,7 +42,7 @@ import Testing
   @Test(arguments: Cell.all)
   func aDividerIsAsThickAsTheTheme(cell: Cell) throws {
     let divider = RemoteDivider(cell.axis)
-      .environment(\.baseTheme.dividerThickness, cell.thickness)
+      .environment(\.baseTheme.dividerThickness, RemoteFloat(cell.thickness))
 
     #expect(
       try bytes(AnyRemoteView(divider), displayScale: cell.displayScale)
@@ -53,8 +53,8 @@ import Testing
 
   @Test(arguments: Cell.all)
   func aDividersOwnThicknessWinsOverTheTheme(cell: Cell) throws {
-    let divider = RemoteDivider(cell.axis, thickness: cell.thickness)
-      .environment(\.baseTheme.dividerThickness, Self.otherThickness)
+    let divider = RemoteDivider(cell.axis, thickness: RemoteFloat(cell.thickness))
+      .environment(\.baseTheme.dividerThickness, RemoteFloat(Self.otherThickness))
 
     #expect(
       try bytes(AnyRemoteView(divider), displayScale: cell.displayScale)
@@ -77,15 +77,35 @@ import Testing
     let own = ThemeLayer.authorsColor.remoteColor
     let thickness = 3.0
 
-    let ownThickness = RemoteDivider(thickness: thickness)
+    let ownThickness = RemoteDivider(thickness: RemoteFloat(thickness))
       .environment(\.baseTheme.dividerColor, themesColor)
     let ownColor = RemoteDivider(color: own)
-      .environment(\.baseTheme.dividerThickness, thickness)
+      .environment(\.baseTheme.dividerThickness, RemoteFloat(thickness))
 
     #expect(
       try bytes(ownThickness)
         == bytes(line(.horizontal, thickness: thickness, color: themesColor)))
     #expect(try bytes(ownColor) == bytes(line(.horizontal, thickness: thickness, color: own)))
+  }
+
+  /// A host changes it while the document plays: the theme's length, or the divider's own.
+  @Test(arguments: [RemoteDivider.Axis.horizontal, .vertical])
+  func aDividerIsAsThickAsAVariable(axis: RemoteDivider.Axis) throws {
+    let thickness = RemoteFloat(RemoteVariable("lineWidth", default: Self.hairline))
+    let color = RemoteColor.separator
+    let expected = RemoteZStack {
+      switch axis {
+      case .horizontal: color.frame(maxWidth: .infinity, height: thickness)
+      case .vertical: color.frame(width: thickness, maxHeight: .infinity)
+      }
+    }
+
+    let ofTheme = RemoteZStack { RemoteDivider(axis) }
+      .environment(\.baseTheme.dividerThickness, thickness)
+    let ofItsOwn = RemoteZStack { RemoteDivider(axis, thickness: thickness) }
+
+    #expect(try bytes(ofTheme) == bytes(expected))
+    #expect(try bytes(ofItsOwn) == bytes(expected))
   }
 
   /// The lines of `reader` inside `layers`, in the literal colour of iOS 18's separators.

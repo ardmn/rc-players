@@ -94,7 +94,7 @@ enum SpacingReader: Hashable, Sendable {
       AnyRemoteView(
         RemoteEnvironmentReader { environment in
           RemoteColor.black.frame(
-            width: RemoteFloat(environment[keyPath: field.path]), height: Self.squareSide)
+            width: environment[field.place], height: Self.squareSide)
         })
     case .spaceBetweenRow:
       AnyRemoteView(RemoteHStack(distribution: .spaceBetween) { Self.twoSquares })
