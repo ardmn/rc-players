@@ -190,6 +190,10 @@
       case .boundWidth(let variable, let height):
         dimension(Op.modifierWidth, Self.reference(variable))
         dimension(Op.modifierHeight, word(height))
+      case .share(let fraction):
+        for opcode in [Op.modifierWidth, Op.modifierHeight] {
+          u8(opcode).int(NativeSwiftDimensionType.fill).float(fraction)
+        }
       case .padding(let inset):
         u8(Op.modifierPadding).float(inset).float(inset).float(inset).float(inset)
       case .offset(let x, let y):

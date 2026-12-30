@@ -66,6 +66,8 @@
   enum WrapperModifier {
     case size(width: Float, height: Float)
     case boundWidth(variable: Int, height: Float)
+    /// Fills this share of the room offered, along both sides.
+    case share(Float)
     case padding(Float)
     case offset(x: Float, y: Float)
     case boundOffsetX(variable: Int)
