@@ -28,8 +28,8 @@ import Testing
     },
     Expression(testDescription: "one addition more", length: sum(additions: 16)) { $0 + 16 },
     Expression(testDescription: "a hundred additions", length: sum(additions: 100)) { $0 + 100 },
-    Expression(testDescription: "a long right side", length: 100 - sum(additions: 20)) {
-      100 - ($0 + 20)
+    Expression(testDescription: "a long right side", length: 100 - sum(additions: 15)) {
+      100 - ($0 + 15)
     },
     Expression(testDescription: "two long sides", length: sum(additions: 15) * sum(additions: 15)) {
       ($0 + 15) * ($0 + 15)
@@ -37,9 +37,10 @@ import Testing
     Expression(
       testDescription: "a magnitude of 32 words", length: (0 - sum(additions: 14)).magnitude
     ) { abs(0 - ($0 + 14)) },
-    Expression(testDescription: "a magnitude of 33 words", length: sum(additions: 16).magnitude) {
-      abs($0 + 16)
-    },
+    Expression(
+      testDescription: "a magnitude of 33 words",
+      length: (sum(additions: 14).magnitude + 1).magnitude
+    ) { $0 + 15 },
   ]
 
   /// The width of a view is the value of its expression, also after the host writes the variable.
@@ -57,16 +58,16 @@ import Testing
     }
   }
 
-  /// Parts are filled: each but the last holds 31 words of a sum, 15 more ones.
-  @Test func aLongSumIsWrittenInFewParts() throws {
-    let additions = 300
-    let document = Self.document(width: Self.sum(additions: additions), displayScale: 1)
+  /// Every part but the last holds 31 words, 15 additions, and a short operand stays where it is.
+  @Test(arguments: [(sum(additions: 300), 20), (100 - sum(additions: 15), 2)])
+  func aLongExpressionIsWrittenInFewParts(length: RemoteFloat, parts: Int) throws {
+    let document = Self.document(width: length, displayScale: 1)
 
     let lengths = try WireDocument.load(from: document.encode()).operations.compactMap {
       if case .floatExpression(let part) = $0 { part.expression.count } else { nil }
     }
 
-    #expect(lengths.count == additions / 15)
+    #expect(lengths.count == parts)
     #expect(lengths.allSatisfy { $0 <= Self.limit })
   }
 
