@@ -3,8 +3,8 @@ import Testing
 
 @testable @_spi(Conformance) @_spi(RemoteComposeController) import RcNativePlayerCore
 
-/// An input has a time of its own: an animation it starts begins then, an action reads animated
-/// numbers as they are then, and the work of a frame waits for the next frame.
+/// An input has a time of its own: an animation it starts begins then, and the work of a frame
+/// waits for the next frame.
 /// Expected values: `InputTimeDocument.value(after:from:to:)`.
 @Suite struct InputTimeSpaceTests {
   typealias Animation = InputTimeDocument.Animation
@@ -82,6 +82,7 @@ import Testing
     }
   }
 
+  /// Applies `input` and resolves the document for it, as the engine does.
   private static func send(
     _ input: Input, to session: NativeSwiftDocumentSession, at seconds: Double
   ) throws {
@@ -95,6 +96,7 @@ import Testing
       try #require(session.setFloat(InputTimeDocument.target, for: InputTimeDocument.targetName))
     case .hostClear: try #require(session.clearNamedValue(InputTimeDocument.targetName))
     }
+    _ = try session.snapshot(timeSeconds: seconds, wallClock: nil, isFrame: false)
   }
 
   private static func animatedNumber(
@@ -126,6 +128,19 @@ import Testing
     }
   }
 
+  /// The first target is where the number starts: `FloatExpression.java:139`, `:146`.
+  @Test(arguments: Animation.allCases)
+  func aWriteBeforeTheFirstFrameStartsNoAnimation(animation: Animation) throws {
+    let session = try InputTimeDocument(animation: animation).session()
+
+    try Self.send(.hostWrite, to: session, at: 0)
+    let shown = try (0...Self.framesToTheMiddle).map {
+      try session.snapshot(timeSeconds: Double($0) * Self.frameSeconds).shown(.animated)
+    }
+
+    #expect(shown == shown.map { _ in InputTimeDocument.target })
+  }
+
   /// The new target of a tween starts at the target before it (`FloatExpression.java:141`).
   @Test(arguments: pauses)
   func aSecondInputStartsTheTweenAtItsOwnTime(secondsWithoutAFrame: Double) throws {
@@ -137,6 +152,7 @@ import Testing
     let secondInputSeconds = Self.frameSeconds + secondsWithoutAFrame
 
     try #require(session.setFloat(InputTimeDocument.start, for: InputTimeDocument.targetName))
+    _ = try session.snapshot(timeSeconds: secondInputSeconds, wallClock: nil, isFrame: false)
 
     for frame in 0...Self.framesPastTheEnd {
       let elapsed = Double(frame) * Self.frameSeconds
@@ -149,10 +165,11 @@ import Testing
     }
   }
 
-  // MARK: An action reads the numbers of its own time
+  // MARK: An action copies the target of an animated number
 
+  /// `FloatExpression.java:267` evaluates the expression; only `:202` eases it.
   @Test(arguments: Animation.allCases, [0, frameSeconds / 2, 0.3])
-  func aTapCopiesTheAnimatedNumberOfItsTime(
+  func aTapCopiesTheTargetOfAnAnimation(
     animation: Animation, secondsSinceTheFrame: Double
   ) throws {
     let document = InputTimeDocument(animation: animation, tapAction: .copies)
@@ -167,12 +184,13 @@ import Testing
     try Self.send(.tap, to: session, at: tapSeconds)
 
     let copied = try #require(try session.snapshot(timeSeconds: tapSeconds).shown(.copied))
-    let expected = document.value(after: tapSeconds)
-    #expect(abs(Double(copied) - expected) <= Self.tolerance, "\(copied), not \(expected)")
+    withKnownIssue("an action copies the eased number") {
+      #expect(copied == InputTimeDocument.target)
+    }
   }
 
   @Test(arguments: Animation.allCases, pauses)
-  func aTapThatStartsAnAnimationCopiesItsFirstNumber(
+  func aTapThatStartsAnAnimationCopiesItsTarget(
     animation: Animation, pauseSeconds: Double
   ) throws {
     let session = try InputTimeDocument(animation: animation, tapAction: .writesThenCopies)
@@ -182,7 +200,9 @@ import Testing
     try Self.send(.tapThatAlsoCopies, to: session, at: pauseSeconds)
 
     let copied = try session.snapshot(timeSeconds: pauseSeconds).shown(.copied)
-    #expect(copied == InputTimeDocument.start)
+    withKnownIssue("an action copies the eased number") {
+      #expect(copied == InputTimeDocument.target)
+    }
   }
 
   // MARK: An input is not a frame
@@ -204,6 +224,36 @@ import Testing
     }
 
     #expect(steps == (1...Self.framesToTheMiddle + 1).map(Float.init))
+  }
+
+  /// A frame whose sizes follow a component is laid out again after an input.
+  @Test(arguments: [FrameWork.runAction, .particle])
+  func aSecondLayoutAfterAnInputTakesNoStep(frameWork: FrameWork) throws {
+    let session = try InputTimeDocument(animation: .tween, frameWork: frameWork).session()
+    let opened = try session.snapshot(timeSeconds: 0).shown(.steps)
+    let inputSeconds = Self.frameSeconds / 2
+    try Self.send(.hostWrite, to: session, at: inputSeconds)
+
+    let laidOut = try session.refinedSnapshot(
+      timeSeconds: inputSeconds, wallClock: nil, measuredComponents: [:])
+
+    #expect(opened == 1)
+    #expect(laidOut.shown(.steps) == opened)
+  }
+
+  /// The impulse has started by the time of the input, and no frame has shown it.
+  @Test(arguments: [FrameWork.haptic, .impulse])
+  func aSecondLayoutAfterAnInputPlaysNoHaptic(frameWork: FrameWork) throws {
+    let session = try InputTimeDocument(animation: .tween, frameWork: frameWork).session()
+    _ = try session.snapshot(timeSeconds: 0)
+    _ = session.takeFrameEffects()
+    let inputSeconds = Double(InputTimeDocument.impulseStartSeconds) + Self.frameSeconds
+    try Self.send(.hostWrite, to: session, at: inputSeconds)
+
+    _ = try session.refinedSnapshot(
+      timeSeconds: inputSeconds, wallClock: nil, measuredComponents: [:])
+
+    #expect(session.takeFrameEffects().isEmpty)
   }
 
   /// The haptics of every frame after `crowd`, the opening frame first.

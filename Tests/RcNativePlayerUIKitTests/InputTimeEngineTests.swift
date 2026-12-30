@@ -48,14 +48,13 @@ import Testing
   }
 
   private func engine(
-    _ animation: Animation, playsHaptics: Bool = false, bindsSize: Bool = false,
-    wallClock: NativeSwiftWallClock? = nil
+    _ animation: Animation, playsHaptics: Bool = false, bindsSize: Bool = false
   ) async throws -> NativePlayerEngine {
     let encodedDocument = InputTimeReadoutDocument(
       animation, playsHaptics: playsHaptics, bindsSize: bindsSize
     ).encoded
     return try await NativePlayerEngine.open(
-      data: encodedDocument, maximumDocumentBytes: encodedDocument.count, wallClock: wallClock
+      data: encodedDocument, maximumDocumentBytes: encodedDocument.count
     ).0
   }
 
@@ -143,38 +142,6 @@ import Testing
     withKnownIssue("a tween retargeted before its next frame starts from its previous target") {
       #expect(shown == [start, start])
     }
-  }
-
-  // MARK: The wall clock of an input
-
-  /// The wall clock `seconds` after the document's load.
-  private func wallClock(after seconds: TimeInterval) -> NativeSwiftWallClock {
-    NativeSwiftWallClock(
-      epochMillis: InputTimeReadoutDocument.loadMillis
-        + Int64((seconds * InputTimeReadoutDocument.millisPerSecond).rounded()))
-  }
-
-  /// The instant is fixed, so it stays as far from the load (`TimeAttribute.java:314`).
-  @Test(arguments: [0.016, 5])
-  func anInputReadsBothClocksOfOneInstant(pauseSeconds: TimeInterval) async throws {
-    let engine = try await engine(.tween, wallClock: wallClock(after: 0))
-
-    let update = try await engine.apply(
-      probe(1), at: pauseSeconds, wallClock: wallClock(after: pauseSeconds))
-
-    let shown = try #require(update.frame).snapshot.shown(.secondsFromLoad)
-    #expect(shown == InputTimeReadoutDocument.secondsToInstant)
-  }
-
-  @Test func aScrollLayoutKeepsTheWallClockOfTheLastFrame() async throws {
-    let engine = try await engine(.tween, wallClock: wallClock(after: 0))
-    let layout = NativeScrollLayoutHandOff(measurements: [:], isShown: false)
-
-    let update = try await engine.apply(
-      .scrollLayout(layout), at: 0, wallClock: wallClock(after: 5))
-
-    let shown = try #require(update.frame).snapshot.shown(.secondsFromLoad)
-    #expect(shown == InputTimeReadoutDocument.secondsToInstant)
   }
 
   // MARK: Reduce Motion

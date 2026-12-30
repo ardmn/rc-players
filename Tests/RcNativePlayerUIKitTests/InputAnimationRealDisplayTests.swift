@@ -19,6 +19,7 @@
       let view = RemoteComposeNativePlayerView(
         data: InputAnimationDocument(.tween).encoded, resourceResolver: nil, clock: clock,
         onError: { Issue.record("\($0)") })
+      view.isReduceMotionEnabled = { false }
       view.frame = window.bounds
       window.addSubview(view)
       window.isHidden = false

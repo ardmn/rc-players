@@ -121,7 +121,7 @@
       try await player.playFrames(1)
 
       let shownSeconds = Double(Self.framesToTheMiddle + 1) * InputAnimationPlayer.frameSeconds
-      #expect(abs(try player.shownClock - shownSeconds) <= Self.clockTolerance)
+      #expect(abs(try player.shownNeighbour - shownSeconds) <= Self.clockTolerance)
     }
 
     /// An input during the absence does not start the clock of the document again.
@@ -136,7 +136,7 @@
       try await player.playFrames(1)
 
       let shownSeconds = Double(Self.framesToTheMiddle + 1) * InputAnimationPlayer.frameSeconds
-      #expect(abs(try player.shownClock - shownSeconds) <= Self.clockTolerance)
+      #expect(abs(try player.shownNeighbour - shownSeconds) <= Self.clockTolerance)
     }
 
     @Test(arguments: Animation.allCases, PlayerAbsence.allCases)

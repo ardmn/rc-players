@@ -121,11 +121,11 @@
 
     @Test func aClockRuns() async throws {
       let player = try await player(Cell(animation: .tween, neighbour: .clock))
-      let before = try player.shownClock
+      let before = try player.shownNeighbour
 
       try await player.playFrames(Self.framesToTheMiddle)
 
-      #expect(try player.shownClock > before)
+      #expect(try player.shownNeighbour > before)
     }
   }
 #endif

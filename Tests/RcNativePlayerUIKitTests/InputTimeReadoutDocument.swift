@@ -32,7 +32,7 @@ struct InputTimeReadoutDocument {
   static let targetName = InputAnimationDocument.targetName
   static let probeName = "probe"
 
-  private static let stepsID = 70
+  static let stepsID = 70
   private static let nextStepID = 71
   private static let probeID = 72
   /// An expression's operators are references above this one.
@@ -56,8 +56,7 @@ struct InputTimeReadoutDocument {
     InputAnimationDocument.writeAnimation(animation, in: wire)
     wire.u8(Op.dataFloat).int(Self.probeID).float(0)
     wire.named(Self.probeID, NativeTestWire.NamedType.float, Self.probeName)
-    wire.u8(Op.dataFloat).int(Self.stepsID).float(0)
-    Self.writeNextStep(in: wire)
+    Self.writeStepCounter(in: wire)
     Self.writeSecondsFromLoad(in: wire)
     if bindsSize {
       wire.u8(Op.componentValue).int(NativeTestWire.ComponentValueType.width)
@@ -66,9 +65,7 @@ struct InputTimeReadoutDocument {
 
     wire.beginRoot()
     if bindsSize { wire.box(id: Self.sizedBoxID, size: Self.sizedBoxSide) }
-    wire.u8(Op.runAction).u8(Op.valueFloatExpressionChangeAction).int(Self.stepsID)
-      .int(Self.nextStepID)
-    wire.end()
+    Self.writeRunAction(in: wire)
     if playsHaptics { wire.u8(Op.hapticFeedback).int(Self.hapticType) }
     for readout in Readout.allCases {
       wire.u8(Op.drawRect).float(readout.rawValue).float(0)
@@ -88,13 +85,26 @@ struct InputTimeReadoutDocument {
       .u16(NativeSwiftTimeAttributeType.fromLoadSeconds).u16(noArguments)
   }
 
-  /// One more than the steps so far.
-  private static func writeNextStep(in wire: NativeTestWire) {
+  /// The steps so far, and one more than them.
+  static func writeStepCounter(in wire: NativeTestWire) {
+    wire.u8(Op.dataFloat).int(stepsID).float(0)
+    writeSum(
+      nextStepID, of: NativeTestWire.reference(stepsID),
+      and: NativeTestDocuments.FloatWord.literal(1).bits, in: wire)
+  }
+
+  /// The action of every frame, which counts a step.
+  static func writeRunAction(in wire: NativeTestWire) {
+    wire.u8(Op.runAction).u8(Op.valueFloatExpressionChangeAction).int(stepsID).int(nextStepID)
+    wire.end()
+  }
+
+  /// A number `id` that is the sum of two wire words.
+  static func writeSum(_ id: Int, of first: Int, and second: Int, in wire: NativeTestWire) {
     let expressionWords = [
-      NativeTestWire.reference(stepsID), NativeTestDocuments.FloatWord.literal(1).bits,
-      NativeTestWire.reference(firstOperatorID + NativeSwiftFloatOperator.add),
+      first, second, NativeTestWire.reference(firstOperatorID + NativeSwiftFloatOperator.add),
     ]
-    wire.u8(Op.animatedFloat).int(nextStepID).int(expressionWords.count)
+    wire.u8(Op.animatedFloat).int(id).int(expressionWords.count)
     for expressionWord in expressionWords { wire.int(expressionWord) }
   }
 

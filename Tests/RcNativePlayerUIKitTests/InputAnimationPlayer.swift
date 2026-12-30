@@ -37,17 +37,28 @@
     let clock = InputAnimationClock()
     private let window: UIWindow
     private var appliedInputs = 0
+    private var reducesMotion: Bool
 
+    /// The player opens with a display link that never fires by itself: `refreshTheDisplay` does.
     init(
-      _ document: InputAnimationDocument,
-      onEvent: @escaping (RemoteComposeNativePlayerEvent) -> Void = { _ in }
+      _ document: InputAnimationDocument, reducesMotion: Bool = false,
+      executionLimits: RemoteComposeNativeExecutionLimits = .init(),
+      onEvent: @escaping (RemoteComposeNativePlayerEvent) -> Void = { _ in },
+      onError: @escaping (RemoteComposeNativePlayerError) -> Void = { Issue.record("\($0)") }
     ) async throws {
+      self.reducesMotion = reducesMotion
       let side = CGFloat(InputAnimationDocument.side)
       let frame = CGRect(x: 0, y: 0, width: side, height: side)
       view = RemoteComposeNativePlayerView(
-        data: document.encoded, resourceResolver: nil, clock: clock,
-        onEvent: onEvent, onError: { Issue.record("\($0)") })
+        data: document.encoded, executionLimits: executionLimits, resourceResolver: nil,
+        clock: clock, onEvent: onEvent, onError: onError)
       window = UIWindow(frame: frame)
+      view.isReduceMotionEnabled = { [weak self] in self?.reducesMotion ?? reducesMotion }
+      view.makeDisplayLink = { target, selector in
+        let link = CADisplayLink(target: target, selector: selector)
+        link.isPaused = true
+        return link
+      }
       view.onInputApplied = { [weak self] _ in self?.appliedInputs += 1 }
       view.frame = frame
       window.addSubview(view)
@@ -68,6 +79,21 @@
     func writeTarget(_ target: Float) async throws {
       try #require(await view.setFloat(target, for: InputAnimationDocument.targetName))
       try await settle()
+    }
+
+    /// A write that no animation reads.
+    func writeOther(_ number: Float) async throws {
+      try #require(await view.setFloat(number, for: InputAnimationDocument.otherName))
+      try await settle()
+    }
+
+    /// Queues writes that no animation reads, without giving the player a turn.
+    func queueOthers(_ numbers: [Float]) throws {
+      for number in numbers {
+        let write = NativePlayerEngine.Input.setNamed(
+          InputAnimationDocument.otherName, value: .float(number))
+        try #require(view.enqueueForTesting(write))
+      }
     }
 
     private func tapTheButton() async throws {
@@ -95,7 +121,21 @@
       try await settle()
     }
 
+    /// Changes the setting of the system, which tells the player.
+    func setReducesMotion(_ isOn: Bool) async throws {
+      reducesMotion = isOn
+      NotificationCenter.default.post(
+        name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil)
+      try await settle()
+    }
+
     // MARK: Time
+
+    /// A frame the host asks for, at a time of the document.
+    func renderFrame(at seconds: TimeInterval) async throws {
+      view.renderFrame(at: seconds)
+      try await settle()
+    }
 
     /// Moves the clock at once: for a player that has nothing to draw meanwhile.
     func stand(for seconds: TimeInterval) async throws {
@@ -145,13 +185,13 @@
       }
     }
 
-    /// The time the clock beside the animation shows, to a thousandth of a second.
-    var shownClock: TimeInterval {
+    /// The number beside the animation, to a thousandth: the clock or the steps so far.
+    var shownNeighbour: Double {
       get throws {
-        let texts = try component(InputAnimationDocument.clockTextID).selfAndDescendants
+        let texts = try component(InputAnimationDocument.neighbourTextID).selfAndDescendants
         let label = try #require(texts.lazy.compactMap { $0 as? UILabel }.first)
         let digits = try #require(label.text).trimmingCharacters(in: .whitespaces)
-        return try #require(TimeInterval(digits))
+        return try #require(Double(digits))
       }
     }
 

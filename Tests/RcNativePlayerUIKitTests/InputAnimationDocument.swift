@@ -11,9 +11,13 @@ struct InputAnimationDocument {
     case tween, spring
   }
 
-  /// The endless motion beside the animation.
+  /// What the document shows as a number beside the animation.
   enum Neighbour {
-    case none, clock
+    case none
+    /// The time of the document, an endless motion.
+    case clock
+    /// How often the document's `RUN_ACTION` ran.
+    case stepCounter
   }
 
   /// The float a host writes to set the target.
@@ -25,9 +29,11 @@ struct InputAnimationDocument {
   static let animatedBoxID = 20
   /// A box that is always `target` wide: the animated box is measured against it.
   static let rulerBoxID = 21
-  static let clockTextID = 22
-  /// The float a host writes when it hears a haptic; it is the width of a box.
-  static let answerName = "answer"
+  static let neighbourTextID = 22
+  /// A float only a host writes, which no animation reads.
+  static let otherName = "other"
+  /// The largest coordinate of a player that shows a document with a limited rect.
+  static let largestCoordinate: Float = 1000
 
   /// Critically damped: the damping is twice the square root of the stiffness.
   static let springStiffness: Float = 100
@@ -36,29 +42,44 @@ struct InputAnimationDocument {
 
   private static let targetID = 58
   static let animatedID = 59
-  private static let clockStringID = 60
-  private static let answerID = 61
+  private static let neighbourStringID = 60
+  private static let otherID = 61
+  private static let limitedEdgeID = 62
   private static let buttonID = 10
-  private static let answerBoxID = 23
+  private static let otherBoxID = 23
+  private static let limitedCanvasID = 24
   private static let hapticType = 1
   private static let boxHeight: Float = 50
   /// A wire word with two counts holds the first in its high half.
   private static let highHalfShift = 16
-  private static let clockDigitsBeforePoint = 4
-  private static let clockDigitsAfterPoint = 3
+  private static let digitsBeforePoint = 4
+  private static let digitsAfterPoint = 3
 
   let encoded: Data
 
-  init(_ animation: Animation, beside neighbour: Neighbour = .none, playsHaptics: Bool = false) {
+  /// - Parameter hasLimitedRect: a rect as wide as the animated number plus the other one, so that
+  ///   a frame past `largestCoordinate` is refused.
+  init(
+    _ animation: Animation, beside neighbour: Neighbour = .none, playsHaptics: Bool = false,
+    hasLimitedRect: Bool = false
+  ) {
     let wire = NativeTestWire()
     wire.header(width: Self.side, height: Self.side)
     Self.writeAnimation(animation, in: wire)
-    if playsHaptics {
-      wire.u8(Op.dataFloat).int(Self.answerID).float(0)
-      wire.named(Self.answerID, NativeTestWire.NamedType.float, Self.answerName)
+    wire.u8(Op.dataFloat).int(Self.otherID).float(0)
+    wire.named(Self.otherID, NativeTestWire.NamedType.float, Self.otherName)
+    if hasLimitedRect {
+      InputTimeReadoutDocument.writeSum(
+        Self.limitedEdgeID, of: NativeTestWire.reference(Self.animatedID),
+        and: NativeTestWire.reference(Self.otherID), in: wire)
     }
-    if neighbour == .clock {
-      Self.writeClockString(in: wire)
+    switch neighbour {
+    case .none: break
+    case .clock:
+      Self.writeNeighbourString(of: NativeSwiftSystemVariables.animationTime, in: wire)
+    case .stepCounter:
+      InputTimeReadoutDocument.writeStepCounter(in: wire)
+      Self.writeNeighbourString(of: InputTimeReadoutDocument.stepsID, in: wire)
     }
 
     wire.beginRoot()
@@ -66,10 +87,15 @@ struct InputAnimationDocument {
     Self.writeBox(
       Self.animatedBoxID, width: NativeTestWire.reference(Self.animatedID), in: wire)
     Self.writeBox(Self.rulerBoxID, width: Self.word(Self.target), in: wire)
-    if neighbour == .clock { wire.text(id: Self.clockTextID, reading: Self.clockStringID) }
-    if playsHaptics {
-      wire.u8(Op.hapticFeedback).int(Self.hapticType)
-      Self.writeBox(Self.answerBoxID, width: NativeTestWire.reference(Self.answerID), in: wire)
+    if neighbour == .stepCounter { InputTimeReadoutDocument.writeRunAction(in: wire) }
+    if neighbour != .none {
+      wire.text(id: Self.neighbourTextID, reading: Self.neighbourStringID)
+    }
+    if playsHaptics { wire.u8(Op.hapticFeedback).int(Self.hapticType) }
+    if hasLimitedRect {
+      Self.writeLimitedRect(in: wire)
+    } else {
+      Self.writeBox(Self.otherBoxID, width: NativeTestWire.reference(Self.otherID), in: wire)
     }
     wire.end()
     encoded = wire.data
@@ -121,12 +147,21 @@ struct InputAnimationDocument {
 
   private static func word(_ number: Float) -> Int { Int(Int32(bitPattern: number.bitPattern)) }
 
-  private static func writeClockString(in wire: NativeTestWire) {
+  private static func writeNeighbourString(of numberID: Int, in wire: NativeTestWire) {
     let noFlags = 0
-    wire.u8(Op.textFromFloat).int(clockStringID)
-      .int(NativeTestWire.reference(NativeSwiftSystemVariables.animationTime))
-      .int((clockDigitsBeforePoint << highHalfShift) | clockDigitsAfterPoint)
+    wire.u8(Op.textFromFloat).int(neighbourStringID)
+      .int(NativeTestWire.reference(numberID))
+      .int((digitsBeforePoint << highHalfShift) | digitsAfterPoint)
       .int(noFlags)
+  }
+
+  private static func writeLimitedRect(in wire: NativeTestWire) {
+    let containers = 2
+    wire.u8(Op.layoutCanvas).int(limitedCanvasID).int(NativeTestWire.noAnimationID)
+    wire.u8(Op.layoutCanvasContent).int(limitedCanvasID + NativeTestWire.contentIDOffset)
+    wire.u8(Op.drawRect).float(0).float(0).int(NativeTestWire.reference(limitedEdgeID))
+      .float(boxHeight)
+    wire.end(containers)
   }
 
   private static func writeBox(_ id: Int, width: Int, in wire: NativeTestWire) {

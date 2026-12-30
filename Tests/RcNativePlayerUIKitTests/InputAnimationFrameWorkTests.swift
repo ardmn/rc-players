@@ -11,23 +11,27 @@
     private static let framesOfACount = 10
     private static let pauseSeconds = 5.0
 
-    /// A host that answers each haptic of a player by a write to it.
+    /// A host that answers each haptic of a player by a write to it, half a frame later.
     @MainActor final class HapticAnswers {
       /// Ends a loop, so that a player with one fails the test and does not hang it.
       private static let mostAnswers = 100
 
-      weak var view: RemoteComposeNativePlayerView?
+      weak var player: InputAnimationPlayer?
       private(set) var haptics = 0
       private(set) var unanswered = 0
 
       func receive(_ event: RemoteComposeNativePlayerEvent) {
         guard case .haptic = event else { return }
         haptics += 1
-        guard let view, haptics <= Self.mostAnswers else { return }
+        guard let player, haptics <= Self.mostAnswers else { return }
 
+        let answer = Float(haptics)
         unanswered += 1
+        player.clock.advance(by: InputAnimationPlayer.frameSeconds / 2)
         Task {
-          _ = await view.setFloat(Float(haptics), for: InputAnimationDocument.answerName)
+          let isAccepted = await player.view.setFloat(
+            answer, for: InputAnimationDocument.otherName)
+          #expect(isAccepted)
           unanswered -= 1
         }
       }
@@ -42,7 +46,7 @@
           answers.unanswered == 0 && player.isSettled
         }
       }
-      answers.view = player.view
+      answers.player = player
       try await player.send(.hostWrite)
       // The frame of this instant plays its haptic before the count starts.
       try await player.refreshTheDisplay()
