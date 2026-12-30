@@ -7,7 +7,7 @@ struct ExpectedDrawing {
   let paddings: [Double]
   /// The styles that the control has not used: in force for a control in the label, except a button.
   let layersLeft: [ControlStyleLayer]
-  /// Whether a style's body sets the built-in one, for the label too.
+  /// Whether a style's body sets the built-in one, which a button in the label then takes too.
   var isLabelReset = false
 
   private static let builtIn = ExpectedDrawing(isBuiltIn: true, paddings: [], layersLeft: [])
@@ -18,12 +18,14 @@ struct ExpectedDrawing {
 
     let around = Array(layers.dropFirst())
     return switch nearest {
-    case .automatic: builtIn
+    // SwiftUI draws only the control itself so, for toggles, labels, gauges and three more kinds.
+    case .automatic: ExpectedDrawing(isBuiltIn: true, paddings: [], layersLeft: around)
     case .style(.around, let padding): of(around).padded(padding)
     case .style(.labelOnly, let padding):
       ExpectedDrawing(isBuiltIn: false, paddings: [padding], layersLeft: around)
     case .style(.automaticInBody, let padding), .style(.automaticByHand, let padding):
-      ExpectedDrawing(isBuiltIn: true, paddings: [padding], layersLeft: [], isLabelReset: true)
+      ExpectedDrawing(
+        isBuiltIn: true, paddings: [padding], layersLeft: around, isLabelReset: true)
     }
   }
 

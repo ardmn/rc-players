@@ -5,8 +5,7 @@
 
   /// Taps on a button in the label of another, with button styles around both.
   @Suite struct ControlStyleNestedButtonTests {
-    /// Styles around both buttons, the nearest first: the outer button takes the nearest, and the
-    /// inner one the next that a style drawing the label alone leaves.
+    /// Styles around both buttons, the nearest first: both buttons take the same ones.
     private static let stylesAround: [[ControlStyleLayer]] = [
       [], [.labelOnly(1), .labelOnly(2)], [.around(1), .around(2)], [.around(1), .labelOnly(2)],
     ]

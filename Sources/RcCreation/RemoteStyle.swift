@@ -84,7 +84,7 @@ extension RemoteView {
   public func controlStyle<Style: RemoteStyle>(_ style: Style) -> RemoteEnvironmentContent<Self> {
     RemoteEnvironmentContent(content: self) {
       let key = ControlStyleKey<Style.StyleConfiguration>.self
-      $0[key] = NearestStyle(style, inside: $0[key].style)
+      $0[key] = SetStyle(style, inside: $0[key])
     }
   }
 }
@@ -99,44 +99,39 @@ private final class SetStyle<Configuration: RemoteStyleConfiguration>: Sendable 
 
   init<Style: RemoteStyle>(_ style: Style, inside enclosing: SetStyle?)
   where Style.StyleConfiguration == Configuration {
-    body = { configuration, writer throws(RemoteEncodingError) in
-      try writer.installedBody(of: style, for: configuration)
+    if style is RemoteAutomaticStyle<Configuration> {
+      body = { configuration, writer throws(RemoteEncodingError) in
+        try writer.installedBody(of: Configuration.builtInStyle, for: configuration)
+      }
+      isPlainButton = Configuration.BuiltInStyle.self == RemotePlainButtonStyle.self
+    } else {
+      body = { configuration, writer throws(RemoteEncodingError) in
+        try writer.installedBody(of: style, for: configuration)
+      }
+      isPlainButton = Style.self == RemotePlainButtonStyle.self
     }
-    isPlainButton = Style.self == RemotePlainButtonStyle.self
     self.enclosing = enclosing
   }
 }
 
 /// The nearest style set for a kind of control: `nil` for the built-in one.
-private struct NearestStyle<Configuration: RemoteStyleConfiguration>: Sendable {
-  var style: SetStyle<Configuration>?
-
-  init() {}
-
-  init<Style: RemoteStyle>(_ style: Style, inside enclosing: SetStyle<Configuration>?)
-  where Style.StyleConfiguration == Configuration {
-    if style is RemoteAutomaticStyle<Configuration> { return }
-    self.style = SetStyle(style, inside: enclosing)
-  }
-}
-
 private struct ControlStyleKey<Configuration: RemoteStyleConfiguration>: RemoteEnvironmentKey {
-  static var defaultValue: NearestStyle<Configuration> { NearestStyle() }
+  static var defaultValue: SetStyle<Configuration>? { nil }
 }
 
-/// A view written as if only `stylesBeingDrawn` were being drawn.
-private struct ViewWhileDrawing: RemoteView, RemotePrimitive, RemoteContentWrapping {
+/// The label of a button, whose style is in force for the buttons in it too.
+private struct ButtonLabel: RemoteView, RemotePrimitive, RemoteContentWrapping {
   typealias Body = Never
 
   let content: AnyRemoteView
-  let stylesBeingDrawn: [ObjectIdentifier]
+  let buttonStyle: ObjectIdentifier
 
   var wrappedContent: any RemoteStackContent { content }
 
   func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
-    let stylesInside = writer.stylesBeingDrawn
-    writer.stylesBeingDrawn = stylesBeingDrawn
-    defer { writer.stylesBeingDrawn = stylesInside }
+    let stylesAround = writer.stylesBeingDrawn
+    writer.stylesBeingDrawn.removeAll { $0 == buttonStyle }
+    defer { writer.stylesBeingDrawn = stylesAround }
     try writer.write(content)
   }
 }
@@ -184,7 +179,8 @@ extension RemoteWriter {
       if let plainLabel {
         plainLabel
       } else if let style {
-        AnyRemoteView(try style.body(withStylesInLabel(configuration), self))
+        AnyRemoteView(
+          try style.body(withStyleInLabel(configuration, ObjectIdentifier(style)), self))
       } else {
         AnyRemoteView(try installedBody(of: Configuration.builtInStyle, for: configuration))
       }
@@ -196,18 +192,18 @@ extension RemoteWriter {
     return StyledControl(view: view, isPlainButton: false, drawnBy: .setAround)
   }
 
-  /// A button in the label of a button takes the same styles as that one: the label gets back the
-  /// styles that are not being drawn now.
-  private func withStylesInLabel<Configuration: RemoteStyleConfiguration>(
-    _ configuration: Configuration
+  /// `configuration`, where a button's label leaves `style`, the one that draws the button, in
+  /// force: a button in the label of a button takes the same styles as that one.
+  private func withStyleInLabel<Configuration: RemoteStyleConfiguration>(
+    _ configuration: Configuration, _ style: ObjectIdentifier
   ) -> Configuration {
     guard let button = configuration as? RemoteButtonStyleConfiguration else {
       return configuration
     }
-    let label = ViewWhileDrawing(content: button.label, stylesBeingDrawn: stylesBeingDrawn)
-    let withStyles = RemoteButtonStyleConfiguration(
+    let label = ButtonLabel(content: button.label, buttonStyle: style)
+    let withStyle = RemoteButtonStyleConfiguration(
       label: AnyRemoteView(label), role: button.role, isEnabled: button.isEnabled)
-    return withStyles as? Configuration ?? configuration
+    return withStyle as? Configuration ?? configuration
   }
 
   @inline(never)
@@ -225,7 +221,7 @@ extension RemoteWriter {
   private func nearestStyleNotBeingDrawn<Configuration: RemoteStyleConfiguration>(
     _: Configuration.Type
   ) -> SetStyle<Configuration>? {
-    var nearest = environment[ControlStyleKey<Configuration>.self].style
+    var nearest = environment[ControlStyleKey<Configuration>.self]
     while let style = nearest, stylesBeingDrawn.contains(ObjectIdentifier(style)) {
       nearest = style.enclosing
     }

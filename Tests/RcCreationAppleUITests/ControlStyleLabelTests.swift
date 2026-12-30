@@ -55,6 +55,27 @@ import Testing
         == plain)
   }
 
+  /// SwiftUI: a `GroupBox` in the label of a button whose style draws that label in a `GroupBox`
+  /// has its own look inside the one style set for both.
+  @Test func aControlAroundAButtonsLabelKeepsItsStyleFromTheControlsInIt() throws {
+    struct DialAroundLabelStyle: RemoteButtonStyle {
+      func makeBody(configuration: Configuration) -> some RemoteView {
+        Dial { configuration.label }
+      }
+    }
+    let dial = ControlKind.dial
+    let button = ControlKind.button
+    let nested = button.control(label: dial.control(label: controlTitle))
+
+    let styled = try screenBytes {
+      dial.set([.labelOnly(MeasuredPadding.far)], on: nested.buttonStyle(DialAroundLabelStyle()))
+    }
+
+    let label = dial.labelOnly(
+      label: dial.builtIn(label: controlTitle), paddings: [MeasuredPadding.far])
+    #expect(try styled == screenBytes { button.control(label: label) })
+  }
+
   /// A style of another kind stays in force in a label.
   @Test func aButtonInADialsLabelKeepsTheButtonsStyle() throws {
     let nested = Dial { ControlKind.button.control(label: controlTitle) }
