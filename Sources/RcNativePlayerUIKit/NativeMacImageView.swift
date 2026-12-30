@@ -94,6 +94,8 @@
     /// AppKit calls it for another screen scale and when the view comes into a window.
     override func viewDidChangeBackingProperties() {
       super.viewDidChangeBackingProperties()
+      // A crop finds its place in the pixels it is painted for.
+      if isPainted { needsDisplay = true }
       putInPlace()
     }
 
