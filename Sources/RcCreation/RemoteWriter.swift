@@ -257,8 +257,7 @@ package final class RemoteWriter {
     case .unary, .binary:
       var words: [Float] = []
       try appendRPN(node, to: &words)
-      id = newDataID()
-      declare(.floatExpression(FloatExpression(id: id, expression: words)))
+      id = hasExpressionParts ? expressionID(declaring: words) : declareExpression(words)
     }
     floatIDs[node] = id
     return id
@@ -298,21 +297,34 @@ package final class RemoteWriter {
     }
   }
 
-  /// Declares the words of `operand` as an expression, unless the same words are one already, and
-  /// leaves a reference to it in their place.
+  /// Leaves a reference to an expression with the words of `operand` in their place.
   private func moveToOwnExpression(_ operand: Range<Int>, of words: inout [Float]) {
-    let part = Array(words[operand])
-    // References are NaNs, which are equal to nothing.
-    let bits = part.map(\.bitPattern)
-    let id = expressionPartIDs[bits] ?? newDataID()
-    if expressionPartIDs.updateValue(id, forKey: bits) == nil {
-      declare(.floatExpression(FloatExpression(id: id, expression: part)))
-    }
+    hasExpressionParts = true
+    let id = expressionID(declaring: Array(words[operand]))
     words.replaceSubrange(operand, with: CollectionOfOne(Self.reference(id)))
   }
 
-  /// The parts of long expressions, by the bits of their words.
-  private var expressionPartIDs: [[UInt32]: Int32] = [:]
+  private func declareExpression(_ words: [Float]) -> Int32 {
+    let id = newDataID()
+    declare(.floatExpression(FloatExpression(id: id, expression: words)))
+    return id
+  }
+
+  /// The id of the expression with these words, declared here unless it is already.
+  private func expressionID(declaring words: [Float]) -> Int32 {
+    for case .floatExpression(let declared) in declarations[expressionIDs.declarationsRead...] {
+      expressionIDs.byWords[declared.expression.map(\.bitPattern)] = declared.id
+    }
+    expressionIDs.declarationsRead = declarations.count
+    return expressionIDs.byWords[words.map(\.bitPattern)] ?? declareExpression(words)
+  }
+
+  /// Whether an expression is in parts. Only then can two of them have the same words.
+  private var hasExpressionParts = false
+
+  /// The declared expressions by the bits of their words: a reference is a NaN, which equals
+  /// nothing. Read from `declarations` when a part is looked for.
+  private var expressionIDs: (byWords: [[UInt32]: Int32], declarationsRead: Int) = ([:], 0)
 
   /// `node` with the canvas being drawn's size in place of each read of it: its
   /// `ComponentValue`s, which are pixels, over the scale where the reader wanted points.
@@ -1591,15 +1603,11 @@ package final class RemoteWriter {
   func floatExpressionID(_ node: RemoteFloat.Node) throws(RemoteEncodingError) -> Int32 {
     switch node {
     case .unary, .binary:
-      // A press evaluates this expression alone, so a part of it would hold an old value.
-      let terms = Self.wordCount(of: node)
-      guard terms <= WireLimits.maxExpressionSize else {
-        throw RemoteEncodingError.expressionTooLong(
-          terms: terms, limit: WireLimits.maxExpressionSize)
-      }
+      try Self.refuseParts(of: node)
       return try floatID(node)
     default:
       if let id = floatReferenceExpressionIDs[node] { return id }
+      try Self.refuseParts(of: node)
       let word = Self.reference(try floatID(node))
       let id = newDataID()
       declare(.floatExpression(FloatExpression(id: id, expression: [word])))
@@ -1608,11 +1616,35 @@ package final class RemoteWriter {
     }
   }
 
-  private static func wordCount(of node: RemoteFloat.Node) -> Int {
+  /// Throws for an action's value that takes several expressions: a press evaluates only the one
+  /// that the action names, so a part would hold an old value.
+  private static func refuseParts(of node: RemoteFloat.Node) throws(RemoteEncodingError) {
+    let terms = try wordCount(of: node)
+    guard terms <= WireLimits.maxExpressionSize else {
+      throw RemoteEncodingError.expressionTooLong(terms: terms, limit: WireLimits.maxExpressionSize)
+    }
+  }
+
+  private static func refuseParts(of node: RemoteInt.Node) throws(RemoteEncodingError) {
     switch node {
-    case .constant, .variable, .declared, .measured, .integerView, .state: 1
-    case .unary(_, let operand): wordCount(of: operand) + 1
-    case .binary(_, let lhs, let rhs): wordCount(of: lhs) + wordCount(of: rhs) + 1
+    case .constant, .variable, .state: break
+    case .floatView(let float): try refuseParts(of: float)
+    case .unary(_, let operand): try refuseParts(of: operand)
+    case .binary(_, let lhs, let rhs):
+      try refuseParts(of: lhs)
+      try refuseParts(of: rhs)
+    }
+  }
+
+  private static func wordCount(of node: RemoteFloat.Node) throws(RemoteEncodingError) -> Int {
+    switch node {
+    case .constant, .variable, .declared, .measured, .state: return 1
+    case .integerView(let integer):
+      try refuseParts(of: integer)
+      return 1
+    case .unary(_, let operand): return try wordCount(of: operand) + 1
+    case .binary(_, let lhs, let rhs):
+      return try wordCount(of: lhs) + wordCount(of: rhs) + 1
     }
   }
 
@@ -1621,6 +1653,7 @@ package final class RemoteWriter {
   /// The id of an `IntegerExpression` for `node`, as an action's source must be: a variable is
   /// wrapped in a one-word expression that reads it.
   private func intExpressionID(_ node: RemoteInt.Node) throws(RemoteEncodingError) -> Int32 {
+    try Self.refuseParts(of: node)
     switch node {
     case .unary, .binary: return try intID(node)
     default:

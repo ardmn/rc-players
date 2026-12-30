@@ -62,12 +62,24 @@ import Testing
   func aLongExpressionIsWrittenInFewParts(length: RemoteFloat, parts: Int) throws {
     let document = Self.document(width: length, displayScale: 1)
 
-    let lengths = try WireDocument.load(from: document.encode()).operations.compactMap {
-      if case .floatExpression(let part) = $0 { part.expression.count } else { nil }
+    let expressions = try Self.wordsOfExpressions(in: document)
+
+    #expect(expressions.count == parts)
+    #expect(expressions.allSatisfy { $0.count <= Self.limit })
+  }
+
+  /// The first part of the longer sum has the words of the shorter one.
+  @Test(arguments: [[15, 16], [16, 15]])
+  func aPartWithTheWordsOfAnotherExpressionIsNotWrittenAgain(additions: [Int]) throws {
+    let document = RemoteDocument(width: 4000, height: 100, displayScale: 1) {
+      RemoteColor.red.frame(width: Self.sum(additions: additions[0]), height: 10)
+      RemoteColor.red.frame(width: Self.sum(additions: additions[1]), height: 10)
     }
 
-    #expect(lengths.count == parts)
-    #expect(lengths.allSatisfy { $0 <= Self.limit })
+    let expressions = try Self.wordsOfExpressions(in: document)
+
+    #expect(expressions.count == 2)
+    #expect(Set(expressions).count == 2)
   }
 
   /// 17 doublings are 131,072 reads of the variable, and the players take 200,000 words at most.
@@ -84,7 +96,7 @@ import Testing
   }
 
   /// A press evaluates only the expression that its action names, so a part would still hold the
-  /// value of the last frame (`CoreDocument.java:705-711`).
+  /// value of the last frame (`CoreDocument.java:716-723`).
   @Test func anActionReadsWhatTheActionBeforeItWrote() throws {
     let session = try NativeSwiftDocumentSession.open(
       data: Self.document(writing: Self.sum(additions: 15)).encodedData())
@@ -98,6 +110,30 @@ import Testing
   @Test func anActionRefusesAnExpressionOfSeveralParts() {
     #expect(throws: RemoteEncodingError.expressionTooLong(terms: 33, limit: Self.limit)) {
       try Self.document(writing: Self.sum(additions: 16)).encode()
+    }
+  }
+
+  /// A long expression inside a conversion is evaluated in parts too, also when a view has
+  /// declared them.
+  @Test(arguments: [false, true])
+  func anActionRefusesAConversionOfSeveralParts(isShownByAView: Bool) {
+    let sum = Self.sum(additions: 16)
+    let count = RemoteVariable("count", default: 0)
+    let writes: [RemoteAction] = [
+      .set(RemoteVariable("width", default: 2.0), to: RemoteFloat(RemoteInt(truncating: sum))),
+      .set(count, to: RemoteInt(truncating: sum)),
+      .set(count, to: RemoteInt(truncating: sum) + 1),
+    ]
+
+    for write in writes {
+      let document = RemoteDocument(width: 4000, height: 100, displayScale: 1) {
+        if isShownByAView { RemoteColor.red.frame(width: sum, height: 10) }
+        RemoteColor.red.frame(width: 10, height: 10).onTapGesture(write)
+      }
+
+      #expect(throws: RemoteEncodingError.expressionTooLong(terms: 33, limit: Self.limit)) {
+        try document.encode()
+      }
     }
   }
 
@@ -124,6 +160,13 @@ import Testing
   private static func document(width: RemoteFloat, displayScale: Double) -> RemoteDocument {
     RemoteDocument(width: 4000, height: 100, displayScale: displayScale) {
       RemoteColor.red.frame(width: width, height: 10)
+    }
+  }
+
+  /// As bits: a reference is a NaN, which equals nothing.
+  private static func wordsOfExpressions(in document: RemoteDocument) throws -> [[UInt32]] {
+    try WireDocument.load(from: document.encode()).operations.compactMap {
+      if case .floatExpression(let part) = $0 { part.expression.map(\.bitPattern) } else { nil }
     }
   }
 
