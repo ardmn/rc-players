@@ -24,6 +24,9 @@
       drawCommand = draw
       super.init(frame: .zero)
       wantsLayer = true
+      // A drawing of another density than the window's can reach past the frame. AppKit's default
+      // depends on the SDK the binary is linked with.
+      clipsToBounds = false
       setAccessibilityRole(.image)
       show(alpha: alpha)
       describe(draw)
@@ -55,8 +58,8 @@
         let corner = context.convertToDeviceSpace(start)
         start = context.convertToUserSpace(CGPoint(x: corner.x.rounded(), y: corner.y.rounded()))
       }
-      // A view may paint outside its bounds unless it cuts what it paints. A crop is cut smoothly, as
-      // in a window; any other picture keeps the whole of a pixel that its room starts in.
+      // A crop is cut smoothly, as in a window; any other picture keeps the whole of a pixel that its
+      // room starts in.
       context.setShouldAntialias(isPainted)
       room.clip()
       context.setShouldAntialias(true)
