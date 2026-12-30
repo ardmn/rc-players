@@ -99,6 +99,7 @@ private final class NearestAppleTheme: NearestTheme {
   var label: RemoteColor { theme.base.label }
   var accent: RemoteColor { theme.base.accent }
   var iconSize: RemoteFloat { theme.base.iconSize }
+  var stackSpacing: RemoteFloat { theme.base.stackSpacing }
 
   func replacingBase(_ base: RemoteBaseTheme) -> any NearestTheme {
     var theme = theme

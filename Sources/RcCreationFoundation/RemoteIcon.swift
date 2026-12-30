@@ -160,8 +160,8 @@ private struct LabelTitle: RemoteView, RemotePrimitive {
   let gap: RemoteFloat
 
   func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
-    if gap.constant == nil { try writer.write(RemoteSpacer(length: gap)) }
-    try writer.write(RemoteText(title))
+    if gap.constant == nil { try RemoteSpacer(length: gap).write(to: writer) }
+    try RemoteText(title).write(to: writer)
   }
 }
 
