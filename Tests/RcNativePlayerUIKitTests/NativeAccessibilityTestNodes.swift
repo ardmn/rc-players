@@ -13,17 +13,18 @@ struct TestSemanticNode: NativeAccessibilityNode {
   var semanticChildren: [TestSemanticNode] = []
 }
 
-/// A descriptor without a text of its own, enabled and not clickable unless told otherwise.
+/// A descriptor, enabled and not clickable unless told otherwise.
 func descriptor(
   _ role: NativeAccessibilityRole?,
   mode: NativeAccessibilityMode = .set,
   label: String? = nil,
+  text: String? = nil,
   state: String? = nil,
   enabled: Bool = true,
   clickable: Bool = false
 ) -> NativeAccessibilityDescriptor {
   NativeAccessibilityDescriptor(
-    mode: mode, contentDescription: label, text: nil,
+    mode: mode, contentDescription: label, text: text,
     state: NativeAccessibilityState(
       role: role, stateDescription: state, isEnabled: enabled, isClickable: clickable))
 }
