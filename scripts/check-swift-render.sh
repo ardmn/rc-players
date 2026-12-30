@@ -48,7 +48,8 @@ def painted_edges(bmp):
                                     struct.unpack_from("<H", bmp, 28)[0])
     step = bits // 8
     row_bytes = (width * step + 3) // 4 * 4
-    rows = [bmp[first + row * row_bytes:][:width * step] for row in range(abs(height))]
+    starts = range(first, first + abs(height) * row_bytes, row_bytes)
+    rows = [bmp[start:start + width * step] for start in starts]
     if height > 0:
         rows.reverse()
     background = rows[0][:step]
