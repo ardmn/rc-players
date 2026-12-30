@@ -147,16 +147,15 @@
     /// The whole-document resolves and session copies this engine's frames cost, its own and its
     /// frames' refinements. Internal: tests and measurements read it.
     nonisolated let workCount: NativeSessionWorkCount
-    /// The host's wall clock, as of the last frame or input: an input updates it with its time, so
-    /// that a calendar field and the document's time are of one instant.
-    private var wallClock: NativeSwiftWallClock?
+    /// The instant of the last frame or input, at which an input without one of its own happens.
+    private var lastInstant: NativeDocumentInstant
 
     private init(
-      session: NativeSwiftDocumentSession, wallClock: NativeSwiftWallClock?,
+      session: NativeSwiftDocumentSession, openedAt instant: NativeDocumentInstant,
       workCount: NativeSessionWorkCount, firstFrameCopy: NativeFrameSessionCopy?
     ) {
       liveSession = session
-      self.wallClock = wallClock
+      lastInstant = instant
       self.workCount = workCount
       latestFrameCopy = firstFrameCopy
     }
@@ -235,8 +234,8 @@
         try Task.checkCancellation()
         return (
           NativePlayerEngine(
-            session: session, wallClock: wallClock, workCount: workCount,
-            firstFrameCopy: frame.sessionCopy),
+            session: session, openedAt: NativeDocumentInstant(time: 0, wallClock: wallClock),
+            workCount: workCount, firstFrameCopy: frame.sessionCopy),
           frame
         )
       } catch is CancellationError {
@@ -277,7 +276,7 @@
       visibilityAnimations: Bool = true
     ) async throws -> Frame {
       do {
-        self.wallClock = wallClock
+        lastInstant = NativeDocumentInstant(time: timeSeconds, wallClock: wallClock)
         changingSession().setVisibilityAnimationsEnabled(visibilityAnimations)
         return try resolvedFrame(at: timeSeconds, isFrame: true)
       } catch {
@@ -285,14 +284,13 @@
       }
     }
 
-    /// Apply one host input at document time `time` and resolve the resulting frame.
+    /// Apply one host input and resolve the resulting frame.
     ///
-    /// - Parameter wallClock: the host's absolute time at `time`; nil keeps the last one.
-    func apply(
-      _ input: Input, at time: TimeInterval, wallClock: NativeSwiftWallClock? = nil
-    ) throws -> Update {
-      // A scroll layout is of the last frame, so it keeps that frame's wall clock.
-      if let wallClock, !input.isScrollLayout { self.wallClock = wallClock }
+    /// - Parameter instant: when the input happens; nil for one that is no event in time, or that
+    ///   comes while the document's time stands: it happens at the last instant.
+    func apply(_ input: Input, at instant: NativeDocumentInstant?) throws -> Update {
+      if let instant { lastInstant = instant }
+      let time = lastInstant.time
       switch input {
       case .setNamed(let name, let namedValue):
         if case .float = namedValue {
@@ -428,10 +426,10 @@
       // next layout pass loads it again. Changes nothing when the extents still hold.
       session.publishScrollLayout(heldScrollLayout)
       let snapshot = try session.snapshot(
-        timeSeconds: timeSeconds, wallClock: wallClock, isFrame: isFrame)
+        timeSeconds: timeSeconds, wallClock: lastInstant.wallClock, isFrame: isFrame)
       workCount.recordResolve()
       let frame = Frame(
-        session: liveSession, snapshot: snapshot, wallClock: wallClock,
+        session: liveSession, snapshot: snapshot, wallClock: lastInstant.wallClock,
         heldScrollLayout: heldScrollLayout, workCount: workCount, engineInvalidatesCopy: true)
       latestFrameCopy = frame.sessionCopy
       return frame

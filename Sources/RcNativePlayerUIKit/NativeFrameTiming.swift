@@ -101,6 +101,13 @@ struct NativeWakeCountdown: Equatable, Sendable {
   }
 }
 
+/// One instant on both clocks of a document, which are only ever read and kept together.
+struct NativeDocumentInstant: Sendable {
+  /// The document's own time, in seconds.
+  let time: TimeInterval
+  let wallClock: NativeSwiftWallClock?
+}
+
 /// Accumulates only active monotonic time, so suspension never causes a resumed animation to jump.
 struct NativeAnimationTimeline: Equatable, Sendable {
   private(set) var elapsed: TimeInterval = 0
@@ -137,10 +144,14 @@ struct NativeAnimationTimeline: Equatable, Sendable {
     return elapsed
   }
 
-  /// The document's time for an input at `now`. It stands while nobody sees the player, and while
-  /// paused, for Reduce Motion too, so that an input moves no decorative motion.
-  mutating func inputTime(at now: TimeInterval, isShown: Bool) -> TimeInterval {
-    isShown && isRunning ? sample(at: now) : elapsed
+  /// Now, on both clocks, for an input that `happensNow`: not a scroll layout, and somebody sees
+  /// the player. Nil while paused too, for Reduce Motion, so that an input moves no decorative
+  /// motion: the input then happens at the last instant.
+  mutating func inputInstant(
+    on clock: any RemoteComposeNativePlayerClock, happensNow: Bool
+  ) -> NativeDocumentInstant? {
+    guard happensNow, isRunning else { return nil }
+    return NativeDocumentInstant(time: sample(at: clock.now()), wallClock: clock.wallClock())
   }
 
   mutating func advance(to time: TimeInterval, at now: TimeInterval) -> TimeInterval {

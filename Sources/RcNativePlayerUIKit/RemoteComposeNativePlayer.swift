@@ -255,11 +255,6 @@
     var hostWrite: UInt64?
   }
 
-  private struct NativeFrameRequest {
-    let time: TimeInterval
-    let wallClock: NativeSwiftWallClock?
-  }
-
   /// A starting value a reopened session was opened without, and why.
   private struct NativeLeftOutValue {
     let value: NativeStartingValue
@@ -286,7 +281,7 @@
     var inputs = NativeBoundedQueue<NativePendingInput>(capacity: nativePlayerInputCapacity)
     var activity = NativePumpActivity.idle
     /// A frame `renderFrame(at:)` accepted; the pump starts it as soon as it is free.
-    var pendingFrame: NativeFrameRequest?
+    var pendingFrame: NativeDocumentInstant?
     /// A `renderFrame(at:)` time that arrived while input was outstanding, retried once it drains.
     var deferredFrameTime: TimeInterval?
     /// The task draining this presentation's work, while there is any.
@@ -1231,7 +1226,7 @@
         return
       }
       let frameTime = animationTimeline.advance(to: timeSeconds, at: clock.now())
-      presentation.pendingFrame = NativeFrameRequest(
+      presentation.pendingFrame = NativeDocumentInstant(
         time: frameTime, wallClock: clock.wallClock())
       startPump(for: presentation)
     }
@@ -1424,7 +1419,7 @@
     }
 
     private func presentFrame(
-      _ request: NativeFrameRequest, on presentation: NativePlayerPresentation,
+      _ request: NativeDocumentInstant, on presentation: NativePlayerPresentation,
       generation: UInt64
     ) async {
       do {
@@ -1453,15 +1448,9 @@
       let result: Result<NativePlayerEngine.Update, any Error>
       do {
         // A scroll layout belongs to the last frame; every other input happens now.
-        let isShown = isSceneActive && window != nil
-        let time =
-          pending.input.isScrollLayout
-          ? animationTimeline.elapsed
-          : animationTimeline.inputTime(at: clock.now(), isShown: isShown)
-        // The wall clock goes with the time: where the document's time stands, so does it.
-        let wallClock = isShown && animationTimeline.isRunning ? clock.wallClock() : nil
-        result = .success(
-          try await presentation.engine.apply(pending.input, at: time, wallClock: wallClock))
+        let happensNow = window != nil && !pending.input.isScrollLayout
+        let instant = animationTimeline.inputInstant(on: clock, happensNow: happensNow)
+        result = .success(try await presentation.engine.apply(pending.input, at: instant))
       } catch {
         result = .failure(error)
       }
@@ -1587,7 +1576,7 @@
         guard generation == self.generation else { return outcome }
         // Checked again: `validate` calls the host's diagnostics handler, which may queue input.
         if !presentation.queuesInputThatInstallsAFrame {
-          try install(model, for: presentation)
+          try install(model, for: presentation, ofInput: true)
         }
         dispatch(update.events, generation: generation)
         return outcome
@@ -1687,7 +1676,7 @@
     }
 
     private func install(
-      _ model: NativeDocument, for presentation: NativePlayerPresentation
+      _ model: NativeDocument, for presentation: NativePlayerPresentation, ofInput: Bool = false
     ) throws {
       try presentation.resources.activateFonts(replacing: installedResources)
       installedResources = presentation.resources
@@ -1726,7 +1715,11 @@
         replaceDocumentView(with: nextView)
       }
       invalidateIntrinsicContentSize()
+      // An input does no work of a frame, so a frame that was asked for before it still comes, at
+      // the player's return where nobody sees it.
+      let owesFrame = ofInput && frameSchedule.needsContinuousFrames
       frameSchedule = model.frameSchedule
+      if owesFrame { frameSchedule.needsContinuousFrames = true }
       wakeCountdown.reset(after: frameSchedule.wakeAfter)
       errorLabel.isHidden = true
       updateFrameDriver()

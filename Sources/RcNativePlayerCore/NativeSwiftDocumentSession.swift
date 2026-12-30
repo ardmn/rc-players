@@ -424,11 +424,20 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// - Parameter wallClock: the host's absolute time, for a document that reads a calendar or
   ///   time-of-day variable. Omitted, those variables are left unset and the elapsed clock is the
   ///   only one a document can animate off.
-  /// - Parameter isFrame: false for an input's resolution, which leaves the work of a frame, such as
-  ///   actions, particles and haptics, to the next frame.
   public func snapshot(
     timeSeconds: TimeInterval = 0, wallClock: NativeSwiftWallClock? = nil,
-    measuredComponents: [Int: NativeSwiftMeasuredSize] = [:], isFrame: Bool = true
+    measuredComponents: [Int: NativeSwiftMeasuredSize] = [:]
+  ) throws -> NativeSwiftDocumentSnapshot {
+    try snapshot(
+      timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
+      isFrame: true)
+  }
+
+  /// - Parameter isFrame: false for an input's resolution, which leaves the work of a frame, such as
+  ///   actions, particles and haptics, to the next frame.
+  @_spi(RemoteComposeController) public func snapshot(
+    timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
+    measuredComponents: [Int: NativeSwiftMeasuredSize] = [:], isFrame: Bool
   ) throws -> NativeSwiftDocumentSnapshot {
     stateLock.lock()
     defer { stateLock.unlock() }

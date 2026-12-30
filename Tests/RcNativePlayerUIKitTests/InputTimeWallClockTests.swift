@@ -51,8 +51,7 @@ import Testing
     let engine = try await engine(loadedAt: wallClock(after: 0))
     let layout = NativeScrollLayoutHandOff(measurements: [:], isShown: false)
 
-    let update = try await engine.apply(
-      .scrollLayout(layout), at: 0, wallClock: wallClock(after: Self.absenceSeconds))
+    let update = try await engine.apply(.scrollLayout(layout), at: nil)
 
     let shown = try #require(update.frame).snapshot.shown(.secondsFromLoad)
     #expect(shown == InputTimeReadoutDocument.secondsToInstant)
