@@ -137,6 +137,13 @@ struct NativeAnimationTimeline: Equatable, Sendable {
     return elapsed
   }
 
+  /// The document's time for a frame or an input at `now`. It stands while nobody sees the player,
+  /// and a shown timeline paused for Reduce Motion moves only when one asks.
+  mutating func documentTime(at now: TimeInterval, isShown: Bool) -> TimeInterval {
+    guard isShown else { return elapsed }
+    return isRunning ? sample(at: now) : sampleFunctional(at: now)
+  }
+
   mutating func advance(to time: TimeInterval, at now: TimeInterval) -> TimeInterval {
     guard time.isFinite else { return elapsed }
     elapsed = max(elapsed, time)

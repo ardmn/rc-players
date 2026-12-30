@@ -424,9 +424,11 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// - Parameter wallClock: the host's absolute time, for a document that reads a calendar or
   ///   time-of-day variable. Omitted, those variables are left unset and the elapsed clock is the
   ///   only one a document can animate off.
+  /// - Parameter isFrame: false for an input's resolution, which leaves the work of a frame, such as
+  ///   actions, particles and haptics, to the next frame.
   public func snapshot(
     timeSeconds: TimeInterval = 0, wallClock: NativeSwiftWallClock? = nil,
-    measuredComponents: [Int: NativeSwiftMeasuredSize] = [:]
+    measuredComponents: [Int: NativeSwiftMeasuredSize] = [:], isFrame: Bool = true
   ) throws -> NativeSwiftDocumentSnapshot {
     stateLock.lock()
     defer { stateLock.unlock() }
@@ -442,13 +444,18 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       return cached.snapshot
     }
     lastMeasuredComponents = measuredComponents
-    try resolveFrameAndRunDocument(timeSeconds: timeSeconds, wallClock: wallClock)
-    advanceImpulses(values: floats, timeSeconds: timeSeconds)
-    if lastFrameEffectsTime != timeSeconds, !document.frameEffects.isEmpty {
-      lastFrameEffectsTime = timeSeconds
-      if document.runActions.isEmpty { pendingFrameEffects.removeAll() }
-      pendingFrameEffects += try execute(
-        document.frameEffects.filter { impulseAllows($0.impulseGate) }.map(\.action))
+    if isFrame {
+      try resolveFrameAndRunDocument(timeSeconds: timeSeconds, wallClock: wallClock)
+      advanceImpulses(values: floats, timeSeconds: timeSeconds)
+      if lastFrameEffectsTime != timeSeconds, !document.frameEffects.isEmpty {
+        lastFrameEffectsTime = timeSeconds
+        if document.runActions.isEmpty { pendingFrameEffects.removeAll() }
+        pendingFrameEffects += try execute(
+          document.frameEffects.filter { impulseAllows($0.impulseGate) }.map(\.action))
+      }
+    } else {
+      try resolveFrame(
+        timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: lastMeasuredComponents)
     }
     let values = floats
     let resolvedColors = colors

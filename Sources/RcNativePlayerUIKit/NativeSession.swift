@@ -53,14 +53,14 @@
   /// The name the frame model and the sample harnesses know the engine's frame type by.
   typealias NativeSnapshotSessionHandle = NativePlayerEngine
 
-  /// Serial owner of one open document: the retained pure-Swift session, the time of the frame the
-  /// host last presented, and the application of host input against that time.
+  /// Serial owner of one open document: the retained pure-Swift session and the application of host
+  /// input to it.
   ///
   /// Every method is synchronous inside the actor, so no two operations on the session interleave.
   /// Ordering between operations is the caller's: the UIKit player feeds frames and input to one
   /// engine from a single serial pump, and never has more than one call outstanding.
   actor NativePlayerEngine {
-    /// One unit of host input, applied at the engine's presented frame time.
+    /// One unit of host input, applied at the document time the host gives it.
     enum Input: Sendable {
       var isScrollLayout: Bool {
         if case .scrollLayout = self { true } else { false }
@@ -150,9 +150,6 @@
     /// The host's wall clock, as of the last frame. Input updates re-resolve the document, and a
     /// geometry that reads a calendar field has to resolve against the same instant a frame did.
     private var wallClock: NativeSwiftWallClock?
-    /// The time of the frame the host last presented. Input resolves against it, so the frame an
-    /// input produces continues the one on screen rather than one the host resolved but dropped.
-    private(set) var frameTime: TimeInterval = 0
 
     private init(
       session: NativeSwiftDocumentSession, wallClock: NativeSwiftWallClock?,
@@ -282,20 +279,14 @@
       do {
         self.wallClock = wallClock
         changingSession().setVisibilityAnimationsEnabled(visibilityAnimations)
-        return try resolvedFrame(at: timeSeconds)
+        return try resolvedFrame(at: timeSeconds, isFrame: true)
       } catch {
         throw RemoteComposeNativePlayerError.decode(error.localizedDescription)
       }
     }
 
-    /// Record that the host presented the frame it resolved at `timeSeconds`.
-    func present(frameTime timeSeconds: TimeInterval) {
-      frameTime = timeSeconds
-    }
-
-    /// Apply one host input at the presented frame time and resolve the resulting frame.
-    func apply(_ input: Input) throws -> Update {
-      let time = frameTime
+    /// Apply one host input at document time `time` and resolve the resulting frame.
+    func apply(_ input: Input, at time: TimeInterval) throws -> Update {
       switch input {
       case .setNamed(let name, let namedValue):
         if case .float = namedValue {
@@ -375,7 +366,7 @@
       _ nativeEvents: [NativeSwiftEvent], timeSeconds: TimeInterval
     ) throws -> Update {
       let events = nativeEvents.map(remoteComposeNativeEvent)
-      let frame = try resolvedFrame(at: timeSeconds)
+      let frame = try resolvedFrame(at: timeSeconds, isFrame: false)
       return Update(
         accepted: true,
         frame: frame,
@@ -424,13 +415,14 @@
       return liveSession
     }
 
-    /// The live session resolved at `timeSeconds`, as a frame.
-    private func resolvedFrame(at timeSeconds: TimeInterval) throws -> Frame {
+    /// The live session resolved at `timeSeconds`; see `snapshot` for `isFrame`.
+    private func resolvedFrame(at timeSeconds: TimeInterval, isFrame: Bool) throws -> Frame {
       let session = changingSession()
       // A write since (a host's, an action's) may have replaced an extent the layout loads; AndroidX's
       // next layout pass loads it again. Changes nothing when the extents still hold.
       session.publishScrollLayout(heldScrollLayout)
-      let snapshot = try session.snapshot(timeSeconds: timeSeconds, wallClock: wallClock)
+      let snapshot = try session.snapshot(
+        timeSeconds: timeSeconds, wallClock: wallClock, isFrame: isFrame)
       workCount.recordResolve()
       let frame = Frame(
         session: liveSession, snapshot: snapshot, wallClock: wallClock,
@@ -440,7 +432,7 @@
     }
 
     private func update(accepted: Bool, timeSeconds: TimeInterval) throws -> Update {
-      let frame = try resolvedFrame(at: timeSeconds)
+      let frame = try resolvedFrame(at: timeSeconds, isFrame: false)
       return Update(
         accepted: accepted,
         frame: frame,

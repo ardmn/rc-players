@@ -534,7 +534,7 @@
     private let clock: any RemoteComposeNativePlayerClock
     private var animationTimeline = NativeAnimationTimeline()
     private var frameSchedule = NativeFrameSchedule.idle
-    private var displayLink: CADisplayLink?
+    private(set) var displayLink: CADisplayLink?
     private lazy var displayLinkTarget = NativeDisplayLinkTarget(owner: self)
     private var delayedWakeTask: Task<Void, Never>?
     private var wakeCountdown = NativeWakeCountdown()
@@ -1438,15 +1438,7 @@
         try validate(model)
         try Self.validateExecution(model, events: frame.effects)
         guard generation == self.generation else { return }
-        var installError: (any Error)?
-        do {
-          try install(model, for: presentation)
-        } catch {
-          installError = error
-        }
-        // Input from here on resolves at this frame's time, even if installing it failed.
-        await presentation.engine.present(frameTime: request.time)
-        if let installError { throw installError }
+        try install(model, for: presentation)
         dispatch(frame.effects, generation: generation)
       } catch {
         guard generation == self.generation else { return }
@@ -1460,7 +1452,10 @@
     ) async {
       let result: Result<NativePlayerEngine.Update, any Error>
       do {
-        result = .success(try await presentation.engine.apply(pending.input))
+        // A scroll layout belongs to the last frame; every other input happens now.
+        let time =
+          pending.input.isScrollLayout ? animationTimeline.elapsed : sampleDocumentTime()
+        result = .success(try await presentation.engine.apply(pending.input, at: time))
       } catch {
         result = .failure(error)
       }
@@ -1898,7 +1893,7 @@
       displayLink = nil
     }
 
-    fileprivate func displayLinkDidFire() {
+    func displayLinkDidFire() {
       if frameSchedule.requestsNextFrame, !frameSchedule.needsContinuousFrames {
         displayLink?.invalidate()
         displayLink = nil
@@ -1913,14 +1908,12 @@
         return
       }
       scheduledFramePending = false
-      let now = clock.now()
-      let time: TimeInterval
-      if UIAccessibility.isReduceMotionEnabled {
-        time = animationTimeline.sampleFunctional(at: now)
-      } else {
-        time = animationTimeline.sample(at: now)
-      }
-      renderFrame(at: time)
+      renderFrame(at: sampleDocumentTime())
+    }
+
+    /// The document's time now, for the frame or the input that is about to be resolved.
+    private func sampleDocumentTime() -> TimeInterval {
+      animationTimeline.documentTime(at: clock.now(), isShown: isSceneActive && window != nil)
     }
 
     // MARK: - Lifecycle
