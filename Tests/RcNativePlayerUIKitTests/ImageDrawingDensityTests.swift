@@ -19,7 +19,9 @@
       let scene = Scene(.landscape, scale, in: CGRect(x: 20, y: 20, width: 100, height: 80))
       let page = try ImageViewPage(scene.content)
 
-      for density in [CGFloat(0.25), 0.5, 0.75, 0.8] {
+      // Each makes whole pixels of 20, 80 and 100 points.
+      let reducingDensities: [CGFloat] = [1 / 4, 1 / 2, 3 / 4, 4 / 5]
+      for density in reducingDensities {
         let drawing = try PlacementWindow.showing(page.view) {
           try DensityDrawing(of: page.view, density: density)
         }
