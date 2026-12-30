@@ -57,6 +57,30 @@
       #expect(try abs(paintedArea(of: context) - side * side) <= 2 * side)
     }
 
+    /// Nothing of these is cut: the edge of the picture is that of its box.
+    @Test(
+      arguments: [
+        (scale: .crop, side: 80), (.crop, 50), (.none, 50),
+      ] as [(scale: ImageScale, side: Int)])
+    func aPictureAsLargeAsItsBoxIsSmoothedOnceInATurnedParent(
+      picture: (scale: ImageScale, side: Int)
+    ) throws {
+      let side = Self.cropSide
+      let bitmap = BitmapSize(width: picture.side, height: picture.side)
+
+      let context = try drawn(bitmap, picture.scale) { context, side in
+        context.translateBy(x: side, y: 0)
+        context.rotate(by: .pi / 4)
+      }
+
+      // Smoothed twice, a pixel shows the square of its covered share. An edge at 45 degrees has a
+      // pixel in each diagonal, every √2 of its length. It loses least where it covers 1/8 of one
+      // diagonal's pixels and 7/8 of the next one's: share - share² is 7/64 in both.
+      let leastLossOfAPoint = 2 * (7.0 / 64) / 2.0.squareRoot()
+      let leastLossOfTwoSmoothings = 4 * side * leastLossOfAPoint
+      #expect(try abs(paintedArea(of: context) - side * side) < leastLossOfTwoSmoothings / 2)
+    }
+
     /// One axis stays level, and the box is a parallelogram of the same area.
     @Test(
       arguments: [CGSize(width: 0.5, height: 0), CGSize(width: 0, height: 0.5)],

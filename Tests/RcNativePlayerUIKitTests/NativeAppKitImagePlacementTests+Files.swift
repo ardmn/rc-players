@@ -98,18 +98,27 @@
       #expect(try Self.paintedBounds(ofPDF: file, side: paper.width) == box.applying(toPaper))
     }
 
-    /// A page of a PDF has no pixels that the edges of a box could be rounded to.
-    @Test(arguments: [ImageScale.crop, .none])
-    func aCutPictureBetweenTwoPointsOfAPageStaysInItsBox(scale: ImageScale) throws {
-      let box = CGRect(x: 20.75, y: 20.75, width: 20, height: 20)
+    /// A page of a PDF has no pixels that the edges of a box could be rounded to. Only the size of
+    /// a crop is in whole points (ImageScaling.java:139-140).
+    @Test(
+      arguments: [
+        (.crop, CGRect(x: 20.75, y: 20.75, width: 20, height: 20), paintedHeight: 20),
+        (.none, CGRect(x: 20.75, y: 20.75, width: 20, height: 20), paintedHeight: 20),
+        (.crop, CGRect(x: 20, y: 20, width: 33.25, height: 33.5), paintedHeight: 33),
+        (.none, CGRect(x: 20, y: 20, width: 33.25, height: 33.5), paintedHeight: 33.5),
+      ] as [(ImageScale, CGRect, paintedHeight: CGFloat)])
+    func aCutPictureBetweenTwoPointsOfAPageStaysInItsBox(
+      scale: ImageScale, box: CGRect, paintedHeight: CGFloat
+    ) throws {
       let page = try ImageViewPage(.init(box: box, bitmap: .landscape, scale: scale))
 
       let file = PlacementWindow.showing(page.view) {
         page.view.dataWithPDF(inside: page.view.bounds)
       }
 
+      let painted = CGRect(x: box.minX, y: box.minY, width: box.width, height: paintedHeight)
       let side = page.view.bounds.width
-      #expect(try Self.paintedBounds(ofPDF: file as CFData, side: side) == box)
+      #expect(try Self.paintedBounds(ofPDF: file as CFData, side: side) == painted)
     }
 
     /// In points of the first page of `file`, whose sides are `side` long.

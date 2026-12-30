@@ -43,7 +43,7 @@
     func aWindowOfOneAndAHalfPixelsAPointShowsThePictureInItsPlace(scene: Scene) throws {
       let density: CGFloat = 1.5
       let page = try ImageViewPage(scene.content)
-      let shown = try DensityDrawing.window(showing: page.view, density: density)
+      let shown = try DensityOutput.window.pixels(of: page.view, density: density)
 
       #expect(Self.difference(of: shown, from: scene.place(density: density)) == nil)
     }
@@ -135,55 +135,9 @@
     }
   }
 
-  /// A view drawn into a bitmap of any number of pixels a point.
-  @MainActor private struct DensityDrawing {
-    let pixels: PlacementPixels
-    let paintedArea: CGFloat  // In pixels, each counted by its alpha.
-
-    init(of drawnView: NSView?, density: CGFloat) throws {
-      let view = try #require(drawnView)
-      let bitmap = try #require(
-        NSBitmapImageRep(
-          bitmapDataPlanes: nil, pixelsWide: Int(view.bounds.width * density),
-          pixelsHigh: Int(view.bounds.height * density), bitsPerSample: 8, samplesPerPixel: 4,
-          hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0,
-          bitsPerPixel: 0))
-      bitmap.size = view.bounds.size
-      view.cacheDisplay(in: view.bounds, to: bitmap)
-
-      pixels = try PlacementPixels(#require(bitmap.cgImage), edgeSmoothing: .none)
-      paintedArea = (0..<bitmap.pixelsHigh).reduce(0) { area, y in
-        (0..<bitmap.pixelsWide).reduce(area) { area, x in
-          area + (bitmap.colorAt(x: x, y: y)?.alphaComponent ?? 0)
-        }
-      }
-    }
-
-    /// What a window of `density` pixels a point shows: its layers, composed that much larger.
-    static func window(showing page: NSView, density: CGFloat) throws -> PlacementPixels {
-      page.frame = ImageDrawingDensityTests.pageFrame
-      let screen = NSView(
-        frame: page.frame.applying(CGAffineTransform(scaleX: density, y: density)))
-      screen.wantsLayer = true
-      screen.addSubview(page)
-      let window = OffscreenWindow(contentSize: screen.frame.size, pixelsPerPoint: density)
-      window.contentView = screen
-      defer {
-        window.contentView = nil
-        window.close()
-        CATransaction.flush()
-      }
-      screen.layer?.sublayerTransform = CATransform3DMakeScale(density, density, 1)
-      return try ImageDrawingOutput.layer.pixels(of: screen)
-    }
-  }
-
   // MARK: - The rows
 
   extension ImageDrawingDensityTests {
-    fileprivate static let pageFrame = CGRect(
-      x: 0, y: 0, width: ImagePlacementDocument.side, height: ImagePlacementDocument.side)
-
     struct Scene: CustomTestStringConvertible {
       let bitmap: BitmapSize
       let scale: ImageScale
@@ -249,15 +203,19 @@
       case frame, bounds
 
       @MainActor func root(turning page: NSView, by degrees: CGFloat) -> NSView {
-        let root = NSView(frame: pageFrame)
-        page.frame = pageFrame
+        let root = NSView(frame: ImagePlacementDocument.pageFrame)
+        page.frame = ImagePlacementDocument.pageFrame
         root.addSubview(page)
         switch self {
         case .frame: page.frameCenterRotation = degrees
         case .bounds:
-          page.translateOrigin(to: CGPoint(x: pageFrame.midX, y: pageFrame.midY))
+          page.translateOrigin(
+            to: CGPoint(
+              x: ImagePlacementDocument.pageFrame.midX, y: ImagePlacementDocument.pageFrame.midY))
           page.rotate(byDegrees: degrees)
-          page.translateOrigin(to: CGPoint(x: -pageFrame.midX, y: -pageFrame.midY))
+          page.translateOrigin(
+            to: CGPoint(
+              x: -ImagePlacementDocument.pageFrame.midX, y: -ImagePlacementDocument.pageFrame.midY))
         }
         return root
       }
@@ -267,7 +225,7 @@
       case scrollView, boundsOfAView
 
       @MainActor func root(around page: NSView) -> NSView {
-        page.frame = pageFrame
+        page.frame = ImagePlacementDocument.pageFrame
         switch self {
         case .scrollView:
           let scrollView = NSScrollView(frame: page.frame)
@@ -291,38 +249,6 @@
         }
         root.layoutSubtreeIfNeeded()
       }
-    }
-  }
-
-  extension ImagePlace {
-    /// In pixels: from `ImageScaling` in them, or in whole points where that leaves less than one.
-    fileprivate init(_ bitmap: BitmapSize, in box: CGRect, _ scale: ImageScale, density: CGFloat) {
-      let toPixels = CGAffineTransform(scaleX: density, y: density)
-      let boxInPixels = box.applying(toPixels)
-      let ownSize = BitmapSize(
-        width: Int(CGFloat(bitmap.width) * density), height: Int(CGFloat(bitmap.height) * density))
-      let isSmallerThanBox =
-        ownSize.width < Int(boxInPixels.width) && ownSize.height < Int(boxInPixels.height)
-      let picture =
-        switch scale {
-        // Scaled to the box, by the proportion of the bitmap and not of its size in pixels.
-        case .inside where !isSmallerThanBox:
-          AndroidXImageScaling.picture(bitmap, in: boxInPixels.size, .fit)
-        case .none, .inside, .fixedScale:
-          ownSize.width == 0 || ownSize.height == 0
-            ? .zero : AndroidXImageScaling.picture(ownSize, in: boxInPixels.size, .none)
-        default: AndroidXImageScaling.picture(bitmap, in: boxInPixels.size, scale)
-        }
-      guard density >= 1 || !picture.isEmpty else {
-        let inPoints = AndroidXImageScaling.picture(bitmap, in: box.size, scale)
-          .offsetBy(dx: box.minX, dy: box.minY)
-        self.init(bitmap: bitmap, box: boxInPixels, picture: inPoints.applying(toPixels))
-        return
-      }
-
-      self.init(
-        bitmap: bitmap, box: boxInPixels,
-        picture: picture.offsetBy(dx: boxInPixels.minX, dy: boxInPixels.minY))
     }
   }
 #endif
