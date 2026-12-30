@@ -11,6 +11,7 @@ import Testing
   /// (Apple, `Spacer.init(minLength:)`), 8 points in a rendered `HStack` on iOS 27.2 and macOS 27,
   /// and on both axes of a `ZStack { Spacer() }` measured on macOS 27.
   private static let swiftUISpacerMinLength: Float = 8
+  private static let retinaDisplayScale = 2.0
   /// An explicit minimum length unlike any SwiftUI default.
   private static let explicitLength: Float = 6
   /// An exact frame length below every minimum these tests use, as the SwiftUI probes' 4-pt frame.
@@ -50,11 +51,10 @@ import Testing
 
   @Test func aSpacerMinimumIsWrittenInDocumentPixels() throws {
     // A display scale other than 1, so points and pixels differ.
-    let retinaDisplayScale = 2.0
     let zStack = RemoteZStack { RemoteSpacer(minLength: Double(Self.explicitLength)) }
-    let pixels = Self.explicitLength * Float(retinaDisplayScale)
+    let pixels = Self.explicitLength * Float(Self.retinaDisplayScale)
 
-    let minimum = try spacerMinimum(zStack, displayScale: retinaDisplayScale)
+    let minimum = try spacerMinimum(zStack, displayScale: Self.retinaDisplayScale)
 
     #expect(minimum == (pixels, pixels))
   }
@@ -448,20 +448,45 @@ import Testing
   }
 
   /// The host may change the padding while the document plays.
-  @Test func aWeightedSpacerMinimumFollowsAPaddingOfTheHost() throws {
-    let inset = RemoteVariable("inset", default: Double(Self.spacerPaddingLength))
-    let row = RemoteHStack { RemoteSpacer().padding(.horizontal, RemoteFloat(inset)) }
-    let session = try NativeSwiftDocumentSession.open(data: document(row).encodedData())
-    func minimumWidth() throws -> Float {
-      let row = try #require(children(of: try session.snapshot().root).first)
-      return try #require(children(of: row).first).minimumWidth
+  @Test(arguments: [0, Double(swiftUISpacerMinLength)], [1, retinaDisplayScale])
+  func aWeightedSpacerMinimumFollowsAPaddingOfTheHost(
+    minLength: Double, displayScale: Double
+  ) throws {
+    try expectMinimumFollowsPadding(minLength: minLength, displayScale: displayScale) { $0 }
+  }
+
+  /// The sum of two such paddings, written out, is longer than an expression may be.
+  @Test(arguments: [1, retinaDisplayScale])
+  func aWeightedSpacerMinimumFollowsALongExpressionOfPadding(displayScale: Double) throws {
+    let additions = 7
+    try expectMinimumFollowsPadding(
+      minLength: Double(Self.swiftUISpacerMinLength), displayScale: displayScale
+    ) { inset in (0..<additions).reduce(inset) { sum, _ in sum + 1 } }
+  }
+
+  /// Plays a spacer with `padding` of a variable on both sides, then changes the variable.
+  private func expectMinimumFollowsPadding(
+    minLength: Double, displayScale: Double, sourceLocation: SourceLocation = #_sourceLocation,
+    padding: (RemoteFloat) -> RemoteFloat
+  ) throws {
+    let start = Double(Self.spacerPaddingLength)
+    let inset = RemoteVariable("inset", default: start)
+    let row = RemoteHStack {
+      RemoteSpacer(minLength: minLength).padding(.horizontal, padding(RemoteFloat(inset)))
     }
+    let session = try NativeSwiftDocumentSession.open(
+      data: document(row, displayScale: displayScale).encodedData())
 
-    #expect(try minimumWidth() == Self.swiftUISpacerMinLength + 2 * Self.spacerPaddingLength)
+    for written in [start, 2 * start] {
+      #expect(session.setFloat(Float(written), for: inset.name))
+      let row = try #require(children(of: try session.snapshot().root).first)
+      let spacer = try #require(children(of: row).first)
+      let side = try #require(padding(RemoteFloat(written)).constant)
 
-    let written = 2 * Self.spacerPaddingLength
-    #expect(session.setFloat(written, for: inset.name))
-    #expect(try minimumWidth() == Self.swiftUISpacerMinLength + 2 * written)
+      #expect(
+        spacer.minimumWidth == (Float(minLength) + 2 * side) * Float(displayScale),
+        "a padding of \(side)", sourceLocation: sourceLocation)
+    }
   }
 
   /// Outside a stack AndroidX adds a box's padding outside its minimum

@@ -1027,10 +1027,16 @@ package final class RemoteWriter {
       let exactFrame = pendingFrameAxes { length in
         if case .exact = length { true } else { false }
       }
+      let boxPadding =
+        if let axisIsWidth, flexibleMembersInStack <= 1 {
+          try weightedSpacerBoxPadding(axisIsWidth: axisIsWidth)
+        } else {
+          BoxPadding()
+        }
       let minimum = Self.spacerMinimum(
         minLength: minLength, nearestStackAxisIsWidth: nearestStackAxisIsWidth,
         flexibleMembersInStack: flexibleMembersInStack, exactFrame: exactFrame,
-        weightedBoxPadding: axisIsWidth.map(weightedSpacerBoxPadding) ?? BoxPadding())
+        weightedBoxPadding: boxPadding)
       if minimum.width != nil || minimum.height != nil {
         pendingModifiers.append(.minimumSize(width: minimum.width, height: minimum.height))
       }
@@ -1048,17 +1054,20 @@ package final class RemoteWriter {
       self = length.constant.map { .points(Double($0)) } ?? .variable(length)
     }
 
-    var isZero: Bool { if case .points(0) = self { true } else { false } }
+    /// Nil for no minimum at all. Numbers are added in `Double` and rounded once.
+    func adding(_ padding: BoxPadding) -> RemoteFloat? {
+      switch (self, padding.variable) {
+      case (.points(0), nil): nil
+      case (.points(let length), nil): RemoteFloat(length + padding.points)
+      case (.points(let length), let variable?):
+        Self.sum(variable, points: length + padding.points)
+      case (.variable(let length), let variable):
+        Self.sum(variable.map { length + $0 } ?? length, points: padding.points)
+      }
+    }
 
-    /// Numbers are added in `Double`: the sum is rounded once, when it is written.
-    func adding(_ padding: BoxPadding) -> RemoteFloat {
-      let length =
-        switch self {
-        case .points(let length): RemoteFloat(length + padding.points)
-        case .variable(let length):
-          padding.points == 0 ? length : length + RemoteFloat(padding.points)
-        }
-      return padding.variable.map { length + $0 } ?? length
+    private static func sum(_ length: RemoteFloat, points: Double) -> RemoteFloat {
+      points == 0 ? length : length + RemoteFloat(points)
     }
   }
 
@@ -1082,9 +1091,10 @@ package final class RemoteWriter {
     minLength: SpacerMinLength, nearestStackAxisIsWidth: Bool?, flexibleMembersInStack: Int,
     exactFrame: (width: Bool, height: Bool), weightedBoxPadding: BoxPadding
   ) -> (width: RemoteFloat?, height: RemoteFloat?) {
-    guard !minLength.isZero, flexibleMembersInStack <= 1 else { return (nil, nil) }
+    guard flexibleMembersInStack <= 1, let length = minLength.adding(weightedBoxPadding) else {
+      return (nil, nil)
+    }
 
-    let length = minLength.adding(weightedBoxPadding)
     let holdsOnWidth = nearestStackAxisIsWidth != false && !exactFrame.width
     let holdsOnHeight = nearestStackAxisIsWidth != true && !exactFrame.height
     return (width: holdsOnWidth ? length : nil, height: holdsOnHeight ? length : nil)
@@ -1092,14 +1102,18 @@ package final class RemoteWriter {
 
   /// The padding that a spacer weighted along a row (`axisIsWidth`) or a column has inside its box
   /// on that axis: the caller's padding and the row's gap.
-  private func weightedSpacerBoxPadding(axisIsWidth: Bool) -> BoxPadding {
+  private func weightedSpacerBoxPadding(axisIsWidth: Bool) throws(RemoteEncodingError)
+    -> BoxPadding
+  {
     var padding = BoxPadding(points: pendingRowGap.map { Double($0 / displayScale) } ?? 0)
     for case .padding(let insets) in pendingModifiers {
       for edge in axisIsWidth ? [insets.leading, insets.trailing] : [insets.top, insets.bottom] {
         if let points = edge.constant {
           padding.points += Double(points)
         } else {
-          padding.variable = padding.variable.map { $0 + edge } ?? edge
+          // By its id: a sum of long expressions, written out, is longer than the format takes.
+          let evaluated = RemoteFloat(node: .declared(try floatID(edge.node)))
+          padding.variable = padding.variable.map { $0 + evaluated } ?? evaluated
         }
       }
     }
