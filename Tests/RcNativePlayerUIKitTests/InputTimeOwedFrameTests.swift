@@ -76,21 +76,22 @@
       try await expectOneLastFrame(of: player, after: stepsBefore)
     }
 
-    /// The write of the target is passed over for the one queued behind it, which comes past the
-    /// end of the tween that the first one started.
-    @Test func aPassedOverWriteOfTheTargetLeavesTheLastFrame() async throws {
+    /// The input that sets the target is passed over for the write queued behind it, which comes
+    /// past the end of the tween that the first one started.
+    @Test(arguments: AnimationInput.allCases)
+    func aPassedOverInputLeavesTheLastFrame(input: AnimationInput) async throws {
       let player = try await InputAnimationPlayer(
         InputAnimationDocument(.tween, beside: .stepCounter))
       try await player.playFrames(1)
       try #require(!player.asksForFrames)
       let secondsBetween = Double(InputAnimationDocument.tweenSeconds) + Self.secondsPastTheEnd
-      var appliedWrites = 0
+      var appliedInputs = 0
       player.view.onInputApplied = { [clock = player.clock] _ in
-        appliedWrites += 1
-        if appliedWrites == 1 { clock.advance(by: secondsBetween) }
+        appliedInputs += 1
+        if appliedInputs == 1 { clock.advance(by: secondsBetween) }
       }
 
-      try player.queueTarget()
+      try player.queue(input)
       try player.queueOthers([1])
       try await player.settle()
 

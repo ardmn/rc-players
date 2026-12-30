@@ -111,11 +111,16 @@
       try await settle()
     }
 
-    /// Queues the write of the target, without giving the player a turn.
-    func queueTarget() throws {
-      let write = NativePlayerEngine.Input.setNamed(
-        InputAnimationDocument.targetName, value: .float(InputAnimationDocument.target))
-      try #require(view.enqueueForTesting(write))
+    /// Queues what sets the target, without giving the player a turn.
+    func queue(_ input: AnimationInput) throws {
+      let queued: NativePlayerEngine.Input =
+        switch input {
+        case .tap: .gesture(.tap, componentID: InputAnimationDocument.buttonID, sample: nil)
+        case .hostWrite:
+          .setNamed(
+            InputAnimationDocument.targetName, value: .float(InputAnimationDocument.target))
+        }
+      try #require(view.enqueueForTesting(queued))
     }
 
     /// Queues writes that no animation reads, without giving the player a turn.

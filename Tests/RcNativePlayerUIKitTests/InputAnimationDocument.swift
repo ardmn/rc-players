@@ -57,7 +57,7 @@ struct InputAnimationDocument {
   private static let neighbourStringID = 60
   private static let otherID = 61
   private static let limitedEdgeID = 62
-  private static let buttonID = 10
+  static let buttonID = 10
   private static let otherBoxID = 23
   private static let limitedCanvasID = 24
   private static let hapticType = 1
