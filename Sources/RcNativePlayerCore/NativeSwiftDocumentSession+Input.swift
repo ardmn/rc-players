@@ -19,6 +19,12 @@ extension NativeSwiftDocumentSession {
     return events
   }
 
+  /// Forgets the effects of the frame before, as a new frame time starts.
+  func dropFrameEffects() {
+    collectedFrameEffects.removeAll()
+    pendingFrameEffects.removeAll()
+  }
+
   /// Fires every legacy click area containing the point, in wire order
   /// (`RcPlayerState.executeClickAreasAt`).
   ///
@@ -97,12 +103,12 @@ extension NativeSwiftDocumentSession {
   func runFrameActions(timeSeconds: TimeInterval) throws -> Bool {
     guard !document.runActions.isEmpty, lastRunActionFrameTime != timeSeconds else { return false }
     lastRunActionFrameTime = timeSeconds
-    pendingFrameEffects.removeAll()
+    dropFrameEffects()
     var anyActionRan = false
     for runAction in document.runActions where runAction.followsComponent {
       guard !runAction.actions.isEmpty else { continue }
       // A RUN_ACTION holds no host action (the decoder drops them), so nothing reaches the host.
-      pendingFrameEffects += try execute(runAction.actions)
+      collectedFrameEffects += try execute(runAction.actions)
       anyActionRan = true
     }
     return anyActionRan

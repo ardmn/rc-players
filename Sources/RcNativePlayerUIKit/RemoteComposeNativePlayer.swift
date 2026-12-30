@@ -316,7 +316,7 @@
       takenHostWrites = startedFrom.takenHostWrites
     }
 
-    /// Keeps what an accepted input asks for, also when a queued input passes its frame over.
+    /// Keeps the frames that the result of an input asks for, also when that result isn't installed.
     func addFrames(askedForBy update: NativePlayerEngine.Update) {
       if update.frame?.snapshot.needsContinuousFrames == true {
         frameSchedule.needsContinuousFrames = true
@@ -538,8 +538,11 @@
       []
     private let clock: any RemoteComposeNativePlayerClock
     private var animationTimeline = NativeAnimationTimeline()
-    /// The schedule of the open document. Nothing while the next one opens.
-    private var frameSchedule: NativeFrameSchedule { openPresentation?.frameSchedule ?? .idle }
+    /// The schedule of the document shown. Nothing while the next one opens or an error shows.
+    private var frameSchedule: NativeFrameSchedule {
+      guard case .presenting(let presentation) = state else { return .idle }
+      return presentation.frameSchedule
+    }
     private(set) var displayLink: CADisplayLink?
     private lazy var displayLinkTarget = NativeDisplayLinkTarget(owner: self)
     private var delayedWakeTask: Task<Void, Never>?

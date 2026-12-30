@@ -45,6 +45,22 @@ import Testing
     #expect(session.takeFrameEffects().isEmpty)
   }
 
+  @Test func theSameFrameBuiltAfterARepairPlaysItsHapticOnce() throws {
+    let session = try Self.session()
+    try #require(session.setFloat(Self.refusedSize, for: Self.sizeName))
+    #expect(throws: NativeSwiftCoreError.self) {
+      try session.snapshot(timeSeconds: 1, wallClock: nil, isFrame: true)
+    }
+    #expect(session.takeFrameEffects().isEmpty)
+    try #require(session.setFloat(Self.shownSize, for: Self.sizeName))
+
+    _ = try session.snapshot(timeSeconds: 1, wallClock: nil, isFrame: true)
+    #expect(session.takeFrameEffects().count == 1)
+
+    _ = try session.snapshot(timeSeconds: 1, wallClock: nil, isFrame: true)
+    #expect(session.takeFrameEffects().isEmpty)
+  }
+
   @Test func theFrameAfterAFailedOnePlaysItsOwnHaptic() throws {
     let session = try Self.session()
     try #require(session.setFloat(Self.refusedSize, for: Self.sizeName))

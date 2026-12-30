@@ -120,6 +120,28 @@
       #expect(!player.asksForFrames)
     }
 
+    /// The tap starts the tween and is passed over for the write, which breaks a limit.
+    @Test func aPlayerThatShowsAnErrorAsksForNoFrame() async throws {
+      var errors: [RemoteComposeNativePlayerError] = []
+      let player = try await InputAnimationPlayer(
+        InputAnimationDocument(.tween, limitedRect: .animatedNumber),
+        executionLimits: RemoteComposeNativeExecutionLimits(
+          maximumCoordinateMagnitude: Double(InputAnimationDocument.largestCoordinate)),
+        onError: { errors.append($0) })
+      try #require(!player.asksForFrames)
+      try player.queue(.tap)
+      try player.queueOthers([InputAnimationDocument.largestCoordinate + 1])
+      try await player.settle()
+      try #require(errors.count == 1, "\(errors)")
+
+      player.leave(.outsideAWindow)
+      try await player.comeBack(from: .outsideAWindow)
+      #expect(!player.asksForFrames)
+
+      try await player.writeOther(1)
+      #expect(player.asksForFrames)
+    }
+
     /// The first document is in motion, and the view comes back to its window while the second one
     /// opens.
     @Test func aDocumentThatOpensAsksForNoFrameOfTheOneBefore() async throws {
@@ -164,6 +186,7 @@
       try await player.settle()
 
       #expect(!player.asksForFrames)
+      player.clock.advance(by: InputAnimationPlayer.frameSeconds)
       try await player.refreshTheDisplay()
       #expect(haptics == 0)
     }
