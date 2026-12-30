@@ -49,7 +49,7 @@ public struct RemoteAlignment: Hashable, Sendable {
 
 /// How a horizontal stack places its children along its width when they leave space over.
 public enum RemoteHorizontalDistribution: Hashable, Sendable {
-  /// Packed at the leading edge (the default).
+  /// Packed at the leading edge.
   case leading
   case center
   case trailing
@@ -74,7 +74,7 @@ public enum RemoteHorizontalDistribution: Hashable, Sendable {
 
 /// How a vertical stack places its children along its height when they leave space over.
 public enum RemoteVerticalDistribution: Hashable, Sendable {
-  /// Packed at the top (the default).
+  /// Packed at the top.
   case top
   case center
   case bottom
@@ -107,7 +107,7 @@ public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
 
   let alignment: RemoteVerticalAlignment
   let spacing: Double?
-  let distribution: RemoteHorizontalDistribution
+  let distribution: RemoteHorizontalDistribution?
   let content: Content
 
   /// - Parameters:
@@ -118,10 +118,11 @@ public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
   ///     `visible(if:)` counts on its own: write two views that take turns as one ``RemoteIf``
   ///     with an `else`. A gap may also be missing beside a ``RemoteZStack`` of a view and a stack,
   ///     or plain button, that holds only a spacer or empty stacks.
-  ///   - distribution: Where the children sit when they leave width over.
+  ///   - distribution: Where the children sit when they leave width over. `nil` is the middle of
+  ///     a `frame(width:height:)`, as in SwiftUI, else the leading edge.
   public init(
     alignment: RemoteVerticalAlignment = .center, spacing: Double? = nil,
-    distribution: RemoteHorizontalDistribution = .leading,
+    distribution: RemoteHorizontalDistribution? = nil,
     @RemoteViewBuilder content: () -> Content
   ) {
     self.alignment = alignment
@@ -138,14 +139,27 @@ public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
     let weighted = members.weighted > 0
     // SwiftUI has no `space…` distribution, and a gap box would count as a child of one.
     let spacesAutomatically =
-      spacing == nil && [.leading, .center, .trailing].contains(distribution)
+      spacing == nil && [nil, .leading, .center, .trailing].contains(distribution)
     let writtenSpacing = spacing ?? 0
-    let layout = RowLayout(
-      componentId: componentID, animationId: IdEncoding.noId,
-      horizontalPositioning: distribution.wire, verticalPositioning: alignment.wire,
-      spacedBy: weighted ? 0 : try writer.pixels(writtenSpacing))
+    let spacedBy = weighted ? 0 : try writer.pixels(writtenSpacing)
+    func row(
+      _ distribution: RemoteHorizontalDistribution, across alignment: RemoteVerticalAlignment
+    ) -> WireOperation {
+      .rowLayout(
+        RowLayout(
+          componentId: componentID, animationId: IdEncoding.noId,
+          horizontalPositioning: distribution.wire, verticalPositioning: alignment.wire,
+          spacedBy: spacedBy))
+    }
+    var layout = row(distribution ?? .leading, across: alignment)
+    var layoutInBox: WireOperation?
+    if distribution == nil, let frame = writer.centringFrame(alongWidth: true) {
+      let isAtAnEdge = alignment != .center && frame == .onBothAxes
+      if isAtAnEdge || spacedBy != 0 { layoutInBox = layout }
+      layout = row(.center, across: isAtAnEdge ? .center : alignment)
+    }
     try writer.writeLayout(
-      .rowLayout(layout), kind: .horizontalStack, content: content,
+      layout, kind: .horizontalStack, content: content, layoutInBox: layoutInBox,
       rowGap: weighted ? writtenSpacing : 0, flexibleMembers: members,
       spacesAutomatically: spacesAutomatically)
   }
@@ -157,16 +171,17 @@ public struct RemoteVStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
 
   let alignment: RemoteHorizontalAlignment
   let spacing: Double
-  let distribution: RemoteVerticalDistribution
+  let distribution: RemoteVerticalDistribution?
   let content: Content
 
   /// - Parameters:
   ///   - alignment: Where each child sits across the stack's width.
   ///   - spacing: Points between adjacent children.
-  ///   - distribution: Where the children sit when they leave height over.
+  ///   - distribution: Where the children sit when they leave height over. `nil` is the middle of
+  ///     a `frame(width:height:)`, as in SwiftUI, else the top.
   public init(
     alignment: RemoteHorizontalAlignment = .center, spacing: Double = 0,
-    distribution: RemoteVerticalDistribution = .top,
+    distribution: RemoteVerticalDistribution? = nil,
     @RemoteViewBuilder content: () -> Content
   ) {
     self.alignment = alignment
@@ -177,11 +192,26 @@ public struct RemoteVStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
     let componentID = writer.newComponentID()
-    let layout = ColumnLayout(
-      componentId: componentID, animationId: IdEncoding.noId,
-      horizontalPositioning: alignment.wire, verticalPositioning: distribution.wire,
-      spacedBy: try writer.pixels(spacing))
-    try writer.writeLayout(.columnLayout(layout), kind: .verticalStack, content: content)
+    let spacedBy = try writer.pixels(spacing)
+    func column(
+      _ distribution: RemoteVerticalDistribution, across alignment: RemoteHorizontalAlignment
+    ) -> WireOperation {
+      .columnLayout(
+        ColumnLayout(
+          componentId: componentID, animationId: IdEncoding.noId,
+          horizontalPositioning: alignment.wire, verticalPositioning: distribution.wire,
+          spacedBy: spacedBy))
+    }
+    var layout = column(distribution ?? .top, across: alignment)
+    var layoutInBox: WireOperation?
+    if distribution == nil, let frame = writer.centringFrame(alongWidth: false) {
+      let isAtAnEdge = alignment != .center && frame == .onBothAxes
+      if isAtAnEdge || spacedBy != 0 { layoutInBox = layout }
+      layout = column(
+        .center, across: isAtAnEdge ? writer.waitingFramePlacing.horizontal : alignment)
+    }
+    try writer.writeLayout(
+      layout, kind: .verticalStack, content: content, layoutInBox: layoutInBox)
   }
 }
 
