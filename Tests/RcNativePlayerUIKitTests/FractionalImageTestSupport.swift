@@ -90,17 +90,48 @@ struct FractionalImage: CustomTestStringConvertible {
       return isNothing ? nil : "\(painted as Any) is painted, expected nothing"
     }
     guard let painted else { return "nothing is painted, expected \(expected)" }
-    let outward = tolerance + Self.channelRounding / pixelsPerPoint
-    let inward = outward + Self.coverageLostTwice / pixelsPerPoint
+    let rounding = tolerance + Self.channelRounding / pixelsPerPoint
+    let inward = rounding + Self.coverageLostTwice / pixelsPerPoint
     let isInPlace =
-      expected.insetBy(dx: -outward, dy: -outward).contains(painted)
-      && painted.insetBy(dx: -inward, dy: -inward).contains(expected)
+      page.edgeSmoothing == .none
+      ? Self.fillsPixels(painted, of: place, within: rounding, pixelsPerPoint: pixelsPerPoint)
+      : expected.insetBy(dx: -rounding, dy: -rounding).contains(painted)
+        && painted.insetBy(dx: -inward, dy: -inward).contains(expected)
     guard isInPlace else { return "\(painted) is painted, expected \(expected)" }
     let part = page.pixelsOfPart(
       of: place, pixelsPerPoint: pixelsPerPoint, tolerance: tolerance)
     // The edges alone do not tell which part of its picture a crop shows.
     guard scale != .crop || part.judged > 0 else { return "no pixel tells the part of the picture" }
     return part.wrong == 0 ? nil : "wrong part of the picture: \(part.wrong) px"
+  }
+
+  /// Whether `painted` is every pixel that the part of the picture in its box touches and no other.
+  /// The picture may end `tolerance` away from its place; the box cuts it where it is.
+  private static func fillsPixels(
+    _ painted: CGRect, of place: ImagePlace, within tolerance: CGFloat, pixelsPerPoint: CGFloat
+  ) -> Bool {
+    func pixels(_ edge: CGFloat) -> CGFloat {
+      // A sum of `float` lengths that should be whole counts as whole.
+      let pixels = edge * pixelsPerPoint
+      return abs(pixels - pixels.rounded()) < 0.001 ? pixels.rounded() : pixels
+    }
+    func startsAt(_ edge: CGFloat, picture: CGFloat, box: CGFloat) -> Bool {
+      let first = max(pixels(picture - tolerance), pixels(box)).rounded(.down)
+      let last = max(pixels(picture + tolerance), pixels(box)).rounded(.down)
+      return first...last ~= pixels(edge)
+    }
+    func endsAt(_ edge: CGFloat, picture: CGFloat, box: CGFloat) -> Bool {
+      let first = min(pixels(picture - tolerance), pixels(box)).rounded(.up)
+      let last = min(pixels(picture + tolerance), pixels(box)).rounded(.up)
+      return first...last ~= pixels(edge)
+    }
+    let (picture, box) = (place.picture, place.box)
+    let edges = [painted.minX, painted.minY, painted.maxX, painted.maxY].map { $0 * pixelsPerPoint }
+    return edges.allSatisfy { abs($0 - $0.rounded()) <= channelRounding }
+      && startsAt(painted.minX, picture: picture.minX, box: box.minX)
+      && startsAt(painted.minY, picture: picture.minY, box: box.minY)
+      && endsAt(painted.maxX, picture: picture.maxX, box: box.maxX)
+      && endsAt(painted.maxY, picture: picture.maxY, box: box.maxY)
   }
 
   /// The part of a pixel that a few of a channel's 255 steps stand for.
@@ -179,6 +210,21 @@ struct FractionalImage: CustomTestStringConvertible {
     let filling: [ImageModifier] = [.widthShare(1), .height(80)]
     return [[padded, filling], [filling, padded]]
   }()
+
+  /// The share of a square, or of the 120 points that the document leaves, where a picture of its
+  /// own size starts by AndroidX: from the corner of the document.
+  static let unscaledStarts: [(frames: [[ImageModifier]], bitmap: BitmapSize, start: CGPoint)] = [
+    ([share(0.7)], .landscape, CGPoint(x: 32, y: 42)),
+    ([share(0.9) + [.padding(0, 72)]], .square, CGPoint(x: 22, y: 22)),
+    ([share(0.9) + [.padding(0, 96)]], .small, CGPoint(x: 22, y: 22)),
+    (
+      [square(90), share(0.7) + [.padding(0.2, 0), .padding(0.8, 0)]], .landscape,
+      CGPoint(x: 22, y: 32)
+    ),
+    ([square(100), share(0.7), share(0.9)], .odd, CGPoint(x: 36, y: 36)),
+    ([square(100), share(0.9), share(0.7)], .odd, CGPoint(x: 36, y: 36)),
+    ([square(100), share(0.9), share(0.9)], .odd, CGPoint(x: 45, y: 45)),
+  ]
 
   /// The bitmap's own width with two paddings at its right.
   private static func intrinsicWidths(less first: Float, _ second: Float) -> [[[ImageModifier]]] {

@@ -62,10 +62,7 @@
       isHidden = shown.isEmpty
       guard !isHidden else { return }
 
-      let part = CGRect(
-        x: (shown.minX - whole.minX) / whole.width, y: (shown.minY - whole.minY) / whole.height,
-        width: shown.width / whole.width, height: shown.height / whole.height)
-      show(part: part, in: shown)
+      show(part: NativeImageGeometry.part(of: whole, in: shown), in: shown)
     }
 
     /// Draws `part` of the picture over `place`. The part is cut the same at both ends, so a mirror

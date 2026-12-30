@@ -6,7 +6,7 @@ import Testing
 /// The box a picture is clipped to and the rectangle the whole bitmap is scaled into, in points.
 struct ImagePlace {
   let bitmap: BitmapSize
-  let box: CGRect
+  var box: CGRect
   var picture: CGRect
 
   /// The part of the picture the box shows; nil when it shows nothing.

@@ -19,6 +19,7 @@ struct BitmapSize: Hashable, CustomStringConvertible {
   static let portrait = BitmapSize(width: 40, height: 60)
   static let banner = BitmapSize(width: 90, height: 30)
   static let square = BitmapSize(width: 32, height: 32)
+  static let small = BitmapSize(width: 8, height: 8)
   /// One point wider and higher than `ContentSize.even`.
   static let odd = BitmapSize(width: 31, height: 31)
   /// One point wide.
@@ -189,7 +190,7 @@ enum ImagePlacementDocument {
   static let widthName = "pictureWidth"
   static let heightName = "pictureHeight"
   static let alphaName = "pictureAlpha"
-  /// The alpha the picture of `fading` gets.
+  /// The alpha a press on the picture of `fading` writes.
   static let fadedAlpha: Float = 0.5
   static let label = "Harbour"
 
@@ -222,11 +223,15 @@ enum ImagePlacementDocument {
   private static let room = Float(side - 2 * inset)
   private static let tooLargeSide: Float = 200
 
-  /// The document of `scene`.
+  /// The document of `scene`; its PNGs name a resolution only when `pixelsPerInch` is given.
   static func data(
-    _ scene: ImagePlacementScene, measureVersion: Int = NativeSwiftMeasureVersion.compositional
+    _ scene: ImagePlacementScene, pixelsPerInch: Int? = nil,
+    measureVersion: Int = NativeSwiftMeasureVersion.compositional
   ) throws -> Data {
-    try document(scene.bitmaps, measureVersion: measureVersion) { wire in
+    let pngs = try scene.bitmaps.map {
+      try PlacementBitmap.png($0, pixelsPerInch: pixelsPerInch)
+    }
+    return try document(scene.bitmaps, pngs: pngs, measureVersion: measureVersion) { wire in
       guard scene.surroundings == .row else {
         image(0, scene.scale, in: wire) { modifiers(scene.surroundings, in: wire) }
         return
@@ -257,6 +262,13 @@ enum ImagePlacementDocument {
     }
   }
 
+  /// A document whose image fills the player's view, less the inset.
+  static func filling(_ bitmap: BitmapSize, _ scale: ImageScale) throws -> Data {
+    try document([bitmap], size: (Dimension.fill, 1)) { wire in
+      image(0, scale, in: wire) { size(1, 1, type: Dimension.fill, in: wire) }
+    }
+  }
+
   /// A document whose image has the size of the variables `widthName` and `heightName`, 80×80 at
   /// first.
   static func sized(_ bitmap: BitmapSize, _ scale: ImageScale) throws -> Data {
@@ -268,12 +280,14 @@ enum ImagePlacementDocument {
     }
   }
 
-  /// An 80×80 image whose alpha is the variable `alphaName`.
+  /// An 80×80 image whose alpha is the variable `alphaName`; a press writes `fadedAlpha` to it.
   static func fading(_ bitmap: BitmapSize, _ scale: ImageScale) throws -> Data {
     try document([bitmap]) { wire in
       image(0, scale, alpha: NativeTestWire.reference(alphaID), in: wire) {
         size(frameSide, frameSide, in: wire)
         semantics(in: wire)
+        wire.u8(Op.modifierClick).u8(Op.valueFloatChangeAction).int(alphaID).float(fadedAlpha)
+        wire.end()
       }
     }
   }
@@ -288,10 +302,12 @@ enum ImagePlacementDocument {
     }
   }
 
-  /// The document of `content` in a box of `side` with the padding `inset`.
+  /// The document of `content` in a box with the padding `inset`, of `boxSize` on both axes.
   static func document(
     _ bitmaps: [BitmapSize], pngs: [Data]? = nil,
-    measureVersion: Int = NativeSwiftMeasureVersion.compositional, content: (NativeTestWire) -> Void
+    measureVersion: Int = NativeSwiftMeasureVersion.compositional,
+    size boxSize: (type: Int, value: Float) = (Dimension.exact, Float(side)),
+    content: (NativeTestWire) -> Void
   ) throws -> Data {
     let wire = NativeTestWire()
     let properties = [
@@ -318,7 +334,7 @@ enum ImagePlacementDocument {
     wire.beginRoot()
     wire.u8(Op.layoutBox).declare(outerBoxID).int(NativeTestWire.noAnimationID)
       .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top)
-    size(Float(side), Float(side), in: wire)
+    size(boxSize.value, boxSize.value, type: boxSize.type, in: wire)
     padding(Float(inset), in: wire)
     wire.u8(Op.layoutContent).declare(outerBoxID + NativeTestWire.contentIDOffset)
     content(wire)
@@ -398,9 +414,11 @@ enum ImagePlacementDocument {
     }
   }
 
-  private static func size(_ width: Float, _ height: Float, in wire: NativeTestWire) {
-    wire.u8(Op.modifierWidth).int(Dimension.exact).float(width)
-    wire.u8(Op.modifierHeight).int(Dimension.exact).float(height)
+  private static func size(
+    _ width: Float, _ height: Float, type: Int = Dimension.exact, in wire: NativeTestWire
+  ) {
+    wire.u8(Op.modifierWidth).int(type).float(width)
+    wire.u8(Op.modifierHeight).int(type).float(height)
   }
 
   private static func boundedSize(in wire: NativeTestWire) {
