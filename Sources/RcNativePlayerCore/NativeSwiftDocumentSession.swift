@@ -93,8 +93,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// snapshot and a probe) runs them once.
   var lastRunActionFrameTime: TimeInterval?
   private var lastFrameEffectsTime: TimeInterval?
-  /// The sounds of a `RUN_ACTION`, which runs once for a frame time, until that frame is built.
-  var runActionEffects: [NativeSwiftEvent] = []
   /// The effects of a built frame, until the host takes them.
   var pendingFrameEffects: [NativeSwiftEvent] = []
   /// The instant this session was first painted at, on the clock its frames are resolved against;
@@ -267,7 +265,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     particleCompareFired = other.particleCompareFired
     lastRunActionFrameTime = other.lastRunActionFrameTime
     lastFrameEffectsTime = other.lastFrameEffectsTime
-    runActionEffects = other.runActionEffects
     firstPaintSeconds = other.firstPaintSeconds
     staticSnapshotCache = other.staticSnapshotCache
     visibilityTracker = other.visibilityTracker
@@ -524,12 +521,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       conformanceShaderUniformNames: document.shaderUniformNames,
       conformanceConditionalTraces: document.conditionalTraces,
       hostStrings: hostTextIDs.compactMap { texts[$0] })
-    if isFrame {
-      if lastFrameEffectsTime != timeSeconds { pendingFrameEffects.removeAll() }
+    if isFrame, lastFrameEffectsTime != timeSeconds {
       lastFrameEffectsTime = timeSeconds
-      pendingFrameEffects += runActionEffects
-      pendingFrameEffects += effects
-      runActionEffects.removeAll()
+      pendingFrameEffects = effects
     }
     if canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock) {
       staticSnapshotCache = StaticSnapshotCache(

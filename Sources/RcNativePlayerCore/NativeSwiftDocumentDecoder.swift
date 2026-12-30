@@ -3081,6 +3081,8 @@ enum NativeSwiftDocumentDecoder {
         if let container = actionContainer(),
           container.gesture != nil || container.actionSink != nil
         {
+          // A RUN_ACTION body plays no sound; see `ParsedRunAction`.
+          if case .runAction = container.actionSink { break }
           appendAction(.playSound(id: id), to: container)
         } else {
           frameEffects.append(

@@ -24,8 +24,6 @@ import Testing
     case haptic
     /// As many seconds long as the text is high.
     case tone
-    /// The tone, played by a `RUN_ACTION`, which runs once for each time of a frame.
-    case toneOfARunAction
   }
 
   /// A text whose size a host writes, and an effect on every frame.
@@ -38,7 +36,7 @@ import Testing
     wire.u8(Op.dataFloat).int(sizeID).float(shownSize)
     wire.named(sizeID, NativeTestWire.NamedType.float, sizeName)
     wire.u8(Op.dataText).int(textID).utf8("A")
-    if effect != .haptic {
+    if effect == .tone {
       let volume: Float = 1
       let rate: Float = 1
       let tone = [
@@ -57,15 +55,12 @@ import Testing
     switch effect {
     case .haptic: wire.u8(Op.hapticFeedback).int(hapticType)
     case .tone: wire.u8(Op.playSound).int(soundID)
-    case .toneOfARunAction:
-      wire.u8(Op.runAction).u8(Op.playSound).int(soundID)
-      wire.end()
     }
     wire.end()
     return try NativeSwiftDocumentSession.open(data: wire.data)
   }
 
-  @Test(arguments: [FrameEffect.haptic, .toneOfARunAction])
+  @Test(arguments: [FrameEffect.haptic, .tone])
   func anInputAfterAFailedFramePlaysNoEffectOfIt(effect: FrameEffect) throws {
     let session = try Self.session(playing: effect)
     _ = try session.snapshot(timeSeconds: 0, wallClock: nil, isFrame: true)
@@ -81,7 +76,7 @@ import Testing
     #expect(session.takeFrameEffects().isEmpty)
   }
 
-  @Test(arguments: [FrameEffect.haptic, .toneOfARunAction])
+  @Test(arguments: [FrameEffect.haptic, .tone])
   func theSameFrameBuiltAfterARepairPlaysItsEffectOnce(effect: FrameEffect) throws {
     let session = try Self.session(playing: effect)
     try #require(session.setFloat(Self.refusedSize, for: Self.sizeName))

@@ -97,12 +97,11 @@ extension NativeSwiftDocumentSession {
   func runFrameActions(timeSeconds: TimeInterval) throws -> Bool {
     guard !document.runActions.isEmpty, lastRunActionFrameTime != timeSeconds else { return false }
     lastRunActionFrameTime = timeSeconds
-    runActionEffects.removeAll()
     var anyActionRan = false
     for runAction in document.runActions where runAction.followsComponent {
       guard !runAction.actions.isEmpty else { continue }
-      // The decoder drops the host actions of a RUN_ACTION; its sounds reach the host.
-      runActionEffects += try execute(runAction.actions)
+      // The decoder keeps no action of a RUN_ACTION that reaches the host.
+      _ = try execute(runAction.actions)
       anyActionRan = true
     }
     return anyActionRan

@@ -403,8 +403,8 @@ struct ParsedEventHandler {
 
 /// AndroidX's `RunActionOperation`: actions run each time the document is painted, rather than on
 /// a gesture. The reference runs them only once a component has been painted, and never runs a
-/// host action from one (`Limits.ENABLE_RUN_ACTION_HOST_ACTIONS` is off), so a host action read
-/// inside is dropped rather than stored.
+/// host action from one (`Limits.ENABLE_RUN_ACTION_HOST_ACTIONS` is off), nor a sound or a haptic,
+/// which are no `ActionOperation`s (`RunActionOperation.java:96-99`). Those are dropped here.
 struct ParsedRunAction {
   /// Whether a component was open, or had already been read, when the operation was: the
   /// reference's `mLastComponent` is null until one has, and the body is then inert.
