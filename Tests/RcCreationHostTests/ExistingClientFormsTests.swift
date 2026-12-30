@@ -74,7 +74,6 @@ import Testing
   private static func caseName(_ error: RemoteEncodingError) -> String {
     switch error {
     case .conflictingVariable: "conflictingVariable"
-    case .expressionTooLong: "expressionTooLong"
     case .invalidDisplayScale: "invalidDisplayScale"
     case .invalidDocumentSize: "invalidDocumentSize"
     case .invalidFontWeight: "invalidFontWeight"

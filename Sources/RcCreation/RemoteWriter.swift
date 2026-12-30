@@ -206,26 +206,6 @@ package final class RemoteWriter {
     return try floatWord(displayScale == 1 ? points : points * RemoteFloat(displayScale))
   }
 
-  /// `pixelWord` for a sum of any length: `sum` is the writer's own, so a client can't shorten it.
-  private func pixelWord(splitting sum: RemoteFloat) throws(RemoteEncodingError) -> Float {
-    // One value and one operator are left for the display scale.
-    let limit = WireLimits.maxExpressionSize - 2
-    return try pixelWord(RemoteFloat(node: try split(sum.node, longerThan: limit)))
-  }
-
-  /// `node` with the two sides of an operation of more than `limit` words read from expressions of
-  /// their own.
-  private func split(_ node: RemoteFloat.Node, longerThan limit: Int) throws(RemoteEncodingError)
-    -> RemoteFloat.Node
-  {
-    guard case .binary(let operation, let lhs, let rhs) = node, node.wordCount > limit else {
-      return node
-    }
-    return .binary(
-      operation, .declared(try floatID(try split(lhs, longerThan: limit))),
-      .declared(try floatID(try split(rhs, longerThan: limit))))
-  }
-
   /// The id of one axis of the size of the canvas being drawn, in pixels.
   private func canvasSizeID(_ axis: RemoteCanvasAxis) throws(RemoteEncodingError) -> Int32 {
     guard let canvasSize else { throw RemoteEncodingError.canvasSizeOutsideCanvas }
@@ -277,10 +257,6 @@ package final class RemoteWriter {
     case .unary, .binary:
       var words: [Float] = []
       try appendRPN(node, to: &words)
-      guard words.count <= WireLimits.maxExpressionSize else {
-        throw RemoteEncodingError.expressionTooLong(
-          terms: words.count, limit: WireLimits.maxExpressionSize)
-      }
       id = newDataID()
       declare(.floatExpression(FloatExpression(id: id, expression: words)))
     }
@@ -288,22 +264,45 @@ package final class RemoteWriter {
     return id
   }
 
-  /// Flattens nested arithmetic into one reverse-Polish expression, as AndroidX's writer does.
+  /// Flattens nested arithmetic into one reverse-Polish expression, as AndroidX's writer does. An
+  /// operand that no longer fits beside the rest becomes an expression of its own, so `node` never
+  /// takes more words than an expression holds.
   private func appendRPN(_ node: RemoteFloat.Node, to words: inout [Float])
     throws(RemoteEncodingError)
   {
+    let limit = WireLimits.maxExpressionSize
+    let start = words.count
     switch node {
     case .constant(let literal): words.append(try Self.finite(literal.number))
     case .variable, .declared, .measured, .integerView, .state:
       words.append(Self.reference(try resolvedFloatID(node)))
     case .unary(let operation, let operand):
       try appendRPN(operand, to: &words)
+      if words.count - start == limit { moveToOwnExpression(start..<words.count, of: &words) }
       words.append(Self.operatorWord(operation))
     case .binary(let operation, let lhs, let rhs):
       try appendRPN(lhs, to: &words)
+      let middle = words.count
       try appendRPN(rhs, to: &words)
+      let (lhsLength, rhsLength) = (middle - start, words.count - middle)
+      if lhsLength + rhsLength >= limit {
+        // The longer one goes; both do when the other one alone leaves no room.
+        let bothGo = min(lhsLength, rhsLength) > limit - 2
+        // The right one first: the left one's place stays the same.
+        if bothGo || rhsLength > lhsLength {
+          moveToOwnExpression(middle..<words.count, of: &words)
+        }
+        if bothGo || lhsLength >= rhsLength { moveToOwnExpression(start..<middle, of: &words) }
+      }
       words.append(Self.operatorWord(operation))
     }
+  }
+
+  /// Declares the words of `operand` as an expression, and leaves a reference to it in their place.
+  private func moveToOwnExpression(_ operand: Range<Int>, of words: inout [Float]) {
+    let id = newDataID()
+    declare(.floatExpression(FloatExpression(id: id, expression: Array(words[operand]))))
+    words.replaceSubrange(operand, with: CollectionOfOne(Self.reference(id)))
   }
 
   /// `node` with the canvas being drawn's size in place of each read of it: its
@@ -1419,12 +1418,12 @@ package final class RemoteWriter {
       if let width {
         emit(
           .widthInModifierOperation(
-            WidthInModifierOperation(min: try pixelWord(splitting: width), max: openMaximum)))
+            WidthInModifierOperation(min: try pixelWord(width), max: openMaximum)))
       }
       if let height {
         emit(
           .heightInModifierOperation(
-            HeightInModifierOperation(min: try pixelWord(splitting: height), max: openMaximum)))
+            HeightInModifierOperation(min: try pixelWord(height), max: openMaximum)))
       }
     case .themePadding: preconditionFailure("a theme's padding is resolved where it is written")
     case .padding(let insets):
