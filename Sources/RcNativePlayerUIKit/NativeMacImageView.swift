@@ -56,15 +56,14 @@
       var (start, cut) = (room.origin, room)
       // The cut of a crop is its edge, which is smooth where it is turned.
       let isTurned = min(abs(alongX.width), abs(alongX.height)) > Self.leastTurn * pixelsPerPoint
-      let staysSmooth = isPainted && isTurned
-      if !staysSmooth, pixelsPerPoint >= 1 {
+      let pixels = Self.nearestPixels(to: context.convertToDeviceSpace(room))
+      if !isTurned, !pixels.isEmpty {
         // Quartz takes longer for a picture that ends between two pixels.
         let corner = context.convertToDeviceSpace(start)
         start = context.convertToUserSpace(CGPoint(x: corner.x.rounded(), y: corner.y.rounded()))
-        cut = context.convertToUserSpace(
-          Self.nearestPixels(to: context.convertToDeviceSpace(room)))
+        cut = context.convertToUserSpace(pixels)
       }
-      context.setShouldAntialias(staysSmooth)
+      context.setShouldAntialias(isPainted && isTurned)
       cut.clip()
       context.setShouldAntialias(true)
       // Quartz draws a bitmap with its first row at the largest y.
@@ -143,10 +142,13 @@
     }
 
     /// Where `ImageScaling` puts the picture from the corner of its box, in whole pixels of a screen
-    /// or a drawing. Of one with fewer pixels than points it is in whole points, or a thin picture
-    /// would be cut to nothing.
+    /// or a drawing. A thin picture that has not one of a small drawing's pixels is in whole points.
     private func placeOfWholePicture(pixelsPerPoint: CGFloat) -> CGRect {
-      let unitsPerPoint = max(pixelsPerPoint, 1)
+      let place = pixelsPerPoint > 0 ? placeOfWholePicture(unitsPerPoint: pixelsPerPoint) : .zero
+      return pixelsPerPoint < 1 && place.isEmpty ? placeOfWholePicture(unitsPerPoint: 1) : place
+    }
+
+    private func placeOfWholePicture(unitsPerPoint: CGFloat) -> CGRect {
       let place = NativeImageGeometry.destination(
         source: CGRect(origin: .zero, size: image.size),
         destination: CGRect(
