@@ -257,7 +257,7 @@ package final class RemoteWriter {
     case .unary, .binary:
       var words: [Float] = []
       try appendRPN(node, to: &words)
-      id = hasExpressionParts ? expressionID(declaring: words) : declareExpression(words)
+      id = expressionID(declaring: words)
     }
     floatIDs[node] = id
     return id
@@ -299,32 +299,30 @@ package final class RemoteWriter {
 
   /// Leaves a reference to an expression with the words of `operand` in their place.
   private func moveToOwnExpression(_ operand: Range<Int>, of words: inout [Float]) {
-    hasExpressionParts = true
+    if partIDs == nil {
+      partIDs = [:]
+      for case .floatExpression(let declared) in declarations {
+        partIDs?[declared.expression.map(\.bitPattern)] = declared.id
+      }
+    }
     let id = expressionID(declaring: Array(words[operand]))
     words.replaceSubrange(operand, with: CollectionOfOne(Self.reference(id)))
   }
 
-  private func declareExpression(_ words: [Float]) -> Int32 {
-    let id = newDataID()
-    declare(.floatExpression(FloatExpression(id: id, expression: words)))
-    return id
-  }
-
   /// The id of the expression with these words, declared here unless it is already.
   private func expressionID(declaring words: [Float]) -> Int32 {
-    for case .floatExpression(let declared) in declarations[expressionIDs.declarationsRead...] {
-      expressionIDs.byWords[declared.expression.map(\.bitPattern)] = declared.id
-    }
-    expressionIDs.declarationsRead = declarations.count
-    return expressionIDs.byWords[words.map(\.bitPattern)] ?? declareExpression(words)
+    // References are NaNs, which are equal to nothing.
+    let bits = partIDs == nil ? [] : words.map(\.bitPattern)
+    if let declaredID = partIDs?[bits] { return declaredID }
+    let newID = newDataID()
+    declare(.floatExpression(FloatExpression(id: newID, expression: words)))
+    partIDs?[bits] = newID
+    return newID
   }
 
-  /// Whether an expression is in parts. Only then can two of them have the same words.
-  private var hasExpressionParts = false
-
-  /// The declared expressions by the bits of their words: a reference is a NaN, which equals
-  /// nothing. Read from `declarations` when a part is looked for.
-  private var expressionIDs: (byWords: [[UInt32]: Int32], declarationsRead: Int) = ([:], 0)
+  /// The declared expressions by the bits of their words. Nil until one is written in parts: only
+  /// then can two have the same words.
+  private var partIDs: [[UInt32]: Int32]?
 
   /// `node` with the canvas being drawn's size in place of each read of it: its
   /// `ComponentValue`s, which are pixels, over the scale where the reader wanted points.
@@ -1546,9 +1544,12 @@ package final class RemoteWriter {
       let valueID: Int32
       switch value {
       case .none: (type, valueID) = (HostNamedAction.noneType, IdEncoding.noId)
-      case .float(let float): (type, valueID) = (HostNamedAction.floatType, try floatID(float))
+      case .float(let float):
+        try Self.refuseParts(of: float.node)
+        (type, valueID) = (HostNamedAction.floatType, try floatID(float))
       case .int(let int): (type, valueID) = (HostNamedAction.intType, try intID(int))
       case .string(let string):
+        try Self.refuseParts(of: string.node)
         (type, valueID) = (HostNamedAction.stringType, try stringID(string))
       }
       return .hostNamedAction(HostNamedAction(textId: nameID, type: type, valueId: valueID))
@@ -1616,7 +1617,7 @@ package final class RemoteWriter {
     }
   }
 
-  /// Throws for an action's value that takes several expressions: a press evaluates only the one
+  /// Throws for an action's value that takes several expressions: a press evaluates at most the one
   /// that the action names, so a part would hold an old value.
   private static func refuseParts(of node: RemoteFloat.Node) throws(RemoteEncodingError) {
     let terms = try wordCount(of: node)
@@ -1633,6 +1634,20 @@ package final class RemoteWriter {
     case .binary(_, let lhs, let rhs):
       try refuseParts(of: lhs)
       try refuseParts(of: rhs)
+    }
+  }
+
+  private static func refuseParts(of node: RemoteString.Node) throws(RemoteEncodingError) {
+    switch node {
+    case .constant, .variable, .state: break
+    case .number(let float, _, _, _): try refuseParts(of: float)
+    case .concatenation(let first, let second):
+      try refuseParts(of: first)
+      try refuseParts(of: second)
+    case .select(let condition, let ifTrue, let ifFalse):
+      try refuseParts(of: condition)
+      try refuseParts(of: ifTrue)
+      try refuseParts(of: ifFalse)
     }
   }
 

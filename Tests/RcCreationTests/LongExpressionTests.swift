@@ -113,16 +113,20 @@ import Testing
     }
   }
 
-  /// A long expression inside a conversion is evaluated in parts too, also when a view has
-  /// declared them.
+  /// Also inside a conversion or a text, and when a view has declared the parts.
   @Test(arguments: [false, true])
-  func anActionRefusesAConversionOfSeveralParts(isShownByAView: Bool) {
+  func anActionRefusesALongExpressionInsideItsValue(isShownByAView: Bool) {
     let sum = Self.sum(additions: 16)
     let count = RemoteVariable("count", default: 0)
     let writes: [RemoteAction] = [
       .set(RemoteVariable("width", default: 2.0), to: RemoteFloat(RemoteInt(truncating: sum))),
       .set(count, to: RemoteInt(truncating: sum)),
       .set(count, to: RemoteInt(truncating: sum) + 1),
+      .host("number", value: sum),
+      .host("text", value: RemoteString(sum, decimals: 0)),
+      .host("text", value: "about " + RemoteString(sum, decimals: 0)),
+      .host(
+        "text", value: (RemoteInt(truncating: sum) > 3).select(ifTrue: "some", ifFalse: "none")),
     ]
 
     for write in writes {
