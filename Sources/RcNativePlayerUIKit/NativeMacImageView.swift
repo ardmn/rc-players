@@ -53,18 +53,19 @@
       let alongX = context.convertToDeviceSpace(Self.pointAlongX)
       let pixelsPerPoint = Self.length(alongX)
       let place = placeOfWholePicture(pixelsPerPoint: pixelsPerPoint)
-      var start = room.origin
+      var (start, cut) = (room.origin, room)
       // The cut of a crop is its edge, which is smooth where it is turned.
-      let isTurned = alongX.width != 0 && alongX.height != 0
+      let isTurned = min(abs(alongX.width), abs(alongX.height)) > Self.leastTurn * pixelsPerPoint
       let staysSmooth = isPainted && isTurned
       if !staysSmooth, pixelsPerPoint >= 1 {
         // Quartz takes longer for a picture that ends between two pixels.
         let corner = context.convertToDeviceSpace(start)
         start = context.convertToUserSpace(CGPoint(x: corner.x.rounded(), y: corner.y.rounded()))
+        cut = context.convertToUserSpace(
+          Self.nearestPixels(to: context.convertToDeviceSpace(room)))
       }
-      // Cut at whole pixels, the picture keeps all of one that its room starts in.
       context.setShouldAntialias(staysSmooth)
-      CGRect(origin: start, size: room.size).clip()
+      cut.clip()
       context.setShouldAntialias(true)
       // Quartz draws a bitmap with its first row at the largest y.
       context.translateBy(x: start.x + place.minX, y: start.y + place.maxY)
@@ -160,6 +161,15 @@
     private static let wholePart = CGRect(x: 0, y: 0, width: 1, height: 1)
     /// Turned by a parent it keeps its length, and neither of its sides is the scale.
     private static let pointAlongX = CGSize(width: 1, height: 0)
+
+    /// The sine of quarter turns, which are a last digit away from whole numbers, is below it.
+    private static let leastTurn: CGFloat = 1e-6
+
+    private static func nearestPixels(to rect: CGRect) -> CGRect {
+      let (minX, minY) = (rect.minX.rounded(), rect.minY.rounded())
+      return CGRect(
+        x: minX, y: minY, width: rect.maxX.rounded() - minX, height: rect.maxY.rounded() - minY)
+    }
 
     private static func length(_ line: CGSize) -> CGFloat { hypot(line.width, line.height) }
 
