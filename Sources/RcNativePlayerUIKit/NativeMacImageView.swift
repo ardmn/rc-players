@@ -6,9 +6,8 @@
 
   /// The picture of an image component: the part of it that shows, where its scale type puts it.
   ///
-  /// In a window its layer holds the bitmap and cuts it, so nothing is painted. A bitmap drawing, a
-  /// PDF and a print paint it, on the whole pixels of their own. A crop is painted in a window too:
-  /// a small box then does not keep all of a large picture in memory.
+  /// In a window its layer cuts the bitmap; a bitmap drawing, a PDF and a print paint it. A crop is
+  /// always painted: a small box then does not keep all of a large picture in memory.
   final class NativeMacImageView: NSView {
     private(set) var image: NSImage { didSet { bitmap = Self.bitmap(of: image) } }
     /// The bitmap of `image`: finding it anew takes longer than drawing it.
