@@ -234,8 +234,8 @@ import Testing
     let inputSeconds = Self.frameSeconds / 2
     try Self.send(.hostWrite, to: session, at: inputSeconds)
 
-    let laidOut = try session.refinedSnapshot(
-      timeSeconds: inputSeconds, wallClock: nil, measuredComponents: [:])
+    let laidOut = try session.snapshot(
+      timeSeconds: inputSeconds, wallClock: nil, measuredComponents: [:], isFrame: false)
 
     #expect(opened == 1)
     #expect(laidOut.shown(.steps) == opened)
@@ -250,8 +250,8 @@ import Testing
     let inputSeconds = Double(InputTimeDocument.impulseStartSeconds) + Self.frameSeconds
     try Self.send(.hostWrite, to: session, at: inputSeconds)
 
-    _ = try session.refinedSnapshot(
-      timeSeconds: inputSeconds, wallClock: nil, measuredComponents: [:])
+    _ = try session.snapshot(
+      timeSeconds: inputSeconds, wallClock: nil, measuredComponents: [:], isFrame: false)
 
     #expect(session.takeFrameEffects().isEmpty)
   }
