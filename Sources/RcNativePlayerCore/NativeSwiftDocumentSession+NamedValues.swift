@@ -1,12 +1,13 @@
 import Foundation
 
-/// The previous state of one named float whose tentative frame might be refused.
+/// The state before a write of a named float whose tentative frame might be refused.
 @_spi(RemoteComposeController)
 public struct NativeSwiftNamedFloatCheckpoint: Sendable {
   let session: ObjectIdentifier
   let variableID: Int
-  let float: Float?
-  let integer: Int?
+  /// Every value by id: the tentative frame works out others from the written one.
+  let floats: [Int: Float]
+  let integers: [Int: Int]
   let isOverridden: Bool
   let isClaimed: Bool
   let wasWritten: Bool
@@ -156,8 +157,8 @@ extension NativeSwiftDocumentSession {
     else { return nil }
     let variableID = variable.id
     return NativeSwiftNamedFloatCheckpoint(
-      session: ObjectIdentifier(self), variableID: variableID, float: floats[variableID],
-      integer: integers[variableID],
+      session: ObjectIdentifier(self), variableID: variableID, floats: floats,
+      integers: integers,
       isOverridden: overriddenFloats.contains(variableID),
       isClaimed: claimedSystemIDs.contains(variableID),
       wasWritten: writtenFloatIDs.contains(variableID),
@@ -171,8 +172,8 @@ extension NativeSwiftDocumentSession {
     stateLock.lock()
     defer { stateLock.unlock() }
     let variableID = previous.variableID
-    floats[variableID] = previous.float
-    integers[variableID] = previous.integer
+    floats = previous.floats
+    integers = previous.integers
     if previous.isOverridden {
       overriddenFloats.insert(variableID)
     } else {

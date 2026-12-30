@@ -52,11 +52,12 @@ struct InputAnimationDocument {
   private static let springDamping: Float = 20
   private static let springStopThreshold: Float = 0.01
 
-  private static let targetID = 58
+  static let targetID = 58
   static let animatedID = 59
   private static let neighbourStringID = 60
   private static let otherID = 61
   private static let limitedEdgeID = 62
+  private static let targetDeclaredLaterID = 63
   static let buttonID = 10
   private static let otherBoxID = 23
   private static let limitedCanvasID = 24
@@ -71,13 +72,22 @@ struct InputAnimationDocument {
 
   /// - Parameter limitedRect: a rect as wide as this number plus the other one, so that what would
   ///   draw it past `largestCoordinate` is refused.
+  /// - Parameter readsTargetLate: the animation follows a value that is worked out after it, so
+  ///   each resolution shows it the target of the one before.
   init(
     _ animation: Animation, beside neighbour: Neighbour = .none, playsHaptics: Bool = false,
-    limitedRect: LimitedRect? = nil
+    limitedRect: LimitedRect? = nil, readsTargetLate: Bool = false
   ) {
     let wire = NativeTestWire()
     wire.header(width: Self.side, height: Self.side)
-    Self.writeAnimation(animation, in: wire)
+    if readsTargetLate {
+      Self.writeAnimation(animation, of: Self.targetDeclaredLaterID, in: wire)
+      InputTimeReadoutDocument.writeSum(
+        Self.targetDeclaredLaterID, of: NativeTestWire.reference(Self.targetID),
+        and: Self.word(0), in: wire)
+    } else {
+      Self.writeAnimation(animation, in: wire)
+    }
     wire.u8(Op.dataFloat).int(Self.otherID).float(0)
     wire.named(Self.otherID, NativeTestWire.NamedType.float, Self.otherName)
     if let limitedRect {
@@ -140,13 +150,19 @@ struct InputAnimationDocument {
   }
 
   /// The target, which a host may write, and the number animated towards it.
-  static func writeAnimation(_ animation: Animation, in wire: NativeTestWire) {
+  ///
+  /// - Parameter followedID: the number that the animation follows.
+  static func writeAnimation(
+    _ animation: Animation, of followedID: Int = targetID, in wire: NativeTestWire
+  ) {
     wire.u8(Op.dataFloat).int(targetID).float(start)
     wire.named(targetID, NativeTestWire.NamedType.float, targetName)
-    writeAnimatedFloat(animation, in: wire)
+    writeAnimatedFloat(animation, of: followedID, in: wire)
   }
 
-  private static func writeAnimatedFloat(_ animation: Animation, in wire: NativeTestWire) {
+  private static func writeAnimatedFloat(
+    _ animation: Animation, of followedID: Int, in wire: NativeTestWire
+  ) {
     let valueWords = 1
     let animationWords: [Int]
     switch animation {
@@ -161,7 +177,7 @@ struct InputAnimationDocument {
     }
     wire.u8(Op.animatedFloat).int(animatedID)
       .int((animationWords.count << highHalfShift) | valueWords)
-      .int(NativeTestWire.reference(targetID))
+      .int(NativeTestWire.reference(followedID))
     for animationWord in animationWords { wire.int(animationWord) }
   }
 

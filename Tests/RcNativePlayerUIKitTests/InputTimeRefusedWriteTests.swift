@@ -15,30 +15,43 @@
     /// Two thirds of a point, for layout that rounds each edge to a pixel of a 3x screen.
     private static let tolerance = 0.67
 
+    /// What the player told its host.
+    private final class Errors {
+      var shown: [RemoteComposeNativePlayerError] = []
+    }
+
+    private let errors = Errors()
+
     /// Its target breaks a limit of `playerWithALimitedTarget`.
     private func refuseATarget(of player: InputAnimationPlayer) async throws {
       let pastTheLimit = RemoteComposeNativeNamedValue.float(
         InputAnimationDocument.largestCoordinate + 1)
       let reply = await player.view.submit(pastTheLimit, for: InputAnimationDocument.targetName)
-      try #require(reply != .accepted)
+      try #require(reply == .refused)
+      try #require(errors.shown.count == 1, "\(errors.shown)")
       try await player.settle()
     }
 
     private func playerWithALimitedTarget(
-      _ animation: InputAnimationDocument.Animation
+      _ animation: InputAnimationDocument.Animation, readsTargetLate: Bool
     ) async throws -> InputAnimationPlayer {
+      let errors = errors
       let player = try await InputAnimationPlayer(
-        InputAnimationDocument(animation, beside: .stepCounter, limitedRect: .target),
+        InputAnimationDocument(
+          animation, beside: .stepCounter, limitedRect: .target, readsTargetLate: readsTargetLate),
         executionLimits: RemoteComposeNativeExecutionLimits(
           maximumCoordinateMagnitude: Double(InputAnimationDocument.largestCoordinate)),
-        onError: { _ in })
+        onError: { errors.shown.append($0) })
       try await player.playFrames(1)
       return player
     }
 
-    @Test(arguments: InputAnimationDocument.Animation.allCases)
-    func aRefusedWriteAsksForNoFrame(animation: InputAnimationDocument.Animation) async throws {
-      let player = try await playerWithALimitedTarget(animation)
+    @Test(arguments: InputAnimationDocument.Animation.allCases, [false, true])
+    func aRefusedWriteAsksForNoFrame(
+      animation: InputAnimationDocument.Animation, readsTargetLate: Bool
+    ) async throws {
+      let player = try await playerWithALimitedTarget(
+        animation, readsTargetLate: readsTargetLate)
       try #require(!player.asksForFrames)
 
       try await refuseATarget(of: player)
@@ -51,13 +64,14 @@
     }
 
     /// The animation goes on as if nobody had written the refused target.
-    @Test(arguments: InputAnimationDocument.Animation.allCases)
+    @Test(arguments: InputAnimationDocument.Animation.allCases, [false, true])
     func aRefusedWriteLeavesTheMotionAsItWas(
-      animation: InputAnimationDocument.Animation
+      animation: InputAnimationDocument.Animation, readsTargetLate: Bool
     ) async throws {
       var motions: [[Double]] = []
       for isDisturbed in [false, true] {
-        let player = try await playerWithALimitedTarget(animation)
+        let player = try await playerWithALimitedTarget(
+          animation, readsTargetLate: readsTargetLate)
         try await player.send(.hostWrite)
         try await player.playFrames(Self.framesBeforeTheRefusal)
 
