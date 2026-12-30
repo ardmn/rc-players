@@ -271,11 +271,12 @@ public struct RemoteSpacer: RemoteView, RemotePrimitive, RemoteFlexWeightReporti
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
     switch length {
-    case .fixed(let length): try writer.writeSpacer(length: length, minLength: 0)
+    case .fixed(let length): try writer.writeSpacer(length: length, minLength: .points(0))
     case .flexible(let minimum?):
       guard minimum >= 0, minimum.isFinite else { throw .invalidSpacerMinLength(minimum) }
-      try writer.writeSpacer(length: nil, minLength: RemoteFloat(minimum))
-    case .flexible(nil): try writer.writeSpacer(length: nil, minLength: try writer.stackSpacing())
+      try writer.writeSpacer(length: nil, minLength: .points(minimum))
+    case .flexible(nil):
+      try writer.writeSpacer(length: nil, minLength: .init(try writer.stackSpacing()))
     }
   }
 }

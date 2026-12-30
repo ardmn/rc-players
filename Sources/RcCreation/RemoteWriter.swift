@@ -94,9 +94,6 @@ package final class RemoteWriter {
   /// A component whose children are being written.
   private struct OpenComponent {
     let kind: ParentKind
-    /// The gap that a row puts between its children by itself, in points: of the theme around the
-    /// row, not around a child. `nil` where there is none.
-    var automaticGap: RemoteFloat?
     /// Whether it or a component around it has such a gap, so that its children's edges matter.
     var isInAutomaticRow = false
     /// Whether it is the box of an aligned frame. The view in it then reports its own sides, and the
@@ -104,6 +101,9 @@ package final class RemoteWriter {
     var isAlignedFrame = false
     /// The gap, in pixels, that a row writes as padding.
     var rowGap: Float = 0
+    /// The gap that a row puts between its children by itself, in points: of the theme around the
+    /// row, not around a child. `nil` where there is none.
+    var automaticGap: RemoteFloat?
     /// How many children it has written, without the gap boxes of an automatic row.
     var children = 0
     /// The edges of the children written so far.
@@ -657,8 +657,8 @@ package final class RemoteWriter {
     let isInAutomaticRow = automaticGap != nil || parents.last?.isInAutomaticRow == true
     parents.append(
       OpenComponent(
-        kind: kind, automaticGap: automaticGap, isInAutomaticRow: isInAutomaticRow,
-        isAlignedFrame: isAlignedFrame, rowGap: try pixels(rowGap)))
+        kind: kind, isInAutomaticRow: isInAutomaticRow, isAlignedFrame: isAlignedFrame,
+        rowGap: try pixels(rowGap), automaticGap: automaticGap))
   }
 
   /// Puts a box around the stack written last, which centres it in its frame as one block. The box
@@ -999,7 +999,7 @@ package final class RemoteWriter {
 
   /// A spacer: flexible space along the enclosing stack, at least `minLength` points, or a fixed
   /// gap.
-  func writeSpacer(length: RemoteFloat?, minLength: RemoteFloat) throws(RemoteEncodingError) {
+  func writeSpacer(length: RemoteFloat?, minLength: SpacerMinLength) throws(RemoteEncodingError) {
     // A box around a spacer would not carry its share of the stack.
     let saved = pendingModifiers
     defer { pendingModifiers = saved }
@@ -1038,6 +1038,27 @@ package final class RemoteWriter {
     try writeBox(kind: .spacer)
   }
 
+  /// How long a flexible spacer is at least.
+  enum SpacerMinLength {
+    case points(Double)
+    /// A length of the theme that the host may change while the document plays.
+    case variable(RemoteFloat)
+
+    init(_ length: RemoteFloat) {
+      self = length.constant.map { .points(Double($0)) } ?? .variable(length)
+    }
+
+    var isZero: Bool { if case .points(0) = self { true } else { false } }
+
+    /// Numbers are added in `Double`: the sum is rounded once, when it is written.
+    func adding(_ padding: Double) -> RemoteFloat {
+      switch self {
+      case .points(let length): RemoteFloat(length + padding)
+      case .variable(let length): padding == 0 ? length : length + RemoteFloat(padding)
+      }
+    }
+  }
+
   /// A flexible spacer's minimum per axis, in points (`nil`: none). Only a stack's sole flexible
   /// member gets one, padding included: AndroidX View raises a weighted child to it without
   /// shrinking the others, measuring its whole box (`RowLayout.java:404-417` at eea249910d72).
@@ -1050,12 +1071,12 @@ package final class RemoteWriter {
   ///   - weightedBoxPadding: The constant padding, in points, inside a weighted spacer's box along
   ///     its stack.
   static func spacerMinimum(
-    minLength: RemoteFloat, nearestStackAxisIsWidth: Bool?, flexibleMembersInStack: Int,
+    minLength: SpacerMinLength, nearestStackAxisIsWidth: Bool?, flexibleMembersInStack: Int,
     exactFrame: (width: Bool, height: Bool), weightedBoxPadding: Double
   ) -> (width: RemoteFloat?, height: RemoteFloat?) {
-    guard minLength.constant != 0, flexibleMembersInStack <= 1 else { return (nil, nil) }
+    guard !minLength.isZero, flexibleMembersInStack <= 1 else { return (nil, nil) }
 
-    let length = weightedBoxPadding == 0 ? minLength : minLength + RemoteFloat(weightedBoxPadding)
+    let length = minLength.adding(weightedBoxPadding)
     let holdsOnWidth = nearestStackAxisIsWidth != false && !exactFrame.width
     let holdsOnHeight = nearestStackAxisIsWidth != true && !exactFrame.height
     return (width: holdsOnWidth ? length : nil, height: holdsOnHeight ? length : nil)

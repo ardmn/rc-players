@@ -138,6 +138,12 @@ enum LiveLengthWire {
       })
   }
 
+  static func paddingCount(in document: [UInt8]) throws -> Int {
+    try WireDocument.load(from: document).operations.count { operation in
+      if case .paddingModifierOperation = operation { true } else { false }
+    }
+  }
+
   static func spacingsOfRows(in document: [UInt8]) throws -> [Float] {
     try WireDocument.load(from: document).operations.compactMap { operation in
       if case .rowLayout(let row) = operation { row.spacedBy } else { nil }

@@ -143,17 +143,12 @@ public struct RemoteLabel: RemoteView {
       let theme = environment.baseTheme
       let icon = RemoteIcon(label.symbol, size: environment.font.pointSize * theme.labelIconScale)
         .foregroundStyle(environment.iconStyle ?? environment.foregroundStyle)
-      if let spacing = theme.labelIconSpacing.constant {
-        RemoteHStack(alignment: .center, spacing: Double(spacing)) {
-          icon
-          RemoteText(label.title)
-        }
-      } else {
-        // The gap of a row is a number; a padding may be a variable.
-        RemoteHStack(alignment: .center, spacing: 0) {
-          icon
-          RemoteText(label.title).padding(.leading, theme.labelIconSpacing)
-        }
+      let gap = theme.labelIconSpacing
+      // The gap of a row is a number, so a variable one is a box of that length.
+      RemoteHStack(alignment: .center, spacing: Double(gap.constant ?? 0)) {
+        icon
+        if gap.constant == nil { RemoteSpacer(length: gap) }
+        RemoteText(label.title)
       }
     }
   }
