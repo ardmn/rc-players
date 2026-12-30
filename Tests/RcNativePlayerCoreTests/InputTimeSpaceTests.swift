@@ -55,7 +55,8 @@ import Testing
     }
   }
 
-  private static let frameSeconds = 1.0 / 60
+  private static let framesPerSecond = 60.0
+  private static let frameSeconds = 1 / framesPerSecond
   /// None, a part of either animation, and longer than either.
   private static let pauses: [Double] = [0, 0.3, 5]
   /// 1.5 s: the tween takes 1 s, the spring stops after about 1.2 s.

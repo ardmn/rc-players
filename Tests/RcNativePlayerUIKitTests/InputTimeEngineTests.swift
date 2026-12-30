@@ -31,7 +31,8 @@ import Testing
     var testDescription: String { "\(input), \(animation), after \(pauseSeconds) s" }
   }
 
-  private static let frameSeconds: TimeInterval = 1.0 / 60
+  private static let framesPerSecond: TimeInterval = 60
+  private static let frameSeconds = 1 / framesPerSecond
   /// None, a part of either animation, and longer than either.
   private static let pauses: [TimeInterval] = [0, 0.3, 5]
   /// 1.5 s: the tween takes 1 s, the spring stops after about 1.2 s.
@@ -47,10 +48,14 @@ import Testing
   }
 
   private func engine(
-    _ animation: Animation, playsHaptics: Bool = false
+    _ animation: Animation, playsHaptics: Bool = false, bindsSize: Bool = false
   ) async throws -> NativePlayerEngine {
-    let data = InputTimeReadoutDocument(animation, playsHaptics: playsHaptics).encoded
-    return try await NativePlayerEngine.open(data: data, maximumDocumentBytes: data.count).0
+    let encodedDocument = InputTimeReadoutDocument(
+      animation, playsHaptics: playsHaptics, bindsSize: bindsSize
+    ).encoded
+    return try await NativePlayerEngine.open(
+      data: encodedDocument, maximumDocumentBytes: encodedDocument.count
+    ).0
   }
 
   /// The numbers of the document right after `input` at `seconds`.
@@ -171,6 +176,25 @@ import Testing
 
     #expect(update.accepted)
     #expect(update.events.isEmpty)
+  }
+
+  /// A frame whose sizes follow a component is laid out again on a copy of the session.
+  @Test func theSecondLayoutOfAnInputRunsNoWorkOfAFrame() async throws {
+    let engine = try await engine(.tween, bindsSize: true)
+    _ = try await engine.frame(at: Self.frameSeconds, wallClock: nil)
+    let inputSeconds = 2 * Self.frameSeconds
+    let update = try await engine.apply(probe(1), at: inputSeconds)
+    let sessionCopy = try #require(update.frame?.sessionCopy)
+    let side = InputTimeReadoutDocument.sizedBoxSide
+
+    let laidOut = try sessionCopy.refinedSnapshot(
+      timeSeconds: inputSeconds, wallClock: nil,
+      measuredComponents: [
+        InputTimeReadoutDocument.sizedBoxID: NativeSwiftMeasuredSize(width: side, height: side)
+      ])
+
+    let framesShown: Double = 2
+    #expect(laidOut.shown(.steps) == framesShown)
   }
 
   // MARK: A scroll layout is not an event in time

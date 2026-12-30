@@ -29,10 +29,18 @@ struct InputTimeReadoutDocument {
   private static let firstOperatorID = 0x0031_0000
   private static let rectHeight: Float = 10
   private static let hapticType = 1
+  /// The box that `bindsSize` adds, the number holding its width, and its side.
+  static let sizedBoxID = 73
+  private static let sizedBoxWidthID = 74
+  static let sizedBoxSide: Float = 10
 
   let encoded: Data
 
-  init(_ animation: InputAnimationDocument.Animation, playsHaptics: Bool = false) {
+  /// - Parameter bindsSize: a number follows the width of a box, so a frame is laid out again.
+  init(
+    _ animation: InputAnimationDocument.Animation, playsHaptics: Bool = false,
+    bindsSize: Bool = false
+  ) {
     let wire = NativeTestWire()
     wire.header(width: InputAnimationDocument.side, height: InputAnimationDocument.side)
     InputAnimationDocument.writeAnimation(animation, in: wire)
@@ -40,8 +48,13 @@ struct InputTimeReadoutDocument {
     wire.named(Self.probeID, NativeTestWire.NamedType.float, Self.probeName)
     wire.u8(Op.dataFloat).int(Self.stepsID).float(0)
     Self.writeNextStep(in: wire)
+    if bindsSize {
+      wire.u8(Op.componentValue).int(NativeTestWire.ComponentValueType.width)
+        .int(Self.sizedBoxID).int(Self.sizedBoxWidthID)
+    }
 
     wire.beginRoot()
+    if bindsSize { wire.box(id: Self.sizedBoxID, size: Self.sizedBoxSide) }
     wire.u8(Op.runAction).u8(Op.valueFloatExpressionChangeAction).int(Self.stepsID)
       .int(Self.nextStepID)
     wire.end()
@@ -56,12 +69,12 @@ struct InputTimeReadoutDocument {
 
   /// One more than the steps so far.
   private static func writeNextStep(in wire: NativeTestWire) {
-    let words = [
+    let expressionWords = [
       NativeTestWire.reference(stepsID), NativeTestDocuments.FloatWord.literal(1).bits,
       NativeTestWire.reference(firstOperatorID + NativeSwiftFloatOperator.add),
     ]
-    wire.u8(Op.animatedFloat).int(nextStepID).int(words.count)
-    for word in words { wire.int(word) }
+    wire.u8(Op.animatedFloat).int(nextStepID).int(expressionWords.count)
+    for expressionWord in expressionWords { wire.int(expressionWord) }
   }
 
   private static func valueID(of readout: Readout) -> Int {

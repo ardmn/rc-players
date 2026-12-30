@@ -155,9 +155,9 @@ import Testing
   ])
   func anInputResolvesAtTheTimeItIsGiven(input: NativePlayerEngine.Input) async throws {
     let (lastFrameSeconds, inputSeconds) = (2.0, 3.5)
-    let data = NativeTestDocuments.label()
+    let label = NativeTestDocuments.label()
     let (engine, _) = try await NativePlayerEngine.open(
-      data: data, maximumDocumentBytes: data.count)
+      data: label, maximumDocumentBytes: label.count)
     _ = try await engine.frame(at: lastFrameSeconds, wallClock: nil)
 
     let update = try await engine.apply(input, at: inputSeconds)

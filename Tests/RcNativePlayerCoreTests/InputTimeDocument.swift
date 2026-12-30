@@ -46,6 +46,10 @@ struct InputTimeDocument {
   static let tapBoxID = ResolutionTestDocument.clickBoxID
 
   private static let tweenSeconds: Float = 1
+  /// The expression is the target alone.
+  private static let expressionWordCount = 1
+  /// The count of the animation's words is the high half of the count field.
+  private static let animationWordCountShift = 16
   /// Critically damped: the damping is twice the square root of the stiffness.
   private static let springStiffness: Float = 100
   private static let springDamping: Float = 20
@@ -101,7 +105,6 @@ struct InputTimeDocument {
   }
 
   private func writeAnimatedNumber(in document: Writer) {
-    let (expressionWords, highHalfShift) = (1, 16)
     let animationWords: [Int]
     switch animation {
     case .tween:
@@ -116,7 +119,7 @@ struct InputTimeDocument {
       ]
     }
     document.u8(NativeSwiftWireOpcode.animatedFloat).int(Self.animatedID)
-      .int((animationWords.count << highHalfShift) | expressionWords)
+      .int((animationWords.count << Self.animationWordCountShift) | Self.expressionWordCount)
       .int(Writer.nanReference(Self.targetID))
     for animationWord in animationWords { document.int(animationWord) }
   }

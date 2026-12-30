@@ -67,7 +67,15 @@ import Testing
   }
 
   /// A timeline that ran for a second, up to `leftAt`.
-  private static let (startedAt, leftAt) = (1000.0, 1001.0)
+  private static let startedAt = 1000.0
+  private static let leftAt = 1001.0
+  /// Clock readings around `startedAt` and `leftAt`, each named by what has passed since.
+  private static let quarterSecondIn = 1000.25
+  private static let halfSecondIn = 1000.5
+  private static let fiveSecondsAfterLeaving = 1006.0
+  private static let nineSecondsAfterLeaving = 1010.0
+  private static let quarterAfterLeaving = 1001.25
+  private static let threeQuartersAfterLeaving = 1001.75
 
   private static func timelineLeftAfterASecond() -> NativeAnimationTimeline {
     var timeline = NativeAnimationTimeline()
@@ -80,16 +88,18 @@ import Testing
     var timeline = NativeAnimationTimeline()
     timeline.reset(at: Self.startedAt, active: true)
 
-    let times = [1000.25, 1001, 1006].map { timeline.documentTime(at: $0, isShown: true) }
+    let clockReadings = [Self.quarterSecondIn, Self.leftAt, Self.fiveSecondsAfterLeaving]
+    let times = clockReadings.map { timeline.documentTime(at: $0, isShown: true) }
 
-    #expect(times == [0.25, 1, 6])
+    let quarterSecond = 0.25
+    #expect(times == [quarterSecond, 1, 6])
   }
 
   @Test func theTimeOfAShownDocumentNeverGoesBack() {
     var timeline = NativeAnimationTimeline()
     timeline.reset(at: Self.startedAt, active: true)
 
-    let times = [1001, 1000.5].map { timeline.documentTime(at: $0, isShown: true) }
+    let times = [Self.leftAt, Self.halfSecondIn].map { timeline.documentTime(at: $0, isShown: true) }
 
     #expect(times == [1, 1])
   }
@@ -97,7 +107,10 @@ import Testing
   @Test func theTimeOfADocumentThatIsNotShownStands() {
     var timeline = Self.timelineLeftAfterASecond()
 
-    let times = [1006.0, 1010].map { timeline.documentTime(at: $0, isShown: false) }
+    let clockReadings = [
+      Self.fiveSecondsAfterLeaving, Self.nineSecondsAfterLeaving,
+    ]
+    let times = clockReadings.map { timeline.documentTime(at: $0, isShown: false) }
 
     #expect(times == [1, 1])
   }
@@ -117,8 +130,11 @@ import Testing
   @Test func theTimeOfAShownDocumentRunsOnAPausedTimeline() {
     var timeline = Self.timelineLeftAfterASecond()
 
-    let times = [1001.25, 1001.75].map { timeline.documentTime(at: $0, isShown: true) }
+    let clockReadings = [Self.quarterAfterLeaving, Self.threeQuartersAfterLeaving]
+    let times = clockReadings.map { timeline.documentTime(at: $0, isShown: true) }
 
-    #expect(times == [1.25, 1.75])
+    let oneAndAQuarter = 1.25
+    let oneAndThreeQuarters = 1.75
+    #expect(times == [oneAndAQuarter, oneAndThreeQuarters])
   }
 }

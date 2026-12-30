@@ -527,8 +527,10 @@
     ) throws -> NativeSwiftDocumentSnapshot {
       let session = locked { copiedSession() }
       workCount.recordResolve()
+      // It lays out the same frame again, or an input's result, so no work of a frame runs.
       return try session.snapshot(
-        timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents)
+        timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
+        isFrame: false)
     }
 
     /// The engine is about to change the live session: the copy is made now if it was not yet.
