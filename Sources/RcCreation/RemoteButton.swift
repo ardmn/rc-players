@@ -101,7 +101,7 @@ where StyleConfiguration == RemoteButtonStyleConfiguration {
 /// What a ``RemoteButtonStyle`` draws: the button's label and role, and whether it is enabled.
 public struct RemoteButtonStyleConfiguration: RemoteStyleConfiguration {
   /// The button's label, as its author wrote it.
-  public let label: AnyRemoteView
+  public internal(set) var label: AnyRemoteView
   public let role: RemoteButtonRole?
   /// Whether the button runs its actions: a style draws a disabled button dimmed.
   public let isEnabled: Bool

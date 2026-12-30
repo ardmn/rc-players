@@ -119,23 +119,6 @@ private struct ControlStyleKey<Configuration: RemoteStyleConfiguration>: RemoteE
   static var defaultValue: SetStyle<Configuration>? { nil }
 }
 
-/// The label of a button, whose style is in force for the buttons in it too.
-private struct ButtonLabel: RemoteView, RemotePrimitive, RemoteContentWrapping {
-  typealias Body = Never
-
-  let content: AnyRemoteView
-  let buttonStyle: ObjectIdentifier
-
-  var wrappedContent: any RemoteStackContent { content }
-
-  func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
-    let stylesAround = writer.stylesBeingDrawn
-    writer.stylesBeingDrawn.removeAll { $0 == buttonStyle }
-    defer { writer.stylesBeingDrawn = stylesAround }
-    try writer.write(content)
-  }
-}
-
 /// A control as its style draws it, ready to write.
 private struct StyledControl {
   enum Style { case builtIn, setAround }
@@ -197,13 +180,23 @@ extension RemoteWriter {
   private func withStyleInLabel<Configuration: RemoteStyleConfiguration>(
     _ configuration: Configuration, _ style: ObjectIdentifier
   ) -> Configuration {
-    guard let button = configuration as? RemoteButtonStyleConfiguration else {
+    guard var button = configuration as? RemoteButtonStyleConfiguration else {
       return configuration
     }
-    let label = ButtonLabel(content: button.label, buttonStyle: style)
-    let withStyle = RemoteButtonStyleConfiguration(
-      label: AnyRemoteView(label), role: button.role, isEnabled: button.isEnabled)
-    return withStyle as? Configuration ?? configuration
+    button.label.stylesOfItsButton.append(style)
+    return button as? Configuration ?? configuration
+  }
+
+  /// Writes the label of a button that `styles` draw, with those styles in force.
+  func write(_ label: any RemoteView, ofButtonDrawnBy styles: ArraySlice<ObjectIdentifier>)
+    throws(RemoteEncodingError)
+  {
+    guard let style = styles.last else { return try write(label) }
+
+    let index = stylesBeingDrawn.lastIndex(of: style)
+    if let index { stylesBeingDrawn.remove(at: index) }
+    defer { if let index { stylesBeingDrawn.insert(style, at: index) } }
+    try write(label, ofButtonDrawnBy: styles.dropLast())
   }
 
   @inline(never)

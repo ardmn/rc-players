@@ -244,13 +244,19 @@ public struct AnyRemoteView: RemoteView, RemotePrimitive, RemoteContentWrapping 
   public typealias Body = Never
 
   let view: any RemoteView
+  /// The styles that draw the button whose label this is: none for any other view.
+  var stylesOfItsButton: [ObjectIdentifier] = []
 
   package var wrappedContent: any RemoteStackContent { view }
 
   public init(_ view: some RemoteView) { self.view = view }
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
-    try writer.write(view)
+    if stylesOfItsButton.isEmpty {
+      try writer.write(view)
+    } else {
+      try writer.write(view, ofButtonDrawnBy: stylesOfItsButton[...])
+    }
   }
 }
 
