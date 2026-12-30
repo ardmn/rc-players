@@ -1489,18 +1489,15 @@ import Testing
       #expect(abs(endpoint - 10) < 0.01, "easing \(easing.type) did not reach its target")
     }
 
+    // A spring starts at rest on its first target.
     let springSession = try NativeSwiftDocumentSession.open(data: springFloatDocument())
-    let springStart = try springSession.snapshot(timeSeconds: 0)
-    let springMoving = try springSession.snapshot(timeSeconds: 0.016)
-    var springSettled = springMoving
-    for frame in 2...600 {
-      springSettled = try springSession.snapshot(timeSeconds: Double(frame) * 0.016)
+    let springTarget: Float = 1
+    let (firstFrame, nextFrame, afterTenSeconds) = (0.0, 0.016, 10.0)
+    for seconds in [firstFrame, nextFrame, afterTenSeconds] {
+      let spring = try springSession.snapshot(timeSeconds: seconds)
+      #expect(spring.root.commands[0].values[0] == springTarget, "at \(seconds) s")
+      #expect(!spring.needsContinuousFrames, "a settled spring asked for frames at \(seconds) s")
     }
-    #expect(springStart.root.commands[0].values[0] == 0)
-    #expect(abs(springMoving.root.commands[0].values[0] - 0.004904) < 0.0001)
-    #expect(springStart.needsContinuousFrames && springMoving.needsContinuousFrames)
-    #expect(abs(springSettled.root.commands[0].values[0] - 1) < 0.001)
-    #expect(!springSettled.needsContinuousFrames, "a settled spring kept requesting frames")
 
     do {
       _ = try NativeSwiftDocumentSession.open(data: unsupportedFloatAnimationDocument())

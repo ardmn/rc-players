@@ -358,7 +358,7 @@ junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher
 truth = { module = "com.google.truth:truth", version.ref = "truth" }
 # AndroidX's own tests of `remote-creation-expression`, carried in
 # `third_party/remote-creation-compose/expression`.
-test-parameter-injector = { module = "com.google.testparameterinjector:test-parameter-injector", version = "1.25" }
+test-parameter-injector = { module = "com.google.testparameterinjector:test-parameter-injector", version = "1.26" }
 # ASM — used by `:daemon:harness`'s `S3_5RecompileSaveLoopRealModeTest` to mint two
 # `.class` files with the same FQN (`ee.schimke.composeai.daemon.MutableSquare`) but different
 # bytecode at test time. The B2.0 disposable user-classloader test asserts that the daemon
