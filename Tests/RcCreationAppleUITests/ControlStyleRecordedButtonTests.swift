@@ -18,9 +18,10 @@ struct RecordedButtonScene: CustomTestStringConvertible, Sendable {
     case clientsLabel, clientsPadding, clientsBackground, clientsBordered
   }
 
-  /// Every sort of button beside each other, or below each other, or one with an unusual label.
+  /// Every sort of button beside each other, or below each other, or one with an unusual label, or
+  /// a button in the label of another.
   enum Content: CaseIterable {
-    case row, column, emptyLabelInRow, spacerLabelInRow
+    case row, column, emptyLabelInRow, spacerLabelInRow, buttonInLabel
   }
 
   let style: Style
@@ -66,6 +67,8 @@ struct RecordedButtonScene: CustomTestStringConvertible, Sendable {
         RemoteButton(action: Self.action) { RemoteSpacer() }
         RemoteText("After")
       }
+    case .buttonInLabel:
+      RemoteButton(action: Self.action) { RemoteButton("Go", action: Self.action) }
     }
   }
 
@@ -108,38 +111,47 @@ extension RecordedButtonScene {
     "none-column": "90c08935e8d558e0",
     "none-emptyLabelInRow": "56b16c5aa4452b5c",
     "none-spacerLabelInRow": "b4549a10fd8ea329",
+    "none-buttonInLabel": "31932e9ad1f73e19",
     "plain-row": "c703da4e70d936b6",
     "plain-column": "90c08935e8d558e0",
     "plain-emptyLabelInRow": "56b16c5aa4452b5c",
     "plain-spacerLabelInRow": "b4549a10fd8ea329",
+    "plain-buttonInLabel": "31932e9ad1f73e19",
     "borderless-row": "2f62d0470e2d36e2",
     "borderless-column": "ad62e82de587e4b8",
     "borderless-emptyLabelInRow": "2e22a1dc053011aa",
     "borderless-spacerLabelInRow": "3cf1520e4a9c53c0",
+    "borderless-buttonInLabel": "c54508601b662c6d",
     "bordered-row": "ae3e7fb082fcb5eb",
     "bordered-column": "19878d041a8aa8e9",
     "bordered-emptyLabelInRow": "d737c0e6dd00fd1",
     "bordered-spacerLabelInRow": "7b1983a2e85b9c39",
+    "bordered-buttonInLabel": "4fba07f685cdbc48",
     "borderedProminent-row": "5287621326bb3391",
     "borderedProminent-column": "e7e9cb06516039d9",
     "borderedProminent-emptyLabelInRow": "4c6238a306405811",
     "borderedProminent-spacerLabelInRow": "8dc8d2580362a0f9",
+    "borderedProminent-buttonInLabel": "5db88c4f21b2166a",
     "clientsLabel-row": "c703da4e70d936b6",
     "clientsLabel-column": "90c08935e8d558e0",
     "clientsLabel-emptyLabelInRow": "2352941606392472",
     "clientsLabel-spacerLabelInRow": "b4549a10fd8ea329",
+    "clientsLabel-buttonInLabel": "31932e9ad1f73e19",
     "clientsPadding-row": "caf9e12583ff2790",
     "clientsPadding-column": "ce5fed7fa8cd7696",
     "clientsPadding-emptyLabelInRow": "2352941606392472",
     "clientsPadding-spacerLabelInRow": "91721b2e29b6f7a5",
+    "clientsPadding-buttonInLabel": "d488abc0f1edf80d",
     "clientsBackground-row": "81ccc43b8952cfca",
     "clientsBackground-column": "9cab9379004fd7ce",
     "clientsBackground-emptyLabelInRow": "2352941606392472",
     "clientsBackground-spacerLabelInRow": "f0e4c2f58841d46",
+    "clientsBackground-buttonInLabel": "f07f2c7ac8834d45",
     "clientsBordered-row": "d2068cd833bbc29",
     "clientsBordered-column": "be3c3b69b0d000db",
     "clientsBordered-emptyLabelInRow": "5f9ba79bb82bf3f1",
     "clientsBordered-spacerLabelInRow": "f79d2f017da8a7f9",
+    "clientsBordered-buttonInLabel": "daea002bb16d6f00",
   ]
 }
 
