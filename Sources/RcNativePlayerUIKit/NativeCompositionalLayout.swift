@@ -1352,7 +1352,7 @@ extension NativeLayoutEngine {
   func committedMeasurement<Item: NativeLayoutItem>(of item: Item, in bounds: CGRect)
     -> NativeCompositionalMeasurement
   {
-    if let committed = item.layoutCache.committed {
+    if let committed = item.committedKey {
       let measurement = compositionalMeasurement(
         of: item, committed.constraints,
         viewport: CGSize(width: committed.viewportWidth, height: committed.viewportHeight))
@@ -1382,7 +1382,7 @@ extension NativeLayoutEngine {
     if measurement.isSelfHidden { result.containerIsHidden = true }
     let items = Self.flattenedLayoutItems(of: item)
     for (child, state) in zip(items, measurement.children) {
-      if let key = state.key { child.layoutCache.committed = key }
+      if let key = state.key { child.committedKey = key }
       let hidden = state.isGone
       result.visibilityChanges.append(
         .init(

@@ -267,6 +267,7 @@ import Testing
     var layoutNode: NativeLayoutNode
     var layoutChildren: [Item]
     let layoutCache = NativeLayoutSizeCache()
+    var committedKey: NativeCompositionalKey?
 
     init(_ node: NativeLayoutNode, children: [Item]) {
       layoutNode = node

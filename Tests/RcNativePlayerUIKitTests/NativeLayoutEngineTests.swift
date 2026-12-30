@@ -870,6 +870,7 @@ import Testing
     var layoutNode: NativeLayoutNode
     var layoutChildren: [Item]
     let layoutCache = NativeLayoutSizeCache()
+    var committedKey: NativeCompositionalKey?
     let text: String?
     private(set) var measurements = 0
 

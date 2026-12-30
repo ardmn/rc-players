@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @testable import RcNativePlayerUIKit
@@ -9,4 +10,13 @@ import Testing
 
     #expect(MemoryLayout<NativeLayoutNode>.size == bytesWithTheFlagsInTheGaps)
   }
+
+  #if canImport(AppKit) && !targetEnvironment(macCatalyst)
+    @Test func theMacKeepsANodeAndItsSizesInABlockOf320Bytes() {
+      let part = NativeMacLayoutPart(layoutNode: NativeLayoutNode(kind: .box))
+      let blockOfOneNodeAndItsSizes = 320
+
+      #expect(malloc_size(Unmanaged.passUnretained(part).toOpaque()) == blockOfOneNodeAndItsSizes)
+    }
+  #endif
 }

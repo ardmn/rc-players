@@ -177,7 +177,7 @@ struct NativeLayoutContext: Equatable {
 /// same constraint. A measurement depends only on the subtree's nodes, the context and the
 /// constraint, so the owner keeps it until it invalidates the cache (on a node update, a scale or
 /// direction change, or a trait change). A weighted child's final allocation is a separate entry.
-final class NativeLayoutSizeCache {
+class NativeLayoutSizeCache {
   private struct Key: Hashable {
     let width: CGFloat
     let height: CGFloat
@@ -186,24 +186,20 @@ final class NativeLayoutSizeCache {
   private var sizes: [Key: CGSize] = [:]
   /// Measure version 5's measurements, keyed on their constraints and viewport.
   var compositional: [NativeCompositionalKey: NativeCompositionalMeasurement] = [:]
-  /// The constraints this component's parent last measured it with, which its own arrangement
-  /// reuses under measure version 5.
-  var committed: NativeCompositionalKey?
 
   init() {}
 
-  func size(for available: CGSize) -> CGSize? {
+  final func size(for available: CGSize) -> CGSize? {
     sizes[Key(width: available.width, height: available.height)]
   }
 
-  func store(_ size: CGSize, for available: CGSize) {
+  final func store(_ size: CGSize, for available: CGSize) {
     sizes[Key(width: available.width, height: available.height)] = size
   }
 
-  func removeAll() {
+  final func removeAll() {
     sizes.removeAll(keepingCapacity: true)
     compositional.removeAll(keepingCapacity: true)
-    committed = nil
   }
 }
 
@@ -215,9 +211,20 @@ protocol NativeLayoutItem: AnyObject {
   var layoutChildren: [Self] { get }
   /// Where this component's measurements are kept.
   var layoutCache: NativeLayoutSizeCache { get }
+  /// The constraints this component's parent last measured it with, which its own arrangement
+  /// reuses under measure version 5.
+  var committedKey: NativeCompositionalKey? { get set }
   /// The size of what a text, image or custom component draws itself, within the content box
   /// `available`. Only asked of those three kinds; `.zero` when there is nothing to draw.
   func layoutContentSize(fitting available: CGSize) -> CGSize
+}
+
+extension NativeLayoutItem {
+  /// Drops what was measured of this component, so that the next layout measures it again.
+  func forgetSizes() {
+    layoutCache.removeAll()
+    committedKey = nil
+  }
 }
 
 /// What a container gives the components it lays out, for the renderer to write onto its views.
@@ -1239,6 +1246,7 @@ final class NativeLayoutSnapshotItem: NativeLayoutItem {
   let layoutNode: NativeLayoutNode
   let layoutChildren: [NativeLayoutSnapshotItem]
   let layoutCache = NativeLayoutSizeCache()
+  var committedKey: NativeCompositionalKey?
   private let measurer: any NativeLayoutContentMeasuring
 
   init(snapshot: NativeSwiftNodeSnapshot, measurer: any NativeLayoutContentMeasuring) {

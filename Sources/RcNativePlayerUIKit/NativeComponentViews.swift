@@ -969,6 +969,7 @@
     // natural sizes and then place siblings. The cache deliberately keys only identical
     // constraints; a weighted child's final width remains a separate measurement.
     let layoutCache = NativeLayoutSizeCache()
+    var committedKey: NativeCompositionalKey?
     private let onGesture: (Int, NativeSwiftGestureKind, NativeSwiftPointerSample?) -> Void
     var documentScale: CGFloat = 1 {
       didSet {
@@ -1530,11 +1531,11 @@
       // be kept in its place.
       let compositional = layoutEngine.usesCompositionalMeasure(node.layout)
       let items = [self] + flattenedLayoutItems + exits
-      let committed = items.map(\.layoutCache.committed)
+      let committed = items.map(\.committedKey)
       func forgetCompositionalMeasurements() {
         guard compositional else { return }
-        layoutCache.removeAll()
-        for exit in exits { exit.layoutCache.removeAll() }
+        forgetSizes()
+        for exit in exits { exit.forgetSizes() }
       }
       forgetCompositionalMeasurements()
       for child in exits { child.arrangesAsVisible = true }
@@ -1542,7 +1543,7 @@
         for child in exits { child.arrangesAsVisible = false }
         forgetCompositionalMeasurements()
         if compositional {
-          for (item, key) in zip(items, committed) { item.layoutCache.committed = key }
+          for (item, key) in zip(items, committed) { item.committedKey = key }
         }
       }
       let visible = layoutEngine.arrange(self, in: bounds)
@@ -1827,7 +1828,7 @@
     }
 
     private func invalidatePreferredSizes() {
-      layoutCache.removeAll()
+      forgetSizes()
     }
 
     private var isStructural: Bool {
