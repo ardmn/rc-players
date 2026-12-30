@@ -45,7 +45,7 @@ extension NativeSwiftDocumentSession {
   /// Runs the component's actions for `kind` on the last resolved values, without resolving again
   /// (`RcPlayerState.executeClick`).
   ///
-  /// - Parameter timeSeconds: the gesture's time, at which its actions read animated values.
+  /// - Parameter timeSeconds: Unused; input acts on the last resolved values.
   public func gesture(
     _ kind: NativeSwiftGestureKind, componentID: Int,
     sample: NativeSwiftPointerSample? = nil, timeSeconds: TimeInterval
@@ -55,7 +55,6 @@ extension NativeSwiftDocumentSession {
     guard let node = document.nodes[componentID], node.isClickable,
       node.accessibility?.isEnabled != false, let actions = node.actions[kind]
     else { return nil }
-    frameTimeSeconds = timeSeconds
     return try execute(actions)
   }
 
@@ -125,10 +124,10 @@ extension NativeSwiftDocumentSession {
           overrideInteger(targetID, value)
         }
       case .floatExpression(let targetID, let expressionID):
-        // The id's last declared expression, animated at `frameTimeSeconds` (Kotlin's
-        // `floatExpressions`).
+        // The target of the id's last declared expression, not the number its animation shows
+        // (`CoreDocument.java:705-711`).
         guard let expression = document.floatExpressions[expressionID] else { continue }
-        overrideFloat(targetID, try evaluatedFloat(expression))
+        overrideFloat(targetID, try evaluatedFloat(expression, resolveAnimatedValues: false))
       case .integerValue(let targetID, let value):
         overrideInteger(targetID, value)
       case .floatValue(let targetID, let value):

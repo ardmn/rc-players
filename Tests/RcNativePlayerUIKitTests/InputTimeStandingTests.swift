@@ -137,24 +137,29 @@
 
     // MARK: The frames of a host
 
-    /// 1 s of tween to 100: a tenth of a second is 10.
     @Test func aHostsFramesAfterALateWriteUnderReduceMotionPlayTheTween() async throws {
       let player = try await playerUnderReduceMotion()
       try await player.renderFrame(at: 1)
       player.clock.advance(by: Self.pauseSeconds)
       try await player.send(.hostWrite)
 
-      for tenth in 1...10 {
-        player.clock.advance(by: 0.1)
-        try await player.renderFrame(at: 1 + Double(tenth) / 10)
+      let steps = 10
+      let stepSeconds = Double(InputAnimationDocument.tweenSeconds) / Double(steps)
+      for step in 1...steps {
+        let elapsed = Double(step) * stepSeconds
+        player.clock.advance(by: stepSeconds)
+        try await player.renderFrame(at: 1 + elapsed)
 
-        try expect(player, shows: Double(tenth) * 10)
+        try expect(player, shows: InputAnimationDocument.value(of: .tween, after: elapsed))
       }
     }
 
     /// The refused frame is the last one the document was resolved for.
     @Test func aWriteAfterARefusedFrameHappensAtThatFrame() async throws {
-      let (shownSeconds, refusedSeconds) = (0.2, 0.6)
+      // Before and after the tween passes the limit, at the middle of its second.
+      let tweenSeconds = Double(InputAnimationDocument.tweenSeconds)
+      let shownSeconds = tweenSeconds / 5
+      let refusedSeconds = 3 * shownSeconds
       var errors: [RemoteComposeNativePlayerError] = []
       let player = try await InputAnimationPlayer(
         InputAnimationDocument(.tween, beside: .clock, hasLimitedRect: true),

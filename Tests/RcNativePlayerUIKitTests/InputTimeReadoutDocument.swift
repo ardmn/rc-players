@@ -27,7 +27,7 @@ struct InputTimeReadoutDocument {
   static let millisPerSecond: Double = 1000
   private static let instantMillis = loadMillis + Int64(secondsToInstant * millisPerSecond)
   private static let instantID = 75
-  private static let secondsFromLoadID = 76
+  static let secondsFromLoadID = 76
 
   static let targetName = InputAnimationDocument.targetName
   static let probeName = "probe"
@@ -75,7 +75,7 @@ struct InputTimeReadoutDocument {
     encoded = wire.data
   }
 
-  private static func writeSecondsFromLoad(in wire: NativeTestWire) {
+  static func writeSecondsFromLoad(in wire: NativeTestWire) {
     let highHalf = 32
     let noArguments = 0
     wire.u8(Op.dataLong).int(instantID).int(Int(instantMillis >> highHalf))

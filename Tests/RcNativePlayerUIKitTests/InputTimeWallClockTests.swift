@@ -7,7 +7,8 @@ import Testing
 /// Both clocks of an input are of one instant. The document counts from its load to an instant 10 s
 /// later, so it shows 10 at every time (`TimeAttribute.java:314`).
 @Suite struct InputTimeWallClockTests {
-  private static let frameSeconds: TimeInterval = 1.0 / 60
+  private static let frameSeconds = InputAnimationDocument.frameSeconds
+  private static let secondsPerHour: TimeInterval = 3600
   private static let absenceSeconds: TimeInterval = 5
   /// The player's spring and tween may be this far from the exact motion: 0.002 of the way.
   private static let tolerance = 0.2
@@ -88,11 +89,11 @@ import Testing
   }
 
   @Test func aWallClockSetBackKeepsTheSecondsFromTheLoad() async throws {
-    let (hour, inputSeconds): (TimeInterval, TimeInterval) = (3600, 1)
+    let inputSeconds: TimeInterval = 1
     let engine = try await engine(loadedAt: wallClock(after: 0))
 
     let update = try await engine.apply(
-      probe(1), at: inputSeconds, wallClock: wallClock(after: inputSeconds - hour))
+      probe(1), at: inputSeconds, wallClock: wallClock(after: inputSeconds - Self.secondsPerHour))
 
     let shown = try #require(update.frame).snapshot.shown(.secondsFromLoad)
     withKnownIssue("the load moves with the wall clock") {
@@ -102,16 +103,17 @@ import Testing
 
   /// Half a second into the tween of 1 s from 0 to 100 the wall clock goes back by an hour.
   @Test func aWallClockSetBackMovesNoAnimation() async throws {
-    let hour: TimeInterval = 3600
-    let (setBackAfter, shownAfter): (TimeInterval, TimeInterval) = (0.5, 0.75)
+    let setBackAfter = Double(InputAnimationDocument.tweenSeconds) / 2
+    let shownAfter = setBackAfter + setBackAfter / 2
     let engine = try await engine(loadedAt: wallClock(after: 0))
     let writeTarget = NativePlayerEngine.Input.setNamed(
       InputTimeReadoutDocument.targetName, value: .float(InputAnimationDocument.target))
     _ = try await engine.apply(writeTarget, at: 0, wallClock: wallClock(after: 0))
-    _ = try await engine.frame(at: setBackAfter, wallClock: wallClock(after: setBackAfter - hour))
+    let setBackClock = wallClock(after: setBackAfter - Self.secondsPerHour)
+    _ = try await engine.frame(at: setBackAfter, wallClock: setBackClock)
 
     let update = try await engine.apply(
-      probe(1), at: shownAfter, wallClock: wallClock(after: shownAfter - hour))
+      probe(1), at: shownAfter, wallClock: wallClock(after: shownAfter - Self.secondsPerHour))
 
     let shown = try #require(update.frame).snapshot
     let animated = try #require(shown.shown(.animated))
@@ -120,3 +122,34 @@ import Testing
     #expect(shown.shown(.clock) == shownAfter)
   }
 }
+
+#if canImport(UIKit)
+  // MARK: In the view of an app, with a clock of its own
+
+  extension InputTimeWallClockTests {
+    @MainActor private func playerShowingSecondsFromLoad() async throws -> InputAnimationPlayer {
+      try await InputAnimationPlayer(
+        InputAnimationDocument(.tween, beside: .secondsFromLoad),
+        clock: InputAnimationClock(firstWallMillis: InputTimeReadoutDocument.loadMillis))
+    }
+
+    @MainActor @Test func aWriteToAPlayingPlayerReadsTheWallClockOfItsInstant() async throws {
+      let player = try await playerShowingSecondsFromLoad()
+
+      player.clock.advance(by: Self.absenceSeconds)
+      try await player.writeOther(1)
+
+      #expect(try player.shownNeighbour == InputTimeReadoutDocument.secondsToInstant)
+    }
+
+    @MainActor @Test func aWriteOutOfAWindowKeepsTheWallClockOfTheLastFrame() async throws {
+      let player = try await playerShowingSecondsFromLoad()
+
+      player.leave(.outsideAWindow)
+      player.clock.advance(by: Self.absenceSeconds)
+      try await player.writeOther(1)
+
+      #expect(try player.shownNeighbour == InputTimeReadoutDocument.secondsToInstant)
+    }
+  }
+#endif

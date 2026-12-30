@@ -77,6 +77,13 @@ import Testing
   private static let quarterAfterLeaving = 1001.25
   private static let threeQuartersAfterLeaving = 1001.75
 
+  /// The document's time of an input when the clock reads `now`; nil for one at the last instant.
+  private func inputSeconds(
+    of timeline: inout NativeAnimationTimeline, at now: TimeInterval, isShown: Bool
+  ) -> TimeInterval? {
+    timeline.inputInstant(on: ClockStandingAt(reading: now), happensNow: isShown)?.time
+  }
+
   private static func timelineLeftAfterASecond() -> NativeAnimationTimeline {
     var timeline = NativeAnimationTimeline()
     timeline.reset(at: startedAt, active: true)
@@ -89,7 +96,9 @@ import Testing
     timeline.reset(at: Self.startedAt, active: true)
 
     let clockReadings = [Self.quarterSecondIn, Self.leftAt, Self.fiveSecondsAfterLeaving]
-    let times = clockReadings.map { timeline.inputTime(at: $0, isShown: true) }
+    let times = clockReadings.map {
+      inputSeconds(of: &timeline, at: $0, isShown: true)
+    }
 
     let quarterSecond = 0.25
     #expect(times == [quarterSecond, 1, 6])
@@ -100,7 +109,9 @@ import Testing
     timeline.reset(at: Self.startedAt, active: true)
 
     let clockReadings = [Self.leftAt, Self.halfSecondIn]
-    let times = clockReadings.map { timeline.inputTime(at: $0, isShown: true) }
+    let times = clockReadings.map {
+      inputSeconds(of: &timeline, at: $0, isShown: true)
+    }
 
     #expect(times == [1, 1])
   }
@@ -111,20 +122,23 @@ import Testing
     let clockReadings = [
       Self.fiveSecondsAfterLeaving, Self.nineSecondsAfterLeaving,
     ]
-    let times = clockReadings.map { timeline.inputTime(at: $0, isShown: false) }
+    let times = clockReadings.map {
+      inputSeconds(of: &timeline, at: $0, isShown: false)
+    }
 
-    #expect(times == [1, 1])
+    #expect(times == [nil, nil])
+    #expect(timeline.elapsed == 1)
   }
 
   /// Reading the time during an absence does not start the timeline.
   @Test func nothingOfAnAbsenceIsCountedAfterItsTimeWasRead() {
     var timeline = Self.timelineLeftAfterASecond()
-    _ = timeline.inputTime(at: 1006, isShown: false)
+    _ = inputSeconds(of: &timeline, at: 1006, isShown: false)
 
     timeline.resume(at: 1010)
 
     #expect(timeline.elapsed == 1)
-    #expect(timeline.inputTime(at: 1011, isShown: true) == 2)
+    #expect(inputSeconds(of: &timeline, at: 1011, isShown: true) == 2)
   }
 
   /// A paused timeline is one of Reduce Motion: an input moves no motion there.
@@ -132,8 +146,11 @@ import Testing
     var timeline = Self.timelineLeftAfterASecond()
 
     let clockReadings = [Self.quarterAfterLeaving, Self.threeQuartersAfterLeaving]
-    let times = clockReadings.map { timeline.inputTime(at: $0, isShown: true) }
+    let times = clockReadings.map {
+      inputSeconds(of: &timeline, at: $0, isShown: true)
+    }
 
-    #expect(times == [1, 1])
+    #expect(times == [nil, nil])
+    #expect(timeline.elapsed == 1)
   }
 }

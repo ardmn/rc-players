@@ -16,15 +16,8 @@ extension NativePlayerEngine {
 }
 
 /// A clock that stands at one reading.
-private struct ClockStandingAt: RemoteComposeNativePlayerClock {
+struct ClockStandingAt: RemoteComposeNativePlayerClock {
   let reading: TimeInterval
 
   func now() -> TimeInterval { reading }
-}
-
-extension NativeAnimationTimeline {
-  /// The document's time at which an input happens when the clock reads `now`.
-  mutating func inputTime(at now: TimeInterval, isShown: Bool) -> TimeInterval {
-    inputInstant(on: ClockStandingAt(reading: now), happensNow: isShown)?.time ?? elapsed
-  }
 }

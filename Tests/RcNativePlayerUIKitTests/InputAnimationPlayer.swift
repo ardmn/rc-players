@@ -11,9 +11,21 @@
   final class InputAnimationClock: RemoteComposeNativePlayerClock, @unchecked Sendable {
     private let lock = NSLock()
     /// Far from zero, so that a player reading another clock is caught.
-    private var seconds: TimeInterval = 1000
+    private var seconds: TimeInterval = firstSeconds
+    private static let firstSeconds: TimeInterval = 1000
+    /// The wall clock at the clock's first reading; nil for a player that reads none.
+    private let firstWallMillis: Int64?
+
+    init(firstWallMillis: Int64? = nil) { self.firstWallMillis = firstWallMillis }
 
     func now() -> TimeInterval { lock.withLock { seconds } }
+
+    func wallClock() -> NativeSwiftWallClock? {
+      firstWallMillis.map {
+        let passedMillis = (now() - Self.firstSeconds) * InputTimeReadoutDocument.millisPerSecond
+        return NativeSwiftWallClock(epochMillis: $0 + Int64(passedMillis.rounded()))
+      }
+    }
 
     func advance(by interval: TimeInterval) { lock.withLock { seconds += interval } }
   }
@@ -30,27 +42,39 @@
 
   /// `InputAnimationDocument` in the player view of an app, on a clock the test moves.
   @MainActor final class InputAnimationPlayer {
-    private static let framesPerSecond: TimeInterval = 60
-    static let frameSeconds = 1 / framesPerSecond
+    static let frameSeconds = InputAnimationDocument.frameSeconds
 
     let view: RemoteComposeNativePlayerView
-    let clock = InputAnimationClock()
+    let clock: InputAnimationClock
     private let window: UIWindow
     private var appliedInputs = 0
     private var reducesMotion: Bool
 
+    convenience init(
+      _ document: InputAnimationDocument, reducesMotion: Bool = false,
+      clock: InputAnimationClock = InputAnimationClock(),
+      executionLimits: RemoteComposeNativeExecutionLimits = .init(),
+      onEvent: @escaping (RemoteComposeNativePlayerEvent) -> Void = { _ in },
+      onError: @escaping (RemoteComposeNativePlayerError) -> Void = { Issue.record("\($0)") }
+    ) async throws {
+      try await self.init(
+        data: document.encoded, reducesMotion: reducesMotion, clock: clock,
+        executionLimits: executionLimits, onEvent: onEvent, onError: onError)
+    }
+
     /// The player opens with a display link that never fires by itself: `refreshTheDisplay` does.
     init(
-      _ document: InputAnimationDocument, reducesMotion: Bool = false,
+      data: Data, reducesMotion: Bool = false, clock: InputAnimationClock = InputAnimationClock(),
       executionLimits: RemoteComposeNativeExecutionLimits = .init(),
       onEvent: @escaping (RemoteComposeNativePlayerEvent) -> Void = { _ in },
       onError: @escaping (RemoteComposeNativePlayerError) -> Void = { Issue.record("\($0)") }
     ) async throws {
       self.reducesMotion = reducesMotion
+      self.clock = clock
       let side = CGFloat(InputAnimationDocument.side)
       let frame = CGRect(x: 0, y: 0, width: side, height: side)
       view = RemoteComposeNativePlayerView(
-        data: document.encoded, executionLimits: executionLimits, resourceResolver: nil,
+        data: data, executionLimits: executionLimits, resourceResolver: nil,
         clock: clock, onEvent: onEvent, onError: onError)
       window = UIWindow(frame: frame)
       view.isReduceMotionEnabled = { [weak self] in self?.reducesMotion ?? reducesMotion }
@@ -85,6 +109,13 @@
     func writeOther(_ number: Float) async throws {
       try #require(await view.setFloat(number, for: InputAnimationDocument.otherName))
       try await settle()
+    }
+
+    /// Queues the write of the target, without giving the player a turn.
+    func queueTarget() throws {
+      let write = NativePlayerEngine.Input.setNamed(
+        InputAnimationDocument.targetName, value: .float(InputAnimationDocument.target))
+      try #require(view.enqueueForTesting(write))
     }
 
     /// Queues writes that no animation reads, without giving the player a turn.

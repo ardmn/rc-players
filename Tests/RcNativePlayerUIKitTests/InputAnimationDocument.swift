@@ -18,6 +18,8 @@ struct InputAnimationDocument {
     case clock
     /// How often the document's `RUN_ACTION` ran.
     case stepCounter
+    /// The seconds from the document's load, of `InputTimeReadoutDocument`.
+    case secondsFromLoad
   }
 
   /// The float a host writes to set the target.
@@ -25,6 +27,9 @@ struct InputAnimationDocument {
   static let start: Float = 0
   static let target: Float = 100
   static let tweenSeconds: Float = 1
+  private static let framesPerSecond: TimeInterval = 60
+  /// The time between two frames of a display.
+  static let frameSeconds = 1 / framesPerSecond
   static let side = 200
   static let animatedBoxID = 20
   /// A box that is always `target` wide: the animated box is measured against it.
@@ -80,6 +85,9 @@ struct InputAnimationDocument {
     case .stepCounter:
       InputTimeReadoutDocument.writeStepCounter(in: wire)
       Self.writeNeighbourString(of: InputTimeReadoutDocument.stepsID, in: wire)
+    case .secondsFromLoad:
+      InputTimeReadoutDocument.writeSecondsFromLoad(in: wire)
+      Self.writeNeighbourString(of: InputTimeReadoutDocument.secondsFromLoadID, in: wire)
     }
 
     wire.beginRoot()

@@ -31,8 +31,7 @@ import Testing
     var testDescription: String { "\(input), \(animation), after \(pauseSeconds) s" }
   }
 
-  private static let framesPerSecond: TimeInterval = 60
-  private static let frameSeconds = 1 / framesPerSecond
+  private static let frameSeconds = InputAnimationDocument.frameSeconds
   /// None, a part of either animation, and longer than either.
   private static let pauses: [TimeInterval] = [0, 0.3, 5]
   /// 1.5 s: the tween takes 1 s, the spring stops after about 1.2 s.
@@ -63,6 +62,13 @@ import Testing
     of engine: NativePlayerEngine, after input: NativePlayerEngine.Input, at seconds: TimeInterval
   ) async throws -> NativeSwiftDocumentSnapshot {
     try #require(try await engine.apply(input, at: seconds).frame).snapshot
+  }
+
+  /// The instant of an input that somebody sees when the clock reads `now`.
+  private func instant(
+    of timeline: inout NativeAnimationTimeline, at now: TimeInterval
+  ) -> NativeDocumentInstant? {
+    timeline.inputInstant(on: ClockStandingAt(reading: now), happensNow: true)
   }
 
   private func writeTarget(_ target: Float) -> NativePlayerEngine.Input {
@@ -162,8 +168,8 @@ import Testing
 
     for write in 1...60 {
       let now = openedAt + 3 + Double(write) * Self.frameSeconds
-      let seconds = timeline.inputTime(at: now, isShown: true)
-      let shown = try await snapshot(of: engine, after: probe(write), at: seconds)
+      let update = try await engine.apply(probe(write), at: instant(of: &timeline, at: now))
+      let shown = try #require(update.frame).snapshot
       clocks.insert(try #require(shown.shown(.clock)))
       marqueeClocks.insert(shown.marqueeElapsedSeconds)
     }
@@ -179,7 +185,8 @@ import Testing
     var timeline = pausedTimeline(at: openedAt)
     let opening = timeline.advance(to: firstFrameSeconds, at: openedAt)
     _ = try await engine.frame(at: opening, wallClock: nil)
-    let written = timeline.inputTime(at: openedAt + writtenAfter, isShown: true)
+    let written = instant(of: &timeline, at: openedAt + writtenAfter)
+    #expect(written == nil)
     _ = try await engine.apply(writeTarget(InputAnimationDocument.target), at: written)
 
     let steps = 10

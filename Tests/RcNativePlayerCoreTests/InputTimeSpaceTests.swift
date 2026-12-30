@@ -184,9 +184,7 @@ import Testing
     try Self.send(.tap, to: session, at: tapSeconds)
 
     let copied = try #require(try session.snapshot(timeSeconds: tapSeconds).shown(.copied))
-    withKnownIssue("an action copies the eased number") {
-      #expect(copied == InputTimeDocument.target)
-    }
+    #expect(copied == InputTimeDocument.target)
   }
 
   @Test(arguments: Animation.allCases, pauses)
@@ -200,9 +198,7 @@ import Testing
     try Self.send(.tapThatAlsoCopies, to: session, at: pauseSeconds)
 
     let copied = try session.snapshot(timeSeconds: pauseSeconds).shown(.copied)
-    withKnownIssue("an action copies the eased number") {
-      #expect(copied == InputTimeDocument.target)
-    }
+    #expect(copied == InputTimeDocument.target)
   }
 
   // MARK: An input is not a frame
