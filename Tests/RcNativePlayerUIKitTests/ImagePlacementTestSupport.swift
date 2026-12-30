@@ -198,7 +198,7 @@ enum ImagePlacementDocument {
   private typealias Dimension = NativeSwiftDimensionType
   private static let outerBoxID = 2
   private static let rowID = 4
-  private static let firstImageID = 10
+  static let firstImageID = 10
   private static let firstBitmapID = 40
   private static let widthID = 50
   private static let heightID = 51
