@@ -68,7 +68,8 @@
       let middle = rows[rows.count / 2]
 
       // A cut on whole pixels is a fifth of a pixel off.
-      #expect(abs(middle - side / cos(angle)) <= 0.05)
+      let errorOfASmoothCut = 0.05
+      #expect(abs(middle - side / cos(angle)) <= errorOfASmoothCut)
     }
 
     /// Quartz takes twice as long for a picture that ends between two pixels.
