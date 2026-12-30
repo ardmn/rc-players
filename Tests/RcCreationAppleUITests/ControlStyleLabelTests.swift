@@ -42,6 +42,19 @@ import Testing
       try styled == screenBytes { kind.labelOnly(label: inner, paddings: [MeasuredPadding.far]) })
   }
 
+  @Test func aButtonInThePlainStyleKeepsAStyleFurtherOutFromItsLabel() throws {
+    let kind = ControlKind.button
+    let nested = kind.control(label: kind.control(label: controlTitle))
+
+    let plain = try screenBytes { nested.buttonStyle(.plain) }
+
+    #expect(
+      try screenBytes {
+        kind.set([.labelOnly(MeasuredPadding.far)], on: nested.buttonStyle(.plain))
+      }
+        == plain)
+  }
+
   /// A style of another kind stays in force in a label.
   @Test func aButtonInADialsLabelKeepsTheButtonsStyle() throws {
     let nested = Dial { ControlKind.button.control(label: controlTitle) }
