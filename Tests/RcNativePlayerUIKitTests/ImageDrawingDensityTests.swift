@@ -55,7 +55,7 @@
 
         let areas = try PlacementWindow.showing(turn.root(turning: page.view, by: degrees)) {
           try Self.densitiesOfTurnedParents.map { density in
-            (density, try DensityDrawing(of: page.view.superview, density: density).paintedArea)
+            (density, try DensityDrawing(of: page.view.superview, density: density).paintedArea())
           }
         }
 
@@ -183,8 +183,16 @@
         Scene(.line, $0, in: CGRect(x: 30, y: 30, width: 100, height: 100))
       }
 
-      static let croppedInAZoomedParent = [BitmapSize(width: 160, height: 160), .landscape].map {
-        Scene($0, .crop, in: CGRect(x: 10, y: 10, width: 80, height: 80))
+      private static let sideOfWholePixelsAtEveryZoom: CGFloat = 80
+      static let croppedInAZoomedParent =
+        [BitmapSize(width: 160, height: 160), .landscape].map {
+          Scene(
+            $0, .crop,
+            in: boxInAZoomedParent(sideOfWholePixelsAtEveryZoom, sideOfWholePixelsAtEveryZoom))
+        } + [Scene(.landscape, .crop, in: boxInAZoomedParent(41, 43))]
+
+      private static func boxInAZoomedParent(_ width: CGFloat, _ height: CGFloat) -> CGRect {
+        CGRect(x: 10, y: 10, width: width, height: height)
       }
 
       var testDescription: String { "\(bitmap) \(scale) in \(box.width)x\(box.height)" }

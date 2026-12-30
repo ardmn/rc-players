@@ -56,7 +56,7 @@
   /// A view drawn into a bitmap of any number of pixels a point.
   @MainActor struct DensityDrawing {
     let pixels: PlacementPixels
-    let paintedArea: CGFloat  // In pixels, each counted by its alpha.
+    private let bitmap: NSBitmapImageRep
 
     init(of drawnView: NSView?, density: CGFloat) throws {
       let view = try #require(drawnView)
@@ -70,7 +70,12 @@
       view.cacheDisplay(in: view.bounds, to: bitmap)
 
       pixels = try PlacementPixels(#require(bitmap.cgImage), edgeSmoothing: .none)
-      paintedArea = (0..<bitmap.pixelsHigh).reduce(0) { area, y in
+      self.bitmap = bitmap
+    }
+
+    /// In pixels, each counted by its alpha.
+    func paintedArea() -> CGFloat {
+      (0..<bitmap.pixelsHigh).reduce(0) { area, y in
         (0..<bitmap.pixelsWide).reduce(area) { area, x in
           area + (bitmap.colorAt(x: x, y: y)?.alphaComponent ?? 0)
         }

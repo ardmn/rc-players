@@ -110,15 +110,18 @@
     func aCutPictureBetweenTwoPointsOfAPageStaysInItsBox(
       scale: ImageScale, box: CGRect, paintedHeight: CGFloat
     ) throws {
-      let page = try ImageViewPage(.init(box: box, bitmap: .landscape, scale: scale))
-
-      let file = PlacementWindow.showing(page.view) {
-        page.view.dataWithPDF(inside: page.view.bounds)
-      }
-
       let painted = CGRect(x: box.minX, y: box.minY, width: box.width, height: paintedHeight)
-      let side = page.view.bounds.width
-      #expect(try Self.paintedBounds(ofPDF: file as CFData, side: side) == painted)
+      // The pixels of the window are none of the page's.
+      for pixelsPerPoint: CGFloat in [1, 2] {
+        let page = try ImageViewPage(.init(box: box, bitmap: .landscape, scale: scale))
+
+        let file = DensityWindow.showing(page.view, density: pixelsPerPoint) { _ in
+          page.view.dataWithPDF(inside: page.view.bounds)
+        }
+
+        let side = page.view.bounds.width
+        #expect(try Self.paintedBounds(ofPDF: file as CFData, side: side) == painted)
+      }
     }
 
     /// In points of the first page of `file`, whose sides are `side` long.
