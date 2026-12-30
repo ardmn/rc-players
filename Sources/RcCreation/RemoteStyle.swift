@@ -188,9 +188,12 @@ extension RemoteWriter {
       } else {
         AnyRemoteView(try installedBody(of: Configuration.builtInStyle, for: configuration))
       }
-    if let style { stylesBeingDrawn.append(ObjectIdentifier(style)) }
-    return StyledControl(
-      view: view, isPlainButton: plainLabel != nil, drawnBy: style == nil ? .builtIn : .setAround)
+    // A plain button's label is no style's body: the styles around are the label's own too.
+    guard let style, plainLabel == nil else {
+      return StyledControl(view: view, isPlainButton: plainLabel != nil, drawnBy: .builtIn)
+    }
+    stylesBeingDrawn.append(ObjectIdentifier(style))
+    return StyledControl(view: view, isPlainButton: false, drawnBy: .setAround)
   }
 
   /// A button in the label of a button takes the same styles as that one: the label gets back the
