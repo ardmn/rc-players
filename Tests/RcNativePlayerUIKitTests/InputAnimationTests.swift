@@ -4,8 +4,8 @@
 
   @testable import RcNativePlayerUIKit
 
-  /// An animation that an input starts begins at the input and plays to its end, also with Reduce
-  /// Motion on, as in SwiftUI. Values: `InputAnimationDocument.value(of:after:from:to:)`.
+  /// An animation that an input starts begins at the input and plays to its end.
+  /// Expected values: `InputAnimationDocument.value(of:after:from:to:)`.
   @MainActor @Suite struct InputAnimationTests {
     typealias Animation = InputAnimationDocument.Animation
     typealias Neighbour = InputAnimationDocument.Neighbour
@@ -15,16 +15,13 @@
       let animation: Animation
       var input = AnimationInput.tap
       var stillSeconds = longPauseSeconds
-      var reducesMotion: Bool
       var neighbour = Neighbour.none
 
       var testDescription: String {
-        "\(animation), \(input) after \(stillSeconds) s, Reduce Motion \(reducesMotion), "
-          + "beside \(neighbour)"
+        "\(animation), \(input) after \(stillSeconds) s, beside \(neighbour)"
       }
     }
 
-    nonisolated private static let bothSettings = [false, true]
     /// Shorter than either animation, so that a pause counted into it skips only a part.
     nonisolated private static let shortPauseSeconds: TimeInterval = 0.3
     /// Longer than either animation, so that a pause counted into it skips it all.
@@ -32,22 +29,14 @@
 
     nonisolated static let inputCells: [Cell] = Animation.allCases.flatMap { animation in
       AnimationInput.allCases.flatMap { input in
-        [0, shortPauseSeconds, longPauseSeconds].flatMap { stillSeconds in
-          bothSettings.map { reducesMotion in
-            Cell(
-              animation: animation, input: input, stillSeconds: stillSeconds,
-              reducesMotion: reducesMotion)
-          }
+        [0, shortPauseSeconds, longPauseSeconds].map {
+          Cell(animation: animation, input: input, stillSeconds: $0)
         }
       }
     }
 
-    nonisolated static let cellsBesideAClock: [Cell] = Animation.allCases.flatMap { animation in
-      bothSettings.map { Cell(animation: animation, reducesMotion: $0, neighbour: .clock) }
-    }
-
-    nonisolated static let animationsInBothSettings: [Cell] = Animation.allCases.flatMap {
-      animation in bothSettings.map { Cell(animation: animation, reducesMotion: $0) }
+    nonisolated static let cellsBesideAClock: [Cell] = Animation.allCases.map {
+      Cell(animation: $0, neighbour: .clock)
     }
 
     /// Longer than either animation: the tween takes 1 s, the spring stops after about 1.2 s.
@@ -57,8 +46,8 @@
     private static let tolerance = 0.67
 
     private func player(_ cell: Cell) async throws -> InputAnimationPlayer {
-      let document = InputAnimationDocument(cell.animation, beside: cell.neighbour)
-      return try await InputAnimationPlayer(document, reducesMotion: cell.reducesMotion)
+      try await InputAnimationPlayer(
+        InputAnimationDocument(cell.animation, beside: cell.neighbour))
     }
 
     private func requireTheTarget(
@@ -81,14 +70,10 @@
 
       for (frame, value) in values.enumerated() {
         let elapsed = Double(frame) * InputAnimationPlayer.frameSeconds
-        // The input may count from the frame before it or from its own.
-        let previous = max(elapsed - InputAnimationPlayer.frameSeconds, 0)
-        let next = max(elapsed, InputAnimationPlayer.frameSeconds)
-        let lowest = InputAnimationDocument.value(of: cell.animation, after: previous)
-        let highest = InputAnimationDocument.value(of: cell.animation, after: next)
+        let expected = InputAnimationDocument.value(of: cell.animation, after: elapsed)
         try #require(
-          (lowest - Self.tolerance...highest + Self.tolerance).contains(value),
-          "frame \(frame) after the input shows \(value), not \(lowest)...\(highest)")
+          abs(value - expected) <= Self.tolerance,
+          "frame \(frame) after the input shows \(value), not \(expected)")
       }
     }
 
@@ -105,71 +90,42 @@
 
     // MARK: Frames are asked for only while something moves
 
-    @Test(arguments: bothSettings)
-    func aStillDocumentAsksForNoFrames(reducesMotion: Bool) async throws {
-      let player = try await player(Cell(animation: .tween, reducesMotion: reducesMotion))
+    @Test func aStillDocumentAsksForNoFrames() async throws {
+      let player = try await player(Cell(animation: .tween))
 
       try await player.playFrames(1)
 
-      #expect(!player.display.isRunning)
-    }
-
-    @Test(arguments: animationsInBothSettings)
-    func anAnimationAsksForFrames(cell: Cell) async throws {
-      let player = try await player(cell)
-
-      try await player.send(cell.input)
-      try await player.playFrames(Self.framesToTheMiddle)
-
-      #expect(player.display.isRunning)
-    }
-
-    @Test(arguments: animationsInBothSettings)
-    func framesStopAfterTheAnimation(cell: Cell) async throws {
-      let player = try await player(cell)
-
-      try await player.send(cell.input)
-      try await player.playFrames(Self.framesPastTheEnd)
-
-      try requireTheTarget(shownBy: player)
-      #expect(!player.display.isRunning)
-    }
-
-    // MARK: Endless motion
-
-    @Test func aClockRunsWithReduceMotionOff() async throws {
-      let player = try await player(
-        Cell(animation: .tween, reducesMotion: false, neighbour: .clock))
-      let before = try #require(try player.shownClock)
-
-      try await player.playFrames(Self.framesToTheMiddle)
-
-      #expect(try player.shownClock != before)
-    }
-
-    @Test func aClockStandsStillWithReduceMotionOn() async throws {
-      let player = try await player(Cell(animation: .tween, reducesMotion: true, neighbour: .clock))
-      let before = try #require(try player.shownClock)
-
-      try await player.playFrames(Self.framesToTheMiddle)
-
-      #expect(try player.shownClock == before)
-      #expect(!player.display.isRunning)
+      #expect(!player.asksForFrames)
     }
 
     @Test(arguments: Animation.allCases)
-    func aClockStandsStillAgainAfterTheAnimation(animation: Animation) async throws {
-      let player = try await player(
-        Cell(animation: animation, reducesMotion: true, neighbour: .clock))
+    func anAnimationAsksForFrames(animation: Animation) async throws {
+      let player = try await player(Cell(animation: animation))
+
+      try await player.send(.tap)
+      try await player.playFrames(Self.framesToTheMiddle)
+
+      #expect(player.asksForFrames)
+    }
+
+    @Test(arguments: Animation.allCases)
+    func framesStopAfterTheAnimation(animation: Animation) async throws {
+      let player = try await player(Cell(animation: animation))
+
       try await player.send(.tap)
       try await player.playFrames(Self.framesPastTheEnd)
+
       try requireTheTarget(shownBy: player)
-      let afterTheAnimation = try #require(try player.shownClock)
+      #expect(!player.asksForFrames)
+    }
+
+    @Test func aClockRuns() async throws {
+      let player = try await player(Cell(animation: .tween, neighbour: .clock))
+      let before = try player.shownClock
 
       try await player.playFrames(Self.framesToTheMiddle)
 
-      #expect(try player.shownClock == afterTheAnimation)
-      #expect(!player.display.isRunning)
+      #expect(try player.shownClock > before)
     }
   }
 #endif

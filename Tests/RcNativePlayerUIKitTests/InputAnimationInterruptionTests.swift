@@ -5,17 +5,18 @@
   @testable import RcNativePlayerUIKit
 
   /// What happens to an animation that an input started when something comes in its way: a second
-  /// input, a change of Reduce Motion, or the player going out of sight.
+  /// input, or the player going out of sight.
   @MainActor @Suite struct InputAnimationInterruptionTests {
     typealias Animation = InputAnimationDocument.Animation
 
-    nonisolated private static let bothSettings = [false, true]
     /// Longer than either animation: the tween takes 1 s, the spring stops after about 1.2 s.
     private static let framesPastTheEnd = 120
     private static let framesToTheMiddle = 10
     private static let absenceSeconds: TimeInterval = 5
     /// Two thirds of a point, for layout that rounds each edge to a pixel of a 3x screen.
     private static let tolerance = 0.67
+    /// The clock shows thousandths of a second, cut or rounded.
+    private static let clockTolerance: TimeInterval = 0.001_1
     /// The most either animation moves in one frame: a critically damped spring's top speed is
     /// distance * sqrt(stiffness) / e, and the tween is slower.
     private static let largestStep =
@@ -24,10 +25,10 @@
       * InputAnimationPlayer.frameSeconds
 
     private func playerInTheMiddle(
-      of animation: Animation, reducesMotion: Bool = false
+      of animation: Animation, beside neighbour: InputAnimationDocument.Neighbour = .none
     ) async throws -> InputAnimationPlayer {
       let player = try await InputAnimationPlayer(
-        InputAnimationDocument(animation), reducesMotion: reducesMotion)
+        InputAnimationDocument(animation, beside: neighbour))
       try await player.send(.hostWrite)
       try await player.playFrames(Self.framesToTheMiddle)
       let inside = Self.largestStep...Double(InputAnimationDocument.target) - Self.largestStep
@@ -37,82 +38,105 @@
     }
 
     private func expect(
-      _ player: InputAnimationPlayer, shows value: Float,
+      _ player: InputAnimationPlayer, shows value: Double,
       sourceLocation: SourceLocation = #_sourceLocation
     ) throws {
       let shown = try player.shownValue
       #expect(
-        abs(shown - Double(value)) <= Self.tolerance, "\(shown)", sourceLocation: sourceLocation)
+        abs(shown - value) <= Self.tolerance, "\(shown), not \(value)",
+        sourceLocation: sourceLocation)
     }
 
     // MARK: A second input
 
     /// How far the shown value jumps when the target goes back to the start halfway.
-    private func jumpAtASecondInput(
-      during animation: Animation, reducesMotion: Bool
-    ) async throws -> Double {
-      let player = try await playerInTheMiddle(of: animation, reducesMotion: reducesMotion)
+    private func jumpAtASecondInput(during animation: Animation) async throws -> Double {
+      let player = try await playerInTheMiddle(of: animation)
       let before = try player.shownValue
       try await player.writeTarget(InputAnimationDocument.start)
       return abs(try player.shownValue - before)
     }
 
-    @Test(arguments: bothSettings)
-    func aSecondInputMovesTheSpringFromTheShownValue(reducesMotion: Bool) async throws {
-      let jump = try await jumpAtASecondInput(during: .spring, reducesMotion: reducesMotion)
+    @Test func aSecondInputMovesTheSpringFromTheShownValue() async throws {
+      let jump = try await jumpAtASecondInput(during: .spring)
 
       #expect(jump <= Self.largestStep + Self.tolerance, "jumped by \(jump)")
     }
 
     /// AndroidX starts from the previous target (`FloatExpression.java:141`); the Kotlin player
     /// starts from the shown value (`aTweenRetargetsFromItsCurrentValue`).
-    @Test(arguments: bothSettings)
-    func aSecondInputMovesTheTweenFromTheShownValue(reducesMotion: Bool) async throws {
-      let jump = try await jumpAtASecondInput(during: .tween, reducesMotion: reducesMotion)
+    @Test func aSecondInputMovesTheTweenFromTheShownValue() async throws {
+      let jump = try await jumpAtASecondInput(during: .tween)
 
       withKnownIssue("a tween retargeted mid-flight starts again from its previous target") {
         #expect(jump <= Self.largestStep + Self.tolerance, "jumped by \(jump)")
       }
     }
 
-    @Test(arguments: Animation.allCases, bothSettings)
-    func aSecondInputEndsAtItsOwnTarget(animation: Animation, reducesMotion: Bool) async throws {
-      let player = try await playerInTheMiddle(of: animation, reducesMotion: reducesMotion)
+    @Test(arguments: Animation.allCases)
+    func aSecondInputEndsAtItsOwnTarget(animation: Animation) async throws {
+      let player = try await playerInTheMiddle(of: animation)
 
       try await player.writeTarget(InputAnimationDocument.start)
       try await player.playFrames(Self.framesPastTheEnd)
 
-      try expect(player, shows: InputAnimationDocument.start)
-      #expect(!player.display.isRunning)
-    }
-
-    // MARK: Reduce Motion changes
-
-    @Test(arguments: Animation.allCases, bothSettings)
-    func aChangeOfReduceMotionLetsTheAnimationEnd(
-      animation: Animation, turnsOn: Bool
-    ) async throws {
-      let player = try await playerInTheMiddle(of: animation, reducesMotion: !turnsOn)
-
-      try await player.setReducesMotion(turnsOn)
-      try await player.playFrames(Self.framesPastTheEnd)
-
-      try expect(player, shows: InputAnimationDocument.target)
-      #expect(!player.display.isRunning)
+      try expect(player, shows: Double(InputAnimationDocument.start))
+      #expect(!player.asksForFrames)
     }
 
     // MARK: Out of sight
 
-    @Test(arguments: PlayerAbsence.allCases, bothSettings)
-    func aPlayerOutOfSightAsksForNoFrames(
-      absence: PlayerAbsence, reducesMotion: Bool
-    ) async throws {
-      let player = try await playerInTheMiddle(of: .tween, reducesMotion: reducesMotion)
-      try #require(player.display.isRunning)
+    @Test(arguments: PlayerAbsence.allCases)
+    func aPlayerOutOfSightAsksForNoFrames(absence: PlayerAbsence) async throws {
+      let player = try await playerInTheMiddle(of: .tween)
+      try #require(player.asksForFrames)
 
       player.leave(absence)
 
-      #expect(!player.display.isRunning)
+      #expect(!player.asksForFrames)
+    }
+
+    @Test(arguments: Animation.allCases, PlayerAbsence.allCases)
+    func anAnimationGoesOnFromWhereThePlayerLeft(
+      animation: Animation, absence: PlayerAbsence
+    ) async throws {
+      let player = try await playerInTheMiddle(of: animation)
+
+      player.leave(absence)
+      player.clock.advance(by: Self.absenceSeconds)
+      try await player.comeBack(from: absence)
+      try await player.playFrames(1)
+
+      let elapsed = Double(Self.framesToTheMiddle + 1) * InputAnimationPlayer.frameSeconds
+      try expect(player, shows: InputAnimationDocument.value(of: animation, after: elapsed))
+    }
+
+    @Test(arguments: PlayerAbsence.allCases)
+    func theDocumentsClockCountsNothingOfAnAbsence(absence: PlayerAbsence) async throws {
+      let player = try await playerInTheMiddle(of: .tween, beside: .clock)
+
+      player.leave(absence)
+      player.clock.advance(by: Self.absenceSeconds)
+      try await player.comeBack(from: absence)
+      try await player.playFrames(1)
+
+      let shownSeconds = Double(Self.framesToTheMiddle + 1) * InputAnimationPlayer.frameSeconds
+      #expect(abs(try player.shownClock - shownSeconds) <= Self.clockTolerance)
+    }
+
+    /// An input during the absence does not start the clock of the document again.
+    @Test func theDocumentsClockCountsNothingOfAnAbsenceWithAnInput() async throws {
+      let player = try await playerInTheMiddle(of: .tween, beside: .clock)
+
+      player.leave(.outsideAWindow)
+      player.clock.advance(by: Self.absenceSeconds)
+      try await player.writeTarget(InputAnimationDocument.start)
+      player.clock.advance(by: Self.absenceSeconds)
+      try await player.comeBack(from: .outsideAWindow)
+      try await player.playFrames(1)
+
+      let shownSeconds = Double(Self.framesToTheMiddle + 1) * InputAnimationPlayer.frameSeconds
+      #expect(abs(try player.shownClock - shownSeconds) <= Self.clockTolerance)
     }
 
     @Test(arguments: Animation.allCases, PlayerAbsence.allCases)
@@ -126,24 +150,26 @@
       try await player.comeBack(from: absence)
       try await player.playFrames(Self.framesPastTheEnd)
 
-      try expect(player, shows: InputAnimationDocument.target)
-      #expect(!player.display.isRunning)
+      try expect(player, shows: Double(InputAnimationDocument.target))
+      #expect(!player.asksForFrames)
     }
 
-    @Test(arguments: Animation.allCases, bothSettings)
-    func anInputOutsideAWindowShowsItsTargetOnceThePlayerIsBack(
-      animation: Animation, reducesMotion: Bool
-    ) async throws {
-      let player = try await InputAnimationPlayer(
-        InputAnimationDocument(animation), reducesMotion: reducesMotion)
+    @Test(arguments: Animation.allCases)
+    func anInputOutsideAWindowPlaysOnceThePlayerIsBack(animation: Animation) async throws {
+      let player = try await InputAnimationPlayer(InputAnimationDocument(animation))
       player.leave(.outsideAWindow)
+      player.clock.advance(by: Self.absenceSeconds)
 
       try await player.send(.hostWrite)
-      #expect(!player.display.isRunning)
+      #expect(!player.asksForFrames)
+      player.clock.advance(by: Self.absenceSeconds)
       try await player.comeBack(from: .outsideAWindow)
-      try await player.playFrames(Self.framesPastTheEnd)
+      try await player.playFrames(Self.framesToTheMiddle)
 
-      try expect(player, shows: InputAnimationDocument.target)
+      let elapsed = Double(Self.framesToTheMiddle) * InputAnimationPlayer.frameSeconds
+      try expect(player, shows: InputAnimationDocument.value(of: animation, after: elapsed))
+      try await player.playFrames(Self.framesPastTheEnd)
+      try expect(player, shows: Double(InputAnimationDocument.target))
     }
   }
 #endif

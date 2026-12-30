@@ -18,20 +18,6 @@
     func advance(by interval: TimeInterval) { lock.withLock { seconds += interval } }
   }
 
-  /// A display that refreshes only when a test says so.
-  @MainActor final class ManualDisplay: NativeDisplayRefreshing {
-    private var onRefresh: (() -> Void)?
-
-    /// Whether the player asks for frames.
-    var isRunning: Bool { onRefresh != nil }
-
-    func start(onRefresh: @escaping @MainActor () -> Void) { self.onRefresh = onRefresh }
-
-    func stop() { onRefresh = nil }
-
-    func refresh() { onRefresh?() }
-  }
-
   /// How the target of the animation is set.
   enum AnimationInput: CaseIterable {
     case tap, hostWrite
@@ -42,28 +28,26 @@
     case outsideAWindow, inTheBackground
   }
 
-  /// `InputAnimationDocument` in the player view of an app, on a clock and a display the test moves.
+  /// `InputAnimationDocument` in the player view of an app, on a clock the test moves.
   @MainActor final class InputAnimationPlayer {
     private static let framesPerSecond: TimeInterval = 60
     static let frameSeconds = 1 / framesPerSecond
 
     let view: RemoteComposeNativePlayerView
     let clock = InputAnimationClock()
-    let display = ManualDisplay()
     private let window: UIWindow
-    private var reducesMotion: Bool
     private var appliedInputs = 0
 
-    init(_ document: InputAnimationDocument, reducesMotion: Bool = false) async throws {
-      self.reducesMotion = reducesMotion
+    init(
+      _ document: InputAnimationDocument,
+      onEvent: @escaping (RemoteComposeNativePlayerEvent) -> Void = { _ in }
+    ) async throws {
       let side = CGFloat(InputAnimationDocument.side)
       let frame = CGRect(x: 0, y: 0, width: side, height: side)
       view = RemoteComposeNativePlayerView(
         data: document.encoded, resourceResolver: nil, clock: clock,
-        onError: { Issue.record("\($0)") })
+        onEvent: onEvent, onError: { Issue.record("\($0)") })
       window = UIWindow(frame: frame)
-      view.displayRefreshes = display
-      view.reducesMotion = { [weak self] in self?.reducesMotion ?? false }
       view.onInputApplied = { [weak self] _ in self?.appliedInputs += 1 }
       view.frame = frame
       window.addSubview(view)
@@ -92,14 +76,6 @@
       let button = try #require(elements.lazy.compactMap { $0 as? UIAccessibilityElement }.first)
       try #require(button.accessibilityActivate())
       try await waitUntil("the tap is applied") { appliedInputs > inputsBefore }
-      try await settle()
-    }
-
-    /// Changes the setting as the system does: the value, then its notification.
-    func setReducesMotion(_ isOn: Bool) async throws {
-      reducesMotion = isOn
-      NotificationCenter.default.post(
-        name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil)
       try await settle()
     }
 
@@ -139,16 +115,22 @@
       return values
     }
 
-    private func refreshTheDisplay() async throws {
-      display.refresh()
+    /// Whether the player asks for frames.
+    var asksForFrames: Bool { view.displayLink != nil }
+
+    /// One refresh of the display, which reaches only a player that asks for frames.
+    func refreshTheDisplay() async throws {
+      if asksForFrames { view.displayLinkDidFire() }
       try await settle()
     }
 
+    var isSettled: Bool {
+      !view.isOpeningDocument && !view.isBusy && !view.hasOutstandingInput
+    }
+
     /// Waits for the engine, which resolves a frame off the main thread, and lays the frame out.
-    private func settle() async throws {
-      try await waitUntil("the frame is shown") {
-        !view.isOpeningDocument && !view.isBusy && !view.hasOutstandingInput
-      }
+    func settle() async throws {
+      try await waitUntil("the frame is shown") { isSettled }
       view.layoutIfNeeded()
     }
 
@@ -163,11 +145,13 @@
       }
     }
 
-    /// The time the clock beside the animation shows.
-    var shownClock: String? {
+    /// The time the clock beside the animation shows, to a thousandth of a second.
+    var shownClock: TimeInterval {
       get throws {
         let texts = try component(InputAnimationDocument.clockTextID).selfAndDescendants
-        return texts.lazy.compactMap { ($0 as? UILabel)?.text }.first
+        let label = try #require(texts.lazy.compactMap { $0 as? UILabel }.first)
+        let digits = try #require(label.text).trimmingCharacters(in: .whitespaces)
+        return try #require(TimeInterval(digits))
       }
     }
 

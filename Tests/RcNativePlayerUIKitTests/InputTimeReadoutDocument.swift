@@ -1,0 +1,87 @@
+import Foundation
+import RcNativePlayerTestDocuments
+
+@testable import RcNativePlayerCore
+
+/// The animated number of `InputAnimationDocument`, drawn with other numbers of the same frame, so
+/// that a frame's snapshot tells them without a view.
+struct InputTimeReadoutDocument {
+  private typealias Op = NativeSwiftWireOpcode
+
+  /// The numbers the document shows: each is the width of a rect with this left edge.
+  enum Readout: Float, CaseIterable {
+    case animated = 1
+    /// How often the document's `RUN_ACTION` ran.
+    case steps
+    /// The time of the document.
+    case clock
+    /// A number only a host writes, to have the document resolved at a time.
+    case probe
+  }
+
+  static let targetName = InputAnimationDocument.targetName
+  static let probeName = "probe"
+
+  private static let stepsID = 70
+  private static let nextStepID = 71
+  private static let probeID = 72
+  /// An expression's operators are references above this one.
+  private static let firstOperatorID = 0x0031_0000
+  private static let rectHeight: Float = 10
+  private static let hapticType = 1
+
+  let encoded: Data
+
+  init(_ animation: InputAnimationDocument.Animation, playsHaptics: Bool = false) {
+    let wire = NativeTestWire()
+    wire.header(width: InputAnimationDocument.side, height: InputAnimationDocument.side)
+    InputAnimationDocument.writeAnimation(animation, in: wire)
+    wire.u8(Op.dataFloat).int(Self.probeID).float(0)
+    wire.named(Self.probeID, NativeTestWire.NamedType.float, Self.probeName)
+    wire.u8(Op.dataFloat).int(Self.stepsID).float(0)
+    Self.writeNextStep(in: wire)
+
+    wire.beginRoot()
+    wire.u8(Op.runAction).u8(Op.valueFloatExpressionChangeAction).int(Self.stepsID)
+      .int(Self.nextStepID)
+    wire.end()
+    if playsHaptics { wire.u8(Op.hapticFeedback).int(Self.hapticType) }
+    for readout in Readout.allCases {
+      wire.u8(Op.drawRect).float(readout.rawValue).float(0)
+        .int(NativeTestWire.reference(Self.valueID(of: readout))).float(Self.rectHeight)
+    }
+    wire.end()
+    encoded = wire.data
+  }
+
+  /// One more than the steps so far.
+  private static func writeNextStep(in wire: NativeTestWire) {
+    let words = [
+      NativeTestWire.reference(stepsID), NativeTestDocuments.FloatWord.literal(1).bits,
+      NativeTestWire.reference(firstOperatorID + NativeSwiftFloatOperator.add),
+    ]
+    wire.u8(Op.animatedFloat).int(nextStepID).int(words.count)
+    for word in words { wire.int(word) }
+  }
+
+  private static func valueID(of readout: Readout) -> Int {
+    switch readout {
+    case .animated: InputAnimationDocument.animatedID
+    case .steps: stepsID
+    case .clock: NativeSwiftSystemVariables.animationTime
+    case .probe: probeID
+    }
+  }
+}
+
+extension NativeSwiftDocumentSnapshot {
+  func shown(_ readout: InputTimeReadoutDocument.Readout) -> Double? {
+    let (leftEdge, rightEdge) = (0, 2)
+    func commands(of node: NativeSwiftNodeSnapshot) -> [NativeSwiftDrawCommandSnapshot] {
+      node.commands + node.children.flatMap(commands)
+    }
+    return commands(of: root).first {
+      $0.kind == NativeSwiftDrawKind.rect && $0.values[leftEdge] == readout.rawValue
+    }.map { Double($0.values[rightEdge]) }
+  }
+}

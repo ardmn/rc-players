@@ -149,27 +149,20 @@ import Testing
     #expect(drained == Array(consumed..<produced))
   }
 
-  @Test func inputResolvesAtThePresentedFrameTime() async throws {
-    let data = try NativeTestFixtures.data("TitleCardRemote-640x480.rc")
+  @Test(arguments: [
+    NativePlayerEngine.Input.setNamed("no-such-variable", value: .float(1)),
+    .clearNamed("no-such-variable"), .clickAreas(x: 0, y: 0),
+  ])
+  func anInputResolvesAtTheTimeItIsGiven(input: NativePlayerEngine.Input) async throws {
+    let (lastFrameSeconds, inputSeconds) = (2.0, 3.5)
+    let data = NativeTestDocuments.label()
     let (engine, _) = try await NativePlayerEngine.open(
       data: data, maximumDocumentBytes: data.count)
-    let unknown = "rc.native.engine-test.no-such-variable"
+    _ = try await engine.frame(at: lastFrameSeconds, wallClock: nil)
 
-    let initial = try await engine.apply(.setNamed(unknown, value: .float(1)))
-    #expect(!initial.accepted)
-    #expect(initial.events.isEmpty)
-    #expect(initial.timeSeconds == 0)
+    let update = try await engine.apply(input, at: inputSeconds)
 
-    // Resolving a frame the host never presented does not move input time.
-    _ = try await engine.frame(at: 3, wallClock: nil)
-    let unpresented = try await engine.apply(.setNamed(unknown, value: .integer(1)))
-    #expect(unpresented.timeSeconds == 0)
-
-    await engine.present(frameTime: 2.5)
-    let presented = try await engine.apply(.setNamed(unknown, value: .text("x")))
-    #expect(presented.timeSeconds == 2.5)
-    let frameTime = await engine.frameTime
-    #expect(frameTime == 2.5)
+    #expect(update.timeSeconds == inputSeconds)
   }
 }
 
