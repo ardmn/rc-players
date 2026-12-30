@@ -93,8 +93,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// snapshot and a probe) runs them once.
   var lastRunActionFrameTime: TimeInterval?
   private var lastFrameEffectsTime: TimeInterval?
-  /// The effects of the latest frame time, until its frame is built.
-  var collectedFrameEffects: [NativeSwiftEvent] = []
+  /// The sounds of a `RUN_ACTION`, which runs once for a frame time, until that frame is built.
+  var runActionEffects: [NativeSwiftEvent] = []
   /// The effects of a built frame, until the host takes them.
   var pendingFrameEffects: [NativeSwiftEvent] = []
   /// The instant this session was first painted at, on the clock its frames are resolved against;
@@ -267,7 +267,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     particleCompareFired = other.particleCompareFired
     lastRunActionFrameTime = other.lastRunActionFrameTime
     lastFrameEffectsTime = other.lastFrameEffectsTime
-    collectedFrameEffects = other.collectedFrameEffects
+    runActionEffects = other.runActionEffects
     firstPaintSeconds = other.firstPaintSeconds
     staticSnapshotCache = other.staticSnapshotCache
     visibilityTracker = other.visibilityTracker
@@ -457,13 +457,12 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       return cached.snapshot
     }
     lastMeasuredComponents = measuredComponents
+    var effects: [NativeSwiftEvent] = []
     if isFrame {
       try resolveFrameAndRunDocument(timeSeconds: timeSeconds, wallClock: wallClock)
       advanceImpulses(values: floats, timeSeconds: timeSeconds)
       if lastFrameEffectsTime != timeSeconds, !document.frameEffects.isEmpty {
-        lastFrameEffectsTime = timeSeconds
-        if document.runActions.isEmpty { dropFrameEffects() }
-        collectedFrameEffects += try execute(
+        effects = try execute(
           document.frameEffects.filter { impulseAllows($0.impulseGate) }.map(\.action))
       }
     } else {
@@ -526,8 +525,11 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       conformanceConditionalTraces: document.conditionalTraces,
       hostStrings: hostTextIDs.compactMap { texts[$0] })
     if isFrame {
-      pendingFrameEffects += collectedFrameEffects
-      collectedFrameEffects.removeAll()
+      if lastFrameEffectsTime != timeSeconds { pendingFrameEffects.removeAll() }
+      lastFrameEffectsTime = timeSeconds
+      pendingFrameEffects += runActionEffects
+      pendingFrameEffects += effects
+      runActionEffects.removeAll()
     }
     if canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock) {
       staticSnapshotCache = StaticSnapshotCache(
