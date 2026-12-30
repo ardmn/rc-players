@@ -77,7 +77,6 @@
     /// At three quarters of its size the box starts between two points of the paper.
     @Test func aPagePrintedSmallerKeepsTheWholePicture() throws {
       let scale = 0.75
-      let pixelsPerPoint = 8
       let side = CGFloat(ImagePlacementDocument.side)
       let box = CGRect(x: 10, y: (side - 80) / 2, width: 80, height: 80)
       let page = try ImageViewPage(.init(box: box, bitmap: .line, scale: .fillBounds))
@@ -96,15 +95,34 @@
         context.closePDF()
       }
 
+      #expect(try Self.paintedBounds(ofPDF: file, side: paper.width) == box.applying(toPaper))
+    }
+
+    /// A page of a PDF has no pixels that the edges of a box could be rounded to.
+    @Test(arguments: [ImageScale.crop, .none])
+    func aCutPictureBetweenTwoPointsOfAPageStaysInItsBox(scale: ImageScale) throws {
+      let box = CGRect(x: 20.75, y: 20.75, width: 20, height: 20)
+      let page = try ImageViewPage(.init(box: box, bitmap: .landscape, scale: scale))
+
+      let file = PlacementWindow.showing(page.view) {
+        page.view.dataWithPDF(inside: page.view.bounds)
+      }
+
+      let side = page.view.bounds.width
+      #expect(try Self.paintedBounds(ofPDF: file as CFData, side: side) == box)
+    }
+
+    /// In points of the first page of `file`, whose sides are `side` long.
+    private static func paintedBounds(ofPDF file: CFData, side: CGFloat) throws -> CGRect? {
+      let pixelsPerPoint = 8
       let sheet = try #require(
         CGDataProvider(data: file).flatMap { CGPDFDocument($0) }?.page(at: 1))
-      let sideInPixels = Int(paper.width) * pixelsPerPoint
+      let sideInPixels = Int(side) * pixelsPerPoint
       let painted = try PlacementPixels(width: sideInPixels, height: sideInPixels) {
         $0.scaleBy(x: CGFloat(pixelsPerPoint), y: CGFloat(pixelsPerPoint))
         $0.drawPDFPage(sheet)
       }
-      #expect(
-        painted.paintedBounds(pixelsPerPoint: CGFloat(pixelsPerPoint)) == box.applying(toPaper))
+      return painted.paintedBounds(pixelsPerPoint: CGFloat(pixelsPerPoint))
     }
 
     /// A copy that the bitmap's drawing left in the layer would have the bitmap's pixels, not the
