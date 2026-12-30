@@ -120,7 +120,7 @@ extension RemoteWriter {
     // plain frame around that one.
     let ownElement = label.contains(where: isAlignedFrame) ? labelsView : label.endIndex
     let labelsContent = withoutWhatIsDescribed(by: row, label[labelsFrame.endIndex..<ownElement])
-    return (Array(row), look + labelsContent + label[ownElement...])
+    return (Array(row), look + labelsContent + Array(label[ownElement...]))
   }
 
   private static func isFrame(_ modifier: RemoteModifierElement) -> Bool {
