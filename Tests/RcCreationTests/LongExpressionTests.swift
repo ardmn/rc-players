@@ -7,6 +7,7 @@ import Testing
 @Suite struct LongExpressionTests {
   private static let limit = 32
   private static let start: Double = 3
+  private static let pressed: Double = 10
   private static let name = "start"
   private static let variable = RemoteFloat(RemoteVariable(name, default: start))
 
@@ -51,10 +52,8 @@ import Testing
 
     for written in [Self.start, 2 * Self.start] {
       #expect(session.setFloat(Float(written), for: Self.name))
-      let views = Self.views(under: try session.snapshot().root)
-      let sized = views.filter { $0.widthType == NativeSwiftDimensionType.exact }
-
-      #expect(sized.map(\.widthValue) == [Float(expression.value(written) * displayScale)])
+      #expect(
+        try Self.exactWidths(in: session) == [Float(expression.value(written) * displayScale)])
     }
   }
 
@@ -71,6 +70,47 @@ import Testing
     #expect(lengths.allSatisfy { $0 <= Self.limit })
   }
 
+  /// 17 doublings are 131,072 reads of the variable, and the players take 200,000 words at most.
+  @Test func anExpressionThatRepeatsItsPartsWritesEachOnce() throws {
+    let doublings = 17
+    let length = (0..<doublings).reduce(Self.variable) { doubled, _ in doubled + doubled }
+    let start = 1.0 / 4096
+
+    let document = Self.document(width: length, displayScale: 1)
+    let session = try NativeSwiftDocumentSession.open(data: document.encodedData())
+
+    #expect(session.setFloat(Float(start), for: Self.name))
+    #expect(try Self.exactWidths(in: session) == [32])
+  }
+
+  /// A press evaluates only the expression that its action names, so a part would still hold the
+  /// value of the last frame (`CoreDocument.java:705-711`).
+  @Test func anActionReadsWhatTheActionBeforeItWrote() throws {
+    let session = try NativeSwiftDocumentSession.open(
+      data: Self.document(writing: Self.sum(additions: 15)).encodedData())
+    let row = try #require(Self.views(under: try session.snapshot().root).first { $0.isClickable })
+
+    _ = try session.click(componentID: row.componentID, timeSeconds: 0)
+
+    #expect(try Self.exactWidths(in: session) == [Float(Self.pressed + 15)])
+  }
+
+  @Test func anActionRefusesAnExpressionOfSeveralParts() {
+    #expect(throws: RemoteEncodingError.expressionTooLong(terms: 33, limit: Self.limit)) {
+      try Self.document(writing: Self.sum(additions: 16)).encode()
+    }
+  }
+
+  /// Its press writes `pressed` to the variable, and then `length` to the width.
+  private static func document(writing length: RemoteFloat) -> RemoteDocument {
+    let width = RemoteVariable("width", default: 2.0)
+    return RemoteDocument(width: 4000, height: 100, displayScale: 1) {
+      RemoteColor.red.frame(width: RemoteFloat(width), height: 10)
+        .onTapGesture(
+          .set(RemoteVariable(name, default: start), to: pressed), .set(width, to: length))
+    }
+  }
+
   /// A number that the wire can't hold is refused wherever a part ends.
   @Test(arguments: [Double.nan, .infinity, -.infinity], 13...17)
   func aLongExpressionRefusesANumberThatIsNotFinite(number: Double, additions: Int) {
@@ -85,6 +125,11 @@ import Testing
     RemoteDocument(width: 4000, height: 100, displayScale: displayScale) {
       RemoteColor.red.frame(width: width, height: 10)
     }
+  }
+
+  private static func exactWidths(in session: NativeSwiftDocumentSession) throws -> [Float] {
+    views(under: try session.snapshot().root)
+      .filter { $0.widthType == NativeSwiftDimensionType.exact }.map(\.widthValue)
   }
 
   private static func views(under node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {

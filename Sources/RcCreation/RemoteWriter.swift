@@ -298,12 +298,21 @@ package final class RemoteWriter {
     }
   }
 
-  /// Declares the words of `operand` as an expression, and leaves a reference to it in their place.
+  /// Declares the words of `operand` as an expression, unless the same words are one already, and
+  /// leaves a reference to it in their place.
   private func moveToOwnExpression(_ operand: Range<Int>, of words: inout [Float]) {
-    let id = newDataID()
-    declare(.floatExpression(FloatExpression(id: id, expression: Array(words[operand]))))
+    let part = Array(words[operand])
+    // References are NaNs, which are equal to nothing.
+    let bits = part.map(\.bitPattern)
+    let id = expressionPartIDs[bits] ?? newDataID()
+    if expressionPartIDs.updateValue(id, forKey: bits) == nil {
+      declare(.floatExpression(FloatExpression(id: id, expression: part)))
+    }
     words.replaceSubrange(operand, with: CollectionOfOne(Self.reference(id)))
   }
+
+  /// The parts of long expressions, by the bits of their words.
+  private var expressionPartIDs: [[UInt32]: Int32] = [:]
 
   /// `node` with the canvas being drawn's size in place of each read of it: its
   /// `ComponentValue`s, which are pixels, over the scale where the reader wanted points.
@@ -1581,7 +1590,14 @@ package final class RemoteWriter {
   /// (a variable, a system value) is wrapped in a one-word expression that reads it.
   func floatExpressionID(_ node: RemoteFloat.Node) throws(RemoteEncodingError) -> Int32 {
     switch node {
-    case .unary, .binary: return try floatID(node)
+    case .unary, .binary:
+      // A press evaluates this expression alone, so a part of it would hold an old value.
+      let terms = Self.wordCount(of: node)
+      guard terms <= WireLimits.maxExpressionSize else {
+        throw RemoteEncodingError.expressionTooLong(
+          terms: terms, limit: WireLimits.maxExpressionSize)
+      }
+      return try floatID(node)
     default:
       if let id = floatReferenceExpressionIDs[node] { return id }
       let word = Self.reference(try floatID(node))
@@ -1589,6 +1605,14 @@ package final class RemoteWriter {
       declare(.floatExpression(FloatExpression(id: id, expression: [word])))
       floatReferenceExpressionIDs[node] = id
       return id
+    }
+  }
+
+  private static func wordCount(of node: RemoteFloat.Node) -> Int {
+    switch node {
+    case .constant, .variable, .declared, .measured, .integerView, .state: 1
+    case .unary(_, let operand): wordCount(of: operand) + 1
+    case .binary(_, let lhs, let rhs): wordCount(of: lhs) + wordCount(of: rhs) + 1
     }
   }
 

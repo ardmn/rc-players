@@ -9,6 +9,8 @@ public enum RemoteEncodingError: Error, Sendable, Hashable {
   /// Two variables share `name` but not their type or default, so a host write by that name
   /// could reach only one of them.
   case conflictingVariable(name: String)
+  /// The value that an action writes has more terms than a `FloatExpression` holds.
+  case expressionTooLong(terms: Int, limit: Int)
   /// The display scale is not a positive, finite number.
   case invalidDisplayScale(Double)
   /// The document's size is not positive and finite, or does not fit the header.
