@@ -74,6 +74,39 @@
       #expect(dense == CGRect(x: 40, y: 129, width: 180, height: 1))
     }
 
+    /// At three quarters of its size the box starts between two points of the paper.
+    @Test func aPagePrintedSmallerKeepsTheWholePicture() throws {
+      let scale = 0.75
+      let pixelsPerPoint = 8
+      let side = CGFloat(ImagePlacementDocument.side)
+      let box = CGRect(x: 10, y: (side - 80) / 2, width: 80, height: 80)
+      let page = try ImageViewPage(.init(box: box, bitmap: .line, scale: .fillBounds))
+      let toPaper = CGAffineTransform(scaleX: scale, y: scale)
+      var paper = CGRect(x: 0, y: 0, width: side, height: side).applying(toPaper)
+
+      let file = NSMutableData()
+      let context = try #require(
+        CGDataConsumer(data: file).flatMap { CGContext(consumer: $0, mediaBox: &paper, nil) })
+      PlacementWindow.showing(page.view) {
+        context.beginPDFPage(nil)
+        context.concatenate(toPaper)
+        page.view.displayIgnoringOpacity(
+          page.view.bounds, in: NSGraphicsContext(cgContext: context, flipped: false))
+        context.endPDFPage()
+        context.closePDF()
+      }
+
+      let sheet = try #require(
+        CGDataProvider(data: file).flatMap { CGPDFDocument($0) }?.page(at: 1))
+      let sideInPixels = Int(paper.width) * pixelsPerPoint
+      let painted = try PlacementPixels(width: sideInPixels, height: sideInPixels) {
+        $0.scaleBy(x: CGFloat(pixelsPerPoint), y: CGFloat(pixelsPerPoint))
+        $0.drawPDFPage(sheet)
+      }
+      #expect(
+        painted.paintedBounds(pixelsPerPoint: CGFloat(pixelsPerPoint)) == box.applying(toPaper))
+    }
+
     /// A copy that the bitmap's drawing left in the layer would have the bitmap's pixels, not the
     /// screen's.
     @Test func aBitmapDrawnBeforeTheFirstDisplayLeavesThePictureItselfInTheLayer() throws {

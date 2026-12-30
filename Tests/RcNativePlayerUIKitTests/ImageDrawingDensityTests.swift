@@ -51,7 +51,7 @@
       parent: ZoomedParent, output: ImageDrawingOutput
     ) throws {
       for scene in Scene.croppedInAZoomedParent {
-        for scale in Self.densities.prefix(2) {
+        for scale in Self.scalesOfZoomedParents {
           let root = parent.root(around: try ImageViewPage(scene.content).view)
 
           let (zoomedOut, atFullSize) = try PlacementWindow.showing(root) {
@@ -74,6 +74,7 @@
 
   extension ImageDrawingDensityTests {
     private static let densities: [CGFloat] = [0.25, 0.5, 0.75, 1.25, 1.5, 2.5]
+    private static let scalesOfZoomedParents: [CGFloat] = [0.25, 0.5]
     private static let densitiesOfTurnedParents: [CGFloat] = [0.5, 1, 1.5, 2, 2.5]
     /// A place is cut to whole pixels. Below density 1 a pixel is also more than a point.
     private static let pixelOfTheCut: CGFloat = 1
