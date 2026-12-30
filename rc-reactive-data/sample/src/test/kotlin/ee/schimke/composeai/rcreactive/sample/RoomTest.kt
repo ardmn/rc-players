@@ -1,10 +1,16 @@
 package ee.schimke.composeai.rcreactive.sample
 
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import de.infix.testBalloon.framework.core.testSuite
+import ee.schimke.composeai.rcdata.RcDataMessage
+import ee.schimke.composeai.rcdata.RcDataStep
 import ee.schimke.composeai.rcplayer.editstream.RcStreamMessage
+import ee.schimke.composeai.rcreactive.RcReactiveData
+import ee.schimke.composeai.rcreactive.RcReactiveReply
+import ee.schimke.composeai.rcreactive.RcReactiveRequest
 import ee.schimke.composeai.rcreactive.creation.RcReactiveFeeds
 import kotlin.random.Random
 import kotlin.test.assertEquals
@@ -12,6 +18,10 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -63,6 +73,27 @@ val RoomTest by testSuite {
     }
   }
 
+  test("a vote is answered once the list has it, and not made again by a new server") {
+    room(rows = 2) { db ->
+      assertEquals(1, db.ask(client = 5, number = 1))
+      assertEquals(2, db.ask(client = 5, number = 2))
+      // It has nothing but the database, and the player sends again what it had no answer to.
+      db.another { again ->
+        assertEquals(2, again.ask(client = 5, number = 2))
+        assertEquals(3, again.ask(client = 5, number = 3))
+        assertEquals(4, again.ask(client = 6, number = 3))
+      }
+    }
+  }
+
+  test("a vote is answered though its session is gone, and the list is empty") {
+    room(rows = 1) { db ->
+      assertEquals(1, db.ask(client = 5, number = 1))
+      db.change { remove(0) }
+      db.another { again -> assertEquals(null, again.ask(client = 5, number = 1)) }
+    }
+  }
+
   for (seed in 0 until 3) {
     test("with everybody voting at once all end with the database's rows: $seed") {
       val random = Random(seed)
@@ -70,17 +101,21 @@ val RoomTest by testSuite {
         val players = List(3) { Player(db.host, reads = it < 2) }
         var tapped = 0
         together(players) { index, scene ->
+          // Six rows, which only ever get more: from here on there is one to tap.
+          scene.waitUntil(timeoutMillis = 10_000) {
+            Snapshot.sendApplyNotifications()
+            scene.texts().size >= 18
+          }
           repeat(20) {
             when (random.nextInt(6)) {
               0 -> db.change { vote(random.nextInt(6)) }
               1 ->
                 db.change { add(Session(100 + it + index * 100, "New ${random.nextInt(99)}", 0)) }
               2 -> scene.runOnIdle { players[index].connect() }
-              else ->
-                if (scene.texts().size >= 9) {
-                  scene.vote(row = random.nextInt(3))
-                  tapped++
-                }
+              else -> {
+                scene.vote(row = random.nextInt(3))
+                tapped++
+              }
             }
             scene.waitForIdle()
           }
@@ -129,11 +164,40 @@ internal class RoomServer(scope: CoroutineScope, private val database: SessionDa
     scope.launch { sessions.follow() }
   }
 
+  /** Has [client] vote for the first session, and returns the votes shown when it is answered. */
+  fun ask(client: Long, number: Long): Int? = runBlocking {
+    val vote = RcDataMessage.Action(VOTE, SESSIONS, ROWS + RcDataStep.Key(ID, "0"))
+    val asked =
+      flowOf(RcReactiveRequest.Hello(client), RcReactiveRequest.Mutate(number, number, vote))
+    val answer =
+      feeds.extensions
+        .first { it.wire == RcReactiveData }
+        .connect(asked.map { it.encode() })
+        .mapNotNull { RcReactiveReply.decode(it) as? RcReactiveReply.Answer }
+        .first()
+    assertEquals(null, answer.refused)
+    sessions(feeds.data[SESSIONS]?.value?.encode()?.decodeToString())
+      .firstOrNull { it.id == 0 }
+      ?.votes
+  }
+
+  /** A server that starts over the same database. */
+  fun another(block: (RoomServer) -> Unit) {
+    val scope = CoroutineScope(Dispatchers.Default)
+    try {
+      block(RoomServer(scope, database))
+    } finally {
+      scope.cancel()
+    }
+  }
+
   /** Changes the table as another part of the app does. */
   fun change(change: suspend SessionDao.() -> Unit) = runBlocking { database.sessions().change() }
 
   /** What the database has, most votes first. */
-  fun rows(): List<Session> = runBlocking { database.sessions().mostVotes() }
+  fun rows(): List<Session> = runBlocking {
+    database.sessions().mostVotes().first().mapNotNull { it.session }
+  }
 }
 
 internal fun room(rows: Int, block: (RoomServer) -> Unit) {

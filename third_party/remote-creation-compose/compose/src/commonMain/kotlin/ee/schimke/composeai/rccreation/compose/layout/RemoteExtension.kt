@@ -33,6 +33,9 @@ import ee.schimke.composeai.rccreation.compose.state.creationState
 import ee.schimke.composeai.rcplayer.protocol.ExperimentalRcWireExtension
 import ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
+import ee.schimke.composeai.rcplayer.protocol.RcOperation
+import ee.schimke.composeai.rcplayer.protocol.RcTextData
+import ee.schimke.composeai.rcplayer.protocol.RcTextMerge
 
 /**
  * Where a vendor's operation is built: it turns the document's values into what the operation's
@@ -64,12 +67,14 @@ internal constructor(private val creationState: RemoteComposeCreationState) {
 
 private fun RemoteComposeCreationState.declareExtension(
     operation: RemoteExtensionScope.(id: Int) -> RcExtensionOperation,
+    fallback: (RemoteExtensionScope.(id: Int) -> RcOperation)? = null,
 ): Int {
     val id = document.allocateId()
     val scope = RemoteExtensionScope(this)
     val built = scope.operation(id)
     require(id in built.declaredIds) { "$built does not declare the id it was given, $id" }
-    writer.extensionOperation(built, scope.reads)
+    val instead = fallback?.let { listOf(scope.it(id)) }.orEmpty()
+    writer.extensionOperation(built, scope.reads, instead)
     return id
 }
 
@@ -104,6 +109,24 @@ public fun remoteExtensionBoolean(
 public fun remoteExtensionString(
     operation: RemoteExtensionScope.(id: Int) -> RcExtensionOperation,
 ): RemoteString = ProvidedRemoteString { it.declareExtension(operation) }
+
+/**
+ * As [remoteExtensionString], with the text a player without the extension shows: [fallback], which
+ * such a player works out as it would any other of the document's. Without one it shows nothing.
+ */
+@ExperimentalRcWireExtension
+@RememberInComposition
+public fun remoteExtensionString(
+    fallback: RemoteString,
+    operation: RemoteExtensionScope.(id: Int) -> RcExtensionOperation,
+): RemoteString = ProvidedRemoteString { creationState ->
+    creationState.declareExtension(operation) { id ->
+        when (val text = fallback.constantValueOrNull) {
+            null -> RcTextMerge(id, id(fallback), id(RemoteString("")))
+            else -> RcTextData(id, text)
+        }
+    }
+}
 
 /** As [remoteExtensionFloat], for a colour. */
 @ExperimentalRcWireExtension

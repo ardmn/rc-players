@@ -3788,7 +3788,9 @@ enum ParsedPressStep {
 final class ParsedNode {
   let kind: NativeSwiftNodeSnapshot.Kind
   let componentID: Int
-  fileprivate(set) weak var parent: ParsedNode?
+  /// Every component that has a parent is one of its `children` for as long as the document lives,
+  /// so the parent is there without the cost of a `weak` reference in each one.
+  fileprivate(set) unowned var parent: ParsedNode?
   fileprivate(set) var children: [ParsedNode] = []
   fileprivate(set) var commands: [ParsedDrawCommand] = []
   fileprivate(set) var isClickable = false

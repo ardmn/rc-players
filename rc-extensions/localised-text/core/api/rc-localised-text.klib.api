@@ -1,0 +1,617 @@
+// Klib ABI Dump
+// Targets: [iosArm64, iosSimulatorArm64, linuxArm64, linuxX64, macosArm64, wasmJs]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <ee.schimke.composeai:rc-localised-text>
+open annotation class ee.schimke.composeai.rclocalised/ExperimentalRcLocalisedText : kotlin/Annotation { // ee.schimke.composeai.rclocalised/ExperimentalRcLocalisedText|null[0]
+    constructor <init>() // ee.schimke.composeai.rclocalised/ExperimentalRcLocalisedText.<init>|<init>(){}[0]
+}
+
+final enum class ee.schimke.composeai.rclocalised/RcDateFields : kotlin/Enum<ee.schimke.composeai.rclocalised/RcDateFields> { // ee.schimke.composeai.rclocalised/RcDateFields|null[0]
+    enum entry Day // ee.schimke.composeai.rclocalised/RcDateFields.Day|null[0]
+    enum entry DayWeekday // ee.schimke.composeai.rclocalised/RcDateFields.DayWeekday|null[0]
+    enum entry Month // ee.schimke.composeai.rclocalised/RcDateFields.Month|null[0]
+    enum entry MonthDay // ee.schimke.composeai.rclocalised/RcDateFields.MonthDay|null[0]
+    enum entry MonthDayWeekday // ee.schimke.composeai.rclocalised/RcDateFields.MonthDayWeekday|null[0]
+    enum entry Weekday // ee.schimke.composeai.rclocalised/RcDateFields.Weekday|null[0]
+    enum entry Year // ee.schimke.composeai.rclocalised/RcDateFields.Year|null[0]
+    enum entry YearMonth // ee.schimke.composeai.rclocalised/RcDateFields.YearMonth|null[0]
+    enum entry YearMonthDay // ee.schimke.composeai.rclocalised/RcDateFields.YearMonthDay|null[0]
+    enum entry YearMonthDayWeekday // ee.schimke.composeai.rclocalised/RcDateFields.YearMonthDayWeekday|null[0]
+
+    final val entries // ee.schimke.composeai.rclocalised/RcDateFields.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<ee.schimke.composeai.rclocalised/RcDateFields> // ee.schimke.composeai.rclocalised/RcDateFields.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): ee.schimke.composeai.rclocalised/RcDateFields // ee.schimke.composeai.rclocalised/RcDateFields.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<ee.schimke.composeai.rclocalised/RcDateFields> // ee.schimke.composeai.rclocalised/RcDateFields.values|values#static(){}[0]
+}
+
+final enum class ee.schimke.composeai.rclocalised/RcDateLength : kotlin/Enum<ee.schimke.composeai.rclocalised/RcDateLength> { // ee.schimke.composeai.rclocalised/RcDateLength|null[0]
+    enum entry Long // ee.schimke.composeai.rclocalised/RcDateLength.Long|null[0]
+    enum entry Medium // ee.schimke.composeai.rclocalised/RcDateLength.Medium|null[0]
+    enum entry Short // ee.schimke.composeai.rclocalised/RcDateLength.Short|null[0]
+
+    final val entries // ee.schimke.composeai.rclocalised/RcDateLength.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<ee.schimke.composeai.rclocalised/RcDateLength> // ee.schimke.composeai.rclocalised/RcDateLength.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): ee.schimke.composeai.rclocalised/RcDateLength // ee.schimke.composeai.rclocalised/RcDateLength.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<ee.schimke.composeai.rclocalised/RcDateLength> // ee.schimke.composeai.rclocalised/RcDateLength.values|values#static(){}[0]
+}
+
+final enum class ee.schimke.composeai.rclocalised/RcGrouping : kotlin/Enum<ee.schimke.composeai.rclocalised/RcGrouping> { // ee.schimke.composeai.rclocalised/RcGrouping|null[0]
+    enum entry Auto // ee.schimke.composeai.rclocalised/RcGrouping.Auto|null[0]
+    enum entry Min2 // ee.schimke.composeai.rclocalised/RcGrouping.Min2|null[0]
+    enum entry Never // ee.schimke.composeai.rclocalised/RcGrouping.Never|null[0]
+
+    final val entries // ee.schimke.composeai.rclocalised/RcGrouping.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<ee.schimke.composeai.rclocalised/RcGrouping> // ee.schimke.composeai.rclocalised/RcGrouping.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun appliesTo(kotlin/Double): kotlin/Boolean // ee.schimke.composeai.rclocalised/RcGrouping.appliesTo|appliesTo(kotlin.Double){}[0]
+    final fun valueOf(kotlin/String): ee.schimke.composeai.rclocalised/RcGrouping // ee.schimke.composeai.rclocalised/RcGrouping.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<ee.schimke.composeai.rclocalised/RcGrouping> // ee.schimke.composeai.rclocalised/RcGrouping.values|values#static(){}[0]
+}
+
+final enum class ee.schimke.composeai.rclocalised/RcPluralCategory : kotlin/Enum<ee.schimke.composeai.rclocalised/RcPluralCategory> { // ee.schimke.composeai.rclocalised/RcPluralCategory|null[0]
+    enum entry Few // ee.schimke.composeai.rclocalised/RcPluralCategory.Few|null[0]
+    enum entry Many // ee.schimke.composeai.rclocalised/RcPluralCategory.Many|null[0]
+    enum entry One // ee.schimke.composeai.rclocalised/RcPluralCategory.One|null[0]
+    enum entry Other // ee.schimke.composeai.rclocalised/RcPluralCategory.Other|null[0]
+    enum entry Two // ee.schimke.composeai.rclocalised/RcPluralCategory.Two|null[0]
+    enum entry Zero // ee.schimke.composeai.rclocalised/RcPluralCategory.Zero|null[0]
+
+    final val entries // ee.schimke.composeai.rclocalised/RcPluralCategory.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<ee.schimke.composeai.rclocalised/RcPluralCategory> // ee.schimke.composeai.rclocalised/RcPluralCategory.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): ee.schimke.composeai.rclocalised/RcPluralCategory // ee.schimke.composeai.rclocalised/RcPluralCategory.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<ee.schimke.composeai.rclocalised/RcPluralCategory> // ee.schimke.composeai.rclocalised/RcPluralCategory.values|values#static(){}[0]
+}
+
+final enum class ee.schimke.composeai.rclocalised/RcTextWidth : kotlin/Enum<ee.schimke.composeai.rclocalised/RcTextWidth> { // ee.schimke.composeai.rclocalised/RcTextWidth|null[0]
+    enum entry Long // ee.schimke.composeai.rclocalised/RcTextWidth.Long|null[0]
+    enum entry Narrow // ee.schimke.composeai.rclocalised/RcTextWidth.Narrow|null[0]
+    enum entry Short // ee.schimke.composeai.rclocalised/RcTextWidth.Short|null[0]
+
+    final val entries // ee.schimke.composeai.rclocalised/RcTextWidth.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<ee.schimke.composeai.rclocalised/RcTextWidth> // ee.schimke.composeai.rclocalised/RcTextWidth.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): ee.schimke.composeai.rclocalised/RcTextWidth // ee.schimke.composeai.rclocalised/RcTextWidth.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<ee.schimke.composeai.rclocalised/RcTextWidth> // ee.schimke.composeai.rclocalised/RcTextWidth.values|values#static(){}[0]
+}
+
+final enum class ee.schimke.composeai.rclocalised/RcTimePrecision : kotlin/Enum<ee.schimke.composeai.rclocalised/RcTimePrecision> { // ee.schimke.composeai.rclocalised/RcTimePrecision|null[0]
+    enum entry Hour // ee.schimke.composeai.rclocalised/RcTimePrecision.Hour|null[0]
+    enum entry Minute // ee.schimke.composeai.rclocalised/RcTimePrecision.Minute|null[0]
+    enum entry MinuteOptional // ee.schimke.composeai.rclocalised/RcTimePrecision.MinuteOptional|null[0]
+    enum entry Second // ee.schimke.composeai.rclocalised/RcTimePrecision.Second|null[0]
+    enum entry Subsecond1 // ee.schimke.composeai.rclocalised/RcTimePrecision.Subsecond1|null[0]
+    enum entry Subsecond2 // ee.schimke.composeai.rclocalised/RcTimePrecision.Subsecond2|null[0]
+    enum entry Subsecond3 // ee.schimke.composeai.rclocalised/RcTimePrecision.Subsecond3|null[0]
+
+    final val entries // ee.schimke.composeai.rclocalised/RcTimePrecision.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<ee.schimke.composeai.rclocalised/RcTimePrecision> // ee.schimke.composeai.rclocalised/RcTimePrecision.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): ee.schimke.composeai.rclocalised/RcTimePrecision // ee.schimke.composeai.rclocalised/RcTimePrecision.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<ee.schimke.composeai.rclocalised/RcTimePrecision> // ee.schimke.composeai.rclocalised/RcTimePrecision.values|values#static(){}[0]
+}
+
+final enum class ee.schimke.composeai.rclocalised/RcTimeUnit : kotlin/Enum<ee.schimke.composeai.rclocalised/RcTimeUnit> { // ee.schimke.composeai.rclocalised/RcTimeUnit|null[0]
+    enum entry Day // ee.schimke.composeai.rclocalised/RcTimeUnit.Day|null[0]
+    enum entry Hour // ee.schimke.composeai.rclocalised/RcTimeUnit.Hour|null[0]
+    enum entry Minute // ee.schimke.composeai.rclocalised/RcTimeUnit.Minute|null[0]
+    enum entry Month // ee.schimke.composeai.rclocalised/RcTimeUnit.Month|null[0]
+    enum entry Second // ee.schimke.composeai.rclocalised/RcTimeUnit.Second|null[0]
+    enum entry Week // ee.schimke.composeai.rclocalised/RcTimeUnit.Week|null[0]
+    enum entry Year // ee.schimke.composeai.rclocalised/RcTimeUnit.Year|null[0]
+
+    final val entries // ee.schimke.composeai.rclocalised/RcTimeUnit.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<ee.schimke.composeai.rclocalised/RcTimeUnit> // ee.schimke.composeai.rclocalised/RcTimeUnit.entries.<get-entries>|<get-entries>#static(){}[0]
+    final val seconds // ee.schimke.composeai.rclocalised/RcTimeUnit.seconds|{}seconds[0]
+        final fun <get-seconds>(): kotlin/Long // ee.schimke.composeai.rclocalised/RcTimeUnit.seconds.<get-seconds>|<get-seconds>(){}[0]
+
+    final fun valueOf(kotlin/String): ee.schimke.composeai.rclocalised/RcTimeUnit // ee.schimke.composeai.rclocalised/RcTimeUnit.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<ee.schimke.composeai.rclocalised/RcTimeUnit> // ee.schimke.composeai.rclocalised/RcTimeUnit.values|values#static(){}[0]
+
+    final object Companion { // ee.schimke.composeai.rclocalised/RcTimeUnit.Companion|null[0]
+        final val OfDurations // ee.schimke.composeai.rclocalised/RcTimeUnit.Companion.OfDurations|{}OfDurations[0]
+            final fun <get-OfDurations>(): kotlin.collections/List<ee.schimke.composeai.rclocalised/RcTimeUnit> // ee.schimke.composeai.rclocalised/RcTimeUnit.Companion.OfDurations.<get-OfDurations>|<get-OfDurations>(){}[0]
+    }
+}
+
+final enum class ee.schimke.composeai.rclocalised/RcYearStyle : kotlin/Enum<ee.schimke.composeai.rclocalised/RcYearStyle> { // ee.schimke.composeai.rclocalised/RcYearStyle|null[0]
+    enum entry Auto // ee.schimke.composeai.rclocalised/RcYearStyle.Auto|null[0]
+    enum entry Full // ee.schimke.composeai.rclocalised/RcYearStyle.Full|null[0]
+    enum entry WithEra // ee.schimke.composeai.rclocalised/RcYearStyle.WithEra|null[0]
+
+    final val entries // ee.schimke.composeai.rclocalised/RcYearStyle.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<ee.schimke.composeai.rclocalised/RcYearStyle> // ee.schimke.composeai.rclocalised/RcYearStyle.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): ee.schimke.composeai.rclocalised/RcYearStyle // ee.schimke.composeai.rclocalised/RcYearStyle.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<ee.schimke.composeai.rclocalised/RcYearStyle> // ee.schimke.composeai.rclocalised/RcYearStyle.values|values#static(){}[0]
+}
+
+final enum class ee.schimke.composeai.rclocalised/RcZoneStyle : kotlin/Enum<ee.schimke.composeai.rclocalised/RcZoneStyle> { // ee.schimke.composeai.rclocalised/RcZoneStyle|null[0]
+    enum entry GenericLong // ee.schimke.composeai.rclocalised/RcZoneStyle.GenericLong|null[0]
+    enum entry GenericShort // ee.schimke.composeai.rclocalised/RcZoneStyle.GenericShort|null[0]
+    enum entry LocalizedOffsetLong // ee.schimke.composeai.rclocalised/RcZoneStyle.LocalizedOffsetLong|null[0]
+    enum entry LocalizedOffsetShort // ee.schimke.composeai.rclocalised/RcZoneStyle.LocalizedOffsetShort|null[0]
+    enum entry SpecificLong // ee.schimke.composeai.rclocalised/RcZoneStyle.SpecificLong|null[0]
+    enum entry SpecificShort // ee.schimke.composeai.rclocalised/RcZoneStyle.SpecificShort|null[0]
+
+    final val entries // ee.schimke.composeai.rclocalised/RcZoneStyle.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<ee.schimke.composeai.rclocalised/RcZoneStyle> // ee.schimke.composeai.rclocalised/RcZoneStyle.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): ee.schimke.composeai.rclocalised/RcZoneStyle // ee.schimke.composeai.rclocalised/RcZoneStyle.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<ee.schimke.composeai.rclocalised/RcZoneStyle> // ee.schimke.composeai.rclocalised/RcZoneStyle.values|values#static(){}[0]
+}
+
+sealed interface ee.schimke.composeai.rclocalised/RcInstant { // ee.schimke.composeai.rclocalised/RcInstant|null[0]
+    final class Fixed : ee.schimke.composeai.rclocalised/RcInstant { // ee.schimke.composeai.rclocalised/RcInstant.Fixed|null[0]
+        constructor <init>(kotlin/Long) // ee.schimke.composeai.rclocalised/RcInstant.Fixed.<init>|<init>(kotlin.Long){}[0]
+
+        final val epochMillis // ee.schimke.composeai.rclocalised/RcInstant.Fixed.epochMillis|{}epochMillis[0]
+            final fun <get-epochMillis>(): kotlin/Long // ee.schimke.composeai.rclocalised/RcInstant.Fixed.epochMillis.<get-epochMillis>|<get-epochMillis>(){}[0]
+
+        final fun component1(): kotlin/Long // ee.schimke.composeai.rclocalised/RcInstant.Fixed.component1|component1(){}[0]
+        final fun copy(kotlin/Long = ...): ee.schimke.composeai.rclocalised/RcInstant.Fixed // ee.schimke.composeai.rclocalised/RcInstant.Fixed.copy|copy(kotlin.Long){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rclocalised/RcInstant.Fixed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // ee.schimke.composeai.rclocalised/RcInstant.Fixed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // ee.schimke.composeai.rclocalised/RcInstant.Fixed.toString|toString(){}[0]
+    }
+
+    final class Iso : ee.schimke.composeai.rclocalised/RcInstant { // ee.schimke.composeai.rclocalised/RcInstant.Iso|null[0]
+        constructor <init>(kotlin/Int) // ee.schimke.composeai.rclocalised/RcInstant.Iso.<init>|<init>(kotlin.Int){}[0]
+
+        final val id // ee.schimke.composeai.rclocalised/RcInstant.Iso.id|{}id[0]
+            final fun <get-id>(): kotlin/Int // ee.schimke.composeai.rclocalised/RcInstant.Iso.id.<get-id>|<get-id>(){}[0]
+
+        final fun component1(): kotlin/Int // ee.schimke.composeai.rclocalised/RcInstant.Iso.component1|component1(){}[0]
+        final fun copy(kotlin/Int = ...): ee.schimke.composeai.rclocalised/RcInstant.Iso // ee.schimke.composeai.rclocalised/RcInstant.Iso.copy|copy(kotlin.Int){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rclocalised/RcInstant.Iso.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // ee.schimke.composeai.rclocalised/RcInstant.Iso.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // ee.schimke.composeai.rclocalised/RcInstant.Iso.toString|toString(){}[0]
+    }
+
+    final class Millis : ee.schimke.composeai.rclocalised/RcInstant { // ee.schimke.composeai.rclocalised/RcInstant.Millis|null[0]
+        constructor <init>(kotlin/Int) // ee.schimke.composeai.rclocalised/RcInstant.Millis.<init>|<init>(kotlin.Int){}[0]
+
+        final val id // ee.schimke.composeai.rclocalised/RcInstant.Millis.id|{}id[0]
+            final fun <get-id>(): kotlin/Int // ee.schimke.composeai.rclocalised/RcInstant.Millis.id.<get-id>|<get-id>(){}[0]
+
+        final fun component1(): kotlin/Int // ee.schimke.composeai.rclocalised/RcInstant.Millis.component1|component1(){}[0]
+        final fun copy(kotlin/Int = ...): ee.schimke.composeai.rclocalised/RcInstant.Millis // ee.schimke.composeai.rclocalised/RcInstant.Millis.copy|copy(kotlin.Int){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rclocalised/RcInstant.Millis.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // ee.schimke.composeai.rclocalised/RcInstant.Millis.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // ee.schimke.composeai.rclocalised/RcInstant.Millis.toString|toString(){}[0]
+    }
+
+    final class Seconds : ee.schimke.composeai.rclocalised/RcInstant { // ee.schimke.composeai.rclocalised/RcInstant.Seconds|null[0]
+        constructor <init>(kotlin/Int) // ee.schimke.composeai.rclocalised/RcInstant.Seconds.<init>|<init>(kotlin.Int){}[0]
+
+        final val id // ee.schimke.composeai.rclocalised/RcInstant.Seconds.id|{}id[0]
+            final fun <get-id>(): kotlin/Int // ee.schimke.composeai.rclocalised/RcInstant.Seconds.id.<get-id>|<get-id>(){}[0]
+
+        final fun component1(): kotlin/Int // ee.schimke.composeai.rclocalised/RcInstant.Seconds.component1|component1(){}[0]
+        final fun copy(kotlin/Int = ...): ee.schimke.composeai.rclocalised/RcInstant.Seconds // ee.schimke.composeai.rclocalised/RcInstant.Seconds.copy|copy(kotlin.Int){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rclocalised/RcInstant.Seconds.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // ee.schimke.composeai.rclocalised/RcInstant.Seconds.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // ee.schimke.composeai.rclocalised/RcInstant.Seconds.toString|toString(){}[0]
+    }
+
+    final object Now : ee.schimke.composeai.rclocalised/RcInstant { // ee.schimke.composeai.rclocalised/RcInstant.Now|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rclocalised/RcInstant.Now.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // ee.schimke.composeai.rclocalised/RcInstant.Now.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // ee.schimke.composeai.rclocalised/RcInstant.Now.toString|toString(){}[0]
+    }
+}
+
+sealed interface ee.schimke.composeai.rclocalised/RcLocalisedOperation : ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation { // ee.schimke.composeai.rclocalised/RcLocalisedOperation|null[0]
+    abstract val codec // ee.schimke.composeai.rclocalised/RcLocalisedOperation.codec|{}codec[0]
+        abstract fun <get-codec>(): ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<out ee.schimke.composeai.rclocalised/RcLocalisedOperation> // ee.schimke.composeai.rclocalised/RcLocalisedOperation.codec.<get-codec>|<get-codec>(){}[0]
+    abstract val outId // ee.schimke.composeai.rclocalised/RcLocalisedOperation.outId|{}outId[0]
+        abstract fun <get-outId>(): kotlin/Int // ee.schimke.composeai.rclocalised/RcLocalisedOperation.outId.<get-outId>|<get-outId>(){}[0]
+    open val declaredIds // ee.schimke.composeai.rclocalised/RcLocalisedOperation.declaredIds|{}declaredIds[0]
+        open fun <get-declaredIds>(): kotlin.collections/Set<kotlin/Int> // ee.schimke.composeai.rclocalised/RcLocalisedOperation.declaredIds.<get-declaredIds>|<get-declaredIds>(){}[0]
+    open val extensionId // ee.schimke.composeai.rclocalised/RcLocalisedOperation.extensionId|{}extensionId[0]
+        open fun <get-extensionId>(): kotlin/String // ee.schimke.composeai.rclocalised/RcLocalisedOperation.extensionId.<get-extensionId>|<get-extensionId>(){}[0]
+    open val opcode // ee.schimke.composeai.rclocalised/RcLocalisedOperation.opcode|{}opcode[0]
+        open fun <get-opcode>(): kotlin/Int // ee.schimke.composeai.rclocalised/RcLocalisedOperation.opcode.<get-opcode>|<get-opcode>(){}[0]
+}
+
+sealed interface ee.schimke.composeai.rclocalised/RcTimeFormat // ee.schimke.composeai.rclocalised/RcTimeFormat|null[0]
+
+final class ee.schimke.composeai.rclocalised/RcDateTime : ee.schimke.composeai.rclocalised/RcLocalisedOperation { // ee.schimke.composeai.rclocalised/RcDateTime|null[0]
+    constructor <init>(kotlin/Int, ee.schimke.composeai.rclocalised/RcInstant, ee.schimke.composeai.rclocalised/RcTimeFormat, kotlin/Int) // ee.schimke.composeai.rclocalised/RcDateTime.<init>|<init>(kotlin.Int;ee.schimke.composeai.rclocalised.RcInstant;ee.schimke.composeai.rclocalised.RcTimeFormat;kotlin.Int){}[0]
+
+    final val codec // ee.schimke.composeai.rclocalised/RcDateTime.codec|{}codec[0]
+        final fun <get-codec>(): ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<ee.schimke.composeai.rclocalised/RcDateTime> // ee.schimke.composeai.rclocalised/RcDateTime.codec.<get-codec>|<get-codec>(){}[0]
+    final val format // ee.schimke.composeai.rclocalised/RcDateTime.format|{}format[0]
+        final fun <get-format>(): ee.schimke.composeai.rclocalised/RcTimeFormat // ee.schimke.composeai.rclocalised/RcDateTime.format.<get-format>|<get-format>(){}[0]
+    final val instant // ee.schimke.composeai.rclocalised/RcDateTime.instant|{}instant[0]
+        final fun <get-instant>(): ee.schimke.composeai.rclocalised/RcInstant // ee.schimke.composeai.rclocalised/RcDateTime.instant.<get-instant>|<get-instant>(){}[0]
+    final val outId // ee.schimke.composeai.rclocalised/RcDateTime.outId|{}outId[0]
+        final fun <get-outId>(): kotlin/Int // ee.schimke.composeai.rclocalised/RcDateTime.outId.<get-outId>|<get-outId>(){}[0]
+    final val zoneId // ee.schimke.composeai.rclocalised/RcDateTime.zoneId|{}zoneId[0]
+        final fun <get-zoneId>(): kotlin/Int // ee.schimke.composeai.rclocalised/RcDateTime.zoneId.<get-zoneId>|<get-zoneId>(){}[0]
+
+    final fun component1(): kotlin/Int // ee.schimke.composeai.rclocalised/RcDateTime.component1|component1(){}[0]
+    final fun component2(): ee.schimke.composeai.rclocalised/RcInstant // ee.schimke.composeai.rclocalised/RcDateTime.component2|component2(){}[0]
+    final fun component3(): ee.schimke.composeai.rclocalised/RcTimeFormat // ee.schimke.composeai.rclocalised/RcDateTime.component3|component3(){}[0]
+    final fun component4(): kotlin/Int // ee.schimke.composeai.rclocalised/RcDateTime.component4|component4(){}[0]
+    final fun copy(kotlin/Int = ..., ee.schimke.composeai.rclocalised/RcInstant = ..., ee.schimke.composeai.rclocalised/RcTimeFormat = ..., kotlin/Int = ...): ee.schimke.composeai.rclocalised/RcDateTime // ee.schimke.composeai.rclocalised/RcDateTime.copy|copy(kotlin.Int;ee.schimke.composeai.rclocalised.RcInstant;ee.schimke.composeai.rclocalised.RcTimeFormat;kotlin.Int){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rclocalised/RcDateTime.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rclocalised/RcDateTime.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rclocalised/RcDateTime.toString|toString(){}[0]
+}
+
+final class ee.schimke.composeai.rclocalised/RcDuration : ee.schimke.composeai.rclocalised/RcLocalisedOperation { // ee.schimke.composeai.rclocalised/RcDuration|null[0]
+    constructor <init>(kotlin/Int, ee.schimke.composeai.rcplayer.protocol/RcFloatWord, ee.schimke.composeai.rclocalised/RcTextWidth, kotlin/Int) // ee.schimke.composeai.rclocalised/RcDuration.<init>|<init>(kotlin.Int;ee.schimke.composeai.rcplayer.protocol.RcFloatWord;ee.schimke.composeai.rclocalised.RcTextWidth;kotlin.Int){}[0]
+
+    final val codec // ee.schimke.composeai.rclocalised/RcDuration.codec|{}codec[0]
+        final fun <get-codec>(): ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<ee.schimke.composeai.rclocalised/RcDuration> // ee.schimke.composeai.rclocalised/RcDuration.codec.<get-codec>|<get-codec>(){}[0]
+    final val maxUnits // ee.schimke.composeai.rclocalised/RcDuration.maxUnits|{}maxUnits[0]
+        final fun <get-maxUnits>(): kotlin/Int // ee.schimke.composeai.rclocalised/RcDuration.maxUnits.<get-maxUnits>|<get-maxUnits>(){}[0]
+    final val outId // ee.schimke.composeai.rclocalised/RcDuration.outId|{}outId[0]
+        final fun <get-outId>(): kotlin/Int // ee.schimke.composeai.rclocalised/RcDuration.outId.<get-outId>|<get-outId>(){}[0]
+    final val seconds // ee.schimke.composeai.rclocalised/RcDuration.seconds|{}seconds[0]
+        final fun <get-seconds>(): ee.schimke.composeai.rcplayer.protocol/RcFloatWord // ee.schimke.composeai.rclocalised/RcDuration.seconds.<get-seconds>|<get-seconds>(){}[0]
+    final val width // ee.schimke.composeai.rclocalised/RcDuration.width|{}width[0]
+        final fun <get-width>(): ee.schimke.composeai.rclocalised/RcTextWidth // ee.schimke.composeai.rclocalised/RcDuration.width.<get-width>|<get-width>(){}[0]
+
+    final fun component1(): kotlin/Int // ee.schimke.composeai.rclocalised/RcDuration.component1|component1(){}[0]
+    final fun component2(): ee.schimke.composeai.rcplayer.protocol/RcFloatWord // ee.schimke.composeai.rclocalised/RcDuration.component2|component2(){}[0]
+    final fun component3(): ee.schimke.composeai.rclocalised/RcTextWidth // ee.schimke.composeai.rclocalised/RcDuration.component3|component3(){}[0]
+    final fun component4(): kotlin/Int // ee.schimke.composeai.rclocalised/RcDuration.component4|component4(){}[0]
+    final fun copy(kotlin/Int = ..., ee.schimke.composeai.rcplayer.protocol/RcFloatWord = ..., ee.schimke.composeai.rclocalised/RcTextWidth = ..., kotlin/Int = ...): ee.schimke.composeai.rclocalised/RcDuration // ee.schimke.composeai.rclocalised/RcDuration.copy|copy(kotlin.Int;ee.schimke.composeai.rcplayer.protocol.RcFloatWord;ee.schimke.composeai.rclocalised.RcTextWidth;kotlin.Int){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rclocalised/RcDuration.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rclocalised/RcDuration.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rclocalised/RcDuration.toString|toString(){}[0]
+}
+
+final class ee.schimke.composeai.rclocalised/RcDurationBetween : ee.schimke.composeai.rclocalised/RcLocalisedOperation { // ee.schimke.composeai.rclocalised/RcDurationBetween|null[0]
+    constructor <init>(kotlin/Int, ee.schimke.composeai.rclocalised/RcInstant, ee.schimke.composeai.rclocalised/RcInstant, ee.schimke.composeai.rclocalised/RcTextWidth, kotlin/Int) // ee.schimke.composeai.rclocalised/RcDurationBetween.<init>|<init>(kotlin.Int;ee.schimke.composeai.rclocalised.RcInstant;ee.schimke.composeai.rclocalised.RcInstant;ee.schimke.composeai.rclocalised.RcTextWidth;kotlin.Int){}[0]
+
+    final val codec // ee.schimke.composeai.rclocalised/RcDurationBetween.codec|{}codec[0]
+        final fun <get-codec>(): ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<ee.schimke.composeai.rclocalised/RcDurationBetween> // ee.schimke.composeai.rclocalised/RcDurationBetween.codec.<get-codec>|<get-codec>(){}[0]
+    final val end // ee.schimke.composeai.rclocalised/RcDurationBetween.end|{}end[0]
+        final fun <get-end>(): ee.schimke.composeai.rclocalised/RcInstant // ee.schimke.composeai.rclocalised/RcDurationBetween.end.<get-end>|<get-end>(){}[0]
+    final val maxUnits // ee.schimke.composeai.rclocalised/RcDurationBetween.maxUnits|{}maxUnits[0]
+        final fun <get-maxUnits>(): kotlin/Int // ee.schimke.composeai.rclocalised/RcDurationBetween.maxUnits.<get-maxUnits>|<get-maxUnits>(){}[0]
+    final val outId // ee.schimke.composeai.rclocalised/RcDurationBetween.outId|{}outId[0]
+        final fun <get-outId>(): kotlin/Int // ee.schimke.composeai.rclocalised/RcDurationBetween.outId.<get-outId>|<get-outId>(){}[0]
+    final val start // ee.schimke.composeai.rclocalised/RcDurationBetween.start|{}start[0]
+        final fun <get-start>(): ee.schimke.composeai.rclocalised/RcInstant // ee.schimke.composeai.rclocalised/RcDurationBetween.start.<get-start>|<get-start>(){}[0]
+    final val width // ee.schimke.composeai.rclocalised/RcDurationBetween.width|{}width[0]
+        final fun <get-width>(): ee.schimke.composeai.rclocalised/RcTextWidth // ee.schimke.composeai.rclocalised/RcDurationBetween.width.<get-width>|<get-width>(){}[0]
+
+    final fun component1(): kotlin/Int // ee.schimke.composeai.rclocalised/RcDurationBetween.component1|component1(){}[0]
+    final fun component2(): ee.schimke.composeai.rclocalised/RcInstant // ee.schimke.composeai.rclocalised/RcDurationBetween.component2|component2(){}[0]
+    final fun component3(): ee.schimke.composeai.rclocalised/RcInstant // ee.schimke.composeai.rclocalised/RcDurationBetween.component3|component3(){}[0]
+    final fun component4(): ee.schimke.composeai.rclocalised/RcTextWidth // ee.schimke.composeai.rclocalised/RcDurationBetween.component4|component4(){}[0]
+    final fun component5(): kotlin/Int // ee.schimke.composeai.rclocalised/RcDurationBetween.component5|component5(){}[0]
+    final fun copy(kotlin/Int = ..., ee.schimke.composeai.rclocalised/RcInstant = ..., ee.schimke.composeai.rclocalised/RcInstant = ..., ee.schimke.composeai.rclocalised/RcTextWidth = ..., kotlin/Int = ...): ee.schimke.composeai.rclocalised/RcDurationBetween // ee.schimke.composeai.rclocalised/RcDurationBetween.copy|copy(kotlin.Int;ee.schimke.composeai.rclocalised.RcInstant;ee.schimke.composeai.rclocalised.RcInstant;ee.schimke.composeai.rclocalised.RcTextWidth;kotlin.Int){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rclocalised/RcDurationBetween.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rclocalised/RcDurationBetween.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rclocalised/RcDurationBetween.toString|toString(){}[0]
+}
+
+final class ee.schimke.composeai.rclocalised/RcNumber : ee.schimke.composeai.rclocalised/RcLocalisedOperation { // ee.schimke.composeai.rclocalised/RcNumber|null[0]
+    constructor <init>(kotlin/Int, ee.schimke.composeai.rcplayer.protocol/RcFloatWord, kotlin/String, ee.schimke.composeai.rclocalised/RcTextWidth, ee.schimke.composeai.rclocalised/RcNumberFormat) // ee.schimke.composeai.rclocalised/RcNumber.<init>|<init>(kotlin.Int;ee.schimke.composeai.rcplayer.protocol.RcFloatWord;kotlin.String;ee.schimke.composeai.rclocalised.RcTextWidth;ee.schimke.composeai.rclocalised.RcNumberFormat){}[0]
+
+    final val codec // ee.schimke.composeai.rclocalised/RcNumber.codec|{}codec[0]
+        final fun <get-codec>(): ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<ee.schimke.composeai.rclocalised/RcNumber> // ee.schimke.composeai.rclocalised/RcNumber.codec.<get-codec>|<get-codec>(){}[0]
+    final val format // ee.schimke.composeai.rclocalised/RcNumber.format|{}format[0]
+        final fun <get-format>(): ee.schimke.composeai.rclocalised/RcNumberFormat // ee.schimke.composeai.rclocalised/RcNumber.format.<get-format>|<get-format>(){}[0]
+    final val outId // ee.schimke.composeai.rclocalised/RcNumber.outId|{}outId[0]
+        final fun <get-outId>(): kotlin/Int // ee.schimke.composeai.rclocalised/RcNumber.outId.<get-outId>|<get-outId>(){}[0]
+    final val unit // ee.schimke.composeai.rclocalised/RcNumber.unit|{}unit[0]
+        final fun <get-unit>(): kotlin/String // ee.schimke.composeai.rclocalised/RcNumber.unit.<get-unit>|<get-unit>(){}[0]
+    final val value // ee.schimke.composeai.rclocalised/RcNumber.value|{}value[0]
+        final fun <get-value>(): ee.schimke.composeai.rcplayer.protocol/RcFloatWord // ee.schimke.composeai.rclocalised/RcNumber.value.<get-value>|<get-value>(){}[0]
+    final val width // ee.schimke.composeai.rclocalised/RcNumber.width|{}width[0]
+        final fun <get-width>(): ee.schimke.composeai.rclocalised/RcTextWidth // ee.schimke.composeai.rclocalised/RcNumber.width.<get-width>|<get-width>(){}[0]
+
+    final fun component1(): kotlin/Int // ee.schimke.composeai.rclocalised/RcNumber.component1|component1(){}[0]
+    final fun component2(): ee.schimke.composeai.rcplayer.protocol/RcFloatWord // ee.schimke.composeai.rclocalised/RcNumber.component2|component2(){}[0]
+    final fun component3(): kotlin/String // ee.schimke.composeai.rclocalised/RcNumber.component3|component3(){}[0]
+    final fun component4(): ee.schimke.composeai.rclocalised/RcTextWidth // ee.schimke.composeai.rclocalised/RcNumber.component4|component4(){}[0]
+    final fun component5(): ee.schimke.composeai.rclocalised/RcNumberFormat // ee.schimke.composeai.rclocalised/RcNumber.component5|component5(){}[0]
+    final fun copy(kotlin/Int = ..., ee.schimke.composeai.rcplayer.protocol/RcFloatWord = ..., kotlin/String = ..., ee.schimke.composeai.rclocalised/RcTextWidth = ..., ee.schimke.composeai.rclocalised/RcNumberFormat = ...): ee.schimke.composeai.rclocalised/RcNumber // ee.schimke.composeai.rclocalised/RcNumber.copy|copy(kotlin.Int;ee.schimke.composeai.rcplayer.protocol.RcFloatWord;kotlin.String;ee.schimke.composeai.rclocalised.RcTextWidth;ee.schimke.composeai.rclocalised.RcNumberFormat){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rclocalised/RcNumber.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rclocalised/RcNumber.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rclocalised/RcNumber.toString|toString(){}[0]
+}
+
+final class ee.schimke.composeai.rclocalised/RcNumberFormat { // ee.schimke.composeai.rclocalised/RcNumberFormat|null[0]
+    constructor <init>(kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., ee.schimke.composeai.rclocalised/RcGrouping = ..., kotlin/String = ..., kotlin/String = ...) // ee.schimke.composeai.rclocalised/RcNumberFormat.<init>|<init>(kotlin.Int;kotlin.Int;kotlin.Int;ee.schimke.composeai.rclocalised.RcGrouping;kotlin.String;kotlin.String){}[0]
+
+    final val grouping // ee.schimke.composeai.rclocalised/RcNumberFormat.grouping|{}grouping[0]
+        final fun <get-grouping>(): ee.schimke.composeai.rclocalised/RcGrouping // ee.schimke.composeai.rclocalised/RcNumberFormat.grouping.<get-grouping>|<get-grouping>(){}[0]
+    final val maximumFraction // ee.schimke.composeai.rclocalised/RcNumberFormat.maximumFraction|{}maximumFraction[0]
+        final fun <get-maximumFraction>(): kotlin/Int // ee.schimke.composeai.rclocalised/RcNumberFormat.maximumFraction.<get-maximumFraction>|<get-maximumFraction>(){}[0]
+    final val minimumFraction // ee.schimke.composeai.rclocalised/RcNumberFormat.minimumFraction|{}minimumFraction[0]
+        final fun <get-minimumFraction>(): kotlin/Int // ee.schimke.composeai.rclocalised/RcNumberFormat.minimumFraction.<get-minimumFraction>|<get-minimumFraction>(){}[0]
+    final val minimumInteger // ee.schimke.composeai.rclocalised/RcNumberFormat.minimumInteger|{}minimumInteger[0]
+        final fun <get-minimumInteger>(): kotlin/Int // ee.schimke.composeai.rclocalised/RcNumberFormat.minimumInteger.<get-minimumInteger>|<get-minimumInteger>(){}[0]
+    final val prefix // ee.schimke.composeai.rclocalised/RcNumberFormat.prefix|{}prefix[0]
+        final fun <get-prefix>(): kotlin/String // ee.schimke.composeai.rclocalised/RcNumberFormat.prefix.<get-prefix>|<get-prefix>(){}[0]
+    final val suffix // ee.schimke.composeai.rclocalised/RcNumberFormat.suffix|{}suffix[0]
+        final fun <get-suffix>(): kotlin/String // ee.schimke.composeai.rclocalised/RcNumberFormat.suffix.<get-suffix>|<get-suffix>(){}[0]
+
+    final fun component1(): kotlin/Int // ee.schimke.composeai.rclocalised/RcNumberFormat.component1|component1(){}[0]
+    final fun component2(): kotlin/Int // ee.schimke.composeai.rclocalised/RcNumberFormat.component2|component2(){}[0]
+    final fun component3(): kotlin/Int // ee.schimke.composeai.rclocalised/RcNumberFormat.component3|component3(){}[0]
+    final fun component4(): ee.schimke.composeai.rclocalised/RcGrouping // ee.schimke.composeai.rclocalised/RcNumberFormat.component4|component4(){}[0]
+    final fun component5(): kotlin/String // ee.schimke.composeai.rclocalised/RcNumberFormat.component5|component5(){}[0]
+    final fun component6(): kotlin/String // ee.schimke.composeai.rclocalised/RcNumberFormat.component6|component6(){}[0]
+    final fun copy(kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., ee.schimke.composeai.rclocalised/RcGrouping = ..., kotlin/String = ..., kotlin/String = ...): ee.schimke.composeai.rclocalised/RcNumberFormat // ee.schimke.composeai.rclocalised/RcNumberFormat.copy|copy(kotlin.Int;kotlin.Int;kotlin.Int;ee.schimke.composeai.rclocalised.RcGrouping;kotlin.String;kotlin.String){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rclocalised/RcNumberFormat.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rclocalised/RcNumberFormat.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rclocalised/RcNumberFormat.toString|toString(){}[0]
+
+    final object Companion // ee.schimke.composeai.rclocalised/RcNumberFormat.Companion|null[0]
+}
+
+final class ee.schimke.composeai.rclocalised/RcNumberPattern { // ee.schimke.composeai.rclocalised/RcNumberPattern|null[0]
+    constructor <init>(kotlin/String) // ee.schimke.composeai.rclocalised/RcNumberPattern.<init>|<init>(kotlin.String){}[0]
+
+    final val format // ee.schimke.composeai.rclocalised/RcNumberPattern.format|{}format[0]
+        final fun <get-format>(): ee.schimke.composeai.rclocalised/RcNumberFormat // ee.schimke.composeai.rclocalised/RcNumberPattern.format.<get-format>|<get-format>(){}[0]
+    final val isPercent // ee.schimke.composeai.rclocalised/RcNumberPattern.isPercent|{}isPercent[0]
+        final fun <get-isPercent>(): kotlin/Boolean // ee.schimke.composeai.rclocalised/RcNumberPattern.isPercent.<get-isPercent>|<get-isPercent>(){}[0]
+    final val pattern // ee.schimke.composeai.rclocalised/RcNumberPattern.pattern|{}pattern[0]
+        final fun <get-pattern>(): kotlin/String // ee.schimke.composeai.rclocalised/RcNumberPattern.pattern.<get-pattern>|<get-pattern>(){}[0]
+
+    final fun component1(): kotlin/String // ee.schimke.composeai.rclocalised/RcNumberPattern.component1|component1(){}[0]
+    final fun copy(kotlin/String = ...): ee.schimke.composeai.rclocalised/RcNumberPattern // ee.schimke.composeai.rclocalised/RcNumberPattern.copy|copy(kotlin.String){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rclocalised/RcNumberPattern.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rclocalised/RcNumberPattern.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rclocalised/RcNumberPattern.toString|toString(){}[0]
+}
+
+final class ee.schimke.composeai.rclocalised/RcPlural : ee.schimke.composeai.rclocalised/RcLocalisedOperation { // ee.schimke.composeai.rclocalised/RcPlural|null[0]
+    constructor <init>(kotlin/Int, ee.schimke.composeai.rcplayer.protocol/RcFloatWord, kotlin/String, kotlin.collections/Map<ee.schimke.composeai.rclocalised/RcPluralCategory, kotlin/Int>) // ee.schimke.composeai.rclocalised/RcPlural.<init>|<init>(kotlin.Int;ee.schimke.composeai.rcplayer.protocol.RcFloatWord;kotlin.String;kotlin.collections.Map<ee.schimke.composeai.rclocalised.RcPluralCategory,kotlin.Int>){}[0]
+
+    final val codec // ee.schimke.composeai.rclocalised/RcPlural.codec|{}codec[0]
+        final fun <get-codec>(): ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<ee.schimke.composeai.rclocalised/RcPlural> // ee.schimke.composeai.rclocalised/RcPlural.codec.<get-codec>|<get-codec>(){}[0]
+    final val forms // ee.schimke.composeai.rclocalised/RcPlural.forms|{}forms[0]
+        final fun <get-forms>(): kotlin.collections/Map<ee.schimke.composeai.rclocalised/RcPluralCategory, kotlin/Int> // ee.schimke.composeai.rclocalised/RcPlural.forms.<get-forms>|<get-forms>(){}[0]
+    final val language // ee.schimke.composeai.rclocalised/RcPlural.language|{}language[0]
+        final fun <get-language>(): kotlin/String // ee.schimke.composeai.rclocalised/RcPlural.language.<get-language>|<get-language>(){}[0]
+    final val outId // ee.schimke.composeai.rclocalised/RcPlural.outId|{}outId[0]
+        final fun <get-outId>(): kotlin/Int // ee.schimke.composeai.rclocalised/RcPlural.outId.<get-outId>|<get-outId>(){}[0]
+    final val value // ee.schimke.composeai.rclocalised/RcPlural.value|{}value[0]
+        final fun <get-value>(): ee.schimke.composeai.rcplayer.protocol/RcFloatWord // ee.schimke.composeai.rclocalised/RcPlural.value.<get-value>|<get-value>(){}[0]
+
+    final fun component1(): kotlin/Int // ee.schimke.composeai.rclocalised/RcPlural.component1|component1(){}[0]
+    final fun component2(): ee.schimke.composeai.rcplayer.protocol/RcFloatWord // ee.schimke.composeai.rclocalised/RcPlural.component2|component2(){}[0]
+    final fun component3(): kotlin/String // ee.schimke.composeai.rclocalised/RcPlural.component3|component3(){}[0]
+    final fun component4(): kotlin.collections/Map<ee.schimke.composeai.rclocalised/RcPluralCategory, kotlin/Int> // ee.schimke.composeai.rclocalised/RcPlural.component4|component4(){}[0]
+    final fun copy(kotlin/Int = ..., ee.schimke.composeai.rcplayer.protocol/RcFloatWord = ..., kotlin/String = ..., kotlin.collections/Map<ee.schimke.composeai.rclocalised/RcPluralCategory, kotlin/Int> = ...): ee.schimke.composeai.rclocalised/RcPlural // ee.schimke.composeai.rclocalised/RcPlural.copy|copy(kotlin.Int;ee.schimke.composeai.rcplayer.protocol.RcFloatWord;kotlin.String;kotlin.collections.Map<ee.schimke.composeai.rclocalised.RcPluralCategory,kotlin.Int>){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rclocalised/RcPlural.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rclocalised/RcPlural.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rclocalised/RcPlural.toString|toString(){}[0]
+}
+
+final class ee.schimke.composeai.rclocalised/RcRelativeTime : ee.schimke.composeai.rclocalised/RcLocalisedOperation { // ee.schimke.composeai.rclocalised/RcRelativeTime|null[0]
+    constructor <init>(kotlin/Int, ee.schimke.composeai.rclocalised/RcInstant, ee.schimke.composeai.rclocalised/RcTextWidth, kotlin/Int) // ee.schimke.composeai.rclocalised/RcRelativeTime.<init>|<init>(kotlin.Int;ee.schimke.composeai.rclocalised.RcInstant;ee.schimke.composeai.rclocalised.RcTextWidth;kotlin.Int){}[0]
+
+    final val codec // ee.schimke.composeai.rclocalised/RcRelativeTime.codec|{}codec[0]
+        final fun <get-codec>(): ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<ee.schimke.composeai.rclocalised/RcRelativeTime> // ee.schimke.composeai.rclocalised/RcRelativeTime.codec.<get-codec>|<get-codec>(){}[0]
+    final val dateAfterDays // ee.schimke.composeai.rclocalised/RcRelativeTime.dateAfterDays|{}dateAfterDays[0]
+        final fun <get-dateAfterDays>(): kotlin/Int // ee.schimke.composeai.rclocalised/RcRelativeTime.dateAfterDays.<get-dateAfterDays>|<get-dateAfterDays>(){}[0]
+    final val instant // ee.schimke.composeai.rclocalised/RcRelativeTime.instant|{}instant[0]
+        final fun <get-instant>(): ee.schimke.composeai.rclocalised/RcInstant // ee.schimke.composeai.rclocalised/RcRelativeTime.instant.<get-instant>|<get-instant>(){}[0]
+    final val outId // ee.schimke.composeai.rclocalised/RcRelativeTime.outId|{}outId[0]
+        final fun <get-outId>(): kotlin/Int // ee.schimke.composeai.rclocalised/RcRelativeTime.outId.<get-outId>|<get-outId>(){}[0]
+    final val width // ee.schimke.composeai.rclocalised/RcRelativeTime.width|{}width[0]
+        final fun <get-width>(): ee.schimke.composeai.rclocalised/RcTextWidth // ee.schimke.composeai.rclocalised/RcRelativeTime.width.<get-width>|<get-width>(){}[0]
+
+    final fun component1(): kotlin/Int // ee.schimke.composeai.rclocalised/RcRelativeTime.component1|component1(){}[0]
+    final fun component2(): ee.schimke.composeai.rclocalised/RcInstant // ee.schimke.composeai.rclocalised/RcRelativeTime.component2|component2(){}[0]
+    final fun component3(): ee.schimke.composeai.rclocalised/RcTextWidth // ee.schimke.composeai.rclocalised/RcRelativeTime.component3|component3(){}[0]
+    final fun component4(): kotlin/Int // ee.schimke.composeai.rclocalised/RcRelativeTime.component4|component4(){}[0]
+    final fun copy(kotlin/Int = ..., ee.schimke.composeai.rclocalised/RcInstant = ..., ee.schimke.composeai.rclocalised/RcTextWidth = ..., kotlin/Int = ...): ee.schimke.composeai.rclocalised/RcRelativeTime // ee.schimke.composeai.rclocalised/RcRelativeTime.copy|copy(kotlin.Int;ee.schimke.composeai.rclocalised.RcInstant;ee.schimke.composeai.rclocalised.RcTextWidth;kotlin.Int){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rclocalised/RcRelativeTime.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rclocalised/RcRelativeTime.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rclocalised/RcRelativeTime.toString|toString(){}[0]
+}
+
+final class ee.schimke.composeai.rclocalised/RcTimeBetween : ee.schimke.composeai.rclocalised/RcLocalisedOperation { // ee.schimke.composeai.rclocalised/RcTimeBetween|null[0]
+    constructor <init>(kotlin/Int, ee.schimke.composeai.rclocalised/RcInstant, ee.schimke.composeai.rclocalised/RcInstant, ee.schimke.composeai.rclocalised/RcTimeUnit) // ee.schimke.composeai.rclocalised/RcTimeBetween.<init>|<init>(kotlin.Int;ee.schimke.composeai.rclocalised.RcInstant;ee.schimke.composeai.rclocalised.RcInstant;ee.schimke.composeai.rclocalised.RcTimeUnit){}[0]
+
+    final val codec // ee.schimke.composeai.rclocalised/RcTimeBetween.codec|{}codec[0]
+        final fun <get-codec>(): ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<ee.schimke.composeai.rclocalised/RcTimeBetween> // ee.schimke.composeai.rclocalised/RcTimeBetween.codec.<get-codec>|<get-codec>(){}[0]
+    final val end // ee.schimke.composeai.rclocalised/RcTimeBetween.end|{}end[0]
+        final fun <get-end>(): ee.schimke.composeai.rclocalised/RcInstant // ee.schimke.composeai.rclocalised/RcTimeBetween.end.<get-end>|<get-end>(){}[0]
+    final val outId // ee.schimke.composeai.rclocalised/RcTimeBetween.outId|{}outId[0]
+        final fun <get-outId>(): kotlin/Int // ee.schimke.composeai.rclocalised/RcTimeBetween.outId.<get-outId>|<get-outId>(){}[0]
+    final val start // ee.schimke.composeai.rclocalised/RcTimeBetween.start|{}start[0]
+        final fun <get-start>(): ee.schimke.composeai.rclocalised/RcInstant // ee.schimke.composeai.rclocalised/RcTimeBetween.start.<get-start>|<get-start>(){}[0]
+    final val unit // ee.schimke.composeai.rclocalised/RcTimeBetween.unit|{}unit[0]
+        final fun <get-unit>(): ee.schimke.composeai.rclocalised/RcTimeUnit // ee.schimke.composeai.rclocalised/RcTimeBetween.unit.<get-unit>|<get-unit>(){}[0]
+
+    final fun component1(): kotlin/Int // ee.schimke.composeai.rclocalised/RcTimeBetween.component1|component1(){}[0]
+    final fun component2(): ee.schimke.composeai.rclocalised/RcInstant // ee.schimke.composeai.rclocalised/RcTimeBetween.component2|component2(){}[0]
+    final fun component3(): ee.schimke.composeai.rclocalised/RcInstant // ee.schimke.composeai.rclocalised/RcTimeBetween.component3|component3(){}[0]
+    final fun component4(): ee.schimke.composeai.rclocalised/RcTimeUnit // ee.schimke.composeai.rclocalised/RcTimeBetween.component4|component4(){}[0]
+    final fun copy(kotlin/Int = ..., ee.schimke.composeai.rclocalised/RcInstant = ..., ee.schimke.composeai.rclocalised/RcInstant = ..., ee.schimke.composeai.rclocalised/RcTimeUnit = ...): ee.schimke.composeai.rclocalised/RcTimeBetween // ee.schimke.composeai.rclocalised/RcTimeBetween.copy|copy(kotlin.Int;ee.schimke.composeai.rclocalised.RcInstant;ee.schimke.composeai.rclocalised.RcInstant;ee.schimke.composeai.rclocalised.RcTimeUnit){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rclocalised/RcTimeBetween.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rclocalised/RcTimeBetween.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rclocalised/RcTimeBetween.toString|toString(){}[0]
+}
+
+final class ee.schimke.composeai.rclocalised/RcTimeFields : ee.schimke.composeai.rclocalised/RcTimeFormat { // ee.schimke.composeai.rclocalised/RcTimeFields|null[0]
+    constructor <init>(kotlin/String) // ee.schimke.composeai.rclocalised/RcTimeFields.<init>|<init>(kotlin.String){}[0]
+
+    final val skeleton // ee.schimke.composeai.rclocalised/RcTimeFields.skeleton|{}skeleton[0]
+        final fun <get-skeleton>(): kotlin/String // ee.schimke.composeai.rclocalised/RcTimeFields.skeleton.<get-skeleton>|<get-skeleton>(){}[0]
+
+    final fun component1(): kotlin/String // ee.schimke.composeai.rclocalised/RcTimeFields.component1|component1(){}[0]
+    final fun copy(kotlin/String = ...): ee.schimke.composeai.rclocalised/RcTimeFields // ee.schimke.composeai.rclocalised/RcTimeFields.copy|copy(kotlin.String){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rclocalised/RcTimeFields.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rclocalised/RcTimeFields.hashCode|hashCode(){}[0]
+    final fun plus(ee.schimke.composeai.rclocalised/RcTimeFields): ee.schimke.composeai.rclocalised/RcTimeFields // ee.schimke.composeai.rclocalised/RcTimeFields.plus|plus(ee.schimke.composeai.rclocalised.RcTimeFields){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rclocalised/RcTimeFields.toString|toString(){}[0]
+
+    final object Companion { // ee.schimke.composeai.rclocalised/RcTimeFields.Companion|null[0]
+        final val Date // ee.schimke.composeai.rclocalised/RcTimeFields.Companion.Date|{}Date[0]
+            final fun <get-Date>(): ee.schimke.composeai.rclocalised/RcTimeFields // ee.schimke.composeai.rclocalised/RcTimeFields.Companion.Date.<get-Date>|<get-Date>(){}[0]
+        final val LongDate // ee.schimke.composeai.rclocalised/RcTimeFields.Companion.LongDate|{}LongDate[0]
+            final fun <get-LongDate>(): ee.schimke.composeai.rclocalised/RcTimeFields // ee.schimke.composeai.rclocalised/RcTimeFields.Companion.LongDate.<get-LongDate>|<get-LongDate>(){}[0]
+        final val LongWeekday // ee.schimke.composeai.rclocalised/RcTimeFields.Companion.LongWeekday|{}LongWeekday[0]
+            final fun <get-LongWeekday>(): ee.schimke.composeai.rclocalised/RcTimeFields // ee.schimke.composeai.rclocalised/RcTimeFields.Companion.LongWeekday.<get-LongWeekday>|<get-LongWeekday>(){}[0]
+        final val MonthDay // ee.schimke.composeai.rclocalised/RcTimeFields.Companion.MonthDay|{}MonthDay[0]
+            final fun <get-MonthDay>(): ee.schimke.composeai.rclocalised/RcTimeFields // ee.schimke.composeai.rclocalised/RcTimeFields.Companion.MonthDay.<get-MonthDay>|<get-MonthDay>(){}[0]
+        final val NumericDate // ee.schimke.composeai.rclocalised/RcTimeFields.Companion.NumericDate|{}NumericDate[0]
+            final fun <get-NumericDate>(): ee.schimke.composeai.rclocalised/RcTimeFields // ee.schimke.composeai.rclocalised/RcTimeFields.Companion.NumericDate.<get-NumericDate>|<get-NumericDate>(){}[0]
+        final val Time // ee.schimke.composeai.rclocalised/RcTimeFields.Companion.Time|{}Time[0]
+            final fun <get-Time>(): ee.schimke.composeai.rclocalised/RcTimeFields // ee.schimke.composeai.rclocalised/RcTimeFields.Companion.Time.<get-Time>|<get-Time>(){}[0]
+        final val Weekday // ee.schimke.composeai.rclocalised/RcTimeFields.Companion.Weekday|{}Weekday[0]
+            final fun <get-Weekday>(): ee.schimke.composeai.rclocalised/RcTimeFields // ee.schimke.composeai.rclocalised/RcTimeFields.Companion.Weekday.<get-Weekday>|<get-Weekday>(){}[0]
+
+        final fun of(ee.schimke.composeai.rclocalised/RcDateFields? = ..., ee.schimke.composeai.rclocalised/RcTimePrecision? = ..., ee.schimke.composeai.rclocalised/RcZoneStyle? = ..., ee.schimke.composeai.rclocalised/RcDateLength = ..., kotlin/Boolean = ..., ee.schimke.composeai.rclocalised/RcYearStyle = ...): ee.schimke.composeai.rclocalised/RcTimeFields // ee.schimke.composeai.rclocalised/RcTimeFields.Companion.of|of(ee.schimke.composeai.rclocalised.RcDateFields?;ee.schimke.composeai.rclocalised.RcTimePrecision?;ee.schimke.composeai.rclocalised.RcZoneStyle?;ee.schimke.composeai.rclocalised.RcDateLength;kotlin.Boolean;ee.schimke.composeai.rclocalised.RcYearStyle){}[0]
+        final fun split(kotlin/String): kotlin.collections/List<kotlin/String> // ee.schimke.composeai.rclocalised/RcTimeFields.Companion.split|split(kotlin.String){}[0]
+    }
+}
+
+final class ee.schimke.composeai.rclocalised/RcTimePattern : ee.schimke.composeai.rclocalised/RcTimeFormat { // ee.schimke.composeai.rclocalised/RcTimePattern|null[0]
+    constructor <init>(kotlin/String) // ee.schimke.composeai.rclocalised/RcTimePattern.<init>|<init>(kotlin.String){}[0]
+
+    final val parts // ee.schimke.composeai.rclocalised/RcTimePattern.parts|{}parts[0]
+        final fun <get-parts>(): kotlin.collections/List<ee.schimke.composeai.rclocalised/RcTimePattern.Part> // ee.schimke.composeai.rclocalised/RcTimePattern.parts.<get-parts>|<get-parts>(){}[0]
+    final val pattern // ee.schimke.composeai.rclocalised/RcTimePattern.pattern|{}pattern[0]
+        final fun <get-pattern>(): kotlin/String // ee.schimke.composeai.rclocalised/RcTimePattern.pattern.<get-pattern>|<get-pattern>(){}[0]
+
+    final fun component1(): kotlin/String // ee.schimke.composeai.rclocalised/RcTimePattern.component1|component1(){}[0]
+    final fun copy(kotlin/String = ...): ee.schimke.composeai.rclocalised/RcTimePattern // ee.schimke.composeai.rclocalised/RcTimePattern.copy|copy(kotlin.String){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rclocalised/RcTimePattern.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rclocalised/RcTimePattern.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rclocalised/RcTimePattern.toString|toString(){}[0]
+
+    sealed interface Part { // ee.schimke.composeai.rclocalised/RcTimePattern.Part|null[0]
+        final class Field : ee.schimke.composeai.rclocalised/RcTimePattern.Part { // ee.schimke.composeai.rclocalised/RcTimePattern.Part.Field|null[0]
+            constructor <init>(kotlin/Char, kotlin/Int) // ee.schimke.composeai.rclocalised/RcTimePattern.Part.Field.<init>|<init>(kotlin.Char;kotlin.Int){}[0]
+
+            final val length // ee.schimke.composeai.rclocalised/RcTimePattern.Part.Field.length|{}length[0]
+                final fun <get-length>(): kotlin/Int // ee.schimke.composeai.rclocalised/RcTimePattern.Part.Field.length.<get-length>|<get-length>(){}[0]
+            final val symbol // ee.schimke.composeai.rclocalised/RcTimePattern.Part.Field.symbol|{}symbol[0]
+                final fun <get-symbol>(): kotlin/Char // ee.schimke.composeai.rclocalised/RcTimePattern.Part.Field.symbol.<get-symbol>|<get-symbol>(){}[0]
+
+            final fun component1(): kotlin/Char // ee.schimke.composeai.rclocalised/RcTimePattern.Part.Field.component1|component1(){}[0]
+            final fun component2(): kotlin/Int // ee.schimke.composeai.rclocalised/RcTimePattern.Part.Field.component2|component2(){}[0]
+            final fun copy(kotlin/Char = ..., kotlin/Int = ...): ee.schimke.composeai.rclocalised/RcTimePattern.Part.Field // ee.schimke.composeai.rclocalised/RcTimePattern.Part.Field.copy|copy(kotlin.Char;kotlin.Int){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rclocalised/RcTimePattern.Part.Field.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // ee.schimke.composeai.rclocalised/RcTimePattern.Part.Field.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // ee.schimke.composeai.rclocalised/RcTimePattern.Part.Field.toString|toString(){}[0]
+        }
+
+        final class Literal : ee.schimke.composeai.rclocalised/RcTimePattern.Part { // ee.schimke.composeai.rclocalised/RcTimePattern.Part.Literal|null[0]
+            constructor <init>(kotlin/String) // ee.schimke.composeai.rclocalised/RcTimePattern.Part.Literal.<init>|<init>(kotlin.String){}[0]
+
+            final val text // ee.schimke.composeai.rclocalised/RcTimePattern.Part.Literal.text|{}text[0]
+                final fun <get-text>(): kotlin/String // ee.schimke.composeai.rclocalised/RcTimePattern.Part.Literal.text.<get-text>|<get-text>(){}[0]
+
+            final fun component1(): kotlin/String // ee.schimke.composeai.rclocalised/RcTimePattern.Part.Literal.component1|component1(){}[0]
+            final fun copy(kotlin/String = ...): ee.schimke.composeai.rclocalised/RcTimePattern.Part.Literal // ee.schimke.composeai.rclocalised/RcTimePattern.Part.Literal.copy|copy(kotlin.String){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rclocalised/RcTimePattern.Part.Literal.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // ee.schimke.composeai.rclocalised/RcTimePattern.Part.Literal.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // ee.schimke.composeai.rclocalised/RcTimePattern.Part.Literal.toString|toString(){}[0]
+        }
+    }
+
+    final object Companion // ee.schimke.composeai.rclocalised/RcTimePattern.Companion|null[0]
+}
+
+final class ee.schimke.composeai.rclocalised/RcTimePhase : ee.schimke.composeai.rclocalised/RcLocalisedOperation { // ee.schimke.composeai.rclocalised/RcTimePhase|null[0]
+    constructor <init>(kotlin/Int, ee.schimke.composeai.rclocalised/RcInstant, ee.schimke.composeai.rclocalised/RcInstant) // ee.schimke.composeai.rclocalised/RcTimePhase.<init>|<init>(kotlin.Int;ee.schimke.composeai.rclocalised.RcInstant;ee.schimke.composeai.rclocalised.RcInstant){}[0]
+
+    final val codec // ee.schimke.composeai.rclocalised/RcTimePhase.codec|{}codec[0]
+        final fun <get-codec>(): ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<ee.schimke.composeai.rclocalised/RcTimePhase> // ee.schimke.composeai.rclocalised/RcTimePhase.codec.<get-codec>|<get-codec>(){}[0]
+    final val end // ee.schimke.composeai.rclocalised/RcTimePhase.end|{}end[0]
+        final fun <get-end>(): ee.schimke.composeai.rclocalised/RcInstant // ee.schimke.composeai.rclocalised/RcTimePhase.end.<get-end>|<get-end>(){}[0]
+    final val outId // ee.schimke.composeai.rclocalised/RcTimePhase.outId|{}outId[0]
+        final fun <get-outId>(): kotlin/Int // ee.schimke.composeai.rclocalised/RcTimePhase.outId.<get-outId>|<get-outId>(){}[0]
+    final val start // ee.schimke.composeai.rclocalised/RcTimePhase.start|{}start[0]
+        final fun <get-start>(): ee.schimke.composeai.rclocalised/RcInstant // ee.schimke.composeai.rclocalised/RcTimePhase.start.<get-start>|<get-start>(){}[0]
+
+    final fun component1(): kotlin/Int // ee.schimke.composeai.rclocalised/RcTimePhase.component1|component1(){}[0]
+    final fun component2(): ee.schimke.composeai.rclocalised/RcInstant // ee.schimke.composeai.rclocalised/RcTimePhase.component2|component2(){}[0]
+    final fun component3(): ee.schimke.composeai.rclocalised/RcInstant // ee.schimke.composeai.rclocalised/RcTimePhase.component3|component3(){}[0]
+    final fun copy(kotlin/Int = ..., ee.schimke.composeai.rclocalised/RcInstant = ..., ee.schimke.composeai.rclocalised/RcInstant = ...): ee.schimke.composeai.rclocalised/RcTimePhase // ee.schimke.composeai.rclocalised/RcTimePhase.copy|copy(kotlin.Int;ee.schimke.composeai.rclocalised.RcInstant;ee.schimke.composeai.rclocalised.RcInstant){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rclocalised/RcTimePhase.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rclocalised/RcTimePhase.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rclocalised/RcTimePhase.toString|toString(){}[0]
+
+    final object Companion { // ee.schimke.composeai.rclocalised/RcTimePhase.Companion|null[0]
+        final const val AFTER // ee.schimke.composeai.rclocalised/RcTimePhase.Companion.AFTER|{}AFTER[0]
+            final fun <get-AFTER>(): kotlin/Int // ee.schimke.composeai.rclocalised/RcTimePhase.Companion.AFTER.<get-AFTER>|<get-AFTER>(){}[0]
+        final const val BEFORE // ee.schimke.composeai.rclocalised/RcTimePhase.Companion.BEFORE|{}BEFORE[0]
+            final fun <get-BEFORE>(): kotlin/Int // ee.schimke.composeai.rclocalised/RcTimePhase.Companion.BEFORE.<get-BEFORE>|<get-BEFORE>(){}[0]
+        final const val DURING // ee.schimke.composeai.rclocalised/RcTimePhase.Companion.DURING|{}DURING[0]
+            final fun <get-DURING>(): kotlin/Int // ee.schimke.composeai.rclocalised/RcTimePhase.Companion.DURING.<get-DURING>|<get-DURING>(){}[0]
+    }
+}
+
+final class ee.schimke.composeai.rclocalised/RcTimeRange : ee.schimke.composeai.rclocalised/RcLocalisedOperation { // ee.schimke.composeai.rclocalised/RcTimeRange|null[0]
+    constructor <init>(kotlin/Int, ee.schimke.composeai.rclocalised/RcInstant, ee.schimke.composeai.rclocalised/RcInstant, ee.schimke.composeai.rclocalised/RcTimeFields, kotlin/Int) // ee.schimke.composeai.rclocalised/RcTimeRange.<init>|<init>(kotlin.Int;ee.schimke.composeai.rclocalised.RcInstant;ee.schimke.composeai.rclocalised.RcInstant;ee.schimke.composeai.rclocalised.RcTimeFields;kotlin.Int){}[0]
+
+    final val codec // ee.schimke.composeai.rclocalised/RcTimeRange.codec|{}codec[0]
+        final fun <get-codec>(): ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<ee.schimke.composeai.rclocalised/RcTimeRange> // ee.schimke.composeai.rclocalised/RcTimeRange.codec.<get-codec>|<get-codec>(){}[0]
+    final val end // ee.schimke.composeai.rclocalised/RcTimeRange.end|{}end[0]
+        final fun <get-end>(): ee.schimke.composeai.rclocalised/RcInstant // ee.schimke.composeai.rclocalised/RcTimeRange.end.<get-end>|<get-end>(){}[0]
+    final val fields // ee.schimke.composeai.rclocalised/RcTimeRange.fields|{}fields[0]
+        final fun <get-fields>(): ee.schimke.composeai.rclocalised/RcTimeFields // ee.schimke.composeai.rclocalised/RcTimeRange.fields.<get-fields>|<get-fields>(){}[0]
+    final val outId // ee.schimke.composeai.rclocalised/RcTimeRange.outId|{}outId[0]
+        final fun <get-outId>(): kotlin/Int // ee.schimke.composeai.rclocalised/RcTimeRange.outId.<get-outId>|<get-outId>(){}[0]
+    final val start // ee.schimke.composeai.rclocalised/RcTimeRange.start|{}start[0]
+        final fun <get-start>(): ee.schimke.composeai.rclocalised/RcInstant // ee.schimke.composeai.rclocalised/RcTimeRange.start.<get-start>|<get-start>(){}[0]
+    final val zoneId // ee.schimke.composeai.rclocalised/RcTimeRange.zoneId|{}zoneId[0]
+        final fun <get-zoneId>(): kotlin/Int // ee.schimke.composeai.rclocalised/RcTimeRange.zoneId.<get-zoneId>|<get-zoneId>(){}[0]
+
+    final fun component1(): kotlin/Int // ee.schimke.composeai.rclocalised/RcTimeRange.component1|component1(){}[0]
+    final fun component2(): ee.schimke.composeai.rclocalised/RcInstant // ee.schimke.composeai.rclocalised/RcTimeRange.component2|component2(){}[0]
+    final fun component3(): ee.schimke.composeai.rclocalised/RcInstant // ee.schimke.composeai.rclocalised/RcTimeRange.component3|component3(){}[0]
+    final fun component4(): ee.schimke.composeai.rclocalised/RcTimeFields // ee.schimke.composeai.rclocalised/RcTimeRange.component4|component4(){}[0]
+    final fun component5(): kotlin/Int // ee.schimke.composeai.rclocalised/RcTimeRange.component5|component5(){}[0]
+    final fun copy(kotlin/Int = ..., ee.schimke.composeai.rclocalised/RcInstant = ..., ee.schimke.composeai.rclocalised/RcInstant = ..., ee.schimke.composeai.rclocalised/RcTimeFields = ..., kotlin/Int = ...): ee.schimke.composeai.rclocalised/RcTimeRange // ee.schimke.composeai.rclocalised/RcTimeRange.copy|copy(kotlin.Int;ee.schimke.composeai.rclocalised.RcInstant;ee.schimke.composeai.rclocalised.RcInstant;ee.schimke.composeai.rclocalised.RcTimeFields;kotlin.Int){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rclocalised/RcTimeRange.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rclocalised/RcTimeRange.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rclocalised/RcTimeRange.toString|toString(){}[0]
+}
+
+final object ee.schimke.composeai.rclocalised/RcLocalisedText : ee.schimke.composeai.rcplayer.protocol/RcWireExtension { // ee.schimke.composeai.rclocalised/RcLocalisedText|null[0]
+    final const val VENDOR_ID // ee.schimke.composeai.rclocalised/RcLocalisedText.VENDOR_ID|{}VENDOR_ID[0]
+        final fun <get-VENDOR_ID>(): kotlin/Int // ee.schimke.composeai.rclocalised/RcLocalisedText.VENDOR_ID.<get-VENDOR_ID>|<get-VENDOR_ID>(){}[0]
+
+    final val OPCODES // ee.schimke.composeai.rclocalised/RcLocalisedText.OPCODES|{}OPCODES[0]
+        final fun <get-OPCODES>(): kotlin.ranges/IntRange // ee.schimke.composeai.rclocalised/RcLocalisedText.OPCODES.<get-OPCODES>|<get-OPCODES>(){}[0]
+    final val codecs // ee.schimke.composeai.rclocalised/RcLocalisedText.codecs|{}codecs[0]
+        final fun <get-codecs>(): kotlin.collections/List<ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<out ee.schimke.composeai.rclocalised/RcLocalisedOperation>> // ee.schimke.composeai.rclocalised/RcLocalisedText.codecs.<get-codecs>|<get-codecs>(){}[0]
+    final val id // ee.schimke.composeai.rclocalised/RcLocalisedText.id|{}id[0]
+        final fun <get-id>(): kotlin/String // ee.schimke.composeai.rclocalised/RcLocalisedText.id.<get-id>|<get-id>(){}[0]
+    final val version // ee.schimke.composeai.rclocalised/RcLocalisedText.version|{}version[0]
+        final fun <get-version>(): kotlin/Int // ee.schimke.composeai.rclocalised/RcLocalisedText.version.<get-version>|<get-version>(){}[0]
+}
+
+final object ee.schimke.composeai.rclocalised/RcPluralRules { // ee.schimke.composeai.rclocalised/RcPluralRules|null[0]
+    final const val FRACTION_DIGITS // ee.schimke.composeai.rclocalised/RcPluralRules.FRACTION_DIGITS|{}FRACTION_DIGITS[0]
+        final fun <get-FRACTION_DIGITS>(): kotlin/Int // ee.schimke.composeai.rclocalised/RcPluralRules.FRACTION_DIGITS.<get-FRACTION_DIGITS>|<get-FRACTION_DIGITS>(){}[0]
+
+    final val LANGUAGES // ee.schimke.composeai.rclocalised/RcPluralRules.LANGUAGES|{}LANGUAGES[0]
+        final fun <get-LANGUAGES>(): kotlin.collections/Set<kotlin/String> // ee.schimke.composeai.rclocalised/RcPluralRules.LANGUAGES.<get-LANGUAGES>|<get-LANGUAGES>(){}[0]
+
+    final fun category(kotlin/String, kotlin/Double): ee.schimke.composeai.rclocalised/RcPluralCategory // ee.schimke.composeai.rclocalised/RcPluralRules.category|category(kotlin.String;kotlin.Double){}[0]
+}
+
+final object ee.schimke.composeai.rclocalised/RcUnits { // ee.schimke.composeai.rclocalised/RcUnits|null[0]
+    final const val PERCENT // ee.schimke.composeai.rclocalised/RcUnits.PERCENT|{}PERCENT[0]
+        final fun <get-PERCENT>(): kotlin/String // ee.schimke.composeai.rclocalised/RcUnits.PERCENT.<get-PERCENT>|<get-PERCENT>(){}[0]
+
+    final val ALL // ee.schimke.composeai.rclocalised/RcUnits.ALL|{}ALL[0]
+        final fun <get-ALL>(): kotlin.collections/Set<kotlin/String> // ee.schimke.composeai.rclocalised/RcUnits.ALL.<get-ALL>|<get-ALL>(){}[0]
+    final val SYMBOLS // ee.schimke.composeai.rclocalised/RcUnits.SYMBOLS|{}SYMBOLS[0]
+        final fun <get-SYMBOLS>(): kotlin.collections/Map<kotlin/String, kotlin/String> // ee.schimke.composeai.rclocalised/RcUnits.SYMBOLS.<get-SYMBOLS>|<get-SYMBOLS>(){}[0]
+}

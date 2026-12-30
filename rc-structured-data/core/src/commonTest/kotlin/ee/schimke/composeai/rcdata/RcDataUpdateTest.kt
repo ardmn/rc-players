@@ -16,6 +16,14 @@ private class Votes(
   val whole: (List<ByteArray>) -> ByteArray,
 )
 
+/** A row that says nothing of votes. */
+private fun Votes.without(key: String) =
+  when (format) {
+    RcJson -> """{"id":"$key","votes":null}""".encodeToByteArray()
+    RcXml -> """<row id="$key"></row>""".encodeToByteArray()
+    else -> byteArrayOf(0x0a, key.length.toByte()) + key.encodeToByteArray()
+  }
+
 private fun Votes.at(key: String) = list + RcDataStep.Key(id, key)
 
 private fun Votes.value(vararg rows: Pair<String, Int>) =
@@ -91,6 +99,27 @@ val RcDataUpdateTest by testSuite {
             RcDataChange.Put(case.at("e"), case.row("e", 5)),
           )
         assertEquals(listOf("a" to 7, "d" to 4, "b" to 2, "c" to 3, "e" to 5), case.read(after))
+      }
+
+      test("a row takes all that another has, and none is added where there is no row") {
+        val value = case.value("a" to 1, "b" to 2)
+        val a = value.get(case.list + RcDataStep.Index(0))!!.encode()
+        assertEquals(
+          listOf("a" to 1, "a" to 1),
+          value.withPart(RcDataChange.Put(case.list + RcDataStep.Index(1), a))?.let(case::read),
+        )
+        assertNull(value.withPart(RcDataChange.Put(case.list + RcDataStep.Index(2), a)))
+        assertNull(value.withPart(RcDataChange.Put(case.at("c"), case.row("c", 3))))
+      }
+
+      test("a field takes what another value has there, or nothing") {
+        val value = case.value("a" to 1, "b" to 2)
+        val votes = case.at("a") + case.votes
+        val other = case.value("a" to 7, "b" to 8)
+        assertEquals(listOf("a" to 7, "b" to 2), case.read(value.withPartOf(other, votes)))
+        val without = case.format.parse(case.whole(listOf(case.without("a"))))
+        assertNull(value.withPartOf(without, votes).read(votes, RcDataType.Integer))
+        assertEquals(2, case.read(value.withPartOf(without, case.at("b") + case.votes))[1].second)
       }
 
       test("a row is moved before one, or to the end") {
@@ -295,6 +324,80 @@ val RcDataUpdateTest by testSuite {
     test("what a player says reads back as it was written: $name") {
       assertEquals(message, RcDataMessage.decode(message.encode()))
       assertFailsWith<IllegalArgumentException> { RcDataMessage.decode(message.encode() + 0) }
+    }
+  }
+
+  testSuite("an object or a list in place of another") {
+    fun protobuf(vararg message: Int) = ByteArray(message.size) { message[it].toByte() }
+
+    class Case(
+      val name: String,
+      val format: RcDataFormat,
+      val value: ByteArray,
+      val from: String,
+      val to: String,
+      val expected: ByteArray?,
+    )
+    for (case in
+      listOf(
+        Case(
+          "a JSON object",
+          RcJson,
+          """{"a":{"n":1},"b":{"n":2,"m":3}}""".encodeToByteArray(),
+          ".a",
+          ".b",
+          """{"a":{"n":1},"b":{"n":1}}""".encodeToByteArray(),
+        ),
+        Case(
+          "a JSON object where there was none",
+          RcJson,
+          """{"a":{"n":1}}""".encodeToByteArray(),
+          ".a",
+          ".b",
+          """{"a":{"n":1},"b":{"n":1}}""".encodeToByteArray(),
+        ),
+        Case(
+          "a JSON list",
+          RcJson,
+          """{"a":[1,2],"b":[]}""".encodeToByteArray(),
+          ".a",
+          ".b",
+          """{"a":[1,2],"b":[1,2]}""".encodeToByteArray(),
+        ),
+        Case(
+          "a protobuf message",
+          RcProtobuf,
+          protobuf(0x0a, 2, 0x08, 1, 0x12, 2, 0x08, 2),
+          ".#1",
+          ".#2",
+          protobuf(0x0a, 2, 0x08, 1, 0x12, 2, 0x08, 1),
+        ),
+        Case(
+          "an XML element of the same name",
+          RcXml,
+          "<all><a><p>1</p></a><b><p>2</p></b></all>".encodeToByteArray(),
+          ".a.p",
+          ".b.p",
+          "<all><a><p>1</p></a><b><p>1</p></b></all>".encodeToByteArray(),
+        ),
+        Case(
+          "an XML element of another name, which is refused",
+          RcXml,
+          "<all><a>1</a><b>2</b></all>".encodeToByteArray(),
+          ".a",
+          ".b",
+          null,
+        ),
+      )) {
+      test(case.name) {
+        val value = case.format.parse(case.value)
+        val from = value.get(rcDataPath(case.from))!!.encode()
+        val after = value.withPart(RcDataChange.Put(rcDataPath(case.to), from))
+        assertEquals(
+          case.expected?.let { case.format.parse(it).encode().toList() },
+          after?.encode()?.toList(),
+        )
+      }
     }
   }
 }

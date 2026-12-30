@@ -1879,7 +1879,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
   /// Active animation time, shared with the UIKit host so both clocks accumulate identically.
   private var timeline = NativeAnimationTimeline()
 
-  override var isFlipped: Bool { true }
+  nonisolated override var isFlipped: Bool { true }
 
   init(
     snapshot: NativeSwiftDocumentSnapshot,
@@ -1958,17 +1958,18 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
         guard let representation = image.representations.first else { return (resource.id, image) }
         let pixels = (width: representation.pixelsWide, height: representation.pixelsHigh)
         if NativeSwiftBitmapEncoding.isLoadedByHost(resource.encoding) {
-          // The declared size may be a placeholder, so the image is drawn at its own, in pixels as
-          // the reference players measure it. The limits then apply to that size.
+          // The declared size may be a placeholder, so the image is drawn at its own, and the limits
+          // apply to that size.
           var total = 0
           try NativeResourcePolicy.validate(
             id: resource.id, byteCount: bytes.count, width: pixels.width, height: pixels.height,
             runningTotal: &total, limits: .default)
-          image.size = NSSize(width: pixels.width, height: pixels.height)
         } else if pixels != (resource.width, resource.height) {
           throw NativeSwiftCoreError.malformed(
             offset: 0, reason: "Embedded image \(resource.id) dimensions do not match its data")
         }
+        // The size of the file is in points of its resolution; a document counts pixels.
+        image.size = NSSize(width: pixels.width, height: pixels.height)
         return (resource.id, image)
       })
   }
@@ -2129,6 +2130,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
       [weak self] componentID, gesture, sample in
       self?.gesture(gesture, componentID: componentID, sample: sample)
     }
+    component.addSubviewsFromTheTopDown()
     component.layoutContext = layoutContext
     // A StateLayout switching branch rebuilds the whole tree and cross-fades the old one out: the
     // outgoing view is kept frozen on the old branch, so it cannot also be updated in place.
@@ -2679,6 +2681,18 @@ private final class NativeMacSemanticNode {
   }
 }
 
+extension NSView {
+  /// Adds each child, the lowest first, and only then what belongs into it: AppKit works through
+  /// a whole subtree each time it is added to a view.
+  /// - Parameter fill: Adds a child's own views and returns the children to add above them.
+  func addFromTheTopDown<View: NSView>(_ children: [View], fill: (View) -> [View]) {
+    for child in children {
+      addSubview(child)
+      child.addFromTheTopDown(fill(child), fill: fill)
+    }
+  }
+}
+
 /// `NativeLayoutItem` is nonisolated so the shared engine runs in tests without views. This view
 /// only hands itself to the engine from its own main-actor methods, which the `@preconcurrency`
 /// conformance checks at run time — as the UIKit renderer's component view does.
@@ -2742,7 +2756,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private var inputView: NativeMacInputView?
   private let canvas: NativeMacCanvasView?
   private let labels: [NSTextField]
-  private let imageViews: [NSImageView]
+  private let imageViews: [NativeMacImageView]
   /// This component's VoiceOver identity, when the node has semantics of its own. It is not a
   /// view: the document view publishes it, and it reads everything it answers from this view.
   private var semanticElement: NativeMacSemanticElement?
@@ -2759,7 +2773,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// allocation is a separate entry.
   let layoutCache = NativeLayoutSizeCache()
 
-  override var isFlipped: Bool { true }
+  nonisolated override var isFlipped: Bool { true }
 
   /// Takes over the semantic elements of the view it replaces, if there is one, so an element
   /// VoiceOver kept answers for what is displayed.
@@ -2796,7 +2810,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       Self.makeLabel($0, fontNames: fontNames, conformanceFontName: conformanceFontName)
     }
     imageViews = Self.imageItems(for: node, images: images).map {
-      Self.makeImageView($0.image, draw: $0.draw, alpha: $0.alpha)
+      NativeMacImageView(image: $0.image, draw: $0.draw, alpha: $0.alpha)
     }
     super.init(frame: .zero)
     if semanticNode != nil {
@@ -2811,13 +2825,24 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       nativeComponentAccessibilityIdentifier(componentID: node.componentId))
     if let custom = node.custom, NativeSwiftInput.configs.contains(custom.config) {
       let input = NativeMacInputView(componentID: Int(node.componentId), snapshot: custom)
-      inputView = input; addSubview(input)
+      inputView = input
     }
+    installGestureRecognizers()
+  }
+
+  /// Puts the views of a new tree into each other. The creator of the tree calls it once, on the
+  /// top component.
+  func addSubviewsFromTheTopDown() {
+    addFromTheTopDown(addOwnViews()) { $0.addOwnViews() }
+  }
+
+  /// Adds what this component shows itself, and returns the components that stand above it.
+  private func addOwnViews() -> [NativeMacComponentView] {
+    if let inputView { addSubview(inputView) }
     if let canvas { addSubview(canvas) }
     labels.forEach(addSubview)
     imageViews.forEach(addSubview)
-    componentChildren.forEach(addSubview)
-    installGestureRecognizers()
+    return componentChildren
   }
 
   /// Whether `next` can be applied to this view in place rather than by building a new one.
@@ -2838,18 +2863,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       (canvas != nil) == !Self.canvasCommands(for: next).isEmpty,
       labels.count == Self.labelTexts(for: next).count
     else { return false }
-    let currentImages = Self.imageItems(for: node, images: images)
-    let nextImages = Self.imageItems(for: next, images: images)
-    guard imageViews.count == nextImages.count, currentImages.count == nextImages.count else {
-      return false
-    }
-    // A different crop mode may need a different image view class. A change in whether there is
-    // an accessibility label also requires a new view.
-    return zip(currentImages, nextImages).allSatisfy {
-      ($0.draw.contentDescription == nil) == ($1.draw.contentDescription == nil)
-        && ($0.draw.scaleType == NativeSwiftImageScaleType.crop)
-          == ($1.draw.scaleType == NativeSwiftImageScaleType.crop)
-    }
+    return imageViews.count == Self.imageItems(for: next, images: images).count
   }
 
   /// Applies a newer snapshot of the same component to this view and reconciles its children.
@@ -2879,7 +2893,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
         densityScale: layoutContext.layoutUnitScale)
     }
     for (view, item) in zip(imageViews, Self.imageItems(for: next, images: images)) {
-      Self.configure(view, image: item.image, draw: item.draw, alpha: item.alpha)
+      view.update(image: item.image, draw: item.draw, alpha: item.alpha)
     }
     reconcileChildren(
       Self.viewedChildren(of: next, laidOutAs: layoutNode), images: images, fontNames: fontNames,
@@ -2950,6 +2964,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
         replacing: replaced, node: childNode, images: images, fontNames: fontNames,
         conformanceFontName: conformanceFontName, offscreenTargets: offscreenTargets,
         onGesture: onGesture)
+      child.addSubviewsFromTheTopDown()
       child.layoutContext = layoutContext
       next.append(child)
     }
@@ -3547,7 +3562,10 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     inputView?.frame = contentRect
     inputView?.refresh()
     canvas?.frame = bounds
-    imageViews.forEach { $0.frame = bounds }
+    if !imageViews.isEmpty {
+      let box = contentRect
+      imageViews.forEach { $0.place(in: box) }
+    }
     prepareStructuralChildren()
     if isStructural { return }
     if node.kind == .text {
@@ -3686,7 +3704,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       }
       return Self.measuredText(label, text: text, maxWidth: available.width)
     case .image:
-      return imageViews.first?.image?.size ?? .zero
+      return imageViews.first?.image.size ?? .zero
     default:
       return .zero
     }
@@ -3856,40 +3874,6 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     case .tail: return maximumLines > 1 ? .byWordWrapping : .byTruncatingTail
     case .head: return maximumLines > 1 ? .byWordWrapping : .byTruncatingHead
     case .middle: return maximumLines > 1 ? .byWordWrapping : .byTruncatingMiddle
-    }
-  }
-
-  private static func makeImageView(
-    _ image: NSImage, draw: NativeSwiftImageDrawSnapshot, alpha: Float
-  ) -> NSImageView {
-    let view: NSImageView
-    if draw.scaleType == NativeSwiftImageScaleType.crop {
-      view = NativeMacCroppedImageView(frame: .zero)
-      view.layerContentsRedrawPolicy = .duringViewResize
-    } else {
-      view = NSImageView(image: image)
-    }
-    view.imageFrameStyle = .none
-    view.imageAlignment = .alignCenter
-    configure(view, image: image, draw: draw, alpha: alpha)
-    return view
-  }
-
-  /// Everything an image view takes from its draw command, for a new view and an updated one alike.
-  private static func configure(
-    _ view: NSImageView, image: NSImage, draw: NativeSwiftImageDrawSnapshot, alpha: Float
-  ) {
-    if view.image !== image { view.image = image }
-    let scaling: NSImageScaling =
-      draw.scaleType == NativeSwiftImageScaleType.fillBounds
-      ? .scaleAxesIndependently : .scaleProportionallyUpOrDown
-    if view.imageScaling != scaling { view.imageScaling = scaling }
-    let opacity = CGFloat(min(max(alpha, 0), 1))
-    if view.alphaValue != opacity { view.alphaValue = opacity }
-    view.setAccessibilityIdentifier("rc-native-image-\(draw.imageID)")
-    if let label = draw.contentDescription {
-      view.setAccessibilityElement(true)
-      view.setAccessibilityLabel(label)
     }
   }
 }

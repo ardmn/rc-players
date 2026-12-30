@@ -59,6 +59,16 @@
   }
 
   extension NativeTestWire {
+    /// Draws from the time in `variable` on. An impulse draws its own operations in its first
+    /// frame, those of its process in the later ones.
+    func impulse(from variable: Int, _ writeDrawing: () -> Void) {
+      u8(Op.impulseStart).float(HiddenLabelTimes.longerThanAnyTest).int(Self.reference(variable))
+      writeDrawing()
+      u8(Op.impulseProcess)
+      writeDrawing()
+      end(2)
+    }
+
     fileprivate func write(_ item: WrapperItem) {
       switch item {
       case .content(let wrapperID, let modifiers, let items):
@@ -136,8 +146,16 @@
     }
 
     private func fill(_ color: WrapperColor, side: Float) {
+      paint(color)
+      square(side)
+    }
+
+    private func paint(_ color: WrapperColor) {
       let colorPairWords = 2
       u8(Op.paintValues).int(colorPairWords).int(PaintKey.color).int(color.rawValue)
+    }
+
+    private func square(_ side: Float) {
       u8(Op.drawRect).float(0).float(0).float(side).float(side)
     }
 
@@ -216,6 +234,11 @@
       case .draw(let side):
         u8(Op.canvasOperations)
         fill(.gray, side: side)
+        end()
+      case .drawFrom(let variable, let side):
+        u8(Op.canvasOperations)
+        paint(.gray)
+        impulse(from: variable) { square(side) }
         end()
       case .layoutCompute:
         let boundsWords: Float = 6

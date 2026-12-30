@@ -10,6 +10,11 @@ and `rc-extensions/expansion`: nothing in the players or the creation library kn
 only what any vendor's extension can ([`RC_OEM_EXTENSIONS.md`](RC_OEM_EXTENSIONS.md)).
 `rc-structured-data/sample` plays one card over all three formats.
 
+Start with [`StructuredData.kt`](../../samples/features/src/main/kotlin/ee/schimke/composeai/rcsamples/StructuredData.kt),
+a shopping list in one file, and
+[`StreamedData.kt`](../../samples/features/src/main/kotlin/ee/schimke/composeai/rcsamples/StreamedData.kt)
+for data that a server changes.
+
 | A new order from the host | The host adds, renames and keeps items | Three taps in the document |
 | --- | --- | --- |
 | ![Two items](../../renders/structured-data/json-1-order.png) | ![Three items](../../renders/structured-data/json-2-update.png) | ![Quantity 4, and bread packed](../../renders/structured-data/json-3-write-back.png) |
@@ -44,6 +49,20 @@ RemoteForEach(order[Order::items], key = Item::sku) { item ->
 `Order` is the app's own Moshi class. No `Order` exists while this is recorded: `order[…]` is a path
 that knows its type, and `.value` is an ordinary `RemoteString`, `RemoteInt`, `RemoteFloat` or
 `RemoteBoolean` that every existing API and expression takes.
+
+A part can have a name of its own, so that content reads as it would over the class itself:
+
+```kotlin
+val RemoteData<Item>.title by Item::title
+val RemoteData<Item>.quantity by Item::quantity
+
+RemoteText(item.title) // item[Item::title].value
+```
+
+A string, a number or a boolean is then its value, and an object or a list is still a part, whose own
+fields can be named too: `order.customer.name`. Two classes that have a property of one name need
+their names in two files, or a `@get:JvmName`, as both are `getName(RemoteData)` on the JVM. A `var`
+can be assigned in an action that makes changes ([optimistic updates](RC_REACTIVE_DATA.md)).
 
 A state the loop's content makes, `remember { MutableRemoteBoolean(false) }`, is one for each row,
 such as whether it is open. One made outside the loop is shared by all of them, such as which is
@@ -91,6 +110,12 @@ source or change one's initial value. A value the host gave wins over an initial
 document wrote to an initial value lasts until a version changes that value.
 `card.update` also takes an `RcDataNode`, so a host whose data is not bytes can supply its own.
 
+### What a document reads
+
+`document.rcDataUse()` lists what a document may do with the data, whatever it is given: the parts it
+reads and as what types, the lists it repeats, what it writes, and the actions it calls and with what. A
+row is any row, so a part is `agenda.talks[].title`. A build checks a document against a schema with it.
+
 ## Data that changes over a stream
 
 `RcDataFeeds` is the creator's half, for `rcDocumentHost`:
@@ -111,6 +136,9 @@ or an element, `Move` or `Remove` an element. A player that reads the extension 
 and then each change alone. Any other gets the document flattened, by `RcDataFlattener`: the rows
 written out, and each value a constant. A text over 16,384 characters, the most a player puts together,
 is cut there.
+
+A source that only gives whole results finds the changes with `rcJsonChanges`, in `:rc-reactive-data`
+([RC_REACTIVE_DATA.md](RC_REACTIVE_DATA.md)).
 
 **The same update can come another way**, such as a push message: `change` returns it,
 `RcDataUpdate.encode()` is its bytes, and the app hands it to `RcDataSources.apply`. An update says
@@ -257,8 +285,6 @@ it would break a published API for no new ability: the OEM format needed one sma
 
 - The Swift, TypeScript and Rust players, which have no hooks for a vendor's operations yet. The
   generator makes the codecs.
-- Working out the changes from two whole values. A source that only gives whole results needs that
-  before it can feed `RcDataFeeds`.
 - Native Linux targets for the creator's half.
 - Adding, removing and moving list elements from the document. A host action does it today.
 - Filtering and sorting a list. The host sends the list it wants shown.

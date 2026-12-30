@@ -1,0 +1,132 @@
+public abstract interface class ee/schimke/composeai/rcmedia/compose/RcMediaCustomValue {
+}
+
+public final class ee/schimke/composeai/rcmedia/compose/RcMediaCustomValue$Boolean : ee/schimke/composeai/rcmedia/compose/RcMediaCustomValue {
+	public static final field $stable I
+	public fun <init> (Z)V
+	public final fun component1 ()Z
+	public final fun copy (Z)Lee/schimke/composeai/rcmedia/compose/RcMediaCustomValue$Boolean;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rcmedia/compose/RcMediaCustomValue$Boolean;ZILjava/lang/Object;)Lee/schimke/composeai/rcmedia/compose/RcMediaCustomValue$Boolean;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValue ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rcmedia/compose/RcMediaCustomValue$Float : ee/schimke/composeai/rcmedia/compose/RcMediaCustomValue {
+	public static final field $stable I
+	public fun <init> (F)V
+	public final fun component1 ()F
+	public final fun copy (F)Lee/schimke/composeai/rcmedia/compose/RcMediaCustomValue$Float;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rcmedia/compose/RcMediaCustomValue$Float;FILjava/lang/Object;)Lee/schimke/composeai/rcmedia/compose/RcMediaCustomValue$Float;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValue ()F
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rcmedia/compose/RcMediaCustomValue$Integer : ee/schimke/composeai/rcmedia/compose/RcMediaCustomValue {
+	public static final field $stable I
+	public fun <init> (I)V
+	public final fun component1 ()I
+	public final fun copy (I)Lee/schimke/composeai/rcmedia/compose/RcMediaCustomValue$Integer;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rcmedia/compose/RcMediaCustomValue$Integer;IILjava/lang/Object;)Lee/schimke/composeai/rcmedia/compose/RcMediaCustomValue$Integer;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValue ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rcmedia/compose/RcMediaCustomValue$Text : ee/schimke/composeai/rcmedia/compose/RcMediaCustomValue {
+	public static final field $stable I
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lee/schimke/composeai/rcmedia/compose/RcMediaCustomValue$Text;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rcmedia/compose/RcMediaCustomValue$Text;Ljava/lang/String;ILjava/lang/Object;)Lee/schimke/composeai/rcmedia/compose/RcMediaCustomValue$Text;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rcmedia/compose/RcMediaExtension : ee/schimke/composeai/rcplayer/compose/RcPlayerExtension {
+	public static final field $stable I
+	public fun <init> (Lee/schimke/composeai/rcmedia/compose/RcMediaPlayers;)V
+	public fun connect (Lkotlin/jvm/functions/Function1;)Lee/schimke/composeai/rcplayer/compose/RcExtensionConnection;
+	public fun createRewriter (Lee/schimke/composeai/rcplayer/protocol/RcWireExtensions;)Lee/schimke/composeai/rcplayer/runtime/RcDocumentRewriter;
+	public fun createSession (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Lee/schimke/composeai/rcplayer/runtime/RcPlayerState;)Lee/schimke/composeai/rcplayer/compose/RcExtensionSession;
+	public fun getWire ()Lee/schimke/composeai/rcplayer/protocol/RcWireExtension;
+}
+
+public abstract interface class ee/schimke/composeai/rcmedia/compose/RcMediaOutput {
+	public abstract fun show (Landroidx/compose/ui/graphics/ImageBitmap;)V
+	public abstract fun update (Lee/schimke/composeai/rcmedia/compose/RcMediaPlayback;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;)V
+	public static synthetic fun update$default (Lee/schimke/composeai/rcmedia/compose/RcMediaOutput;Lee/schimke/composeai/rcmedia/compose/RcMediaPlayback;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
+}
+
+public final class ee/schimke/composeai/rcmedia/compose/RcMediaOutput$DefaultImpls {
+	public static synthetic fun update$default (Lee/schimke/composeai/rcmedia/compose/RcMediaOutput;Lee/schimke/composeai/rcmedia/compose/RcMediaPlayback;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
+}
+
+public final class ee/schimke/composeai/rcmedia/compose/RcMediaPlayback {
+	public static final field $stable I
+	public synthetic fun <init> (Lee/schimke/composeai/rcmedia/RcMediaPlaybackState;ZLjava/util/Set;JLkotlin/time/Duration;JJJFFZLee/schimke/composeai/rcmedia/RcMediaRepeatMode;Ljava/lang/String;Ljava/lang/String;ZLjava/util/Set;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lee/schimke/composeai/rcmedia/RcMediaPlaybackState;ZLjava/util/Set;JLkotlin/time/Duration;JJJFFZLee/schimke/composeai/rcmedia/RcMediaRepeatMode;Ljava/lang/String;Ljava/lang/String;ZLjava/util/Set;Ljava/util/Map;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lee/schimke/composeai/rcmedia/RcMediaPlaybackState;
+	public final fun component10 ()F
+	public final fun component11 ()Z
+	public final fun component12 ()Lee/schimke/composeai/rcmedia/RcMediaRepeatMode;
+	public final fun component13 ()Ljava/lang/String;
+	public final fun component14 ()Ljava/lang/String;
+	public final fun component15 ()Z
+	public final fun component16 ()Ljava/util/Set;
+	public final fun component17 ()Ljava/util/Map;
+	public final fun component2 ()Z
+	public final fun component3 ()Ljava/util/Set;
+	public final fun component4-UwyO8pc ()J
+	public final fun component5-FghU774 ()Lkotlin/time/Duration;
+	public final fun component6-UwyO8pc ()J
+	public final fun component7-UwyO8pc ()J
+	public final fun component8-UwyO8pc ()J
+	public final fun component9 ()F
+	public final fun copy-lLmHroM (Lee/schimke/composeai/rcmedia/RcMediaPlaybackState;ZLjava/util/Set;JLkotlin/time/Duration;JJJFFZLee/schimke/composeai/rcmedia/RcMediaRepeatMode;Ljava/lang/String;Ljava/lang/String;ZLjava/util/Set;Ljava/util/Map;)Lee/schimke/composeai/rcmedia/compose/RcMediaPlayback;
+	public static synthetic fun copy-lLmHroM$default (Lee/schimke/composeai/rcmedia/compose/RcMediaPlayback;Lee/schimke/composeai/rcmedia/RcMediaPlaybackState;ZLjava/util/Set;JLkotlin/time/Duration;JJJFFZLee/schimke/composeai/rcmedia/RcMediaRepeatMode;Ljava/lang/String;Ljava/lang/String;ZLjava/util/Set;Ljava/util/Map;ILjava/lang/Object;)Lee/schimke/composeai/rcmedia/compose/RcMediaPlayback;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getArtist ()Ljava/lang/String;
+	public final fun getAvailableCommands ()Ljava/util/Set;
+	public final fun getBufferedPosition-UwyO8pc ()J
+	public final fun getCustomCommands ()Ljava/util/Set;
+	public final fun getCustomState ()Ljava/util/Map;
+	public final fun getDuration-FghU774 ()Lkotlin/time/Duration;
+	public final fun getHasFailed ()Z
+	public final fun getPlayWhenReady ()Z
+	public final fun getPlaybackState ()Lee/schimke/composeai/rcmedia/RcMediaPlaybackState;
+	public final fun getPosition-UwyO8pc ()J
+	public final fun getRepeatMode ()Lee/schimke/composeai/rcmedia/RcMediaRepeatMode;
+	public final fun getSeekBackIncrement-UwyO8pc ()J
+	public final fun getSeekForwardIncrement-UwyO8pc ()J
+	public final fun getShuffleModeEnabled ()Z
+	public final fun getSpeed ()F
+	public final fun getTitle ()Ljava/lang/String;
+	public final fun getVolume ()F
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rcmedia/compose/RcMediaPlayers {
+	public static final field $stable I
+	public synthetic fun <init> (Lkotlinx/coroutines/CoroutineScope;JJJJLkotlin/time/TimeSource$WithComparableMarks;Lee/schimke/composeai/rcmedia/compose/RcMediaProvider;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lkotlinx/coroutines/CoroutineScope;JJJJLkotlin/time/TimeSource$WithComparableMarks;Lee/schimke/composeai/rcmedia/compose/RcMediaProvider;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun status (Ljava/lang/String;)Lee/schimke/composeai/rcmedia/RcMediaStatus;
+}
+
+public abstract interface class ee/schimke/composeai/rcmedia/compose/RcMediaProvider {
+	public abstract fun play (Ljava/lang/String;Lee/schimke/composeai/rcmedia/compose/RcMediaOutput;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class ee/schimke/composeai/rcmedia/compose/RcMediaUnavailableException : java/lang/Exception {
+	public static final field $stable I
+	public fun <init> (Ljava/lang/String;Ljava/lang/Throwable;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+}
+

@@ -6,7 +6,9 @@ There is nothing to install or start. The design is
 [`RC_REACTIVE_DATA.md`](../../docs/design/RC_REACTIVE_DATA.md).
 
 - `Session.kt`: the table's row, and the document that shows the rows.
-- `RoomSessions.kt`: the queries, and what follows them for the document.
+- `RoomSessions.kt`: the queries, and what follows them for the document. Each vote is also a row of
+  the `Vote` table, whose number says when the list has it, and which keeps one that is sent again from
+  counting twice. An app would delete old ones, but not the last.
 
 ```sh
 ./gradlew :rc-reactive-data-sample:test

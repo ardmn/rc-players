@@ -1,0 +1,46 @@
+// Klib ABI Dump
+// Targets: [iosArm64, iosSimulatorArm64, linuxArm64, linuxX64, macosArm64, wasmJs]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <ee.schimke.composeai:rc-part-visibility>
+open annotation class ee.schimke.composeai.rcvisibility/ExperimentalRcPartVisibility : kotlin/Annotation { // ee.schimke.composeai.rcvisibility/ExperimentalRcPartVisibility|null[0]
+    constructor <init>() // ee.schimke.composeai.rcvisibility/ExperimentalRcPartVisibility.<init>|<init>(){}[0]
+}
+
+final class ee.schimke.composeai.rcvisibility/RcReportVisibility : ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation { // ee.schimke.composeai.rcvisibility/RcReportVisibility|null[0]
+    constructor <init>(kotlin/String, kotlin/Int?, kotlin/Float, kotlin/Int) // ee.schimke.composeai.rcvisibility/RcReportVisibility.<init>|<init>(kotlin.String;kotlin.Int?;kotlin.Float;kotlin.Int){}[0]
+
+    final val afterMillis // ee.schimke.composeai.rcvisibility/RcReportVisibility.afterMillis|{}afterMillis[0]
+        final fun <get-afterMillis>(): kotlin/Int // ee.schimke.composeai.rcvisibility/RcReportVisibility.afterMillis.<get-afterMillis>|<get-afterMillis>(){}[0]
+    final val codec // ee.schimke.composeai.rcvisibility/RcReportVisibility.codec|{}codec[0]
+        final fun <get-codec>(): ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<ee.schimke.composeai.rcvisibility/RcReportVisibility> // ee.schimke.composeai.rcvisibility/RcReportVisibility.codec.<get-codec>|<get-codec>(){}[0]
+    final val extensionId // ee.schimke.composeai.rcvisibility/RcReportVisibility.extensionId|{}extensionId[0]
+        final fun <get-extensionId>(): kotlin/String // ee.schimke.composeai.rcvisibility/RcReportVisibility.extensionId.<get-extensionId>|<get-extensionId>(){}[0]
+    final val name // ee.schimke.composeai.rcvisibility/RcReportVisibility.name|{}name[0]
+        final fun <get-name>(): kotlin/String // ee.schimke.composeai.rcvisibility/RcReportVisibility.name.<get-name>|<get-name>(){}[0]
+    final val opcode // ee.schimke.composeai.rcvisibility/RcReportVisibility.opcode|{}opcode[0]
+        final fun <get-opcode>(): kotlin/Int // ee.schimke.composeai.rcvisibility/RcReportVisibility.opcode.<get-opcode>|<get-opcode>(){}[0]
+    final val share // ee.schimke.composeai.rcvisibility/RcReportVisibility.share|{}share[0]
+        final fun <get-share>(): kotlin/Float // ee.schimke.composeai.rcvisibility/RcReportVisibility.share.<get-share>|<get-share>(){}[0]
+    final val valueId // ee.schimke.composeai.rcvisibility/RcReportVisibility.valueId|{}valueId[0]
+        final fun <get-valueId>(): kotlin/Int? // ee.schimke.composeai.rcvisibility/RcReportVisibility.valueId.<get-valueId>|<get-valueId>(){}[0]
+
+    final fun component1(): kotlin/String // ee.schimke.composeai.rcvisibility/RcReportVisibility.component1|component1(){}[0]
+    final fun component2(): kotlin/Int? // ee.schimke.composeai.rcvisibility/RcReportVisibility.component2|component2(){}[0]
+    final fun component3(): kotlin/Float // ee.schimke.composeai.rcvisibility/RcReportVisibility.component3|component3(){}[0]
+    final fun component4(): kotlin/Int // ee.schimke.composeai.rcvisibility/RcReportVisibility.component4|component4(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/Int? = ..., kotlin/Float = ..., kotlin/Int = ...): ee.schimke.composeai.rcvisibility/RcReportVisibility // ee.schimke.composeai.rcvisibility/RcReportVisibility.copy|copy(kotlin.String;kotlin.Int?;kotlin.Float;kotlin.Int){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcvisibility/RcReportVisibility.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcvisibility/RcReportVisibility.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rcvisibility/RcReportVisibility.toString|toString(){}[0]
+}
+
+final object ee.schimke.composeai.rcvisibility/RcPartVisibilityExtension : ee.schimke.composeai.rcplayer.protocol/RcWireExtension { // ee.schimke.composeai.rcvisibility/RcPartVisibilityExtension|null[0]
+    final val codecs // ee.schimke.composeai.rcvisibility/RcPartVisibilityExtension.codecs|{}codecs[0]
+        final fun <get-codecs>(): kotlin.collections/List<ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<out ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation>> // ee.schimke.composeai.rcvisibility/RcPartVisibilityExtension.codecs.<get-codecs>|<get-codecs>(){}[0]
+    final val id // ee.schimke.composeai.rcvisibility/RcPartVisibilityExtension.id|{}id[0]
+        final fun <get-id>(): kotlin/String // ee.schimke.composeai.rcvisibility/RcPartVisibilityExtension.id.<get-id>|<get-id>(){}[0]
+}

@@ -28,6 +28,7 @@ import ee.schimke.composeai.rcplayer.editstream.RcStreamMessage
 import ee.schimke.composeai.rcplayer.editstream.RcStreamOptions
 import ee.schimke.composeai.rcplayer.editstream.RcStreamReceiver
 import ee.schimke.composeai.rcplayer.protocol.RcWireExtensions
+import ee.schimke.composeai.rcreactive.RcReactiveData
 import ee.schimke.composeai.rcreactive.compose.RcReactivePlayer
 import ee.schimke.composeai.rcreactive.creation.RcReactiveFeeds
 import java.util.Collections
@@ -49,7 +50,7 @@ internal fun CoroutineScope.sessionHost(
 ): RcDocumentHost =
   rcDocumentHost(
     RemoteCreationDisplayInfo(360, 260, 160),
-    options = RcStreamOptions(extensions = RcWireExtensions(RcStructuredData)),
+    options = RcStreamOptions(extensions = RcWireExtensions(RcStructuredData, RcReactiveData)),
     profile = RcPlatformProfiles.ANDROIDX.withVendorExtensions(),
     // The players' scenes send them, on their own thread.
     applyNotifications = false,
@@ -61,11 +62,11 @@ internal fun CoroutineScope.sessionHost(
 /** One player, which can lose its connection and get another. */
 internal class Player(
   private val host: RcDocumentHost,
-  private val reads: Boolean = true,
+  reads: Boolean = true,
   val live: RcReactivePlayer = RcReactivePlayer(expect = ::expectVote),
+  val extensions: RcPlayerExtensions =
+    if (reads) RcPlayerExtensions(*live.extensions.toTypedArray()) else RcPlayerExtensions.None,
 ) {
-  val extensions =
-    if (reads) RcPlayerExtensions(*live.extensions.toTypedArray()) else RcPlayerExtensions.None
   /** Kept, so the document stays while there is no connection. */
   val receiver = RcStreamReceiver(extensions.wire)
   val down: MutableList<RcStreamMessage.Downstream> = Collections.synchronizedList(ArrayList())

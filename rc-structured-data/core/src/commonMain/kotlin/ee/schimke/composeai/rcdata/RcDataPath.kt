@@ -45,7 +45,7 @@ public enum class RcDataNumberEncoding(internal val wire: Int) {
 
 /** What a document reads a part as. */
 @ExperimentalRcStructuredData
-public enum class RcDataType(internal val wire: Int) {
+public enum class RcDataType(public val wire: Int) {
   Text(0),
   Integer(1),
   Float(2),

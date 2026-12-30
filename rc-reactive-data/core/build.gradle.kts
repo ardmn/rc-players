@@ -24,6 +24,7 @@ kotlin {
   sourceSets {
     commonMain.dependencies {
       api(project(":rc-structured-data"))
+      api(libs.kotlinx.serialization.json)
     }
     commonTest.dependencies { implementation(kotlin("test")) }
   }
