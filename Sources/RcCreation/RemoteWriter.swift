@@ -101,15 +101,15 @@ package final class RemoteWriter {
     var automaticGap: Float?
     /// Whether it or a component around it has such a gap, so that its children's edges matter.
     var isInAutomaticRow = false
+    /// Whether it is the box of an aligned frame. The view in it then reports its own sides, and the
+    /// outermost box applies every modifier to them, as on a view without boxes.
+    var isAlignedFrame = false
     /// The gap, in pixels, that a row writes as padding.
     var rowGap: Float = 0
     /// How many children it has written, without the gap boxes of an automatic row.
     var children = 0
     /// The edges of the children written so far.
     var childEdges: [RemoteSpacingEdges] = []
-    /// Whether it is the box of an aligned frame. The view in it then reports its own sides, and the
-    /// outermost box applies every modifier to them, as on a view without boxes.
-    var isAlignedFrame = false
     /// How many of the outermost waiting modifiers belong to the button whose label is written.
     var buttonModifiers = 0
   }
@@ -660,7 +660,7 @@ package final class RemoteWriter {
     parents.append(
       OpenComponent(
         kind: kind, automaticGap: automaticGap, isInAutomaticRow: isInAutomaticRow,
-        rowGap: try pixels(rowGap), isAlignedFrame: isAlignedFrame))
+        isAlignedFrame: isAlignedFrame, rowGap: try pixels(rowGap)))
   }
 
   /// Puts a box around the stack written last, which centres it in its frame as one block. The box
