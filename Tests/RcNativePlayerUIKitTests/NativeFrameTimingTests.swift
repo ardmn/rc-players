@@ -89,7 +89,7 @@ import Testing
     timeline.reset(at: Self.startedAt, active: true)
 
     let clockReadings = [Self.quarterSecondIn, Self.leftAt, Self.fiveSecondsAfterLeaving]
-    let times = clockReadings.map { timeline.documentTime(at: $0, isShown: true) }
+    let times = clockReadings.map { timeline.inputTime(at: $0, isShown: true) }
 
     let quarterSecond = 0.25
     #expect(times == [quarterSecond, 1, 6])
@@ -100,7 +100,7 @@ import Testing
     timeline.reset(at: Self.startedAt, active: true)
 
     let clockReadings = [Self.leftAt, Self.halfSecondIn]
-    let times = clockReadings.map { timeline.documentTime(at: $0, isShown: true) }
+    let times = clockReadings.map { timeline.inputTime(at: $0, isShown: true) }
 
     #expect(times == [1, 1])
   }
@@ -111,7 +111,7 @@ import Testing
     let clockReadings = [
       Self.fiveSecondsAfterLeaving, Self.nineSecondsAfterLeaving,
     ]
-    let times = clockReadings.map { timeline.documentTime(at: $0, isShown: false) }
+    let times = clockReadings.map { timeline.inputTime(at: $0, isShown: false) }
 
     #expect(times == [1, 1])
   }
@@ -119,23 +119,21 @@ import Testing
   /// Reading the time during an absence does not start the timeline.
   @Test func nothingOfAnAbsenceIsCountedAfterItsTimeWasRead() {
     var timeline = Self.timelineLeftAfterASecond()
-    _ = timeline.documentTime(at: 1006, isShown: false)
+    _ = timeline.inputTime(at: 1006, isShown: false)
 
     timeline.resume(at: 1010)
 
     #expect(timeline.elapsed == 1)
-    #expect(timeline.documentTime(at: 1011, isShown: true) == 2)
+    #expect(timeline.inputTime(at: 1011, isShown: true) == 2)
   }
 
-  /// A paused timeline that is shown moves only for what needs its time, as `sampleFunctional`.
-  @Test func theTimeOfAShownDocumentRunsOnAPausedTimeline() {
+  /// A paused timeline is one of Reduce Motion: an input moves no motion there.
+  @Test func theTimeOfAnInputStandsOnAPausedTimeline() {
     var timeline = Self.timelineLeftAfterASecond()
 
     let clockReadings = [Self.quarterAfterLeaving, Self.threeQuartersAfterLeaving]
-    let times = clockReadings.map { timeline.documentTime(at: $0, isShown: true) }
+    let times = clockReadings.map { timeline.inputTime(at: $0, isShown: true) }
 
-    let oneAndAQuarter = 1.25
-    let oneAndThreeQuarters = 1.75
-    #expect(times == [oneAndAQuarter, oneAndThreeQuarters])
+    #expect(times == [1, 1])
   }
 }

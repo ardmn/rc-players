@@ -17,7 +17,16 @@ struct InputTimeReadoutDocument {
     case clock
     /// A number only a host writes, to have the document resolved at a time.
     case probe
+    /// Seconds from the document's load to `instantMillis`; 0 without a wall clock.
+    case secondsFromLoad
   }
+
+  /// The wall clock at the document's load, and the instant it counts to.
+  static let loadMillis: Int64 = 1_700_000_000_000
+  static let secondsToInstant: Double = 10
+  private static let instantMillis = loadMillis + Int64(secondsToInstant * 1000)
+  private static let instantID = 75
+  private static let secondsFromLoadID = 76
 
   static let targetName = InputAnimationDocument.targetName
   static let probeName = "probe"
@@ -48,6 +57,7 @@ struct InputTimeReadoutDocument {
     wire.named(Self.probeID, NativeTestWire.NamedType.float, Self.probeName)
     wire.u8(Op.dataFloat).int(Self.stepsID).float(0)
     Self.writeNextStep(in: wire)
+    Self.writeSecondsFromLoad(in: wire)
     if bindsSize {
       wire.u8(Op.componentValue).int(NativeTestWire.ComponentValueType.width)
         .int(Self.sizedBoxID).int(Self.sizedBoxWidthID)
@@ -67,6 +77,15 @@ struct InputTimeReadoutDocument {
     encoded = wire.data
   }
 
+  private static func writeSecondsFromLoad(in wire: NativeTestWire) {
+    let (highHalf, noArguments) = (32, 0)
+    wire.u8(Op.dataLong).int(instantID).int(Int(instantMillis >> highHalf))
+      .int(Int(Int32(truncatingIfNeeded: instantMillis)))
+    wire.u8(Op.dataFloat).int(secondsFromLoadID).float(0)
+    wire.u8(Op.attributeTime).int(secondsFromLoadID).int(instantID)
+      .u16(NativeSwiftTimeAttributeType.fromLoadSeconds).u16(noArguments)
+  }
+
   /// One more than the steps so far.
   private static func writeNextStep(in wire: NativeTestWire) {
     let expressionWords = [
@@ -83,6 +102,7 @@ struct InputTimeReadoutDocument {
     case .steps: stepsID
     case .clock: NativeSwiftSystemVariables.animationTime
     case .probe: probeID
+    case .secondsFromLoad: secondsFromLoadID
     }
   }
 }

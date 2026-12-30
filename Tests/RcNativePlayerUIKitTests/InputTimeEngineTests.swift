@@ -48,13 +48,14 @@ import Testing
   }
 
   private func engine(
-    _ animation: Animation, playsHaptics: Bool = false, bindsSize: Bool = false
+    _ animation: Animation, playsHaptics: Bool = false, bindsSize: Bool = false,
+    wallClock: NativeSwiftWallClock? = nil
   ) async throws -> NativePlayerEngine {
     let encodedDocument = InputTimeReadoutDocument(
       animation, playsHaptics: playsHaptics, bindsSize: bindsSize
     ).encoded
     return try await NativePlayerEngine.open(
-      data: encodedDocument, maximumDocumentBytes: encodedDocument.count
+      data: encodedDocument, maximumDocumentBytes: encodedDocument.count, wallClock: wallClock
     ).0
   }
 
@@ -141,6 +142,87 @@ import Testing
 
     withKnownIssue("a tween retargeted before its next frame starts from its previous target") {
       #expect(shown == [start, start])
+    }
+  }
+
+  // MARK: The wall clock of an input
+
+  /// The wall clock `seconds` after the document's load.
+  private func wallClock(after seconds: TimeInterval) -> NativeSwiftWallClock {
+    NativeSwiftWallClock(
+      epochMillis: InputTimeReadoutDocument.loadMillis + Int64((seconds * 1000).rounded()))
+  }
+
+  /// The instant is fixed, so it stays as far from the load (`TimeAttribute.java:314`).
+  @Test(arguments: [0.016, 5])
+  func anInputReadsBothClocksOfOneInstant(pauseSeconds: TimeInterval) async throws {
+    let engine = try await engine(.tween, wallClock: wallClock(after: 0))
+
+    let update = try await engine.apply(
+      probe(1), at: pauseSeconds, wallClock: wallClock(after: pauseSeconds))
+
+    let shown = try #require(update.frame).snapshot.shown(.secondsFromLoad)
+    #expect(shown == InputTimeReadoutDocument.secondsToInstant)
+  }
+
+  @Test func aScrollLayoutKeepsTheWallClockOfTheLastFrame() async throws {
+    let engine = try await engine(.tween, wallClock: wallClock(after: 0))
+    let layout = NativeScrollLayoutHandOff(measurements: [:], isShown: false)
+
+    let update = try await engine.apply(
+      .scrollLayout(layout), at: 0, wallClock: wallClock(after: 5))
+
+    let shown = try #require(update.frame).snapshot.shown(.secondsFromLoad)
+    #expect(shown == InputTimeReadoutDocument.secondsToInstant)
+  }
+
+  // MARK: Reduce Motion
+
+  /// A player that opened under Reduce Motion, as its timeline is.
+  private func pausedTimeline(at now: TimeInterval) -> NativeAnimationTimeline {
+    var timeline = NativeAnimationTimeline()
+    timeline.reset(at: now, active: false)
+    return timeline
+  }
+
+  @Test func writesUnderReduceMotionMoveNoClock() async throws {
+    let openedAt: TimeInterval = 1000
+    let engine = try await engine(.tween)
+    var timeline = pausedTimeline(at: openedAt)
+    var clocks: Set<Double> = []
+    var marqueeClocks: Set<TimeInterval> = []
+
+    for write in 1...60 {
+      let now = openedAt + 3 + Double(write) * Self.frameSeconds
+      let seconds = timeline.inputTime(at: now, isShown: true)
+      let shown = try await snapshot(of: engine, after: probe(write), at: seconds)
+      clocks.insert(try #require(shown.shown(.clock)))
+      marqueeClocks.insert(shown.marqueeElapsedSeconds)
+    }
+
+    #expect(clocks.count == 1)
+    #expect(marqueeClocks.count == 1)
+  }
+
+  @Test func aHostsFramesAfterALateWriteUnderReduceMotionPlayTheTween() async throws {
+    let openedAt: TimeInterval = 1000
+    let (writtenAfter, firstFrameSeconds): (TimeInterval, TimeInterval) = (5, 1)
+    let engine = try await engine(.tween)
+    var timeline = pausedTimeline(at: openedAt)
+    let opening = timeline.advance(to: firstFrameSeconds, at: openedAt)
+    _ = try await engine.frame(at: opening, wallClock: nil)
+    let written = timeline.inputTime(at: openedAt + writtenAfter, isShown: true)
+    _ = try await engine.apply(writeTarget(InputAnimationDocument.target), at: written)
+
+    for tenth in 1...10 {
+      let elapsed = Double(tenth) / 10
+      let seconds = timeline.advance(
+        to: firstFrameSeconds + elapsed, at: openedAt + writtenAfter + elapsed)
+      let frame = try await engine.frame(at: seconds, wallClock: nil)
+
+      let animated = try #require(frame.snapshot.shown(.animated))
+      let expected = InputAnimationDocument.value(of: .tween, after: elapsed)
+      #expect(abs(animated - expected) <= Self.tolerance, "\(animated), not \(expected)")
     }
   }
 

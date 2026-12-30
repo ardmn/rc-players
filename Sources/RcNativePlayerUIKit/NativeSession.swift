@@ -147,8 +147,8 @@
     /// The whole-document resolves and session copies this engine's frames cost, its own and its
     /// frames' refinements. Internal: tests and measurements read it.
     nonisolated let workCount: NativeSessionWorkCount
-    /// The host's wall clock, as of the last frame. Input updates re-resolve the document, and a
-    /// geometry that reads a calendar field has to resolve against the same instant a frame did.
+    /// The host's wall clock, as of the last frame or input: an input updates it with its time, so
+    /// that a calendar field and the document's time are of one instant.
     private var wallClock: NativeSwiftWallClock?
 
     private init(
@@ -286,7 +286,13 @@
     }
 
     /// Apply one host input at document time `time` and resolve the resulting frame.
-    func apply(_ input: Input, at time: TimeInterval) throws -> Update {
+    ///
+    /// - Parameter wallClock: the host's absolute time at `time`; nil keeps the last one.
+    func apply(
+      _ input: Input, at time: TimeInterval, wallClock: NativeSwiftWallClock? = nil
+    ) throws -> Update {
+      // A scroll layout is of the last frame, so it keeps that frame's wall clock.
+      if let wallClock, !input.isScrollLayout { self.wallClock = wallClock }
       switch input {
       case .setNamed(let name, let namedValue):
         if case .float = namedValue {

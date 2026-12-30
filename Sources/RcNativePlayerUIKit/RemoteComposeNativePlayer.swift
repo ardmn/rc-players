@@ -1453,9 +1453,15 @@
       let result: Result<NativePlayerEngine.Update, any Error>
       do {
         // A scroll layout belongs to the last frame; every other input happens now.
+        let isShown = isSceneActive && window != nil
         let time =
-          pending.input.isScrollLayout ? animationTimeline.elapsed : sampleDocumentTime()
-        result = .success(try await presentation.engine.apply(pending.input, at: time))
+          pending.input.isScrollLayout
+          ? animationTimeline.elapsed
+          : animationTimeline.inputTime(at: clock.now(), isShown: isShown)
+        // The wall clock goes with the time: where the document's time stands, so does it.
+        let wallClock = isShown && animationTimeline.isRunning ? clock.wallClock() : nil
+        result = .success(
+          try await presentation.engine.apply(pending.input, at: time, wallClock: wallClock))
       } catch {
         result = .failure(error)
       }
@@ -1908,12 +1914,14 @@
         return
       }
       scheduledFramePending = false
-      renderFrame(at: sampleDocumentTime())
-    }
-
-    /// The document's time now, for the frame or the input that is about to be resolved.
-    private func sampleDocumentTime() -> TimeInterval {
-      animationTimeline.documentTime(at: clock.now(), isShown: isSceneActive && window != nil)
+      let now = clock.now()
+      let time: TimeInterval
+      if UIAccessibility.isReduceMotionEnabled {
+        time = animationTimeline.sampleFunctional(at: now)
+      } else {
+        time = animationTimeline.sample(at: now)
+      }
+      renderFrame(at: time)
     }
 
     // MARK: - Lifecycle
