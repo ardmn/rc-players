@@ -70,6 +70,7 @@ package protocol NearestTheme: AnyObject, Sendable {
   var label: RemoteColor { get }
   var accent: RemoteColor { get }
   var iconSize: RemoteFloat { get }
+  var stackSpacing: RemoteFloat { get }
 
   /// The same theme on other base values.
   func replacingBase(_ base: RemoteBaseTheme) -> any NearestTheme
@@ -84,6 +85,7 @@ private final class NearestBaseTheme: NearestTheme {
   var label: RemoteColor { base.label }
   var accent: RemoteColor { base.accent }
   var iconSize: RemoteFloat { base.iconSize }
+  var stackSpacing: RemoteFloat { base.stackSpacing }
 
   func replacingBase(_ base: RemoteBaseTheme) -> any NearestTheme { NearestBaseTheme(base) }
 }
@@ -98,5 +100,10 @@ extension RemoteEnvironmentValues {
   /// `baseTheme.iconSize` without a copy of the other values.
   package var nearestIconSize: RemoteFloat {
     nearestTheme?.iconSize ?? RemoteBaseTheme.iOS18.iconSize
+  }
+
+  /// `baseTheme.stackSpacing` without a copy of the other values.
+  var nearestStackSpacing: RemoteFloat {
+    nearestTheme?.stackSpacing ?? RemoteBaseTheme.iOS18.stackSpacing
   }
 }

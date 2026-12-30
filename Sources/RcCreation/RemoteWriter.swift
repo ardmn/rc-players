@@ -990,7 +990,7 @@ package final class RemoteWriter {
 
   /// The theme's `stackSpacing`, refused where it is a number that no gap can have.
   func stackSpacing() throws(RemoteEncodingError) -> RemoteFloat {
-    let spacing = environment.baseTheme.stackSpacing
+    let spacing = environment.nearestStackSpacing
     if let points = spacing.constant, points < 0 || !points.isFinite {
       throw .invalidStackSpacing(Double(points))
     }
