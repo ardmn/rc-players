@@ -134,12 +134,15 @@
       let events: [RemoteComposeNativePlayerEvent]
       /// The document time `frame` was resolved at.
       let timeSeconds: TimeInterval
-      var beforeNamedFloat: NativeSwiftNamedFloatCheckpoint?
+      /// The state before a write of a named float, which a refusal puts back.
+      var beforeNamedFloat: NativeSwiftDocumentSession?
     }
 
     /// The open document's state. Read through `changingSession()` by anything that may change
     /// it, so the latest frame's copy is taken first when its view may still need it.
-    private let liveSession: NativeSwiftDocumentSession
+    private var liveSession: NativeSwiftDocumentSession
+    /// What a host may write by name; immutable, so it is read without the actor.
+    nonisolated let declarations: NativeSwiftNamedVariableDeclarations
     /// The latest frame's copy of the session, until the session next changes.
     private var latestFrameCopy: NativeFrameSessionCopy?
     /// The scroll layout the live session last loaded, which its frames carry.
@@ -155,6 +158,7 @@
       workCount: NativeSessionWorkCount, firstFrameCopy: NativeFrameSessionCopy?
     ) {
       liveSession = session
+      declarations = session.namedVariableDeclarations
       lastInstant = instant
       self.workCount = workCount
       latestFrameCopy = firstFrameCopy
@@ -247,11 +251,6 @@
       }
     }
 
-    /// What a host may write by name; immutable, so it is read without the actor.
-    nonisolated var declarations: NativeSwiftNamedVariableDeclarations {
-      liveSession.namedVariableDeclarations
-    }
-
     /// The named values a write set since this session opened — the host's or the document's own
     /// — for the session that replaces it to start from. See `writtenNamedValues` on the core.
     func writtenNamedValues() -> [(name: String, value: NativeSwiftNamedValue)] {
@@ -322,20 +321,21 @@
       _ name: String, at time: TimeInterval, write: (NativeSwiftDocumentSession) -> Bool
     ) throws -> Update {
       let session = changingSession()
-      let previous = session.namedFloatCheckpoint(name)
+      let previous = declarations.accepts(.float(0), for: name) ? session.detachedCopy() : nil
       do {
         var result = try update(accepted: write(session), timeSeconds: time)
         result.beforeNamedFloat = previous
         return result
       } catch {
-        if let previous { session.restoreNamedFloat(previous) }
+        if let previous { liveSession = previous }
         throw error
       }
     }
 
     func restoreNamedFloat(after update: Update) -> Bool {
       guard let previous = update.beforeNamedFloat else { return false }
-      changingSession().restoreNamedFloat(previous)
+      latestFrameCopy = nil
+      liveSession = previous
       return true
     }
 

@@ -1,21 +1,5 @@
 import Foundation
 
-/// The state before a write of a named float whose tentative frame might be refused.
-@_spi(RemoteComposeController)
-public struct NativeSwiftNamedFloatCheckpoint: Sendable {
-  let session: ObjectIdentifier
-  let variableID: Int
-  /// Every value by id: the tentative frame works out others from the written one.
-  let floats: [Int: Float]
-  let integers: [Int: Int]
-  let isOverridden: Bool
-  let isClaimed: Bool
-  let wasWritten: Bool
-  let settle: NativeSwiftScrollSettle?
-  /// By the id of the expression. The write may give an animation another target.
-  let animations: [Int: NativeSwiftFloatAnimationRuntime.Motion]
-}
-
 // A host's writes by name, and carrying them into a new session.
 extension NativeSwiftDocumentSession {
   /// The value of each named variable a write has set since this session opened — the host's,
@@ -146,63 +130,6 @@ extension NativeSwiftDocumentSession {
     }
     invalidateResolution()
     return true
-  }
-
-  @_spi(RemoteComposeController)
-  public func namedFloatCheckpoint(_ name: String) -> NativeSwiftNamedFloatCheckpoint? {
-    stateLock.lock()
-    defer { stateLock.unlock() }
-    guard let variable = namedVariable(for: name),
-      variable.type == NativeSwiftNamedVariableType.float
-    else { return nil }
-    let variableID = variable.id
-    return NativeSwiftNamedFloatCheckpoint(
-      session: ObjectIdentifier(self), variableID: variableID, floats: floats,
-      integers: integers,
-      isOverridden: overriddenFloats.contains(variableID),
-      isClaimed: claimedSystemIDs.contains(variableID),
-      wasWritten: writtenFloatIDs.contains(variableID),
-      settle: scrollSettles.settle(of: variableID),
-      animations: floatAnimationRuntimes.mapValues(\.motion))
-  }
-
-  @_spi(RemoteComposeController)
-  public func restoreNamedFloat(_ previous: NativeSwiftNamedFloatCheckpoint) {
-    precondition(previous.session == ObjectIdentifier(self))
-    stateLock.lock()
-    defer { stateLock.unlock() }
-    let variableID = previous.variableID
-    floats = previous.floats
-    integers = previous.integers
-    if previous.isOverridden {
-      overriddenFloats.insert(variableID)
-    } else {
-      overriddenFloats.remove(variableID)
-    }
-    if previous.isClaimed {
-      claimedSystemIDs.insert(variableID)
-    } else {
-      claimedSystemIDs.remove(variableID)
-    }
-    if previous.wasWritten {
-      writtenFloatIDs.insert(variableID)
-    } else {
-      writtenFloatIDs.remove(variableID)
-    }
-    if let settle = previous.settle {
-      scrollSettles.start(settle: settle, of: variableID)
-    } else {
-      scrollSettles.end(of: variableID)
-    }
-    for (expressionID, animation) in floatAnimationRuntimes {
-      if let motion = previous.animations[expressionID] {
-        animation.motion = motion
-      } else {
-        // It began with the write that is taken back.
-        floatAnimationRuntimes[expressionID] = nil
-      }
-    }
-    invalidateResolution()
   }
 
   /// The authoring API addresses user values without the wire format's `USER:` prefix. Keep the

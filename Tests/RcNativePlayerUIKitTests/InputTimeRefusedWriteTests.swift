@@ -22,23 +22,27 @@
 
     private let errors = Errors()
 
-    /// Its target breaks a limit of `playerWithALimitedTarget`.
-    private func refuseATarget(of player: InputAnimationPlayer) async throws {
-      let pastTheLimit = RemoteComposeNativeNamedValue.float(
-        InputAnimationDocument.largestCoordinate + 1)
-      let reply = await player.view.submit(pastTheLimit, for: InputAnimationDocument.targetName)
+    /// - Parameter target: one that breaks a limit of `playerWithALimitedTarget`.
+    private func refuse(
+      _ target: Float = InputAnimationDocument.largestCoordinate + 1,
+      of player: InputAnimationPlayer
+    ) async throws {
+      let reply = await player.view.submit(
+        .float(target), for: InputAnimationDocument.targetName)
       try #require(reply == .refused)
       try #require(errors.shown.count == 1, "\(errors.shown)")
       try await player.settle()
     }
 
     private func playerWithALimitedTarget(
-      _ animation: InputAnimationDocument.Animation, readsTargetLate: Bool
+      _ animation: InputAnimationDocument.Animation, readsTargetLate: Bool = false,
+      hasAppearingBox: Bool = false
     ) async throws -> InputAnimationPlayer {
       let errors = errors
       let player = try await InputAnimationPlayer(
         InputAnimationDocument(
-          animation, beside: .stepCounter, limitedRect: .target, readsTargetLate: readsTargetLate),
+          animation, beside: .stepCounter, limitedRect: .target, readsTargetLate: readsTargetLate,
+          hasAppearingBox: hasAppearingBox),
         executionLimits: RemoteComposeNativeExecutionLimits(
           maximumCoordinateMagnitude: Double(InputAnimationDocument.largestCoordinate)),
         onError: { errors.shown.append($0) })
@@ -54,7 +58,7 @@
         animation, readsTargetLate: readsTargetLate)
       try #require(!player.asksForFrames)
 
-      try await refuseATarget(of: player)
+      try await refuse(of: player)
       player.clock.advance(by: Self.secondsBeforeTheNextWrite)
       try await player.writeOther(1)
 
@@ -73,16 +77,34 @@
         let player = try await playerWithALimitedTarget(
           animation, readsTargetLate: readsTargetLate)
         try await player.send(.hostWrite)
-        try await player.playFrames(Self.framesBeforeTheRefusal)
-
-        if isDisturbed { try await refuseATarget(of: player) }
+        // An animation that reads its target late starts with the next write.
         try await player.writeOther(1)
+        let shown = try #require(try await player.playFrames(Self.framesBeforeTheRefusal).last)
+        try #require(
+          shown > Double(InputAnimationDocument.start) + Self.tolerance
+            && shown < Double(InputAnimationDocument.target) - Self.tolerance)
+
+        if isDisturbed { try await refuse(of: player) }
+        try await player.writeOther(2)
 
         motions.append(try await player.playFrames(Self.framesAfterTheRefusal))
       }
 
       try #require(motions[0].first != motions[0].last)
       #expect(motions[1] == motions[0])
+    }
+
+    /// The refused target would have shown the box, which then had to disappear again.
+    @Test func aRefusedWriteMakesNothingDisappear() async throws {
+      let visible = Float(NativeSwiftVisibility.visible)
+      let player = try await playerWithALimitedTarget(.tween, hasAppearingBox: true)
+      try await player.writeOther(InputAnimationDocument.largestCoordinate)
+
+      try await refuse(visible, of: player)
+      player.clock.advance(by: Self.secondsBeforeTheNextWrite)
+      try await player.writeOther(1)
+
+      #expect(!player.asksForFrames)
     }
   }
 #endif

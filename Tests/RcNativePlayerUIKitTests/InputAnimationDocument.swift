@@ -74,12 +74,15 @@ struct InputAnimationDocument {
   ///   draw it past `largestCoordinate` is refused.
   /// - Parameter readsTargetLate: the animation follows a value that is worked out after it, so
   ///   each resolution shows it the target of the one before.
+  /// - Parameter hasAppearingBox: a box that is gone while the target is 0 and visible while it is
+  ///   1, with an animation of its own in between.
   init(
     _ animation: Animation, beside neighbour: Neighbour = .none, playsHaptics: Bool = false,
-    limitedRect: LimitedRect? = nil, readsTargetLate: Bool = false
+    limitedRect: LimitedRect? = nil, readsTargetLate: Bool = false, hasAppearingBox: Bool = false
   ) {
     let wire = NativeTestWire()
     wire.header(width: Self.side, height: Self.side)
+    if hasAppearingBox { Self.writeAppearance(in: wire) }
     if readsTargetLate {
       Self.writeAnimation(animation, of: Self.targetDeclaredLaterID, in: wire)
       InputTimeReadoutDocument.writeSum(
@@ -121,6 +124,7 @@ struct InputAnimationDocument {
     if neighbour != .none {
       wire.text(id: Self.neighbourTextID, reading: Self.neighbourStringID)
     }
+    if hasAppearingBox { Self.writeAppearingBox(in: wire) }
     if playsHaptics { wire.u8(Op.hapticFeedback).int(Self.hapticType) }
     if limitedRect != nil {
       Self.writeLimitedRect(in: wire)
