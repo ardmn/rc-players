@@ -3,43 +3,86 @@ import RcWireOperations
 extension RemoteWriter {
   /// Where a box that takes the waiting frames places its view: as the innermost width says, which
   /// is the view's own.
-  var waitingFramePlacing: RemoteAlignment {
-    for case .frame(_?, _, _, let placing) in pendingModifiers.reversed() { return placing }
+  var waitingFramePlacing: RemoteAlignment { Self.framePlacing(of: pendingModifiers) }
+
+  /// Where the frames in `modifiers` place their view.
+  static func framePlacing(of modifiers: [RemoteModifierElement]) -> RemoteAlignment {
+    for case .frame(_?, _, _, let role) in modifiers.reversed() { return role.alignment }
     return .center
   }
 
-  /// Writes `body` in a box for each waiting aligned frame, outermost first, and for each frame
-  /// outside one.
+  /// An exact frame in whose middle the next stack puts its children.
+  enum CentringFrame {
+    case alongTheStack, onBothAxes
+  }
+
+  /// The waiting frame that centres the next stack: the innermost one that sets this axis, when that
+  /// or one around it is exact. An aligned frame is a box of its own.
+  func centringFrame(alongWidth: Bool) -> CentringFrame? {
+    var isExact = false
+    var isFramedAcross = false
+    for modifier in pendingModifiers.reversed() {
+      if Self.isAlignedFrame(modifier) { break }
+      switch (modifier, alongWidth) {
+      case (.frame(.exact?, let across, _, _), true), (.frame(let across, .exact?, _, _), false):
+        isExact = true
+        if across != nil { isFramedAcross = true }
+      case (.frame(_, .some, _, _), true), (.frame(.some, _, _, _), false): isFramedAcross = true
+      default: break
+      }
+    }
+    guard isExact else { return nil }
+
+    return isFramedAcross ? .onBothAxes : .alongTheStack
+  }
+
+  /// Whether a waiting frame is a box of its own: an aligned one, or a list's row around a view with
+  /// a width of its own, as a component keeps only one width.
+  private var needsFrameBox: Bool {
+    var isInListRow = false
+    for modifier in pendingModifiers {
+      switch modifier {
+      case .frame(_, _, .some, _): return true
+      case .frame(.exact?, _, _, _): if isInListRow { return true }
+      case .frame(.fill?, _, _, .listRow): isInListRow = true
+      default: break
+      }
+    }
+    return false
+  }
+
+  /// Writes `body` in a box for each waiting aligned frame, outermost first, for each frame outside
+  /// one, and for a list's row around a view with a width of its own.
   ///
   /// - Parameters:
   ///   - isImage: Whether the view is an image, which takes the size of an innermost frame that
   ///     sets both axes: it has nothing to align there.
   ///   - body: Writes the view, with only its own modifiers waiting.
-  func inAlignedFrames(isImage: Bool, _ body: () throws(RemoteEncodingError) -> Void)
-    throws(RemoteEncodingError)
-  {
-    let isFrame = { (modifier: RemoteModifierElement) in
-      if case .frame = modifier { true } else { false }
-    }
+  func inAlignedFrames(
+    isImage: Bool, _ body: () throws(RemoteEncodingError) -> Void
+  ) throws(RemoteEncodingError) {
     // A plain frame outside an aligned one is a box too: a component keeps only one width.
-    guard
-      pendingModifiers.contains(where: { modifier in
-        if case .frame(_, _, _?, _) = modifier { true } else { false }
-      }), let index = pendingModifiers.firstIndex(where: isFrame),
-      case .frame(let width, let height, let own, let placing) = pendingModifiers[index]
+    guard needsFrameBox,
+      let index = pendingModifiers.firstIndex(where: Self.isFrame),
+      case .frame(let width, let height, let own, let role) = pendingModifiers[index]
     else { return try body() }
 
     let saved = pendingModifiers
     let inner = Array(saved[(index + 1)...])
-    if isImage, width != nil, height != nil, !inner.contains(where: isFrame) { return try body() }
+    if isImage, width != nil, height != nil, !inner.contains(where: Self.isFrame) {
+      return try body()
+    }
     defer { pendingModifiers = saved }
 
-    let split = Self.splittingAroundFrame(outer: Array(saved[..<index]), inner: inner)
+    let button = role == .listRow ? Self.splittingRowButton(inner) : (row: [], view: inner)
+    let split = Self.splittingAroundFrame(
+      outer: Array(saved[..<index]) + button.row, inner: button.view,
+      isRowButtonsLabel: role == .rowButtonLabel)
     pendingModifiers =
       split.box + [.frame(width: width, height: height)]
-      + inner.compactMap(RemoteComponentVisibility.onEnclosingFrame)
+      + button.view.compactMap(RemoteComponentVisibility.onEnclosingFrame)
     try writeComponent(
-      .boxLayout(box(at: own ?? placing)), kind: .wrapper, framedModifiers: saved
+      .boxLayout(box(at: own ?? role.alignment)), kind: .wrapper, framedModifiers: saved
     ) {
       () throws(RemoteEncodingError) in
       pendingModifiers = split.view
@@ -47,28 +90,71 @@ extension RemoteWriter {
     }
   }
 
+  /// The modifiers waiting in a list's row, for the row and for the view in it. A button acts on the
+  /// whole row, which takes its action, gestures, visibility and description; the view keeps the look
+  /// and all that is inside the frame of the button's label.
+  private static func splittingRowButton(
+    _ modifiers: [RemoteModifierElement]
+  ) -> (row: [RemoteModifierElement], view: [RemoteModifierElement]) {
+    guard let action = modifiers.firstIndex(where: isButton) else { return ([], modifiers) }
+
+    var label = modifiers[(action + 1)...]
+    let labelsView =
+      label.firstIndex(where: isFrame) ?? label.firstIndex { !describesView($0) } ?? label.endIndex
+    if labelsView < label.endIndex,
+      case .frame(let width, let height, let own, _) = label[labelsView]
+    {
+      label[labelsView] = .frame(
+        width: width, height: height, alignment: own, role: .rowButtonLabel)
+    }
+    let button = modifiers[...action]
+    let belongsToRow = { (modifier: RemoteModifierElement) in
+      isTap(modifier) || describesView(modifier) || RemoteComponentVisibility.sets(modifier)
+    }
+    // What hides the label hides its description too.
+    let shownEnd = label[..<labelsView].firstIndex(where: RemoteComponentVisibility.sets)
+    let labelsFrame = label[..<(shownEnd ?? labelsView)]
+    let row = button.filter(belongsToRow) + labelsFrame.filter(describesView)
+    let look = button.filter { !belongsToRow($0) } + labelsFrame.filter { !describesView($0) }
+    // A view in an aligned frame is an element of its own, with its own description, and so is each
+    // plain frame around that one.
+    let ownElement = label.contains(where: isAlignedFrame) ? labelsView : label.endIndex
+    let labelsContent = withoutWhatIsDescribed(by: row, label[labelsFrame.endIndex..<ownElement])
+    return (Array(row), look + labelsContent + Array(label[ownElement...]))
+  }
+
+  private static func isFrame(_ modifier: RemoteModifierElement) -> Bool {
+    if case .frame = modifier { true } else { false }
+  }
+
+  private static func isAlignedFrame(_ modifier: RemoteModifierElement) -> Bool {
+    if case .frame(_, _, .some, _) = modifier { true } else { false }
+  }
+
+  private static func describesView(_ modifier: RemoteModifierElement) -> Bool {
+    switch modifier {
+    case .accessibilityLabel, .accessibilityValue, .accessibilityRole, .accessibilityChildren: true
+    default: false
+    }
+  }
+
+  private static func isTap(_ modifier: RemoteModifierElement) -> Bool {
+    if case .tap = modifier { true } else { false }
+  }
+
+  private static func isButton(_ modifier: RemoteModifierElement) -> Bool {
+    if case .tap(_, isButton: true) = modifier { true } else { false }
+  }
+
   /// The modifiers waiting around an aligned frame, for its box and for the view in it.
   ///
   /// SwiftUI taps what is painted, and a frame paints nothing: a tap acts on the box only from
   /// outside a background, or as a button's, which takes its whole label. Any other is the view's.
   private static func splittingAroundFrame(
-    outer: [RemoteModifierElement], inner: [RemoteModifierElement]
+    outer: [RemoteModifierElement], inner: [RemoteModifierElement], isRowButtonsLabel: Bool
   ) -> (box: [RemoteModifierElement], view: [RemoteModifierElement]) {
-    let isTap = { (modifier: RemoteModifierElement) in
-      if case .tap = modifier { true } else { false }
-    }
-    let isButton = { (modifier: RemoteModifierElement) in
-      if case .tap(_, isButton: true) = modifier { true } else { false }
-    }
     let isBackground = { (modifier: RemoteModifierElement) in
       if case .background = modifier { true } else { false }
-    }
-    let describesView = { (modifier: RemoteModifierElement) in
-      switch modifier {
-      case .accessibilityLabel, .accessibilityValue, .accessibilityRole, .accessibilityChildren:
-        true
-      default: false
-      }
     }
     let outermostTap = outer.firstIndex(where: isTap) ?? outer.endIndex
     let tappedBackground = outer[outermostTap...].lastIndex(where: isBackground)
@@ -76,11 +162,15 @@ extension RemoteWriter {
       [outer.lastIndex(where: isButton), tappedBackground].compactMap { $0 }.max().map { $0 + 1 }
       ?? 0
 
+    let mayViewHide = inner.contains(where: RemoteComponentVisibility.mayHide)
+    // The row acts for the frame of its label, which is seen while the view in it hides.
+    let isDescribed = boxEnd > 0 || (isRowButtonsLabel && mayViewHide)
+
     let bare = outer[boxEnd...]
-    if boxEnd == 0 || (bare + inner).contains(where: isTap) {
+    if !isDescribed || (bare + inner).contains(where: isTap) {
       // The view takes its tap, and what describes the frame unless the box acts too.
       let belongsToView = { (modifier: RemoteModifierElement) in
-        isTap(modifier) || (boxEnd == 0 && describesView(modifier))
+        isTap(modifier) || (!isDescribed && describesView(modifier))
       }
       let box = outer[..<boxEnd] + bare.filter { !belongsToView($0) }
       return (Array(box), bare.filter(belongsToView) + inner)
@@ -88,13 +178,20 @@ extension RemoteWriter {
 
     // Only the box acts, so it is described as a plain frame is, but not by a view that may hide:
     // that one keeps what the box does not say itself.
-    if inner.contains(where: RemoteComponentVisibility.mayHide) {
-      let view = inner.filter { modifier in
-        !outer.contains { Self.describesSame($0, modifier) }  // lint-ok: R15 a handful of modifiers
-      }
-      return (outer, view)
+    if mayViewHide {
+      return (outer, withoutWhatIsDescribed(by: outer, inner))
     }
     return (outer + inner.filter(describesView), inner.filter { !describesView($0) })
+  }
+
+  /// `inner` without the parts of its description that `outer` sets too: the outer ones are spoken.
+  private static func withoutWhatIsDescribed(
+    by outer: some Collection<RemoteModifierElement>,
+    _ inner: some Collection<RemoteModifierElement>
+  ) -> [RemoteModifierElement] {
+    inner.filter { modifier in
+      !outer.contains { describesSame($0, modifier) }  // lint-ok: R15 a handful of modifiers
+    }
   }
 
   /// Whether both set the same part of a description: the label, the value or the role.

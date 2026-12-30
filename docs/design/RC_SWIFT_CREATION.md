@@ -102,7 +102,7 @@ name.
 | Area | API | Operations written |
 | --- | --- | --- |
 | Document | `RemoteDocument(width:height:displayScale:accessibilityLabel:)`, `encode() throws(RemoteEncodingError)` | modern `Header` with `DOC_WIDTH`, `DOC_HEIGHT`, `DOC_DENSITY_AT_GENERATION`, `DOC_CONTENT_DESCRIPTION`; `DOC_DENSITY_BEHAVIOR` pixels when it writes a minimum size |
-| Stacks | `RemoteVStack`, `RemoteHStack` (alignment, spacing, distribution; a row's `nil` spacing is the theme's `stackSpacing` between the pairs SwiftUI spaces, a fixed gap box per spaced pair, so none beside a member that may be absent or whose side changes while playing), `RemoteZStack` (alignment), `RemoteSpacer` (`minLength:`, `length:`), `RemoteForEach` (SwiftUI's `id:` accepted and ignored) | `ColumnLayout`, `RowLayout`, `BoxLayout`, `LayoutContent`, `ContainerEnd`; a spacer's minimum as `WidthIn`/`HeightIn` |
+| Stacks | `RemoteVStack`, `RemoteHStack` (alignment, spacing, distribution, in the middle of an exact frame when none is given; a row's `nil` spacing is the theme's `stackSpacing` between the pairs SwiftUI spaces, a fixed gap box per spaced pair, so none beside a member that may be absent or whose side changes while playing), `RemoteZStack` (alignment), `RemoteSpacer` (`minLength:`, `length:`), `RemoteForEach` (SwiftUI's `id:` accepted and ignored) | `ColumnLayout`, `RowLayout`, `BoxLayout`, `LayoutContent`, `ContainerEnd`; a spacer's minimum as `WidthIn`/`HeightIn` |
 | Scrolling | `RemoteScrollView(.vertical / .horizontal, position:, initialOffset:, pageCount:)`; `RemoteScrollPosition` with `offset`, `maximumOffset` and `contentLength` to read | a `ColumnLayout` or `RowLayout` with `ClipRectModifierOperation`, `ScrollModifierOperation` and its position as a `TouchExpression`; paging as its even-notch stop |
 | State layouts | `RemoteSwitch` over a `RemoteBool`, a `Bool` variable, a `RemoteStateValue` enum variable or a `RemoteInt` range, written as a Swift `switch` or `if`; `RemoteIf(condition) { } else: { }` | `StateLayout` with one box per state |
 | Text | `RemoteText`; `font(_:)` taking a `RemoteFont` (`.body`, `.headline`, …, `.system(size:weight:)`), `fontWeight`, `bold`, `italic`, `foregroundStyle`, `multilineTextAlignment`, `lineLimit`, `truncationMode`, all environment values that reach every text inside | `TextLayout` |
@@ -158,7 +158,11 @@ name.
 - **An aligned frame is a box.** `frame(width:height:alignment:)` and
   `frame(maxWidth:maxHeight:alignment:)` put a `BoxLayout` around the view, around each view for a
   modifier on several; a spacer, and an image whose frame sets both axes, take the frame's size
-  themselves.
+  themselves. So is a row of a `RemoteSection` around a view with a width of its own, and an exact
+  frame along a stack of several children and no `distribution` of its own, which the box centres:
+  a stack with a `spacing:` other than 0, or one aligned to an edge in a frame that sets both
+  lengths. The automatic gap needs no box, nor does `spacing:` in a row with a
+  flexible child.
 - **Invalid states are type errors.** `flexWeight` returns stack content, not a view, so only a
   stack's builder accepts it. Actions write `RemoteVariable`s or `@RemoteState` storage, directly
   or through a `RemoteBinding`, so an expression or a constant cannot be a target. `opacity(_:)`

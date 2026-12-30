@@ -1,0 +1,90 @@
+# Where AndroidX's player draws the picture of images whose lengths are fractions, in document points:
+# printed by its own CoreDocument and ImageLayout (androidx/androidx 81a15b38f0c7) run on the JVM with every
+# length and the bitmap 64 times larger, divided by 64. A power of two keeps its `float` sums; the
+# picture is cut to 1/64 of a point.
+# frames from the outer one in, the last the image's own | content box | picture
+width 2.0, height 2.0, padding 0.8 0.2 fillBounds 60x40 | 20.8 20.8 21.8 21.8 | 20.8 20.8 21.8 21.8
+width 2.0, height 2.0, padding 0.8 0.2 fit 60x40 | 20.8 20.8 21.8 21.8 | 20.8 20.971874 21.8 21.628124
+width 2.0, height 2.0, padding 0.8 0.2 crop 60x40 | 20.8 20.8 21.8 21.8 | 20.55 20.8 22.05 21.8
+width 2.0, height 2.0, padding 0.2 0.8 fillBounds 60x40 | 20.2 20.2 21.2 21.2 | 20.2 20.2 21.2 21.2
+width 2.0, height 2.0, padding 0.2 0.8 fit 60x40 | 20.2 20.2 21.2 21.2 | 20.2 20.371876 21.2 21.028126
+width 2.0, height 2.0, padding 0.2 0.8 crop 60x40 | 20.2 20.2 21.2 21.2 | 19.95 20.2 21.45 21.2
+width 3.0, height 3.0, padding 0.8 1.2 fillBounds 60x40 | 20.8 20.8 21.8 21.8 | 20.8 20.8 21.8 21.8
+width 3.0, height 3.0, padding 0.8 1.2 fit 60x40 | 20.8 20.8 21.8 21.8 | 20.8 20.971874 21.8 21.628124
+width 3.0, height 3.0, padding 0.8 1.2 crop 60x40 | 20.8 20.8 21.8 21.8 | 20.55 20.8 22.05 21.8
+width 80.0, height 80.0, padding 0.8 0.2 fillBounds 60x40 | 20.8 20.8 99.8 99.8 | 20.8 20.8 99.8 99.8
+width 80.0, height 80.0, padding 0.8 0.2 fit 60x40 | 20.8 20.8 99.8 99.8 | 20.8 33.971874 99.8 86.62813
+width 80.0, height 80.0, padding 0.8 0.2 crop 60x40 | 20.8 20.8 99.8 99.8 | 1.0499992 20.8 119.55 99.8
+width 80.0, height 80.0, padding 0.2 0.8 fillBounds 60x40 | 20.2 20.2 99.2 99.2 | 20.2 20.2 99.2 99.2
+width 80.0, height 80.0, padding 0.2 0.8 fit 60x40 | 20.2 20.2 99.2 99.2 | 20.2 33.371876 99.2 86.02812
+width 80.0, height 80.0, padding 0.2 0.8 crop 60x40 | 20.2 20.2 99.2 99.2 | 0.45000076 20.2 118.95 99.2
+width 3.0, height 3.0, padding 0.2 0.2, padding 0.8 0.8 fillBounds 60x40 | 21.0 21.0 22.0 22.0 | 21.0 21.0 21.984375 21.984375
+width 3.0, height 3.0, padding 0.2 0.2, padding 0.8 0.8 fit 60x40 | 21.0 21.0 22.0 22.0 | 21.0 21.15625 21.984375 21.8125
+width 3.0, height 3.0, padding 0.2 0.2, padding 0.8 0.8 crop 60x40 | 21.0 21.0 22.0 22.0 | 20.765625 21.0 22.234375 21.984375
+width 1.0, height 1.0, padding 0.2 0.8 fillBounds 60x40 | 20.2 20.2 20.2 20.2 | 20.2 20.2 20.2 20.2
+width 1.0, height 1.0, padding 0.2 0.8 fit 60x40 | 20.2 20.2 20.2 20.2 | 20.2 20.2 20.2 20.2
+width 1.0, height 1.0, padding 0.2 0.8 crop 60x40 | 20.2 20.2 20.2 20.2 | 20.2 20.2 20.2 20.2
+width 80.0, height 80.0, padding 0.1 0.2, padding 0.3 0.4 fillBounds 60x40 | 20.4 20.4 99.4 99.4 | 20.4 20.4 99.4 99.4
+width 80.0, height 80.0, padding 0.1 0.2, padding 0.3 0.4 fit 60x40 | 20.4 20.4 99.4 99.4 | 20.4 33.571877 99.4 86.22813
+width 80.0, height 80.0, padding 0.1 0.2, padding 0.3 0.4 crop 60x40 | 20.4 20.4 99.4 99.4 | 0.6499996 20.4 119.15 99.4
+width 3.0, height 3.0, padding 0.8 1.2005 fillBounds 60x40 | 20.8 20.8 21.7995 21.7995 | 20.8 20.8 21.784374 21.784374
+width 3.0, height 3.0, padding 0.8 1.2005 fit 60x40 | 20.8 20.8 21.7995 21.7995 | 20.8 20.95625 21.784374 21.6125
+width 3.0, height 3.0, padding 0.8 1.2005 crop 60x40 | 20.8 20.8 21.7995 21.7995 | 20.565624 20.8 22.034374 21.784374
+width 3.0, height 3.0, padding 0.8 1.1995 fillBounds 60x40 | 20.8 20.8 21.800499 21.800499 | 20.8 20.8 21.8 21.8
+width 3.0, height 3.0, padding 0.8 1.1995 fit 60x40 | 20.8 20.8 21.800499 21.800499 | 20.8 20.971874 21.8 21.628124
+width 3.0, height 3.0, padding 0.8 1.1995 crop 60x40 | 20.8 20.8 21.800499 21.800499 | 20.55 20.8 22.05 21.8
+width 1.9995117, height 1.9995117 fillBounds 60x40 | 20.0 20.0 21.999512 21.999512 | 20.0 20.0 21.984375 21.984375
+width 1.9995117, height 1.9995117 fit 60x40 | 20.0 20.0 21.999512 21.999512 | 20.0 20.328125 21.984375 21.640625
+width 1.9995117, height 1.9995117 crop 60x40 | 20.0 20.0 21.999512 21.999512 | 19.515625 20.0 22.484375 21.984375
+width 2.0004883, height 2.0004883 fillBounds 60x40 | 20.0 20.0 22.000488 22.000488 | 20.0 20.0 22.0 22.0
+width 2.0004883, height 2.0004883 fit 60x40 | 20.0 20.0 22.000488 22.000488 | 20.0 20.328125 22.0 21.65625
+width 2.0004883, height 2.0004883 crop 60x40 | 20.0 20.0 22.000488 22.000488 | 19.5 20.0 22.5 22.0
+widthShare 0.7, heightShare 0.7 fillBounds 60x40 | 20.0 20.0 104.0 104.0 | 20.0 20.0 104.0 104.0
+widthShare 0.7, heightShare 0.7 fit 60x40 | 20.0 20.0 104.0 104.0 | 20.0 34.0 104.0 90.0
+widthShare 0.7, heightShare 0.7 crop 60x40 | 20.0 20.0 104.0 104.0 | -1.0 20.0 125.0 104.0
+widthShare 0.7, heightShare 0.7, padding 0.2 0.8 fillBounds 60x40 | 20.2 20.2 103.2 103.2 | 20.2 20.2 103.2 103.2
+widthShare 0.7, heightShare 0.7, padding 0.2 0.8 fit 60x40 | 20.2 20.2 103.2 103.2 | 20.2 34.028126 103.2 89.35625
+widthShare 0.7, heightShare 0.7, padding 0.2 0.8 crop 60x40 | 20.2 20.2 103.2 103.2 | -0.54999924 20.2 123.95 103.2
+widthShare 0.35, heightShare 0.35 fillBounds 60x40 | 20.0 20.0 62.0 62.0 | 20.0 20.0 62.0 62.0
+widthShare 0.35, heightShare 0.35 fit 60x40 | 20.0 20.0 62.0 62.0 | 20.0 27.0 62.0 55.0
+widthShare 0.35, heightShare 0.35 crop 60x40 | 20.0 20.0 62.0 62.0 | 9.5 20.0 72.5 62.0
+widthShare 0.35, heightShare 0.35, padding 0.2 0.8 fillBounds 60x40 | 20.2 20.2 61.2 61.2 | 20.2 20.2 61.2 61.2
+widthShare 0.35, heightShare 0.35, padding 0.2 0.8 fit 60x40 | 20.2 20.2 61.2 61.2 | 20.2 27.028126 61.2 54.35625
+widthShare 0.35, heightShare 0.35, padding 0.2 0.8 crop 60x40 | 20.2 20.2 61.2 61.2 | 9.950001 20.2 71.45 61.2
+width 100.0, height 100.0 > widthShare 0.7, heightShare 0.7 > widthShare 0.9, heightShare 0.9 fillBounds 60x40 | 20.0 20.0 83.0 83.0 | 20.0 20.0 83.0 83.0
+width 100.0, height 100.0 > widthShare 0.7, heightShare 0.7 > widthShare 0.9, heightShare 0.9 fit 60x40 | 20.0 20.0 83.0 83.0 | 20.0 30.5 83.0 72.5
+width 100.0, height 100.0 > widthShare 0.7, heightShare 0.7 > widthShare 0.9, heightShare 0.9 crop 60x40 | 20.0 20.0 83.0 83.0 | 4.25 20.0 98.75 83.0
+width 100.0, height 100.0 > widthShare 0.7, heightShare 0.7 > heightShare 0.9, widthShare 0.9 fillBounds 60x40 | 20.0 20.0 83.0 83.0 | 20.0 20.0 83.0 83.0
+width 100.0, height 100.0 > widthShare 0.7, heightShare 0.7 > heightShare 0.9, widthShare 0.9 fit 60x40 | 20.0 20.0 83.0 83.0 | 20.0 30.5 83.0 72.5
+width 100.0, height 100.0 > widthShare 0.7, heightShare 0.7 > heightShare 0.9, widthShare 0.9 crop 60x40 | 20.0 20.0 83.0 83.0 | 4.25 20.0 98.75 83.0
+width 100.0, height 100.0 > widthShare 0.9, heightShare 0.9 > widthShare 0.7, heightShare 0.7 fillBounds 60x40 | 20.0 20.0 83.0 83.0 | 20.0 20.0 83.0 83.0
+width 100.0, height 100.0 > widthShare 0.9, heightShare 0.9 > widthShare 0.7, heightShare 0.7 fit 60x40 | 20.0 20.0 83.0 83.0 | 20.0 30.5 83.0 72.5
+width 100.0, height 100.0 > widthShare 0.9, heightShare 0.9 > widthShare 0.7, heightShare 0.7 crop 60x40 | 20.0 20.0 83.0 83.0 | 4.25 20.0 98.75 83.0
+width 100.0, height 100.0 > widthShare 0.9, heightShare 0.9 > heightShare 0.7, widthShare 0.7 fillBounds 60x40 | 20.0 20.0 83.0 83.0 | 20.0 20.0 83.0 83.0
+width 100.0, height 100.0 > widthShare 0.9, heightShare 0.9 > heightShare 0.7, widthShare 0.7 fit 60x40 | 20.0 20.0 83.0 83.0 | 20.0 30.5 83.0 72.5
+width 100.0, height 100.0 > widthShare 0.9, heightShare 0.9 > heightShare 0.7, widthShare 0.7 crop 60x40 | 20.0 20.0 83.0 83.0 | 4.25 20.0 98.75 83.0
+width 100.0, height 100.0 > widthShare 0.9, heightShare 0.9 > widthShare 0.9, heightShare 0.9 fillBounds 60x40 | 20.0 20.0 101.0 101.0 | 20.0 20.0 101.0 101.0
+width 100.0, height 100.0 > widthShare 0.9, heightShare 0.9 > widthShare 0.9, heightShare 0.9 fit 60x40 | 20.0 20.0 101.0 101.0 | 20.0 33.5 101.0 87.5
+width 100.0, height 100.0 > widthShare 0.9, heightShare 0.9 > widthShare 0.9, heightShare 0.9 crop 60x40 | 20.0 20.0 101.0 101.0 | -0.25 20.0 121.25 101.0
+width 100.0, height 100.0 > widthShare 0.9, heightShare 0.9 > heightShare 0.9, widthShare 0.9 fillBounds 60x40 | 20.0 20.0 101.0 101.0 | 20.0 20.0 101.0 101.0
+width 100.0, height 100.0 > widthShare 0.9, heightShare 0.9 > heightShare 0.9, widthShare 0.9 fit 60x40 | 20.0 20.0 101.0 101.0 | 20.0 33.5 101.0 87.5
+width 100.0, height 100.0 > widthShare 0.9, heightShare 0.9 > heightShare 0.9, widthShare 0.9 crop 60x40 | 20.0 20.0 101.0 101.0 | -0.25 20.0 121.25 101.0
+width 100.0, height 100.0 > widthShare 0.7, heightShare 0.7 > widthShare 0.9, heightShare 0.9, padding 0.2 0.8 fillBounds 60x40 | 20.2 20.2 82.2 82.2 | 20.2 20.2 82.2 82.2
+width 100.0, height 100.0 > widthShare 0.7, heightShare 0.7 > widthShare 0.9, heightShare 0.9, padding 0.2 0.8 fit 60x40 | 20.2 20.2 82.2 82.2 | 20.2 30.528126 82.2 71.85625
+width 100.0, height 100.0 > widthShare 0.7, heightShare 0.7 > widthShare 0.9, heightShare 0.9, padding 0.2 0.8 crop 60x40 | 20.2 20.2 82.2 82.2 | 4.700001 20.2 97.7 82.2
+width 100.0, height 100.0 > widthShare 0.7, heightShare 0.7 > widthShare 0.9, heightShare 0.9 > widthShare 1.0, heightShare 1.0 fillBounds 60x40 | 20.0 20.0 83.0 83.0 | 20.0 20.0 83.0 83.0
+width 100.0, height 100.0 > widthShare 0.7, heightShare 0.7 > widthShare 0.9, heightShare 0.9 > widthShare 1.0, heightShare 1.0 fit 60x40 | 20.0 20.0 83.0 83.0 | 20.0 30.5 83.0 72.5
+width 100.0, height 100.0 > widthShare 0.7, heightShare 0.7 > widthShare 0.9, heightShare 0.9 > widthShare 1.0, heightShare 1.0 crop 60x40 | 20.0 20.0 83.0 83.0 | 4.25 20.0 98.75 83.0
+width 3.0, height 80.0, sidePadding 0.8 1.2 > widthShare 1.0, height 80.0 fillBounds 1x80 | 20.8 20.0 21.8 100.0 | 20.8 20.0 21.8 100.0
+widthShare 1.0, height 80.0 > width 3.0, height 80.0, sidePadding 0.8 1.2 fillBounds 1x80 | 20.8 20.0 21.8 100.0 | 20.8 20.0 21.8 100.0
+width 80.0, height 80.0, padding 0.2 0.8 > widthShare 1.0, heightShare 1.0 fillBounds 60x40 | 20.2 20.2 99.2 99.2 | 20.2 20.2 99.2 99.2
+width 80.0, height 80.0, padding 0.2 0.8 > widthShare 1.0, heightShare 1.0 fit 60x40 | 20.2 20.2 99.2 99.2 | 20.2 33.371876 99.2 86.02812
+width 80.0, height 80.0, padding 0.2 0.8 > widthShare 1.0, heightShare 1.0 crop 60x40 | 20.2 20.2 99.2 99.2 | 0.45000076 20.2 118.95 99.2
+leastWidth, sidePadding 0.0 0.1, sidePadding 0.0 0.2, height 80.0 fillBounds 1x80 | 20.0 20.0 21.0 100.0 | 20.0 20.0 21.0 100.0
+leastWidth, sidePadding 0.0 0.2, sidePadding 0.0 0.4, height 80.0 fillBounds 60x80 | 20.0 20.0 80.0 100.0 | 20.0 20.0 80.0 100.0
+leastWidth, sidePadding 0.0 0.2, sidePadding 0.0 0.4, height 80.0 fit 60x80 | 20.0 20.0 80.0 100.0 | 20.0 20.0 80.0 100.0
+leastWidth, sidePadding 0.0 0.2, sidePadding 0.0 0.4, height 80.0 crop 60x80 | 20.0 20.0 80.0 100.0 | 20.0 20.0 80.0 100.0
+greatestWidth, sidePadding 0.0 0.1, sidePadding 0.0 0.2, height 80.0 fillBounds 1x80 | 20.0 20.0 21.0 100.0 | 20.0 20.0 21.0 100.0
+greatestWidth, sidePadding 0.0 0.2, sidePadding 0.0 0.4, height 80.0 fillBounds 60x80 | 20.0 20.0 80.0 100.0 | 20.0 20.0 80.0 100.0
+greatestWidth, sidePadding 0.0 0.2, sidePadding 0.0 0.4, height 80.0 fit 60x80 | 20.0 20.0 80.0 100.0 | 20.0 20.0 80.0 100.0
+greatestWidth, sidePadding 0.0 0.2, sidePadding 0.0 0.4, height 80.0 crop 60x80 | 20.0 20.0 80.0 100.0 | 20.0 20.0 80.0 100.0

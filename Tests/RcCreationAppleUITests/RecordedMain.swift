@@ -1,5 +1,5 @@
-/// The documents main (42165ccb4078aaa9f5fe63d912c060e7eef2832e) wrote, in base64: each view
-/// enabled above the same view disabled, on a 390 x 800 canvas.
+/// The documents main (42165ccb4078aaa9f5fe63d912c060e7eef2832e; the stepper aac2e85d0) wrote, in
+/// base64: each view enabled above the same view disabled, on a 390 x 800 canvas.
 enum RecordedMain {
   static let views: [ThemeReader: String] = [texts, controls, buttons, meters].reduce(into: [:]) {
     all, group in

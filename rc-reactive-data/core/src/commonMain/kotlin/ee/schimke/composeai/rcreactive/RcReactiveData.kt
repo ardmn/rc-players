@@ -100,6 +100,13 @@ public sealed interface RcReactiveReply {
     RcReactiveReply
 
   /**
+   * The mutation [number] is about to be made. It is not in what was sent before this, nor in its
+   * source at [revision] or before, so what the player shows for it can be made over those. After
+   * that it may be, until the [Answer] says.
+   */
+  public data class Taken(val number: Long, val revision: RcDataRevision?) : RcReactiveReply
+
+  /**
    * The mutation [number] is over: refused for the reason [refused], or made. [revision] is one of
    * its source that has its outcome in it, and may be on its way still.
    */
@@ -127,11 +134,12 @@ public sealed interface RcReactiveReply {
         out.writeLong(number)
         out.writeBoolean(refused != null)
         if (refused != null) out.writeUtf8(refused)
-        out.writeBoolean(revision != null)
-        if (revision != null) {
-          out.writeLong(revision.feed)
-          out.writeLong(revision.revision)
-        }
+        out.writeRevision(revision)
+      }
+      is Taken -> {
+        out.writeU8(TAKEN)
+        out.writeLong(number)
+        out.writeRevision(revision)
       }
     }
     return out.toByteArray()
@@ -159,12 +167,9 @@ public sealed interface RcReactiveReply {
             Answer(
               input.readLong("number"),
               if (input.readBoolean("hasRefused")) input.readUtf8("refused") else null,
-              if (input.readBoolean("hasRevision")) {
-                RcDataRevision(input.readLong("feed"), input.readLong("revision"))
-              } else {
-                null
-              },
+              input.readRevision(),
             )
+          TAKEN -> Taken(input.readLong("number"), input.readRevision())
           else -> input.fail("reply", "Unknown reply $kind")
         }
       input.ensureExhausted()
@@ -173,8 +178,19 @@ public sealed interface RcReactiveReply {
   }
 }
 
+private fun RcWireWriter.writeRevision(revision: RcDataRevision?) {
+  writeBoolean(revision != null)
+  if (revision == null) return
+  writeLong(revision.feed)
+  writeLong(revision.revision)
+}
+
+private fun RcWireReader.readRevision(): RcDataRevision? =
+  if (readBoolean("hasRevision")) RcDataRevision(readLong("feed"), readLong("revision")) else null
+
 private const val HELLO = 1
 private const val MUTATE = 2
 
 private const val STATUS = 1
 private const val ANSWER = 2
+private const val TAKEN = 3

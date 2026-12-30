@@ -1,0 +1,357 @@
+public abstract interface annotation class ee/schimke/composeai/rcmedia/ExperimentalRcLiveMedia : java/lang/annotation/Annotation {
+}
+
+public final class ee/schimke/composeai/rcmedia/RcDrawMedia : ee/schimke/composeai/rcmedia/RcMediaOperation {
+	public fun <init> (ILee/schimke/composeai/rcmedia/RcMediaScale;)V
+	public final fun component1 ()I
+	public final fun component2 ()Lee/schimke/composeai/rcmedia/RcMediaScale;
+	public final fun copy (ILee/schimke/composeai/rcmedia/RcMediaScale;)Lee/schimke/composeai/rcmedia/RcDrawMedia;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rcmedia/RcDrawMedia;ILee/schimke/composeai/rcmedia/RcMediaScale;ILjava/lang/Object;)Lee/schimke/composeai/rcmedia/RcDrawMedia;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun expand (Lee/schimke/composeai/rcplayer/protocol/RcExtensionBody;)V
+	public fun getCodec ()Lee/schimke/composeai/rcplayer/protocol/RcOperationCodec;
+	public fun getDeclaredIds ()Ljava/util/Set;
+	public fun getExtensionId ()Ljava/lang/String;
+	public final fun getMediaId ()I
+	public fun getOpcode ()I
+	public fun getOpensContainer ()Z
+	public final fun getScale ()Lee/schimke/composeai/rcmedia/RcMediaScale;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rcmedia/RcLiveMedia : ee/schimke/composeai/rcplayer/protocol/RcWireExtension {
+	public static final field INSTANCE Lee/schimke/composeai/rcmedia/RcLiveMedia;
+	public fun getCodecs ()Ljava/util/List;
+	public fun getId ()Ljava/lang/String;
+	public fun getVersion ()I
+}
+
+public final class ee/schimke/composeai/rcmedia/RcMediaAge : ee/schimke/composeai/rcmedia/RcMediaOperation {
+	public fun <init> (II)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun copy (II)Lee/schimke/composeai/rcmedia/RcMediaAge;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rcmedia/RcMediaAge;IIILjava/lang/Object;)Lee/schimke/composeai/rcmedia/RcMediaAge;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun expand (Lee/schimke/composeai/rcplayer/protocol/RcExtensionBody;)V
+	public final fun getAgeId ()I
+	public fun getCodec ()Lee/schimke/composeai/rcplayer/protocol/RcOperationCodec;
+	public fun getDeclaredIds ()Ljava/util/Set;
+	public fun getExtensionId ()Ljava/lang/String;
+	public final fun getMediaId ()I
+	public fun getOpcode ()I
+	public fun getOpensContainer ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rcmedia/RcMediaArgument {
+	public fun <init> (ILee/schimke/composeai/rcmedia/RcMediaCustomType;I)V
+	public final fun component1 ()I
+	public final fun component2 ()Lee/schimke/composeai/rcmedia/RcMediaCustomType;
+	public final fun component3 ()I
+	public final fun copy (ILee/schimke/composeai/rcmedia/RcMediaCustomType;I)Lee/schimke/composeai/rcmedia/RcMediaArgument;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rcmedia/RcMediaArgument;ILee/schimke/composeai/rcmedia/RcMediaCustomType;IILjava/lang/Object;)Lee/schimke/composeai/rcmedia/RcMediaArgument;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getKeyId ()I
+	public final fun getType ()Lee/schimke/composeai/rcmedia/RcMediaCustomType;
+	public final fun getValueId ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rcmedia/RcMediaCommand {
+	public static final field Companion Lee/schimke/composeai/rcmedia/RcMediaCommand$Companion;
+	public static final synthetic fun box-impl (I)Lee/schimke/composeai/rcmedia/RcMediaCommand;
+	public static fun constructor-impl (I)I
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (ILjava/lang/Object;)Z
+	public static final fun equals-impl0 (II)Z
+	public final fun getWireValue ()I
+	public fun hashCode ()I
+	public static fun hashCode-impl (I)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (I)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()I
+}
+
+public final class ee/schimke/composeai/rcmedia/RcMediaCommand$Companion {
+	public final fun getPlayPause-8p2t2Dg ()I
+	public final fun getPrepare-8p2t2Dg ()I
+	public final fun getSeekBack-8p2t2Dg ()I
+	public final fun getSeekForward-8p2t2Dg ()I
+	public final fun getSeekInCurrentMediaItem-8p2t2Dg ()I
+	public final fun getSeekToDefaultPosition-8p2t2Dg ()I
+	public final fun getSeekToNext-8p2t2Dg ()I
+	public final fun getSeekToNextMediaItem-8p2t2Dg ()I
+	public final fun getSeekToPrevious-8p2t2Dg ()I
+	public final fun getSeekToPreviousMediaItem-8p2t2Dg ()I
+	public final fun getSetRepeatMode-8p2t2Dg ()I
+	public final fun getSetShuffleMode-8p2t2Dg ()I
+	public final fun getSetSpeedAndPitch-8p2t2Dg ()I
+	public final fun getSetVolume-8p2t2Dg ()I
+	public final fun getStop-8p2t2Dg ()I
+}
+
+public final class ee/schimke/composeai/rcmedia/RcMediaCommandAction : ee/schimke/composeai/rcmedia/RcMediaOperation {
+	public synthetic fun <init> (IILee/schimke/composeai/rcplayer/protocol/RcFloatWord;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (IILee/schimke/composeai/rcplayer/protocol/RcFloatWord;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2-8p2t2Dg ()I
+	public final fun component3-D7zOPYg ()Lee/schimke/composeai/rcplayer/protocol/RcFloatWord;
+	public final fun copy-APYlf0c (IILee/schimke/composeai/rcplayer/protocol/RcFloatWord;)Lee/schimke/composeai/rcmedia/RcMediaCommandAction;
+	public static synthetic fun copy-APYlf0c$default (Lee/schimke/composeai/rcmedia/RcMediaCommandAction;IILee/schimke/composeai/rcplayer/protocol/RcFloatWord;ILjava/lang/Object;)Lee/schimke/composeai/rcmedia/RcMediaCommandAction;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun expand (Lee/schimke/composeai/rcplayer/protocol/RcExtensionBody;)V
+	public fun getCodec ()Lee/schimke/composeai/rcplayer/protocol/RcOperationCodec;
+	public final fun getCommand-8p2t2Dg ()I
+	public fun getDeclaredIds ()Ljava/util/Set;
+	public fun getExtensionId ()Ljava/lang/String;
+	public final fun getMediaId ()I
+	public fun getOpcode ()I
+	public fun getOpensContainer ()Z
+	public final fun getValue-D7zOPYg ()Lee/schimke/composeai/rcplayer/protocol/RcFloatWord;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rcmedia/RcMediaCommandEnabled : ee/schimke/composeai/rcmedia/RcMediaOperation {
+	public synthetic fun <init> (IIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3-8p2t2Dg ()I
+	public final fun copy-VbEuWUE (III)Lee/schimke/composeai/rcmedia/RcMediaCommandEnabled;
+	public static synthetic fun copy-VbEuWUE$default (Lee/schimke/composeai/rcmedia/RcMediaCommandEnabled;IIIILjava/lang/Object;)Lee/schimke/composeai/rcmedia/RcMediaCommandEnabled;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun expand (Lee/schimke/composeai/rcplayer/protocol/RcExtensionBody;)V
+	public fun getCodec ()Lee/schimke/composeai/rcplayer/protocol/RcOperationCodec;
+	public final fun getCommand-8p2t2Dg ()I
+	public fun getDeclaredIds ()Ljava/util/Set;
+	public final fun getEnabledId ()I
+	public fun getExtensionId ()Ljava/lang/String;
+	public final fun getMediaId ()I
+	public fun getOpcode ()I
+	public fun getOpensContainer ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rcmedia/RcMediaCustomCommandAction : ee/schimke/composeai/rcmedia/RcMediaOperation {
+	public static final field Companion Lee/schimke/composeai/rcmedia/RcMediaCustomCommandAction$Companion;
+	public static final field MAX_ARGUMENTS I
+	public fun <init> (IILjava/util/List;)V
+	public synthetic fun <init> (IILjava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()Ljava/util/List;
+	public final fun copy (IILjava/util/List;)Lee/schimke/composeai/rcmedia/RcMediaCustomCommandAction;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rcmedia/RcMediaCustomCommandAction;IILjava/util/List;ILjava/lang/Object;)Lee/schimke/composeai/rcmedia/RcMediaCustomCommandAction;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun expand (Lee/schimke/composeai/rcplayer/protocol/RcExtensionBody;)V
+	public final fun getActionId ()I
+	public final fun getArguments ()Ljava/util/List;
+	public fun getCodec ()Lee/schimke/composeai/rcplayer/protocol/RcOperationCodec;
+	public fun getDeclaredIds ()Ljava/util/Set;
+	public fun getExtensionId ()Ljava/lang/String;
+	public final fun getMediaId ()I
+	public fun getOpcode ()I
+	public fun getOpensContainer ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rcmedia/RcMediaCustomCommandAction$Companion {
+}
+
+public final class ee/schimke/composeai/rcmedia/RcMediaCustomCommandEnabled : ee/schimke/composeai/rcmedia/RcMediaOperation {
+	public fun <init> (III)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun copy (III)Lee/schimke/composeai/rcmedia/RcMediaCustomCommandEnabled;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rcmedia/RcMediaCustomCommandEnabled;IIIILjava/lang/Object;)Lee/schimke/composeai/rcmedia/RcMediaCustomCommandEnabled;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun expand (Lee/schimke/composeai/rcplayer/protocol/RcExtensionBody;)V
+	public final fun getActionId ()I
+	public fun getCodec ()Lee/schimke/composeai/rcplayer/protocol/RcOperationCodec;
+	public fun getDeclaredIds ()Ljava/util/Set;
+	public final fun getEnabledId ()I
+	public fun getExtensionId ()Ljava/lang/String;
+	public final fun getMediaId ()I
+	public fun getOpcode ()I
+	public fun getOpensContainer ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rcmedia/RcMediaCustomState : ee/schimke/composeai/rcmedia/RcMediaOperation {
+	public fun <init> (IIILee/schimke/composeai/rcmedia/RcMediaCustomType;)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun component4 ()Lee/schimke/composeai/rcmedia/RcMediaCustomType;
+	public final fun copy (IIILee/schimke/composeai/rcmedia/RcMediaCustomType;)Lee/schimke/composeai/rcmedia/RcMediaCustomState;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rcmedia/RcMediaCustomState;IIILee/schimke/composeai/rcmedia/RcMediaCustomType;ILjava/lang/Object;)Lee/schimke/composeai/rcmedia/RcMediaCustomState;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun expand (Lee/schimke/composeai/rcplayer/protocol/RcExtensionBody;)V
+	public fun getCodec ()Lee/schimke/composeai/rcplayer/protocol/RcOperationCodec;
+	public fun getDeclaredIds ()Ljava/util/Set;
+	public fun getExtensionId ()Ljava/lang/String;
+	public final fun getKeyId ()I
+	public final fun getMediaId ()I
+	public fun getOpcode ()I
+	public fun getOpensContainer ()Z
+	public final fun getType ()Lee/schimke/composeai/rcmedia/RcMediaCustomType;
+	public final fun getValueId ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rcmedia/RcMediaCustomType : java/lang/Enum {
+	public static final field Boolean Lee/schimke/composeai/rcmedia/RcMediaCustomType;
+	public static final field Float Lee/schimke/composeai/rcmedia/RcMediaCustomType;
+	public static final field Integer Lee/schimke/composeai/rcmedia/RcMediaCustomType;
+	public static final field Text Lee/schimke/composeai/rcmedia/RcMediaCustomType;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getWireValue ()I
+	public static fun valueOf (Ljava/lang/String;)Lee/schimke/composeai/rcmedia/RcMediaCustomType;
+	public static fun values ()[Lee/schimke/composeai/rcmedia/RcMediaCustomType;
+}
+
+public abstract interface class ee/schimke/composeai/rcmedia/RcMediaOperation : ee/schimke/composeai/rcplayer/protocol/RcExtensionOperation {
+	public abstract fun getCodec ()Lee/schimke/composeai/rcplayer/protocol/RcOperationCodec;
+	public fun getExtensionId ()Ljava/lang/String;
+	public fun getOpcode ()I
+}
+
+public final class ee/schimke/composeai/rcmedia/RcMediaOperation$DefaultImpls {
+	public static fun expand (Lee/schimke/composeai/rcmedia/RcMediaOperation;Lee/schimke/composeai/rcplayer/protocol/RcExtensionBody;)V
+	public static fun getDeclaredIds (Lee/schimke/composeai/rcmedia/RcMediaOperation;)Ljava/util/Set;
+	public static fun getExtensionId (Lee/schimke/composeai/rcmedia/RcMediaOperation;)Ljava/lang/String;
+	public static fun getOpcode (Lee/schimke/composeai/rcmedia/RcMediaOperation;)I
+	public static fun getOpensContainer (Lee/schimke/composeai/rcmedia/RcMediaOperation;)Z
+}
+
+public final class ee/schimke/composeai/rcmedia/RcMediaPlaybackState : java/lang/Enum {
+	public static final field Buffering Lee/schimke/composeai/rcmedia/RcMediaPlaybackState;
+	public static final field Ended Lee/schimke/composeai/rcmedia/RcMediaPlaybackState;
+	public static final field Idle Lee/schimke/composeai/rcmedia/RcMediaPlaybackState;
+	public static final field Ready Lee/schimke/composeai/rcmedia/RcMediaPlaybackState;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getWireValue ()I
+	public static fun valueOf (Ljava/lang/String;)Lee/schimke/composeai/rcmedia/RcMediaPlaybackState;
+	public static fun values ()[Lee/schimke/composeai/rcmedia/RcMediaPlaybackState;
+}
+
+public final class ee/schimke/composeai/rcmedia/RcMediaProperty {
+	public static final field Companion Lee/schimke/composeai/rcmedia/RcMediaProperty$Companion;
+	public static final synthetic fun box-impl (I)Lee/schimke/composeai/rcmedia/RcMediaProperty;
+	public static fun constructor-impl (I)I
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (ILjava/lang/Object;)Z
+	public static final fun equals-impl0 (II)Z
+	public final fun getWireValue ()I
+	public fun hashCode ()I
+	public static fun hashCode-impl (I)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (I)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()I
+}
+
+public final class ee/schimke/composeai/rcmedia/RcMediaProperty$Companion {
+	public final fun getArtist-Wizc0Vk ()I
+	public final fun getBufferedPosition-Wizc0Vk ()I
+	public final fun getDuration-Wizc0Vk ()I
+	public final fun getPlaybackState-Wizc0Vk ()I
+	public final fun getPosition-Wizc0Vk ()I
+	public final fun getRepeatMode-Wizc0Vk ()I
+	public final fun getSeekBackIncrement-Wizc0Vk ()I
+	public final fun getSeekForwardIncrement-Wizc0Vk ()I
+	public final fun getShowPause-Wizc0Vk ()I
+	public final fun getShuffleModeEnabled-Wizc0Vk ()I
+	public final fun getSpeed-Wizc0Vk ()I
+	public final fun getTitle-Wizc0Vk ()I
+	public final fun getVolume-Wizc0Vk ()I
+}
+
+public final class ee/schimke/composeai/rcmedia/RcMediaRepeatMode : java/lang/Enum {
+	public static final field All Lee/schimke/composeai/rcmedia/RcMediaRepeatMode;
+	public static final field Off Lee/schimke/composeai/rcmedia/RcMediaRepeatMode;
+	public static final field One Lee/schimke/composeai/rcmedia/RcMediaRepeatMode;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getWireValue ()I
+	public static fun valueOf (Ljava/lang/String;)Lee/schimke/composeai/rcmedia/RcMediaRepeatMode;
+	public static fun values ()[Lee/schimke/composeai/rcmedia/RcMediaRepeatMode;
+}
+
+public final class ee/schimke/composeai/rcmedia/RcMediaScale : java/lang/Enum {
+	public static final field Crop Lee/schimke/composeai/rcmedia/RcMediaScale;
+	public static final field FillBounds Lee/schimke/composeai/rcmedia/RcMediaScale;
+	public static final field FillHeight Lee/schimke/composeai/rcmedia/RcMediaScale;
+	public static final field FillWidth Lee/schimke/composeai/rcmedia/RcMediaScale;
+	public static final field Fit Lee/schimke/composeai/rcmedia/RcMediaScale;
+	public static final field Inside Lee/schimke/composeai/rcmedia/RcMediaScale;
+	public static final field None Lee/schimke/composeai/rcmedia/RcMediaScale;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getWireValue ()I
+	public static fun valueOf (Ljava/lang/String;)Lee/schimke/composeai/rcmedia/RcMediaScale;
+	public static fun values ()[Lee/schimke/composeai/rcmedia/RcMediaScale;
+}
+
+public final class ee/schimke/composeai/rcmedia/RcMediaSource : ee/schimke/composeai/rcmedia/RcMediaOperation {
+	public fun <init> (III)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun copy (III)Lee/schimke/composeai/rcmedia/RcMediaSource;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rcmedia/RcMediaSource;IIIILjava/lang/Object;)Lee/schimke/composeai/rcmedia/RcMediaSource;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun expand (Lee/schimke/composeai/rcplayer/protocol/RcExtensionBody;)V
+	public fun getCodec ()Lee/schimke/composeai/rcplayer/protocol/RcOperationCodec;
+	public fun getDeclaredIds ()Ljava/util/Set;
+	public fun getExtensionId ()Ljava/lang/String;
+	public final fun getMediaId ()I
+	public fun getOpcode ()I
+	public fun getOpensContainer ()Z
+	public final fun getPlayId ()I
+	public final fun getSourceId ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rcmedia/RcMediaStatus : java/lang/Enum {
+	public static final field Connecting Lee/schimke/composeai/rcmedia/RcMediaStatus;
+	public static final field Ended Lee/schimke/composeai/rcmedia/RcMediaStatus;
+	public static final field Failed Lee/schimke/composeai/rcmedia/RcMediaStatus;
+	public static final field None Lee/schimke/composeai/rcmedia/RcMediaStatus;
+	public static final field Paused Lee/schimke/composeai/rcmedia/RcMediaStatus;
+	public static final field Playing Lee/schimke/composeai/rcmedia/RcMediaStatus;
+	public static final field Unavailable Lee/schimke/composeai/rcmedia/RcMediaStatus;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getWireValue ()I
+	public static fun valueOf (Ljava/lang/String;)Lee/schimke/composeai/rcmedia/RcMediaStatus;
+	public static fun values ()[Lee/schimke/composeai/rcmedia/RcMediaStatus;
+}
+
+public final class ee/schimke/composeai/rcmedia/RcMediaValue : ee/schimke/composeai/rcmedia/RcMediaOperation {
+	public synthetic fun <init> (IIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3-Wizc0Vk ()I
+	public final fun copy-YGJ2OlM (III)Lee/schimke/composeai/rcmedia/RcMediaValue;
+	public static synthetic fun copy-YGJ2OlM$default (Lee/schimke/composeai/rcmedia/RcMediaValue;IIIILjava/lang/Object;)Lee/schimke/composeai/rcmedia/RcMediaValue;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun expand (Lee/schimke/composeai/rcplayer/protocol/RcExtensionBody;)V
+	public fun getCodec ()Lee/schimke/composeai/rcplayer/protocol/RcOperationCodec;
+	public fun getDeclaredIds ()Ljava/util/Set;
+	public fun getExtensionId ()Ljava/lang/String;
+	public final fun getMediaId ()I
+	public fun getOpcode ()I
+	public fun getOpensContainer ()Z
+	public final fun getProperty-Wizc0Vk ()I
+	public final fun getValueId ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+

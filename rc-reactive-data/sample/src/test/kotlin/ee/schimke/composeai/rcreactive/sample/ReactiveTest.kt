@@ -15,6 +15,7 @@ import ee.schimke.composeai.rccreation.compose.modifier.clickable
 import ee.schimke.composeai.rcdata.RcDataChange
 import ee.schimke.composeai.rcdata.RcDataFeed
 import ee.schimke.composeai.rcdata.RcDataMessage
+import ee.schimke.composeai.rcdata.RcDataRevision
 import ee.schimke.composeai.rcdata.RcDataScalar
 import ee.schimke.composeai.rcdata.RcDataStep
 import ee.schimke.composeai.rcdata.RcDataUpdate
@@ -435,6 +436,8 @@ internal class Database(
   fun answerOne() {
     turns.trySend(Unit)
   }
+
+  fun revision(): RcDataRevision? = feeds.data[SESSIONS]?.revision
 
   fun held(): String? = feeds.data[SESSIONS]?.value?.encode()?.decodeToString()
 

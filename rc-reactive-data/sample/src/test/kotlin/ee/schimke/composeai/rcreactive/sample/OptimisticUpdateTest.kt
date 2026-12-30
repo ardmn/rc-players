@@ -28,11 +28,16 @@ import ee.schimke.composeai.rcdata.creation.set
 import ee.schimke.composeai.rcdata.creation.setValue
 import ee.schimke.composeai.rcdata.creation.value
 import ee.schimke.composeai.rcplayer.compose.RcPlayerExtensions
+import ee.schimke.composeai.rcplayer.editstream.RcStreamMessage
+import ee.schimke.composeai.rcreactive.RcReactiveData
+import ee.schimke.composeai.rcreactive.RcReactiveReply
 import ee.schimke.composeai.rcreactive.compose.RcReactivePlayer
 import ee.schimke.composeai.rcreactive.creation.optimisticUpdate
+import kotlin.random.Random
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -143,6 +148,178 @@ val OptimisticUpdateTest by testSuite {
     }
   }
 
+  test("one on its way is made again on top of what others do meanwhile") {
+    talks { db ->
+      val player = player(db)
+      play(player) {
+        shows("A", "2", "B", "1")
+        val onItsWay = player.holdUp()
+        tap(row = 1)
+        shows("A", "2", "Saving", "2")
+        db.vote("B")
+        shows("A", "2", "Saving", "3")
+        db.vote("A")
+        db.vote("B")
+        // It goes with its row.
+        db.vote("B")
+        shows("Saving", "5", "A", "3")
+        val seen = linkedSetOf(texts())
+        onItsWay()
+        waitUntil(timeoutMillis = 10_000) {
+          seen += texts()
+          player.live.status.pending == 0 && texts().first() == "B"
+        }
+        // Not counted twice, whichever of the outcome and the answer is first.
+        assertEquals(
+          listOf(listOf("Saving", "5", "A", "3"), listOf("B", "5", "A", "3")),
+          seen.toList(),
+        )
+      }
+    }
+  }
+
+  test("two on their way for the same row both count on top of another's") {
+    talks { db ->
+      val player = player(db)
+      play(player) {
+        shows("A", "2", "B", "1")
+        val onItsWay = player.holdUp()
+        tap(row = 1)
+        shows("A", "2", "Saving", "2")
+        tap(row = 1)
+        // By the votes it shows, it is first now.
+        waitUntil(timeoutMillis = 10_000) { player.live.status.pending == 2 }
+        shows("A", "2", "Saving", "3")
+        db.vote("B")
+        shows("A", "2", "Saving", "4")
+        onItsWay()
+        shows("B", "4", "A", "2")
+        assertEquals(2, db.made.size)
+      }
+    }
+  }
+
+  test("one made with no connection counts on top of what is new with the next") {
+    talks { db ->
+      db.answers = false
+      val player = player(db)
+      play(player) {
+        shows("A", "2", "B", "1")
+        waitUntil(timeoutMillis = 10_000) { player.live.status.connected }
+        runOnIdle { player.disconnect() }
+        waitUntil(timeoutMillis = 10_000) { !player.live.status.connected }
+        tap(row = 1)
+        shows("A", "2", "Saving", "2")
+        repeat(3) { db.vote("B") }
+        runOnIdle { player.connect() }
+        shows("Saving", "5", "A", "2")
+        db.answerOne()
+        shows("B", "5", "A", "2")
+        assertEquals(1, db.made.size)
+      }
+    }
+  }
+
+  test("one that was made while its answer was lost is not counted twice") {
+    talks { db ->
+      db.answers = false
+      val player = player(db)
+      play(player) {
+        shows("A", "2", "B", "1")
+        tap(row = 1)
+        shows("A", "2", "Saving", "2")
+        waitUntil(timeoutMillis = 10_000) { player.replies().any { it is RcReactiveReply.Taken } }
+        runOnIdle { player.disconnect() }
+        waitUntil(timeoutMillis = 10_000) { !player.live.status.connected }
+        db.answerOne()
+        waitUntil(timeoutMillis = 10_000) { db.made.size == 1 }
+        db.vote("B")
+        // The data gets here, and what the creator says of the vote does not.
+        player.hears = { it.reply() == null }
+        runOnIdle { player.connect() }
+        waitUntil(timeoutMillis = 10_000) {
+          player.live.sources
+            .data(SESSIONS)
+            ?.encode()
+            ?.decodeToString()
+            .orEmpty()
+            .contains("Saving") && player.live.sources.revisions.values.first() == db.revision()
+        }
+        // Not 4. The other vote shows with the answer.
+        shows("Saving", "2", "A", "2")
+        runOnIdle {
+          player.disconnect()
+          player.hears = { true }
+          player.connect()
+        }
+        shows("B", "3", "A", "2")
+        assertEquals(1, db.made.size)
+      }
+    }
+  }
+
+  test("text made of a value of the data follows it, and the rest stays") {
+    val told: @Composable () -> Unit = {
+      Talks { talk -> talk.title = "Had ".rs + talk.votes.toRemoteString() }
+    }
+    talks(told) { db ->
+      val player = player(db)
+      play(player) {
+        shows("A", "2", "B", "1")
+        val onItsWay = player.holdUp()
+        tap(row = 1)
+        shows("A", "2", "Had 1", "1")
+        db.vote("B")
+        shows("A", "2", "Had 2", "2")
+        onItsWay()
+        shows("B", "3", "A", "2")
+      }
+    }
+  }
+
+  for (seed in 1..3) {
+    test("votes never go down nor above all there are, whatever the connection does ($seed)") {
+      val random = Random(seed)
+      talks { db ->
+        val player = player(db)
+        play(player) {
+          shows("A", "2", "B", "1")
+          var others = 0
+          var mine = 0
+          var last = 3
+          fun look() {
+            val now = texts().filterIndexed { at, _ -> at % 2 == 1 }.sumOf { it.toInt() }
+            assertTrue(now >= last, "from $last to $now")
+            assertTrue(now <= 3 + others + mine, "$now of ${3 + others + mine}")
+            last = now
+          }
+          repeat(60) {
+            when (random.nextInt(5)) {
+              0,
+              1 -> {
+                others++
+                db.vote(if (random.nextBoolean()) "A" else "B")
+              }
+              2 -> {
+                mine++
+                tap(row = random.nextInt(2))
+              }
+              3 -> runOnIdle { player.disconnect() }
+              else -> runOnIdle { player.connect() }
+            }
+            look()
+          }
+          runOnIdle { player.connect() }
+          waitUntil(timeoutMillis = 10_000) {
+            look()
+            last == 3 + others + mine && player.live.status.pending == 0
+          }
+          assertEquals(mine, db.made.size)
+        }
+      }
+    }
+  }
+
   test("data can't be assigned outside such an action") {
     val failure =
       assertFailsWith<IllegalStateException> {
@@ -178,6 +355,24 @@ val OptimisticUpdateTest by testSuite {
 }
 
 private fun player(db: Database) = Player(db.host, live = RcReactivePlayer())
+
+/** Keeps what this player says from the creator until the result is called. */
+private fun Player.holdUp(): () -> Unit {
+  val kept = ArrayList<RcStreamMessage.Upstream>()
+  speaks = { kept.add(it).let { false } }
+  return {
+    speaks = { true }
+    kept.forEach(::say)
+  }
+}
+
+private fun Player.replies(): List<RcReactiveReply> =
+  synchronized(down) { down.toList() }.mapNotNull { it.reply() }
+
+private fun RcStreamMessage.Downstream.reply(): RcReactiveReply? =
+  (this as? RcStreamMessage.ToExtension)
+    ?.takeIf { it.id == RcReactiveData.id }
+    ?.let { RcReactiveReply.decode(it.payload) }
 
 private fun Database.vote(title: String) = edit { rows ->
   rows.map { if (it.title == title) it.copy(votes = it.votes + 1) else it }

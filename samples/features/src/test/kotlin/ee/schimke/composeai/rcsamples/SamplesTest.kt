@@ -6,11 +6,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.InfiniteAnimationPolicy
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -18,10 +21,13 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SkikoComposeUiTest
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
 import de.infix.testBalloon.framework.core.testSuite
+import ee.schimke.composeai.rcplayer.compose.LocalRcInfiniteAnimationPolicy
 import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -85,6 +91,132 @@ val SamplesTest by testSuite {
       shows("Tiny documents: 3", "Compose everywhere: 2", "Keynote: 0", "Up to date")
     }
   }
+
+  test("PartVisibility tells the app which talks were on the screen") {
+    sample("PartVisibility", { PartVisibility() }) {
+      shows("Read: keynote, compose, tiny, wear")
+      onNode(hasText("Compose everywhere")).performTouchInput {
+        swipe(center, center - Offset(0f, 600f), durationMillis = 500)
+      }
+      shows("Read: keynote, compose, tiny, wear, agents, party")
+    }
+  }
+
+  test("LiveMedia plays the camera under the card's text, and stops at a tap") {
+    sample("LiveMedia", { LiveMedia() }) {
+      shows("Front door", "Connecting", "Pause")
+      shows("Front door", "Live", "Pause")
+      val sky = Color(0xFF90CAF9)
+      assertEquals(sky, captureToImage().toPixelMap()[700, 20])
+      tap("Pause")
+      shows("Front door", "Paused", "Play")
+      assertEquals(sky, captureToImage().toPixelMap()[700, 20])
+      tap("Play")
+      shows("Front door", "Live", "Pause")
+    }
+  }
+
+  test("MediaControls pauses, skips and drags through the video") {
+    sample("MediaControls", { MediaControls() }) {
+      shows("Remote Compose in a minute", "Previous", "Back", "Pause", "Forward", "Like")
+      tap("Like")
+      shows("Liked")
+      tap("Pause")
+      shows("Play")
+      tap("Forward")
+      tap("Forward")
+      waitForIdle()
+      val bar = playedTo()
+      assertTrue(bar in 220..300, "20 seconds or a little more of 60 is played, not to $bar")
+      // The card fills the window's width.
+      onRoot().performTouchInput {
+        down(Offset(180f, BAR_Y))
+        moveTo(Offset(400f, BAR_Y))
+      }
+      waitForIdle()
+      assertEquals(400f, playedTo().toFloat(), 4f)
+      onRoot().performTouchInput { moveTo(Offset(540f, BAR_Y)) }
+      waitForIdle()
+      onRoot().performTouchInput { up() }
+      waitForIdle()
+      assertEquals(540f, playedTo().toFloat(), 4f)
+    }
+  }
+
+  test("TimeSeries shows each new reading") {
+    sample("TimeSeries", { TimeSeries() }) {
+      shows("Living room", "20.5 °C at 14:00")
+      tap("Open a window")
+      shows("Living room", "16.0 °C at 14:05")
+    }
+  }
+
+  for ((language, expected) in localised) {
+    test("LocalisedText is in $language, and counts down") {
+      sample("LocalisedText-$language", { Ticking { LocalisedText() } }) {
+        shows("in 10 minutes")
+        tap(language)
+        shows(*expected.dropLast(1).toTypedArray())
+        tap("Later")
+        shows(expected.last())
+      }
+    }
+  }
+}
+
+/** What each reader sees ten minutes before the talk, and at the end how far it is after five. */
+private val localised =
+  mapOf(
+    "en-GB" to
+      listOf(
+        "in 10 minutes",
+        "Monday 20 April",
+        "16:05–16:50",
+        "45 minutes",
+        "75%",
+        "Mon 20 Apr, 16:05",
+        "1,250.50",
+        "85%",
+        "21.5°C",
+        "in 5 minutes",
+      ),
+    "ar-EG" to listOf("خلال ١٠ دقائق", "الاثنين، ٢٠ أبريل", "١٬٢٥٠٫٥٠", "خلال ٥ دقائق"),
+    "de" to
+      listOf(
+        "in 10 Minuten",
+        "Montag, 20. April",
+        "16:05–16:50 Uhr",
+        "45 Minuten",
+        "75 %",
+        "Mo. 20 Apr., 16:05",
+        "1.250,50",
+        "85 %",
+        "21,5 °C",
+        "in 5 Minuten",
+      ),
+    "ja" to
+      listOf(
+        "10 分後",
+        "4月20日月曜日",
+        "16時05分～16時50分",
+        "45 分",
+        "75%",
+        "月 20 4月, 16:05",
+        "1,250.50",
+        "85%",
+        "21.5°C",
+        "5 分後",
+      ),
+  )
+
+/** Lets the player's clock tick, which a UI test holds as it does whatever never ends. */
+@Composable
+private fun Ticking(content: @Composable () -> Unit) {
+  CompositionLocalProvider(LocalRcInfiniteAnimationPolicy provides NeverHeld, content = content)
+}
+
+private object NeverHeld : InfiniteAnimationPolicy {
+  override suspend fun <R> onInfiniteOperation(block: suspend () -> R): R = block()
 }
 
 private fun sample(
@@ -119,3 +251,13 @@ private fun SkikoComposeUiTest.texts(): List<String> =
   onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true)
     .fetchSemanticsNodes()
     .map { node -> node.config[SemanticsProperties.Text].joinToString("") }
+    // Languages put spaces of many widths between their words, which look alike here.
+    .map { it.replace(Regex("[\\u00A0\\u2009\\u202F]"), " ") }
+
+private const val BAR_Y = 210f
+
+/** Where the red of the sample's bar ends. */
+private fun SkikoComposeUiTest.playedTo(): Int {
+  val pixels = captureToImage().toPixelMap()
+  return (0 until pixels.width).count { pixels[it, BAR_Y.toInt()] == Color(0xFFE53935) }
+}

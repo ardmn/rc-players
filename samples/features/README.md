@@ -7,17 +7,24 @@ and the player that shows it. Nothing is shared between them, so any one can be 
 | --- | --- |
 | [`VendorDrawing`](src/main/kotlin/ee/schimke/composeai/rcsamples/VendorDrawing.kt) | A drawing operation of your own, a sparkline: how it is written, used in a document, and drawn |
 | [`HostList`](src/main/kotlin/ee/schimke/composeai/rcsamples/HostList.kt) | A document with one row in it, played once for each contact the app has, where each row keeps its own state |
+| [`PartVisibility`](src/main/kotlin/ee/schimke/composeai/rcsamples/PartVisibility.kt) | A schedule in one document, which tells the app which of its talks were on the screen |
 | [`StructuredData`](src/main/kotlin/ee/schimke/composeai/rcsamples/StructuredData.kt) | A document that reads the app's JSON and writes back into it |
 | [`StreamedData`](src/main/kotlin/ee/schimke/composeai/rcsamples/StreamedData.kt) | A server that sends its players each change of the data, and an ordinary document to a player that can't read it |
 | [`LiveQuery`](src/main/kotlin/ee/schimke/composeai/rcsamples/LiveQuery.kt) | A query's rows, kept up to date, and a tap that shows at once and is then taken or refused |
+| [`LiveMedia`](src/main/kotlin/ee/schimke/composeai/rcsamples/LiveMedia.kt) | A camera that plays inside a card, under the card's own text and pause button |
+| [`MediaControls`](src/main/kotlin/ee/schimke/composeai/rcsamples/MediaControls.kt) | A video with buttons and a seek bar the card draws itself, over the player's commands |
+| [`LocalisedText`](src/main/kotlin/ee/schimke/composeai/rcsamples/LocalisedText.kt) | One document that is in each reader's language: times that count down, dates, numbers and patterns |
+| [`TimeSeries`](src/main/kotlin/ee/schimke/composeai/rcsamples/TimeSeries.kt) | A graph of a room's temperature that takes one new reading at a time, and shows the value under a finger |
 
-![The five samples, after some taps](../../renders/feature-samples/samples.png)
+![Five of the samples, after some taps](../../renders/feature-samples/samples.png)
+
+![TimeSeries, after a new reading](../../renders/time-series/sample.png)
 
 ```sh
 ./gradlew :rc-feature-samples:run -Psample=LiveQuery
 ```
 
-The features are experimental and only the Compose player has them. Apart from `VendorDrawing`, each
-sample needs modules that are not published yet.
+The features are experimental and only the Compose player has them. `HostList`,
+`StructuredData`, `StreamedData` and `LiveQuery` need modules that are not published yet.
 
 `SamplesTest` taps through each one. `-Prc.samples.renders=<directory>` keeps its pictures.

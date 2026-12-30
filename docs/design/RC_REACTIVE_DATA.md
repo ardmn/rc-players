@@ -164,10 +164,41 @@ host gets the same mutation as from `hostAction("vote", talk)`, and is not told 
 - What it sets is a part of the data, in the same source as the part it is about. A state of the
   document's own, such as `remember { MutableRemoteBoolean(false) }`, is not undone, so it can't be
   set here.
-- All the values are worked out when it runs, before the first is shown.
+- All the values are worked out when it runs, before the first is shown. They are worked out again
+  when others change the data it is over, as below.
 - When it succeeds, the changes give way to the data's own values in one step. The host decides what
   those are: a change that it does not make itself is gone then.
 - A refusal undoes this update's changes only. Another that is still waiting goes on showing its own.
+
+### Made again on top of what others do
+
+Somebody else's vote can come while yours is on its way. `talk.votes + 1.ri` is then worked out again
+from the new count, so both show. The update keeps how its values follow from the data, and goes with
+its row; an update made after it for the same part is worked out from what it gives.
+
+That must stop when the data may have your vote in it, or it would count twice. So the host says when it
+takes a mutation (`Taken`), and only then starts it:
+
+| | What shows for your vote |
+| --- | --- |
+| Not asked for yet, as with no connection | Worked out again over each change |
+| Asked for, and not taken as far as the player knows | The same: nothing that came has it |
+| Taken, and not answered | Stays as it last was: what comes may have it |
+| Asked for, and the connection was lost | Stays, until the next connection says if it was taken |
+| Answered | The data, once it is at the answer's revision |
+
+So others' votes are hidden only while the host is at work on yours, not for the whole way there and back.
+[Meteor](https://github.com/meteor/meteor/blob/devel/packages/ddp/DDP.md) has a message for the
+other end of this (`updated`), and [Replicache](https://doc.replicache.dev/concepts/how-it-works)
+makes pending mutations again in the same way.
+
+- What is worked out again is numbers, booleans and texts that are put together from the data of the
+  same source, and whole parts copied from it. Anything else in a value, such as a state of the
+  document's own, is as it was at the tap. A value the player can't work out alone, such as an
+  animated one, stays whole.
+- What an app shows with `expect`, and what a document writes itself, stays as it is too.
+- An update of the data that comes another way than the stream (`RcDataSources.apply`) can get here
+  before `Taken`. With the mutation's outcome in it, that counts twice until `Taken` is here.
 
 It is one operation of `RcReactiveData`, `OptimisticUpdate(name, ref, changes, unwind)` with the local id 16
 of structured data's vendor
@@ -185,6 +216,7 @@ travel in the stream's extension messages, once both sides have said they have i
 | Up | `Hello(client)` | The same number for as long as the player keeps what it asked |
 | Up | `Mutate(number, waiting, message)` | `waiting` is the oldest it has no answer for: older answers can be forgotten |
 | Down | `Status(live, lists)` | Whether the database is reached, and which lists have their rows by key: a player asks for a row by its key even where the document has it by its place, as another may be there when it is sent |
+| Down | `Taken(number, revision)` | The mutation is about to be made: nothing sent before this has it, nor has the source at that revision |
 | Down | `Answer(number, refused, revision)` | The revision that has the outcome, which may come after the answer |
 
 A player goes from what it showed to the outcome in one step: it lets go of its own value when the
@@ -223,8 +255,8 @@ data is about 12%. A long list wants a query with a limit until the player skips
 ## Limits
 
 - A feed is the same for all players of a host. A query for one user needs a host for that user.
-- What a player shows meanwhile is a value, not a function: two people voting at once see their own
-  count until the answer, then the right one.
+- While the host is at work on a mutation, a change others make to the same part shows only with the
+  answer.
 - A mutation is made once, unless the server starts again, or forgets the player after more than
   1,024 others, between making it and answering. `RcMutation.client` and `number` are then the same,
   for a database that keeps them, as the sample's does.

@@ -4,15 +4,19 @@ import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcColorConstant
 import ee.schimke.composeai.rcplayer.protocol.RcColorExpression
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
+import ee.schimke.composeai.rcplayer.protocol.RcFloatExpression
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
+import ee.schimke.composeai.rcplayer.protocol.RcLongConstant
 import ee.schimke.composeai.rcplayer.protocol.RcLoopOperation
 import ee.schimke.composeai.rcplayer.protocol.RcNoArg
 import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTheme
+import ee.schimke.composeai.rcplayer.protocol.RcTimeAttribute
+import ee.schimke.composeai.rcplayer.protocol.RcTimeAttributeType
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import kotlin.test.assertEquals
 
@@ -30,6 +34,9 @@ import kotlin.test.assertEquals
  * bug in the text, not as an unevaluated colour. Same shape as the canvas-scope bug
  * `applyLayoutContentStateOperations` already records, one level up.
  */
+private const val NAN = 0xff800000.toInt()
+private val MULTIPLY = RcFloatWord(NAN or (RcFloatExpressionEvaluator.OFFSET + 3))
+
 val RcTopLevelContentStateTest by testSuite {
   test("a top level color expression is evaluated rather than left at zero") {
     val document = documentWithTopLevelExpression()
@@ -47,6 +54,31 @@ val RcTopLevelContentStateTest by testSuite {
     // colour, which is exactly the false pass this test exists to avoid.
     assertEquals(opaqueTeal, state.color(40), "the literal it reads from")
     assertEquals(opaqueTeal, state.color(41), "the top-level expression was never evaluated")
+  }
+
+  test("a field of a time is there for the text that a layout shows") {
+    val document =
+      RcDocument(
+        RcHeader(RcVersion(1, 0, 0)),
+        listOf(
+          RcLongConstant(42, 1_000L),
+          RcTimeAttribute(43, 42, RcTimeAttributeType.FromArgumentSeconds, listOf(44)),
+          RcLongConstant(44, 91_000L),
+          RcFloatExpression(
+            45,
+            listOf(RcFloatWord(NAN or 43), RcFloatWord.literal(0.5f), MULTIPLY),
+            animation = null,
+          ),
+        ),
+      )
+    val state = RcPlayerState(document)
+
+    state.applyLayoutContentStateOperations(
+      RcDocumentLinker.link(document).operations,
+      RcTheme.UNSPECIFIED,
+    )
+
+    assertEquals(-45f, checkNotNull(state.float(45)), absoluteTolerance = 0.001f)
   }
 
   /**

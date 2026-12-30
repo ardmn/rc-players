@@ -1,0 +1,50 @@
+public final class ee/schimke/composeai/rclocalised/creation/LocalisedTextKt {
+	public static final fun rememberDateTime (Lee/schimke/composeai/rclocalised/creation/RemoteInstant;Lee/schimke/composeai/rclocalised/RcTimeFormat;Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/state/RemoteString;Landroidx/compose/runtime/Composer;II)Lee/schimke/composeai/rccreation/compose/state/RemoteString;
+	public static final fun rememberDuration (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rclocalised/RcTextWidth;ILee/schimke/composeai/rccreation/compose/state/RemoteString;Landroidx/compose/runtime/Composer;II)Lee/schimke/composeai/rccreation/compose/state/RemoteString;
+	public static final fun rememberDuration (Lee/schimke/composeai/rclocalised/creation/RemoteInstant;Lee/schimke/composeai/rclocalised/creation/RemoteInstant;Lee/schimke/composeai/rclocalised/RcTextWidth;ILee/schimke/composeai/rccreation/compose/state/RemoteString;Landroidx/compose/runtime/Composer;II)Lee/schimke/composeai/rccreation/compose/state/RemoteString;
+	public static final fun rememberLocalisedNumber (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rclocalised/RcNumberPattern;Lee/schimke/composeai/rccreation/compose/state/RemoteString;Landroidx/compose/runtime/Composer;II)Lee/schimke/composeai/rccreation/compose/state/RemoteString;
+	public static final fun rememberLocalisedNumber (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Ljava/lang/String;Lee/schimke/composeai/rclocalised/RcTextWidth;Lee/schimke/composeai/rclocalised/RcNumberFormat;Lee/schimke/composeai/rccreation/compose/state/RemoteString;Landroidx/compose/runtime/Composer;II)Lee/schimke/composeai/rccreation/compose/state/RemoteString;
+	public static final fun rememberPlural (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rclocalised/creation/RemotePlurals;Lee/schimke/composeai/rccreation/compose/state/RemoteString;Landroidx/compose/runtime/Composer;II)Lee/schimke/composeai/rccreation/compose/state/RemoteString;
+	public static final fun rememberRelativeTime (Lee/schimke/composeai/rclocalised/creation/RemoteInstant;Lee/schimke/composeai/rclocalised/RcTextWidth;ILee/schimke/composeai/rccreation/compose/state/RemoteString;Landroidx/compose/runtime/Composer;II)Lee/schimke/composeai/rccreation/compose/state/RemoteString;
+	public static final fun rememberTimeBetween (Lee/schimke/composeai/rclocalised/creation/RemoteInstant;Lee/schimke/composeai/rclocalised/creation/RemoteInstant;Lee/schimke/composeai/rclocalised/RcTimeUnit;Landroidx/compose/runtime/Composer;II)Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public static final fun rememberTimePhase (Lee/schimke/composeai/rclocalised/creation/RemoteInstant;Lee/schimke/composeai/rclocalised/creation/RemoteInstant;Landroidx/compose/runtime/Composer;I)Lee/schimke/composeai/rccreation/compose/state/RemoteInt;
+	public static final fun rememberTimeRange (Lee/schimke/composeai/rclocalised/creation/RemoteInstant;Lee/schimke/composeai/rclocalised/creation/RemoteInstant;Lee/schimke/composeai/rclocalised/RcTimeFields;Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/state/RemoteString;Landroidx/compose/runtime/Composer;II)Lee/schimke/composeai/rccreation/compose/state/RemoteString;
+}
+
+public abstract interface class ee/schimke/composeai/rclocalised/creation/RemoteInstant {
+	public static final field Companion Lee/schimke/composeai/rclocalised/creation/RemoteInstant$Companion;
+}
+
+public final class ee/schimke/composeai/rclocalised/creation/RemoteInstant$Companion {
+	public final fun getNow ()Lee/schimke/composeai/rclocalised/creation/RemoteInstant;
+	public final fun ofEpochMillis (J)Lee/schimke/composeai/rclocalised/creation/RemoteInstant;
+	public final fun ofEpochMillis (Lee/schimke/composeai/rccreation/compose/state/RemoteLong;)Lee/schimke/composeai/rclocalised/creation/RemoteInstant;
+	public final fun ofEpochSeconds (Lee/schimke/composeai/rccreation/compose/state/RemoteInt;)Lee/schimke/composeai/rclocalised/creation/RemoteInstant;
+	public final fun ofIsoText (Lee/schimke/composeai/rccreation/compose/state/RemoteString;)Lee/schimke/composeai/rclocalised/creation/RemoteInstant;
+}
+
+public final class ee/schimke/composeai/rclocalised/creation/RemotePlurals {
+	public static final field $stable I
+	public fun <init> (Ljava/lang/String;Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/state/RemoteString;)V
+	public synthetic fun <init> (Ljava/lang/String;Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/state/RemoteString;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lee/schimke/composeai/rccreation/compose/state/RemoteString;
+	public final fun component3 ()Lee/schimke/composeai/rccreation/compose/state/RemoteString;
+	public final fun component4 ()Lee/schimke/composeai/rccreation/compose/state/RemoteString;
+	public final fun component5 ()Lee/schimke/composeai/rccreation/compose/state/RemoteString;
+	public final fun component6 ()Lee/schimke/composeai/rccreation/compose/state/RemoteString;
+	public final fun component7 ()Lee/schimke/composeai/rccreation/compose/state/RemoteString;
+	public final fun copy (Ljava/lang/String;Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/state/RemoteString;)Lee/schimke/composeai/rclocalised/creation/RemotePlurals;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rclocalised/creation/RemotePlurals;Ljava/lang/String;Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/state/RemoteString;ILjava/lang/Object;)Lee/schimke/composeai/rclocalised/creation/RemotePlurals;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFew ()Lee/schimke/composeai/rccreation/compose/state/RemoteString;
+	public final fun getLanguage ()Ljava/lang/String;
+	public final fun getMany ()Lee/schimke/composeai/rccreation/compose/state/RemoteString;
+	public final fun getOne ()Lee/schimke/composeai/rccreation/compose/state/RemoteString;
+	public final fun getOther ()Lee/schimke/composeai/rccreation/compose/state/RemoteString;
+	public final fun getTwo ()Lee/schimke/composeai/rccreation/compose/state/RemoteString;
+	public final fun getZero ()Lee/schimke/composeai/rccreation/compose/state/RemoteString;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
