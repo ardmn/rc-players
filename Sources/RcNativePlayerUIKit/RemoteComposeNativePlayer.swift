@@ -613,7 +613,7 @@
       hostDensity = automaticHostDensity
       animationTimeline.reset(
         at: clock.now(),
-        active: isSceneActive && window != nil && !UIAccessibility.isReduceMotionEnabled)
+        active: isSceneActive && window != nil && !isReduceMotionEnabled())
       isAccessibilityElement = false
       clipsToBounds = true
       configureErrorLabel()
@@ -655,7 +655,7 @@
         soundPlayer.stopAll()
         animationTimeline.reset(
           at: clock.now(),
-          active: isSceneActive && window != nil && !UIAccessibility.isReduceMotionEnabled)
+          active: isSceneActive && window != nil && !isReduceMotionEnabled())
       }
       documentData = data
       render(data, carryingNamedValues: isSameDocument)
@@ -782,6 +782,15 @@
     /// whether or not the model passes the limits — on the thread building it. A test hook: it
     /// counts the attempts an open makes and checks they stay off the main thread.
     var onFirstFrameModelBuilt: (@Sendable () -> Void)?
+
+    /// Whether the system asks for less motion. A test hook: a test sets the answer.
+    var isReduceMotionEnabled: () -> Bool = { UIAccessibility.isReduceMotionEnabled }
+
+    /// Makes the link that asks for frames. A test hook: a test gives a paused link and asks for
+    /// each frame itself.
+    var makeDisplayLink: (Any, Selector) -> CADisplayLink = {
+      CADisplayLink(target: $0, selector: $1)
+    }
 
     /// Called with each input the open session applied. A test hook: it counts the writes a
     /// session took.
@@ -932,7 +941,7 @@
       }
       carriedNamedValues = startingValues
       // Reduce Motion stops the frames a visibility animation needs, so it lands at once instead.
-      let visibilityAnimations = !UIAccessibility.isReduceMotionEnabled
+      let visibilityAnimations = !isReduceMotionEnabled()
       let task = Task { [weak self] in
         do {
           let startingValues = await startingValues.value
@@ -1425,7 +1434,7 @@
       do {
         let frame = try await presentation.engine.frame(
           at: request.time, wallClock: request.wallClock,
-          visibilityAnimations: !UIAccessibility.isReduceMotionEnabled)
+          visibilityAnimations: !isReduceMotionEnabled())
         guard generation == self.generation else { return }
         let model = try NativeDocument(
           frame: frame, timeSeconds: request.time, limits: executionLimits,
@@ -1803,7 +1812,7 @@
       if window == nil {
         animationTimeline.pause(at: clock.now())
       } else if isSceneActive {
-        if UIAccessibility.isReduceMotionEnabled {
+        if isReduceMotionEnabled() {
           animationTimeline.pause(at: clock.now())
         } else {
           animationTimeline.resume(at: clock.now())
@@ -1850,15 +1859,15 @@
       let mode = frameSchedule.driverMode(
         isActive: isSceneActive,
         isVisible: window != nil,
-        reduceMotion: UIAccessibility.isReduceMotionEnabled)
+        reduceMotion: isReduceMotionEnabled())
       switch mode {
       case .idle:
         displayLink?.invalidate()
         displayLink = nil
       case .displayLink:
         guard displayLink == nil else { return }
-        let link = CADisplayLink(
-          target: displayLinkTarget, selector: #selector(NativeDisplayLinkTarget.fire))
+        let link = makeDisplayLink(
+          displayLinkTarget, #selector(NativeDisplayLinkTarget.fire))
         if #available(iOS 15.0, *) {
           // A document states whether it animates, not at what rate, so ask for the system's
           // range: full rate on ProMotion and visionOS where the app allows it, 60 Hz elsewhere.
@@ -1909,7 +1918,7 @@
       scheduledFramePending = false
       let now = clock.now()
       let time: TimeInterval
-      if UIAccessibility.isReduceMotionEnabled {
+      if isReduceMotionEnabled() {
         time = animationTimeline.sampleFunctional(at: now)
       } else {
         time = animationTimeline.sample(at: now)
@@ -1920,7 +1929,7 @@
     // MARK: - Lifecycle
 
     @objc private func reduceMotionStatusDidChange() {
-      if UIAccessibility.isReduceMotionEnabled {
+      if isReduceMotionEnabled() {
         animationTimeline.pause(at: clock.now())
       } else if isSceneActive, window != nil {
         animationTimeline.resume(at: clock.now())
@@ -1996,7 +2005,7 @@
 
     @objc private func sceneDidActivate() {
       isSceneActive = true
-      if UIAccessibility.isReduceMotionEnabled {
+      if isReduceMotionEnabled() {
         animationTimeline.pause(at: clock.now())
       } else {
         animationTimeline.resume(at: clock.now())
