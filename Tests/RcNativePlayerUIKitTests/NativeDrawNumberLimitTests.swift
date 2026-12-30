@@ -75,8 +75,10 @@
     /// The numbers from `first` on are too large, each another value: the error names the first.
     @Test(arguments: DrawNumber.allCases)
     func theFirstNumberOverTheLimitRefusesTheDocument(_ first: DrawNumber) throws {
-      let tooLarge = zip(DrawNumber.allCases, 1...).map { ($0, Self.largestCoordinate + $1) }
-      let numbers = Dictionary(uniqueKeysWithValues: tooLarge.drop { $0.0 != first })
+      var numbers: [DrawNumber: Float] = [:]
+      for (index, number) in DrawNumber.allCases.enumerated().drop(while: { $0.element != first }) {
+        numbers[number] = Self.largestCoordinate + Float(index + 1)
+      }
 
       let refusal = try Self.refusal(of: Self.textOnAPath(numbers))
 
