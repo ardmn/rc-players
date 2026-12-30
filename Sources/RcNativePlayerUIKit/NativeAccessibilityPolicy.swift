@@ -90,6 +90,9 @@ struct NativeAccessibilityDescriptor: Equatable, Sendable {
     Self.nonBlank(contentDescription) != nil || Self.nonBlank(text) != nil
   }
 
+  /// Whether `label` is one of its own words.
+  func says(_ label: String) -> Bool { label == contentDescription || label == text }
+
   var derivesLabelFromDescendants: Bool {
     guard !hasOwnLabel else { return false }
     switch state.elementKind {
@@ -178,11 +181,15 @@ extension NativeAccessibilityNode {
   private func forEachEffectiveSemanticLabel(_ body: (String) -> Bool) -> Bool {
     guard isSemanticallyVisible else { return true }
     guard let descriptor = semanticDescriptor else { return forEachSubtreeSemanticLabel(body) }
+    // One label for each element: another one may say the same number.
     let label =
       descriptor.mode == .merge
       ? resolvedSemanticLabel : descriptor.resolvedLabel(descendantLabels: [])
     if let label, !body(label) { return false }
-    return descriptor.mode != .set || forEachSubtreeSemanticLabel(body)
+    guard descriptor.mode == .set else { return true }
+
+    return semanticLocalLabels.allSatisfy { descriptor.says($0) || body($0) }
+      && semanticChildren.allSatisfy { $0.forEachEffectiveSemanticLabel(body) }
   }
 
   private func forEachSubtreeSemanticLabel(_ body: (String) -> Bool) -> Bool {

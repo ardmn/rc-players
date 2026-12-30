@@ -35,7 +35,7 @@ final class NativeMacCanvasView: NSView {
   private let offscreenTargets: NativeOffscreenTargets
   /// The circle strings this canvas typeset, reused while they are unchanged.
   let typesetCircleStrings = NativeTextOnCircle.TypesetStringCache()
-  override var isFlipped: Bool { true }
+  nonisolated override var isFlipped: Bool { true }
   init(
     commands: [NativeSwiftDrawCommandSnapshot], images: [Int: NSImage], conformanceFontName: String?,
     offscreenTargets: NativeOffscreenTargets

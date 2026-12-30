@@ -50,7 +50,7 @@
       let player = try NativeAppKitWindowController.makeView(data: documentBytes)
       let frame = CGRect(x: 0, y: 0, width: Self.frameWidth, height: Self.frameHeight)
       let window = NSWindow(
-        contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+        contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
       window.isReleasedWhenClosed = false
       defer {
         window.contentView = nil
@@ -112,8 +112,8 @@
       try #require(bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB))
     }
 
-    private func firstImageView(in view: NSView) -> NSImageView? {
-      if let imageView = view as? NSImageView { return imageView }
+    private func firstImageView(in view: NSView) -> NativeMacImageView? {
+      if let imageView = view as? NativeMacImageView { return imageView }
       for child in view.subviews {
         if let imageView = firstImageView(in: child) { return imageView }
       }

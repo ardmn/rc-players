@@ -1,0 +1,33 @@
+// Klib ABI Dump
+// Targets: [iosArm64, iosSimulatorArm64, macosArm64, wasmJs]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <ee.schimke.composeai:rc-time-series-compose>
+final class ee.schimke.composeai.rctimeseries.compose/RcTimeSeriesPlayerExtension : ee.schimke.composeai.rcplayer.compose/RcPlayerExtension { // ee.schimke.composeai.rctimeseries.compose/RcTimeSeriesPlayerExtension|null[0]
+    constructor <init>(ee.schimke.composeai.rctimeseries.compose/RcTimeSeriesStore = ..., ee.schimke.composeai.rcplayer.runtime/RcTimeSource = ...) // ee.schimke.composeai.rctimeseries.compose/RcTimeSeriesPlayerExtension.<init>|<init>(ee.schimke.composeai.rctimeseries.compose.RcTimeSeriesStore;ee.schimke.composeai.rcplayer.runtime.RcTimeSource){}[0]
+
+    final val wire // ee.schimke.composeai.rctimeseries.compose/RcTimeSeriesPlayerExtension.wire|{}wire[0]
+        final fun <get-wire>(): ee.schimke.composeai.rcplayer.protocol/RcWireExtension // ee.schimke.composeai.rctimeseries.compose/RcTimeSeriesPlayerExtension.wire.<get-wire>|<get-wire>(){}[0]
+
+    final fun connect(kotlin/Function1<kotlin/ByteArray, kotlin/Unit>): ee.schimke.composeai.rcplayer.compose/RcExtensionConnection // ee.schimke.composeai.rctimeseries.compose/RcTimeSeriesPlayerExtension.connect|connect(kotlin.Function1<kotlin.ByteArray,kotlin.Unit>){}[0]
+    final fun createSession(ee.schimke.composeai.rcplayer.protocol/RcDocument, ee.schimke.composeai.rcplayer.runtime/RcPlayerState): ee.schimke.composeai.rcplayer.compose/RcExtensionSession // ee.schimke.composeai.rctimeseries.compose/RcTimeSeriesPlayerExtension.createSession|createSession(ee.schimke.composeai.rcplayer.protocol.RcDocument;ee.schimke.composeai.rcplayer.runtime.RcPlayerState){}[0]
+}
+
+final class ee.schimke.composeai.rctimeseries.compose/RcTimeSeriesStore { // ee.schimke.composeai.rctimeseries.compose/RcTimeSeriesStore|null[0]
+    constructor <init>(kotlin/Int = ...) // ee.schimke.composeai.rctimeseries.compose/RcTimeSeriesStore.<init>|<init>(kotlin.Int){}[0]
+
+    final fun append(kotlin/String, ee.schimke.composeai.rctimeseries/RcTimePoints) // ee.schimke.composeai.rctimeseries.compose/RcTimeSeriesStore.append|append(kotlin.String;ee.schimke.composeai.rctimeseries.RcTimePoints){}[0]
+    final fun append(kotlin/String, kotlin/Long, kotlin/Float) // ee.schimke.composeai.rctimeseries.compose/RcTimeSeriesStore.append|append(kotlin.String;kotlin.Long;kotlin.Float){}[0]
+    final fun clear(kotlin/String) // ee.schimke.composeai.rctimeseries.compose/RcTimeSeriesStore.clear|clear(kotlin.String){}[0]
+    final fun get(kotlin/String): ee.schimke.composeai.rctimeseries/RcTimePoints // ee.schimke.composeai.rctimeseries.compose/RcTimeSeriesStore.get|get(kotlin.String){}[0]
+    final fun replace(kotlin/String, ee.schimke.composeai.rctimeseries/RcTimePoints) // ee.schimke.composeai.rctimeseries.compose/RcTimeSeriesStore.replace|replace(kotlin.String;ee.schimke.composeai.rctimeseries.RcTimePoints){}[0]
+}
+
+final val ee.schimke.composeai.rctimeseries.compose/ee_schimke_composeai_rctimeseries_compose_RcTimeSeriesPlayerExtension$stableprop // ee.schimke.composeai.rctimeseries.compose/ee_schimke_composeai_rctimeseries_compose_RcTimeSeriesPlayerExtension$stableprop|#static{}ee_schimke_composeai_rctimeseries_compose_RcTimeSeriesPlayerExtension$stableprop[0]
+final val ee.schimke.composeai.rctimeseries.compose/ee_schimke_composeai_rctimeseries_compose_RcTimeSeriesStore$stableprop // ee.schimke.composeai.rctimeseries.compose/ee_schimke_composeai_rctimeseries_compose_RcTimeSeriesStore$stableprop|#static{}ee_schimke_composeai_rctimeseries_compose_RcTimeSeriesStore$stableprop[0]
+
+final fun ee.schimke.composeai.rctimeseries.compose/ee_schimke_composeai_rctimeseries_compose_RcTimeSeriesPlayerExtension$stableprop_getter(): kotlin/Int // ee.schimke.composeai.rctimeseries.compose/ee_schimke_composeai_rctimeseries_compose_RcTimeSeriesPlayerExtension$stableprop_getter|ee_schimke_composeai_rctimeseries_compose_RcTimeSeriesPlayerExtension$stableprop_getter(){}[0]
+final fun ee.schimke.composeai.rctimeseries.compose/ee_schimke_composeai_rctimeseries_compose_RcTimeSeriesStore$stableprop_getter(): kotlin/Int // ee.schimke.composeai.rctimeseries.compose/ee_schimke_composeai_rctimeseries_compose_RcTimeSeriesStore$stableprop_getter|ee_schimke_composeai_rctimeseries_compose_RcTimeSeriesStore$stableprop_getter(){}[0]

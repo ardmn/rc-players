@@ -136,6 +136,50 @@ import Testing
     #expect(row.semanticBehavior?.activatesTap == true)
   }
 
+  /// An element in a row says its name and its text, and the text again as it draws it.
+  @Test(arguments: [NativeAccessibilityMode.set, .merge])
+  func aMergingNodeReadsTheWordsOfAnElementInItOnce(mode: NativeAccessibilityMode) {
+    let label = TestSemanticNode(
+      semanticComponentID: 2,
+      semanticDescriptor: descriptor(nil, mode: mode, label: "Mail", text: "Inbox"),
+      semanticLocalLabels: ["Inbox"])
+    let row = TestSemanticNode(
+      semanticComponentID: 1, semanticDescriptor: descriptor(.button, mode: .merge),
+      semanticChildren: [label])
+
+    #expect(row.resolvedSemanticLabel == "Mail, Inbox")
+  }
+
+  /// Only a node that merges speaks for the elements in it.
+  @Test func aMergingNodeReadsTheElementsInANamedOne() {
+    let detail = TestSemanticNode(
+      semanticComponentID: 3, semanticDescriptor: descriptor(nil, label: "3 unread"))
+    let mail = TestSemanticNode(
+      semanticComponentID: 2, semanticDescriptor: descriptor(nil, label: "Mail"),
+      semanticChildren: [detail])
+    let row = TestSemanticNode(
+      semanticComponentID: 1, semanticDescriptor: descriptor(.button, mode: .merge),
+      semanticChildren: [mail])
+
+    #expect(row.resolvedSemanticLabel == "Mail, 3 unread")
+  }
+
+  /// "Adults, 2, Children" would leave the second number out.
+  @Test(arguments: [NativeAccessibilityMode.set, .merge, .clearAndSet])
+  func aMergingNodeReadsTheSameNumberOfEachGroupInIt(mode: NativeAccessibilityMode) {
+    let groups = ["Adults", "Children"].enumerated().map { index, name in
+      TestSemanticNode(
+        semanticComponentID: index + 2,
+        semanticDescriptor: descriptor(nil, mode: mode, label: name, text: "2"),
+        semanticLocalLabels: ["2"])
+    }
+    let row = TestSemanticNode(
+      semanticComponentID: 1, semanticDescriptor: descriptor(.button, mode: .merge),
+      semanticChildren: groups)
+
+    #expect(row.resolvedSemanticLabel == "Adults, 2, Children, 2")
+  }
+
   @Test func clearAndSetHidesDescendantLabels() {
     let image = TestSemanticNode(
       semanticComponentID: 1,

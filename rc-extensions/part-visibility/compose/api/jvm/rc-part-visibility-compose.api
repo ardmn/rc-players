@@ -1,0 +1,62 @@
+public abstract interface class ee/schimke/composeai/rcvisibility/compose/RcPartEvent {
+	public abstract fun getPart ()Lee/schimke/composeai/rcvisibility/compose/RcVisiblePart;
+}
+
+public final class ee/schimke/composeai/rcvisibility/compose/RcPartEvent$Left : ee/schimke/composeai/rcvisibility/compose/RcPartEvent {
+	public static final field $stable I
+	public synthetic fun <init> (Lee/schimke/composeai/rcvisibility/compose/RcVisiblePart;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lee/schimke/composeai/rcvisibility/compose/RcVisiblePart;
+	public final fun component2-UwyO8pc ()J
+	public final fun copy-HG0u8IE (Lee/schimke/composeai/rcvisibility/compose/RcVisiblePart;J)Lee/schimke/composeai/rcvisibility/compose/RcPartEvent$Left;
+	public static synthetic fun copy-HG0u8IE$default (Lee/schimke/composeai/rcvisibility/compose/RcPartEvent$Left;Lee/schimke/composeai/rcvisibility/compose/RcVisiblePart;JILjava/lang/Object;)Lee/schimke/composeai/rcvisibility/compose/RcPartEvent$Left;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getPart ()Lee/schimke/composeai/rcvisibility/compose/RcVisiblePart;
+	public final fun getShown-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rcvisibility/compose/RcPartEvent$Seen : ee/schimke/composeai/rcvisibility/compose/RcPartEvent {
+	public static final field $stable I
+	public fun <init> (Lee/schimke/composeai/rcvisibility/compose/RcVisiblePart;)V
+	public final fun component1 ()Lee/schimke/composeai/rcvisibility/compose/RcVisiblePart;
+	public final fun copy (Lee/schimke/composeai/rcvisibility/compose/RcVisiblePart;)Lee/schimke/composeai/rcvisibility/compose/RcPartEvent$Seen;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rcvisibility/compose/RcPartEvent$Seen;Lee/schimke/composeai/rcvisibility/compose/RcVisiblePart;ILjava/lang/Object;)Lee/schimke/composeai/rcvisibility/compose/RcPartEvent$Seen;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getPart ()Lee/schimke/composeai/rcvisibility/compose/RcVisiblePart;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rcvisibility/compose/RcPartVisibility : ee/schimke/composeai/rcplayer/compose/RcPlayerExtension {
+	public static final field $stable I
+	public fun <init> (Lkotlinx/coroutines/CoroutineScope;Ljava/util/Set;Lkotlin/time/TimeSource;Lkotlin/jvm/functions/Function1;)V
+	public synthetic fun <init> (Lkotlinx/coroutines/CoroutineScope;Ljava/util/Set;Lkotlin/time/TimeSource;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun close ()V
+	public fun connect (Lkotlin/jvm/functions/Function1;)Lee/schimke/composeai/rcplayer/compose/RcExtensionConnection;
+	public fun createRewriter (Lee/schimke/composeai/rcplayer/protocol/RcWireExtensions;)Lee/schimke/composeai/rcplayer/runtime/RcDocumentRewriter;
+	public fun createSession (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Lee/schimke/composeai/rcplayer/runtime/RcPlayerState;)Lee/schimke/composeai/rcplayer/compose/RcExtensionSession;
+	public fun getWire ()Lee/schimke/composeai/rcplayer/protocol/RcWireExtension;
+	public final fun isActive ()Z
+	public final fun setActive (Z)V
+}
+
+public final class ee/schimke/composeai/rcvisibility/compose/RcPartVisibilityKt {
+	public static final fun rememberRcPartVisibility (Ljava/util/Set;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;I)Lee/schimke/composeai/rcvisibility/compose/RcPartVisibility;
+}
+
+public final class ee/schimke/composeai/rcvisibility/compose/RcVisiblePart {
+	public static final field $stable I
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Lee/schimke/composeai/rcvisibility/compose/RcVisiblePart;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rcvisibility/compose/RcVisiblePart;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lee/schimke/composeai/rcvisibility/compose/RcVisiblePart;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getName ()Ljava/lang/String;
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+

@@ -1,0 +1,23 @@
+public final class ee/schimke/composeai/rctimeseries/compose/RcTimeSeriesPlayerExtension : ee/schimke/composeai/rcplayer/compose/RcPlayerExtension {
+	public static final field $stable I
+	public fun <init> ()V
+	public fun <init> (Lee/schimke/composeai/rctimeseries/compose/RcTimeSeriesStore;Lee/schimke/composeai/rcplayer/runtime/RcTimeSource;)V
+	public synthetic fun <init> (Lee/schimke/composeai/rctimeseries/compose/RcTimeSeriesStore;Lee/schimke/composeai/rcplayer/runtime/RcTimeSource;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun connect (Lkotlin/jvm/functions/Function1;)Lee/schimke/composeai/rcplayer/compose/RcExtensionConnection;
+	public fun createRewriter (Lee/schimke/composeai/rcplayer/protocol/RcWireExtensions;)Lee/schimke/composeai/rcplayer/runtime/RcDocumentRewriter;
+	public fun createSession (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Lee/schimke/composeai/rcplayer/runtime/RcPlayerState;)Lee/schimke/composeai/rcplayer/compose/RcExtensionSession;
+	public fun getWire ()Lee/schimke/composeai/rcplayer/protocol/RcWireExtension;
+}
+
+public final class ee/schimke/composeai/rctimeseries/compose/RcTimeSeriesStore {
+	public static final field $stable I
+	public fun <init> ()V
+	public fun <init> (I)V
+	public synthetic fun <init> (IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun append (Ljava/lang/String;JF)V
+	public final fun append (Ljava/lang/String;Lee/schimke/composeai/rctimeseries/RcTimePoints;)V
+	public final fun clear (Ljava/lang/String;)V
+	public final fun get (Ljava/lang/String;)Lee/schimke/composeai/rctimeseries/RcTimePoints;
+	public final fun replace (Ljava/lang/String;Lee/schimke/composeai/rctimeseries/RcTimePoints;)V
+}
+
