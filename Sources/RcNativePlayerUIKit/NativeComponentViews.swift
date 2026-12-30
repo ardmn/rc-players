@@ -132,11 +132,12 @@
         for command in node.commands {
           try budget.recordCommand(
             pathElementCount: command.path.count, strings: command.typesetStrings, limits: limits)
+          // One sum of four conversions takes Swift 6.1 too long to type-check.
+          let numbers: [Float] =
+            command.geometryValues + [command.strokeWidth, command.alpha]
+            + command.typesetTextSizes + command.path.flatMap(\.values)
           try budget.validateNumbers(
-            command.geometryValues.map(Double.init)
-              + [Double(command.strokeWidth), Double(command.alpha)]
-              + command.typesetTextSizes.map(Double.init)
-              + command.path.flatMap { $0.values.map(Double.init) },
+            numbers.map(Double.init),
             componentID: node.componentID, field: "draw", limits: limits)
         }
         if let custom = node.custom {
