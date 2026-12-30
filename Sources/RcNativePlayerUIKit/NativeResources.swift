@@ -257,8 +257,12 @@ enum NativeImageGeometry {
     else { return .zero }
     let sourceWidth = truncatedToInt32(source.width)
     let sourceHeight = truncatedToInt32(source.height)
-    let ownWidth = truncatedToInt32(sourceWidth * ownScale)
-    let ownHeight = truncatedToInt32(sourceHeight * ownScale)
+    // The scale of a turned parent is off in its last digits, which `Float` rounds away.
+    func ownLength(_ length: CGFloat) -> CGFloat {
+      truncatedToInt32(CGFloat(Float(length * ownScale)))
+    }
+    let ownWidth = ownLength(sourceWidth)
+    let ownHeight = ownLength(sourceHeight)
     func roomLength(_ length: CGFloat) -> CGFloat {
       let whole = length.rounded()
       return truncatedToInt32(abs(length - whole) <= roomRounding ? whole : length)
@@ -308,8 +312,8 @@ enum NativeImageGeometry {
       }
     case NativeUIKitImageScaleType.fillBounds: break
     case NativeUIKitImageScaleType.fixed:
-      width = truncatedToInt32(singlePrecisionProduct(sourceWidth, scaleFactor) * ownScale)
-      height = truncatedToInt32(singlePrecisionProduct(sourceHeight, scaleFactor) * ownScale)
+      width = ownLength(singlePrecisionProduct(sourceWidth, scaleFactor))
+      height = ownLength(singlePrecisionProduct(sourceHeight, scaleFactor))
     default: return .zero
     }
     let result = CGRect(
