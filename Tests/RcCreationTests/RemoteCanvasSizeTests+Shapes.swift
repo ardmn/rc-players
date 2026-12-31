@@ -51,4 +51,14 @@ extension RemoteCanvasSizeTests {
     let width = try #require(wire.values.first { $0.type == ComponentValue.width })
     #expect(drawing.reads.contains(width.valueID))
   }
+
+  /// A path's points are written once for every canvas, so none can be the canvas's size.
+  @Test func aPathAloneDeclaresNoSize() throws {
+    let path = try #require(RemotePath(svg: "M4 12 L9 17 L20 6"))
+    let document = Self.document {
+      RemoteCanvas { context, _ in context.stroke(.path(path), with: .red, lineWidth: 1) }
+    }
+
+    #expect(try CanvasSizeWire(document).values.isEmpty)
+  }
 }

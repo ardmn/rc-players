@@ -11,13 +11,32 @@ import Testing
   @Test func anEdgeIsAddedInPointsAndScaledAfterwards() throws {
     let addedThenScaled: UInt32 = 0x3EC7_AE15
     let scaledThenAdded: UInt32 = 0x3EC7_AE14
-    let start = RemoteFloat(0.1)
-    let side = RemoteFloat(0.2)
+    let (start, side) = (0.1, 0.2)  // lint-ok: two numbers whose rounded sum shows the order
 
-    let square = try square(from: start, side: side, displayScale: unevenScale)
+    let square = try square(
+      from: RemoteFloat(start), side: RemoteFloat(side), displayScale: unevenScale)
 
     #expect([square.right, square.bottom].map(\.bitPattern) == [addedThenScaled, addedThenScaled])
     #expect(square.right.bitPattern != scaledThenAdded)
+  }
+
+  @Test func theEdgesOfAnArcAreAddedInPointsAndScaledAfterwards() throws {
+    let subtractedThenScaled: UInt32 = 0x3EC7_AE15
+    let addedThenScaled: UInt32 = 0x3FD8_51EA
+    let (middle, radius) = (0.8, 0.5)  // lint-ok: scaled first, both edges have another last bit
+    let center = RemotePoint(x: RemoteFloat(middle), y: RemoteFloat(middle))
+    let arc = RemoteDrawShape.arc(
+      center: center, radius: RemoteFloat(radius), startAngle: 0, sweep: 90)
+
+    let written = try first(of: arc, displayScale: unevenScale) { operation -> DrawArc? in
+      guard case .drawArc(let arc) = operation else { return nil }
+      return arc
+    }
+
+    #expect(
+      [written.left, written.top].map(\.bitPattern) == [subtractedThenScaled, subtractedThenScaled])
+    #expect(
+      [written.right, written.bottom].map(\.bitPattern) == [addedThenScaled, addedThenScaled])
   }
 
   @Test(arguments: [1.0, 2.0])
@@ -44,17 +63,20 @@ import Testing
   private func square(
     from start: RemoteFloat, side: RemoteFloat, displayScale: Double
   ) throws -> DrawRect {
+    let square = RemoteDrawShape.rect(RemoteRect(x: start, y: start, width: side, height: side))
+    return try first(of: square, displayScale: displayScale) { operation in
+      guard case .drawRect(let rect) = operation else { return nil }
+      return rect
+    }
+  }
+
+  private func first<Drawing>(
+    of shape: RemoteDrawShape, displayScale: Double, _ drawing: (WireOperation) -> Drawing?
+  ) throws -> Drawing {
     let document = RemoteDocument(width: 100, height: 100, displayScale: displayScale) {
-      RemoteCanvas { context, _ in
-        context.fill(
-          .rect(RemoteRect(x: start, y: start, width: side, height: side)), with: .red)
-      }
+      RemoteCanvas { context, _ in context.fill(shape, with: .red) }
     }
     let operations = try WireDocument.load(from: document.encode()).operations
-    return try #require(
-      operations.lazy.compactMap { operation -> DrawRect? in
-        guard case .drawRect(let rect) = operation else { return nil }
-        return rect
-      }.first)
+    return try #require(operations.lazy.compactMap(drawing).first)
   }
 }
