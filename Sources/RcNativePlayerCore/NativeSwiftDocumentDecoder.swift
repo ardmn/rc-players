@@ -2945,7 +2945,9 @@ enum NativeSwiftDocumentDecoder {
           let node = stack.removeLast()
           // A component stays inset if its one clip has four equal radii that can round, no border
           // needs the whole box, and something moves the clip off the box.
-          if let position = node.insetClipPosition {
+          if node.pressSteps.count == 1, !node.layoutModifiers.contains(where: narrows) {
+            node.insetClipPosition = nil  // Only the clip: it cuts the whole box.
+          } else if let position = node.insetClipPosition {
             let isNarrowed = node.layoutModifiers.prefix(position).contains(where: narrows)
             let isLeftByTheContent = node.pressSteps.drop { !isClip($0) }.contains(where: isOffset)
             let radius = node.cornerRadiusWords[0]
