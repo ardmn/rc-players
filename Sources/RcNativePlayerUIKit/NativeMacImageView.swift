@@ -70,9 +70,12 @@
       if hasPixels || isUnzoomedLayer, Self.isLevel(alongX), Self.isLevel(alongY), !pixels.isEmpty {
         // Quartz takes longer for a picture that ends between two pixels.
         if hasPixels, across != down, place.width >= 1 / across, place.height >= 1 / down {
-          // `place` counts in the pixels along x: its rows can end anywhere.
-          let whole = Self.nearestPixels(to: context.convertToDeviceSpace(picture))
-          picture = context.convertToUserSpace(whole)
+          // `place` counts in the pixels along x: its rows can end anywhere. Its size is converted by
+          // itself: that of a moved rectangle can lose its last digit, and one pixel with it.
+          let whole = CGRect(
+            origin: context.convertToDeviceSpace(picture.origin),
+            size: context.convertToDeviceSpace(place.size))
+          picture = context.convertToUserSpace(Self.nearestPixels(to: whole))
         } else {
           let corner = context.convertToDeviceSpace(room.origin)
           let start = context.convertToUserSpace(

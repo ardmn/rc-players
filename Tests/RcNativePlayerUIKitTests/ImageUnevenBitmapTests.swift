@@ -11,17 +11,33 @@
       for scene in Self.scenes { try Self.check(scene, in: bitmap) }
     }
 
-    /// It is one pixel wide, and the last digits of its width follow from where it stands.
-    @Test(arguments: [CGFloat(20), 21])
-    func aThinPictureFillsWholePixelsWhereverItStands(x: CGFloat) throws {
-      let scene = ImageViewPage.Content(
-        box: CGRect(x: x, y: 20, width: 60, height: 95), bitmap: BitmapSize(width: 1, height: 80),
-        scale: .fit)
-      let bitmap = Bitmap(
-        viewSize: CGSize(width: 201.2, height: 150.95), pixelsPerPoint: CGSize(width: 1, height: 1))
+    /// The last digits of its thickness must not follow from where it stands.
+    @Test(arguments: [CGFloat(1), 1.25, 1.005], [CGFloat(1), 0.99])
+    func aLineOfOnePixelStaysOnePixelWhereverItStands(across: CGFloat, down: CGFloat) throws {
+      let viewSize = CGSize(width: 200, height: 200)
+      let line = BitmapSize(width: 1, height: 80)
+      // It is made 1.2 times larger: reduced it would be less than a pixel, and is not drawn.
+      let boxHeight = 96.25 / across
 
-      try Self.check(scene, in: bitmap)
+      for halfPoints in 0..<40 {
+        let box = CGRect(x: CGFloat(halfPoints) / 2, y: 5, width: 67, height: boxHeight)
+        let page = try ImageViewPage(.init(box: box, bitmap: line, scale: .fit))
+        let drawing = try PlacementWindow.showing(page.view) {
+          page.view.setFrameSize(viewSize)
+          return try DensityDrawing(
+            of: page.view, pixelsPerPoint: CGSize(width: across, height: down))
+        }
+
+        let painted = try #require(
+          drawing.pixels.paintedBounds(pixelsPerPoint: 1), "\(box) has no picture")
+        let exact = ImagePlace(line, in: box, .fit, density: across).picture
+        #expect(painted.width == 1, "\(box)")
+        #expect(abs(painted.minX - exact.minX) <= Self.halfAPixel, "\(box)")
+      }
     }
+
+    /// The nearest pixel is no farther; the rest is for the last digits.
+    private static let halfAPixel: CGFloat = 0.5 + 1e-9
 
     private static func check(_ scene: ImageViewPage.Content, in bitmap: Bitmap) throws {
       let page = try ImageViewPage(scene)
