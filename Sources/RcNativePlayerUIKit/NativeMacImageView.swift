@@ -258,8 +258,9 @@
       }
 
       /// More than a conversion loses in the pixels of a screen, and less than the way from half a
-      /// pixel to the `Float` before it, 1 / 2^25, which goes back.
-      private static let lostDigits: CGFloat = 1 / CGFloat(1 << 31)
+      /// pixel to the `Float` before it, 1 / 2^25, which goes back. No power of two: a place made
+      /// of `Float`s could stand exactly there, and its last digit would choose the pixel.
+      private static let lostDigits: CGFloat = 1e-9
 
       /// The sine of a quarter turn is off by less, and over the pixels of a screen it adds up to
       /// less than `lostDigits`. A page that is turned by more is drawn as a slanted one.

@@ -140,14 +140,21 @@
       }
     }
 
-    /// The slant is less than can be seen, and one picture stands higher than the other.
-    @Test(arguments: [CGFloat(0), 360, CGFloat(Float(360).nextDown)])
-    func picturesAtTwoHeightsLeaveNoGap(degrees: CGFloat) throws {
+    /// Full turns, whose slant is less than can be seen. One picture stands higher than the other,
+    /// or their edge is 1 / 2^31 before half a pixel.
+    @Test(
+      arguments: [
+        (CGPoint(x: 60.5, y: 90), 60),
+        (CGPoint(x: 10 - (CGFloat(Float(0.001)) * 60 + CGFloat(Float(0.44))), y: 70), 70),
+      ] as [(CGPoint, CGFloat)], [CGFloat(0), 360, -360, CGFloat(Float(360).nextDown)])
+    func picturesThatShareAnEdgeLeaveNoGap(
+      places: (start: CGPoint, nextTop: CGFloat), degrees: CGFloat
+    ) throws {
       let size = CGSize(width: 10, height: 40)
-      let left = CGRect(origin: CGPoint(x: 60.5, y: 90), size: size)
-      let right = CGRect(origin: CGPoint(x: left.maxX, y: 60), size: size)
+      let left = CGRect(origin: places.start, size: size)
+      let right = CGRect(origin: CGPoint(x: left.maxX, y: places.nextTop), size: size)
       let pages = try [left, right].map {
-        try ImageViewPage(.init(box: $0, bitmap: BitmapSize(width: 100, height: 100), scale: .crop))
+        try ImageViewPage(.init(box: $0, bitmap: BitmapSize(width: 10, height: 40), scale: .crop))
       }
       pages[0].view.addSubview(pages[1].imageView)
 
