@@ -134,19 +134,13 @@
       let events: [RemoteComposeNativePlayerEvent]
       /// The document time `frame` was resolved at.
       let timeSeconds: TimeInterval
-      /// The state before a write of a named float, which a refusal puts back.
-      fileprivate(set) var beforeNamedFloat: State?
-    }
-
-    /// The document's state after a frame or an input.
-    struct State: Sendable {
-      fileprivate let session: NativeSwiftDocumentSession
-      fileprivate let latestFrameCopy: NativeFrameSessionCopy?
+      /// Whether it is of a host's named write, which a refusal takes back when it is of a float.
+      fileprivate(set) var isOfNamedWrite = false
     }
 
     /// The open document's state. Read through `changingSession()` by anything that may change
     /// it, so the latest frame's copy is taken first when its view may still need it.
-    private var liveSession: NativeSwiftDocumentSession
+    private let liveSession: NativeSwiftDocumentSession
     /// What a host may write by name; immutable, so it is read without the actor.
     nonisolated let declarations: NativeSwiftNamedVariableDeclarations
     /// The latest frame's copy of the session, until the session next changes.
@@ -298,16 +292,11 @@
       let time = lastInstant.time
       switch input {
       case .setNamed(let name, let namedValue):
-        if case .float = namedValue {
-          return try applyNamedWrite(name, at: time) {
-            $0.setNamedValue(namedValue.coreValue, for: name)
-          }
+        return try applyNamedWrite(at: time) {
+          $0.setNamedValue(namedValue.coreValue, for: name, undoably: true)
         }
-        return try update(
-          accepted: changingSession().setNamedValue(namedValue.coreValue, for: name),
-          timeSeconds: time)
       case .clearNamed(let name):
-        return try applyNamedWrite(name, at: time) { $0.clearNamedValue(name) }
+        return try applyNamedWrite(at: time) { $0.clearNamedValue(name, undoably: true) }
       case .gesture(let kind, let componentID, let sample):
         return try gesture(kind, componentID: componentID, sample: sample, at: time)
       case .clickAreas(let x, let y):
@@ -324,34 +313,22 @@
     }
 
     private func applyNamedWrite(
-      _ name: String, at time: TimeInterval, write: (NativeSwiftDocumentSession) -> Bool
+      at time: TimeInterval, write: (NativeSwiftDocumentSession) -> Bool
     ) throws -> Update {
-      guard declarations.accepts(.float(0), for: name) else {
-        return try update(accepted: write(changingSession()), timeSeconds: time)
-      }
-      // The write goes to a copy, so the state before it stays whole, with its frame's own copy.
-      let previous = State(session: liveSession, latestFrameCopy: latestFrameCopy)
-      liveSession = previous.session.detachedCopy()
-      latestFrameCopy = nil
+      let session = changingSession()
       do {
-        var result = try update(accepted: write(liveSession), timeSeconds: time)
-        result.beforeNamedFloat = previous
+        var result = try update(accepted: write(session), timeSeconds: time)
+        result.isOfNamedWrite = true
         return result
       } catch {
-        goBack(to: previous)
+        _ = session.undoNamedFloatWrite()
         throw error
       }
     }
 
-    private func goBack(to previous: State) {
-      liveSession = previous.session
-      latestFrameCopy = previous.latestFrameCopy
-    }
-
+    /// Takes back a refused write of a float. Called before the engine's next frame or input.
     func restoreNamedFloat(after update: Update) -> Bool {
-      guard let previous = update.beforeNamedFloat else { return false }
-      goBack(to: previous)
-      return true
+      update.isOfNamedWrite && changingSession().undoNamedFloatWrite()
     }
 
     func click(componentID: Int, at timeSeconds: TimeInterval) throws -> Update {

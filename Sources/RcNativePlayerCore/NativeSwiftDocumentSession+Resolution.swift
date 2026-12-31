@@ -127,8 +127,12 @@ extension NativeSwiftDocumentSession {
   /// `RcPlayerState.loadSystem`: a float only; a claimed id is left alone.
   private func loadSystem(_ id: Int, _ value: Float?) {
     guard !claimedSystemIDs.contains(id) else { return }
-    floats[id] = value
-    integers.removeValue(forKey: id)
+    let replacedFloat =
+      if let value { floats.updateValue(value, forKey: id) } else { floats.removeValue(forKey: id) }
+    let replacedInteger = integers.removeValue(forKey: id)
+    if replacedFloat?.bitPattern != value?.bitPattern || replacedInteger != nil {
+      writeUndo.replaced(number: id, float: replacedFloat, integer: replacedInteger)
+    }
   }
 
   /// `RcPlayerState.applyContentStateOperation`, except that a missing lookup target keeps the
@@ -186,8 +190,10 @@ extension NativeSwiftDocumentSession {
       writeFloatClaimingSystem(attribute.outputID, interval)
     } else if frameWallClock == nil {
       // No wall clock: unset, like the calendar.
-      floats[attribute.outputID] = nil
-      integers[attribute.outputID] = nil
+      let replacedFloat = floats.removeValue(forKey: attribute.outputID)
+      let replacedInteger = integers.removeValue(forKey: attribute.outputID)
+      writeUndo.replaced(
+        number: attribute.outputID, float: replacedFloat, integer: replacedInteger)
     }
   }
 
@@ -207,8 +213,9 @@ extension NativeSwiftDocumentSession {
     let target = try NativeSwiftFloatExpression.evaluate(
       expression.words, values: floats, opcode: expression.opcode, offset: expression.offset)
     guard resolveAnimatedValues, expression.animationWords != nil else { return target }
-    return try animationRuntime(for: expression).evaluate(
-      target: target, at: Float(frameTimeSeconds))
+    let runtime = try animationRuntime(for: expression)
+    writeUndo.willMove(runtime)
+    return runtime.evaluate(target: target, at: Float(frameTimeSeconds))
   }
 
   /// `RcPlayerState.applyDataOperation` for a data-map lookup; a missing key or map keeps the
@@ -353,6 +360,7 @@ extension NativeSwiftDocumentSession {
     let runtime = try NativeSwiftFloatAnimationRuntime(
       animationWords: expression.animationWords ?? [], offset: expression.offset)
     floatAnimationRuntimes[expression.id] = runtime
+    writeUndo.started(animation: expression.id)
     return runtime
   }
 

@@ -187,9 +187,15 @@ extension NativeSwiftDocumentSession {
   /// - Returns: Whether `name` is a variable a host can write.
   @discardableResult
   public func clearNamedValue(_ name: String) -> Bool {
+    clearNamedValue(name, undoably: false)
+  }
+
+  /// - Parameter undoably: whether `undoNamedFloatWrite` may take back the clear of a float.
+  @_spi(RemoteComposeController)
+  public func clearNamedValue(_ name: String, undoably: Bool) -> Bool {
     stateLock.lock()
     defer { stateLock.unlock() }
-    guard let variable = namedVariable(for: name) else { return false }
+    guard let variable = namedVariable(for: name, writtenUndoably: undoably) else { return false }
     let variableID = variable.id
     switch variable.type {
     case NativeSwiftNamedVariableType.float, NativeSwiftNamedVariableType.int:
@@ -230,14 +236,31 @@ extension NativeSwiftDocumentSession {
 
   /// A host write by the name a host addresses it with; see `namedVariable(for:)`. An `.integer`
   /// with a float view is refused: only a restore carries one (`restoreNamedValue`).
+  ///
+  /// - Parameter undoably: whether `undoNamedFloatWrite` may take back a write of a float.
   @_spi(RemoteComposeController)
-  public func setNamedValue(_ value: NativeSwiftNamedValue, for name: String) -> Bool {
+  public func setNamedValue(
+    _ value: NativeSwiftNamedValue, for name: String, undoably: Bool = false
+  ) -> Bool {
     stateLock.lock()
     defer { stateLock.unlock() }
+    guard let variable = namedVariable(for: name, writtenUndoably: undoably) else { return false }
     if case .integer(_, .some) = value { return false }
-    guard let variable = namedVariable(for: name) else { return false }
 
     return write(value, to: variable)
+  }
+
+  /// The variable that a write to `name` changes. Nothing can take back the write before it.
+  private func namedVariable(
+    for name: String, writtenUndoably: Bool
+  ) -> ParsedNamedVariable? {
+    let variable = namedVariable(for: name)
+    if writtenUndoably, let variable, variable.type == NativeSwiftNamedVariableType.float {
+      startUndoableWrite(of: variable.id)
+    } else {
+      writeUndo.forget()
+    }
+    return variable
   }
 
   public func returnCustomText(_ value: String, componentID: Int, propertyID: Int) -> Bool {

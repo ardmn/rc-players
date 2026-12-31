@@ -36,20 +36,21 @@ import Testing
     #expect(engine.workCount.copies == copiesBefore)
   }
 
-  /// The frame before a write keeps the session it came from, and the write goes to a copy.
-  @Test func aWriteOfANamedFloatCopiesNothingForTheFrameBeforeIt() async throws {
+  /// The frame before a write gets the one copy of the session; the undo of the write needs none.
+  @Test func aWriteOfANamedFloatCopiesTheSessionOnce() async throws {
     let maximumName = "scrollMaximum"
     let (engine, _) = try await NativePlayerEngine.open(
       data: NativeTestDocuments.scrolledRow(maximumName: maximumName),
       maximumDocumentBytes: ScrollMetricsDocument.maximumDocumentBytes)
     let copiesBefore = engine.workCount.copies
 
-    for maximum: Float in [1, 2] {
+    let maximums: [Float] = [1, 2]
+    for maximum in maximums {
       let written = try await engine.apply(.setNamed(maximumName, value: .float(maximum)))
       try #require(written.accepted)
     }
 
-    #expect(engine.workCount.copies == copiesBefore)
+    #expect(engine.workCount.copies == copiesBefore + maximums.count)
   }
 
   /// A layout the view could not show gets a frame even when the session already holds it.
