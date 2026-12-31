@@ -88,6 +88,62 @@ import Testing
     #expect(try styled == screenBytes { button.padding(2) })
   }
 
+  /// Its body goes on after a button, whose label takes the button's style off the list for a while.
+  private struct ButtonAboveTheDialStyle: RemoteStyle {
+    let button: AnyRemoteView
+    let limit = DrawingLimit()
+
+    func makeBody(configuration: DialConfiguration) -> some RemoteView {
+      RemoteVStack(spacing: 0) {
+        if limit.allowsAnotherDrawing() {
+          button
+          RemoteStyledView(configuration)
+        }
+      }
+    }
+  }
+
+  @Test func aStyleGoesOnWithTheNextOneAfterAButtonInItsBody() throws {
+    let dial = ControlKind.dial
+    let button = AnyRemoteView(
+      ControlKind.button.control(label: controlTitle).buttonStyle(.bordered))
+
+    let styled = try screenBytes {
+      dial.control(label: controlTitle).controlStyle(ButtonAboveTheDialStyle(button: button))
+    }
+
+    let written = try screenBytes {
+      RemoteVStack(spacing: 0) {
+        button
+        dial.builtIn(label: controlTitle)
+      }
+    }
+    #expect(styled == written)
+  }
+
+  /// A row spaces a plain button by the views of its label.
+  @Test func anAutomaticButtonStandsInARowAsOneWithoutAStyle() throws {
+    let button = RemoteButton(action: ControlKind.action) {
+      controlTitle
+      controlTitle
+    }
+
+    let automatic = try screenBytes {
+      RemoteHStack {
+        controlTitle
+        button.buttonStyle(.automatic)
+      }
+    }
+
+    let withoutAStyle = try screenBytes {
+      RemoteHStack {
+        controlTitle
+        button
+      }
+    }
+    #expect(automatic == withoutAStyle)
+  }
+
   @Test(arguments: ControlKind.allCases)
   func manyControlsInEachOthersLabelsAreWritten(kind: ControlKind) throws {
     let depth = 64
