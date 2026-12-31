@@ -577,6 +577,11 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
       onDiagnostics: onDiagnostics, onError: onError)
   }
 
+  /// The tree of a view `makeView` made, so that a test reads the player it has changed.
+  static func layoutTree(of view: NSView) -> [[String: Any]] {
+    (view as? NativeMacDocumentView)?.layoutTree() ?? []
+  }
+
   /// The same view with the bytes of the document's referenced images, by bitmap id, which this
   /// synchronous call cannot load.
   static func makeView(

@@ -17,8 +17,6 @@
     var window: NSWindow { WrapperWindow.window }
     let document: WrapperDocument
     private let log = Log()
-    /// The presses sent so far, as a replay takes them.
-    var replaySteps: [[String: Any]] = []
     /// Points between the presses of `observe`.
     let gridStep: Int
 
