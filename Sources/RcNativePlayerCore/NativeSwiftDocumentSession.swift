@@ -30,8 +30,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// What a host may write by name. Immutable, like `document`, so it needs no lock.
   public let namedVariableDeclarations: NativeSwiftNamedVariableDeclarations
   /// Current text by id; each resolution resets it to the document's plus `textOverrides`
-  /// (`RcPlayerState.beginFrame`). Written only in this file: the initialisers, the frame's reset, its undo
-  /// and `writeText`.
+  /// (`RcPlayerState.beginFrame`). Written only in this file: the initialisers, the frame's
+  /// reset, its undo and `writeText`.
   @exclusivity(unchecked) private(set) var texts: [Int: String]
   /// Texts set by a write, re-applied on every resolution (`RcPlayerState.textOverrides`).
   /// Written only through `overrideText(textID:text:)`.

@@ -1,7 +1,7 @@
 import Foundation
 
 /// What a host's write of a float, and the resolution after it, replaced: enough to put back the
-/// state before the write when its frame is refused. The storage is kept until the next frame.
+/// state before the write when its frame is refused.
 struct NativeSwiftFloatWriteUndo {
   /// The written variable and the instant, as they were.
   struct Before {
@@ -24,6 +24,7 @@ struct NativeSwiftFloatWriteUndo {
   private(set) var isRecording = false
   private var isEmpty = true
   private(set) var before: Before?
+  private var animationCount = 0
   /// Oldest first, so they are put back from the end.
   private(set) var numbers: [(id: Int, float: Float?, integer: Int?)] = []
   /// Those that the resolution before the write had worked out.
@@ -40,27 +41,16 @@ struct NativeSwiftFloatWriteUndo {
   private(set) var tracks: [(id: Int, track: NativeSwiftVisibilityTracker.Track?)] = []
   private(set) var claimedSystemIDs: [Int] = []
 
-  mutating func start(_ before: consuming Before) {
-    clear()
+  mutating func start(_ before: consuming Before, animationCount: Int) {
+    forget()
     self.before = before
+    self.animationCount = animationCount
     (isRecording, isEmpty) = (true, false)
-  }
-
-  /// Keeps the storage: a refused write is often followed by the next one.
-  mutating func clear() {
-    before = nil
-    (isRecording, hasResetTexts) = (false, false)
-    numbers.removeAll(keepingCapacity: true)
-    texts.removeAll(keepingCapacity: true)
-    colors.removeAll(keepingCapacity: true)
-    motions.removeAll(keepingCapacity: true)
-    startedAnimationIDs.removeAll(keepingCapacity: true)
-    tracks.removeAll(keepingCapacity: true)
-    claimedSystemIDs.removeAll(keepingCapacity: true)
   }
 
   mutating func stopRecording() { isRecording = false }
 
+  /// Frees the storage: a document that stands may show no next frame.
   mutating func forget() {
     if !isEmpty { self = Self() }
   }
@@ -82,7 +72,16 @@ struct NativeSwiftFloatWriteUndo {
   }
 
   @inline(__always) mutating func willMove(_ runtime: NativeSwiftFloatAnimationRuntime) {
-    if isRecording { motions.append((runtime, runtime.motion)) }
+    guard isRecording else { return }
+
+    if motions.isEmpty { reserveForAnimations() }
+    motions.append((runtime, runtime.motion))
+  }
+
+  /// Animations move together, and each writes its number: growing by steps copies them all.
+  private mutating func reserveForAnimations() {
+    motions.reserveCapacity(animationCount)
+    numbers.reserveCapacity(numbers.count + animationCount)
   }
 
   mutating func started(animation id: Int) {
@@ -110,14 +109,15 @@ extension NativeSwiftDocumentSession {
         wallClock: frameWallClock, timeSeconds: frameTimeSeconds,
         measuredComponents: lastMeasuredComponents, firstPaintSeconds: firstPaintSeconds,
         scrollSettles: scrollSettles, resolvedFrameTime: resolvedFrameTime,
-        staticSnapshotCache: staticSnapshotCache))
+        staticSnapshotCache: staticSnapshotCache),
+      animationCount: floatAnimationRuntimes.count)
   }
 
   /// The host keeps the last undoable write: what it replaced is let go.
   @_spi(RemoteComposeController) public func keepNamedFloatWrite() {
     stateLock.lock()
     defer { stateLock.unlock() }
-    writeUndo.clear()
+    writeUndo.forget()
   }
 
   /// Puts back the state before the last undoable write, if nothing changed the session after that
@@ -141,7 +141,7 @@ extension NativeSwiftDocumentSession {
     for replaced in writeUndo.tracks.reversed() {
       visibilityTracker.putBack(replaced.track, of: replaced.id)
     }
-    writeUndo.clear()
+    writeUndo.forget()
     return true
   }
 
