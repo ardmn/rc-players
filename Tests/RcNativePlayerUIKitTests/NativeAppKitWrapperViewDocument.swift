@@ -14,6 +14,7 @@
     static let width = 707
     static let measureBounds = NativeSwiftIDRegion.array + 1
     static let measuredValue = 708
+    static let drawStart = 709
 
     /// 1 once the click of `componentID` has run.
     static func pressed(_ componentID: Int) -> Int { firstPressed + componentID }

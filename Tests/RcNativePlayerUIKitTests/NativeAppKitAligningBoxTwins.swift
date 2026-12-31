@@ -117,6 +117,7 @@
       let expected = try twin.observe()
       let isCompared = { (component: (key: Int, value: CGRect)) in viewIDs.contains(component.key) }
       #expect(seen.picture == expected.picture, moment, sourceLocation: sourceLocation)
+      #expect(try player.tree() == twin.tree(), moment, sourceLocation: sourceLocation)
       #expect(
         seen.frames.filter(isCompared) == expected.frames.filter(isCompared), moment,
         sourceLocation: sourceLocation)

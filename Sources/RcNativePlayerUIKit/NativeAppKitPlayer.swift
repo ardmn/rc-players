@@ -3002,6 +3002,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
         replacing: current, node: childNode, images: images, fontNames: fontNames,
         conformanceFontName: conformanceFontName, offscreenTargets: offscreenTargets,
         onGesture: onGesture)
+      // As in a box with a view, a new child stands at the box's origin until it is placed.
+      if let leftOut { child.move(by: leftOut.frame.origin) }
       child.addSubviewsFromTheTopDown()
       child.layoutContext = layoutContext
       return child

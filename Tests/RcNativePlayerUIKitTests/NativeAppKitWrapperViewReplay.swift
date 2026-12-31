@@ -16,6 +16,16 @@
     }
   }
 
+  extension WrapperPlayer {
+    /// The tree a host reads at the player's size after the presses so far.
+    func tree() throws -> [Int: DrawnComponent] {
+      try WrapperReplay(
+        document, steps: replaySteps, timeSeconds: TimeInterval(replaySteps.count + 1),
+        viewport: view.bounds.size
+      ).components
+    }
+  }
+
   /// Where the replayed frame's tree puts a component, and whether it is gone there.
   struct DrawnComponent: Equatable {
     let frame: CGRect
@@ -44,12 +54,13 @@
 
     @MainActor init(
       _ document: WrapperDocument, steps: [[String: Any]] = [], timeSeconds: TimeInterval,
-      firstPaintTime: TimeInterval? = nil
+      firstPaintTime: TimeInterval? = nil, viewport: CGSize? = nil
     ) throws {
       // Each capture opens a window, which WindowServer keeps until the flush.
       defer { CATransaction.flush() }
       let frame = try NativeAppKitWindowController.renderFrame(
-        data: document.wireData, timeSeconds: timeSeconds, executionLimits: .init(),
+        data: document.wireData, timeSeconds: timeSeconds, viewport: viewport,
+        executionLimits: .init(),
         values: NativeMacValueRequest(
           floats: [String(WrapperVariables.scrollPosition)],
           integers: document.integers.keys.map(String.init)),

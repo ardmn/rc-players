@@ -175,6 +175,39 @@
       #expect(twins.player.frame(of: Scene.secondChild)?.origin == belowTheChild)
     }
 
+    /// A child that starts to draw gets a new view, also while it is hidden and nothing moves.
+    @Test(arguments: HiddenChild.allCases, WrapperScene.measureVersions)
+    func aHiddenChildReplacedByANewViewStaysInItsPlace(
+      hidden: HiddenChild, measureVersion: Int
+    ) throws {
+      let notYet: Float = 1_000_000
+      let child = Scene.painted(
+        Scene.child, .red, size: Scene.childSize,
+        [
+          .visibility(variable: WrapperVariables.firstVisibility),
+          .drawFrom(variable: WrapperVariables.drawStart, side: WrapperScene.inset),
+        ])
+      let sibling = Scene.painted(Scene.sibling, .blue)
+      let column = Scene.inContainer(.column, [], [sibling, Scene.aligning(around: [child])])
+      var document = WrapperScene.document(
+        [column],
+        write: .float(variable: WrapperVariables.drawStart, newValue: 0),
+        back: WrapperScene.visibility(NativeSwiftVisibility.visible),
+        measureVersion: measureVersion)
+      document.floats[WrapperVariables.drawStart] = notYet
+      document.integers[WrapperVariables.firstVisibility] =
+        hidden == .gone ? NativeSwiftVisibility.gone : NativeSwiftVisibility.invisible
+      let twins = try BoxTwins(document)
+      let first = twins.player.views(of: [Scene.child])
+
+      try twins.both { try $0.press(component: WrapperScene.toggle) }
+
+      #expect(twins.player.views(of: [Scene.child])[Scene.child] !== first[Scene.child])
+      try twins.expectSame("replaced while hidden")
+      try twins.both { try $0.press(component: WrapperScene.restore) }
+      try twins.expectSame("shown")
+    }
+
     /// The host gives a new document a player view of its own, so the box gets its view with it.
     @Test func aBoxThatGetsABackgroundInANewDocumentShowsIt() throws {
       let size = Scene.size(Scene.boxSize)

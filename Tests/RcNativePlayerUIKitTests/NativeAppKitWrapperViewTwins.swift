@@ -59,17 +59,14 @@
     init(_ document: WrapperDocument, gridStep: Int = WrapperPlayer.fineGridStep) throws {
       player = try WrapperPlayer(document, gridStep: gridStep)
       twin = try WrapperPlayer(document.withEveryWrapperKept, gridStep: gridStep)
-      // A box that only aligns may have no view, so no frame to compare: the tree tells its place.
-      let places = try [player, twin].map {
-        try WrapperReplay($0.document, steps: [], timeSeconds: 0).components
-      }
-      #expect(places[0] == places[1])
     }
 
     func expectSame(_ moment: Comment, sourceLocation: SourceLocation = #_sourceLocation) throws {
       let seen = try player.observe()
       let expected = try twin.observe()
       #expect(seen.picture == expected.picture, moment, sourceLocation: sourceLocation)
+      // A box that only aligns may have no view, so no frame to compare: the tree tells its place.
+      #expect(try player.tree() == twin.tree(), moment, sourceLocation: sourceLocation)
       // A kept wrapper counts as one child, so the two need not leave out the same boxes.
       let leftOutBoxIDs = player.document.leftOutBoxIDs.union(twin.document.leftOutBoxIDs)
       let hasAView = { (component: (key: Int, value: CGRect)) in

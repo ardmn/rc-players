@@ -66,6 +66,7 @@
     @discardableResult
     func press(at point: CGPoint, _ kind: PressKind = .tap) throws -> [String] {
       let before = events.count
+      recordPress(kind, at: point)
       if let answering = try recognizers(reachedAt: point, kind).first {
         try send(
           answering.recognizer, on: answering.view, at: view.convert(point, to: nil), kind)
@@ -79,8 +80,17 @@
       let click = try #require(
         component.gestureRecognizers.first { PressKind.tap.isRecognized(by: $0) })
       let middle = NSPoint(x: component.bounds.midX, y: component.bounds.midY)
+      recordPress(.tap, at: component.convert(middle, to: view))
       try send(click, on: component, at: component.convert(middle, to: nil), .tap)
       layout()
+    }
+
+    /// Keeps the press, made at the player's size, for `tree()`.
+    private func recordPress(_ kind: PressKind, at point: CGPoint) {
+      var step = WrapperReplay.pressStep(kind, at: point, seconds: TimeInterval(replaySteps.count + 1))
+      step["width"] = view.bounds.width
+      step["height"] = view.bounds.height
+      replaySteps.append(step)
     }
 
     private func send(
