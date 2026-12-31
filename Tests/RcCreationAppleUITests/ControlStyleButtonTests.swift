@@ -63,7 +63,8 @@ import Testing
     let texts = try probe.texts()
     let tappableControls = try probe.controls().count
 
-    // `Button(configuration).disabled(true)` in a style, recorded from SwiftUI.
+    // SwiftUI's next style reads `isEnabled == false` after `Button(configuration).disabled(true)`,
+    // recorded; https://developer.apple.com/documentation/swiftui/view/disabled(_:) for the tap.
     withKnownIssue("a button reads whether it is enabled once, outside its styles") {
       #expect(texts == ["Go", "Far disabled"])
       #expect(tappableControls == 0)
