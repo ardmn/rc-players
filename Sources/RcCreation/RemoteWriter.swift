@@ -160,8 +160,11 @@ package final class RemoteWriter {
     // A canvas's size is pixels to begin with.
     if case .canvasSize(let axis) = points.node { return RemoteFloat(node: .canvasPixels(axis)) }
     if displayScale == 1 { return points }
-    return points * RemoteFloat(displayScale)
+    return points * scaleFactor
   }
+
+  /// `displayScale` as a factor of live numbers, made once.
+  private lazy var scaleFactor = RemoteFloat(displayScale)
 
   // MARK: - Declarations
 
@@ -202,9 +205,30 @@ package final class RemoteWriter {
     return Self.reference(try floatID(value.node))
   }
 
-  /// `value` in pixels, as a wire word.
-  func pixelWord(_ value: RemoteFloat) throws(RemoteEncodingError) -> Float {
-    try floatWord(pixels(value))
+  /// `points` in pixels, as a wire word.
+  func pixelWord(_ points: RemoteFloat) throws(RemoteEncodingError) -> Float {
+    if let constant = points.constant { return try Self.finite(constant * displayScale) }
+    return try floatWord(pixels(points))
+  }
+
+  /// `points + length` in pixels, as a wire word.
+  private func pixelWord(_ points: RemoteFloat, plus length: RemoteFloat)
+    throws(RemoteEncodingError) -> Float
+  {
+    if let start = points.constant, let length = length.constant {
+      return try Self.finite((start + length) * displayScale)
+    }
+    return try pixelWord(points + length)
+  }
+
+  /// `points - length` in pixels, as a wire word.
+  private func pixelWord(_ points: RemoteFloat, minus length: RemoteFloat)
+    throws(RemoteEncodingError) -> Float
+  {
+    if let start = points.constant, let length = length.constant {
+      return try Self.finite((start - length) * displayScale)
+    }
+    return try pixelWord(points - length)
   }
 
   /// The id of a float holding `node`, for a field that takes an id rather than a word.
@@ -546,7 +570,10 @@ package final class RemoteWriter {
   func withModifier(
     _ modifier: RemoteModifierElement, _ body: () throws(RemoteEncodingError) -> Void
   ) throws(RemoteEncodingError) {
-    try withModifiers([modifier], body)
+    // Not through an array of one, which would be made for each modifier of a document.
+    pendingModifiers.append(modifier)
+    defer { pendingModifiers.removeLast() }
+    try body()
   }
 
   /// Runs `body` with `modifiers`, outermost first, applied to the next built-in view it writes.
@@ -1156,8 +1183,8 @@ package final class RemoteWriter {
     func box(_ rect: RemoteRect) throws(RemoteEncodingError) -> (Float, Float, Float, Float) {
       (
         try pixelWord(rect.origin.x), try pixelWord(rect.origin.y),
-        try pixelWord(rect.origin.x + rect.size.width),
-        try pixelWord(rect.origin.y + rect.size.height)
+        try pixelWord(rect.origin.x, plus: rect.size.width),
+        try pixelWord(rect.origin.y, plus: rect.size.height)
       )
     }
     switch command.shape.kind {
@@ -1188,8 +1215,10 @@ package final class RemoteWriter {
     case .arc(let center, let radius, let startAngle, let sweep):
       return .drawArc(
         DrawArc(
-          left: try pixelWord(center.x - radius), top: try pixelWord(center.y - radius),
-          right: try pixelWord(center.x + radius), bottom: try pixelWord(center.y + radius),
+          left: try pixelWord(center.x, minus: radius),
+          top: try pixelWord(center.y, minus: radius),
+          right: try pixelWord(center.x, plus: radius),
+          bottom: try pixelWord(center.y, plus: radius),
           startAngle: try floatWord(startAngle), sweepAngle: try floatWord(sweep)))
     }
   }

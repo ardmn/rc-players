@@ -79,6 +79,74 @@ echo '// vendored' >"${fixture}/repo/vendored/src/V.kt"
 # Names `:lib` only in comments, which are not dependencies (compose-preview-daemon#197's
 # displayfilter connector): a `lib` change must not reach `other`.
 published other other '// mirrors api(project(":lib")) in its sibling' '/* project(":lib") */' 'dependencies { api(libs.composeai.daemon.protocol) }'
+# Three published modules, each linking to the one before: `core` with an API dump, `mid`, `top`. And
+# `reader`, which reads `:core`'s version, as `:rc-player-aot-gradle-plugin` does.
+for m in core mid top reader; do
+  printf '\ninclude(":%s")\n\nproject(":%s").projectDir = file("%s")\n' "${m}" "${m}" "${m}" >>"${fixture}/repo/settings.gradle.kts"
+done
+published core core
+published mid mid 'dependencies { api(project(":core")) }'
+published top top 'dependencies { implementation(project(":mid")) }'
+published reader reader 'val v = project(":core").version'
+core="${fixture}/repo/core"
+mkdir -p "${core}/api/jvm" "${core}/src/commonMain/kotlin" "${core}/src/androidMain/kotlin" "${fixture}/repo/mid/api"
+cat >"${core}/src/commonMain/kotlin/Core.kt" <<'EOF'
+import old.TOKEN
+import old.emit
+
+public const val LIMIT: Int = BASE + 1
+
+private const val BASE = 4
+
+private const val BORROWED = TOKEN
+
+private const val UNUSED = 1
+
+public inline fun twice(
+  block: () -> Unit
+) {
+  block()
+  block()
+}
+
+public class Low(
+  public val a: Int
+) {
+  public companion object {
+    public const val VALUE: Int = 10
+  }
+}
+
+public class High(
+  public val b: Int
+) {
+  public companion object {
+    public const val VALUE: Int = 20
+  }
+}
+
+public inline fun note() {
+  emit("/* old */") // says so
+}
+
+public fun size(): Int {
+  return 1
+}
+EOF
+echo 'internal fun now() = 1' >"${core}/src/androidMain/kotlin/Now.kt"
+cat >"${core}/api/core.klib.api" <<'EOF'
+// Klib ABI Dump
+// Targets: [iosArm64, wasmJs]
+// Library unique name: <core>
+abstract interface core/Listener { // core/Listener|null[0]
+    abstract fun changed() // core/Listener.changed|changed(){}[0]
+}
+final class core/Thing { // core/Thing|null[0]
+    final fun size(): kotlin/Int // core/Thing.size|size(){}[0]
+}
+EOF
+printf '%s\n' 'public final class core/Thing {' '	public final fun size ()I' '}' >"${core}/api/jvm/core.api"
+echo '// Klib ABI Dump' >"${fixture}/repo/mid/api/mid.klib.api"
 mkdir -p "${fixture}/repo/gradle" "${fixture}/repo/build-logic/src/main/kotlin" "${fixture}/repo/build-logic/src/test/kotlin"
 cat >"${fixture}/repo/gradle/libs.versions.toml" <<'EOF'
 [versions]
@@ -144,7 +212,8 @@ g tag v1.0.0
 
 cat >"${fixture}/manifest.json" <<'EOF'
 {"modules": {"lib": "1.0.0", "app-dist": "1.0.0", "remote-compose-player-js-dist": "1.0.0",
-             "literal-dist": "1.0.0", "other": "1.0.0"}}
+             "literal-dist": "1.0.0", "other": "1.0.0",
+             "core": "1.0.0", "mid": "1.0.0", "top": "1.0.0", "reader": "1.0.0"}}
 EOF
 
 failures=0
@@ -202,13 +271,13 @@ check "a catalog entry an unpublished module uses publishes the dist packaging i
   sed -i 's/okio = "3.9.0"/okio = "3.10.0"/' gradle/libs.versions.toml
 check "a catalog entry nobody uses publishes nothing" "" \
   sed -i 's/unused = "1.0"/unused = "2.0"/' gradle/libs.versions.toml
-check "a catalog entry build-logic reads publishes everything" "app-dist lib literal-dist other remote-compose-player-js-dist" \
+check "a catalog entry build-logic reads publishes everything" "app-dist core lib literal-dist mid other reader remote-compose-player-js-dist top" \
   sed -i 's/kotlinCore = "2.1.0"/kotlinCore = "2.2.0"/' gradle/libs.versions.toml
 check "a sibling coordinate is a floor, not an input (v2.0.3)" "" \
   sed -i 's/composeai-contracts = "3.0.0"/composeai-contracts = "3.1.0"/' gradle/libs.versions.toml
 check "a build-logic test change publishes nothing" "" \
   sh -c 'echo "class AnotherTest" >>build-logic/src/test/kotlin/ConventionsTest.kt'
-check "a build-logic main change publishes everything" "app-dist lib literal-dist other remote-compose-player-js-dist" \
+check "a build-logic main change publishes everything" "app-dist core lib literal-dist mid other reader remote-compose-player-js-dist top" \
   sh -c 'echo "val x = 1" >>build-logic/src/main/kotlin/Conventions.kt'
 check "a comment-only root build edit publishes nothing" "" \
   sed -i 's|// The root build.|// The root build, reworded.|' build.gradle.kts
@@ -216,7 +285,7 @@ check "release wiring in root-tasks.gradle.kts publishes nothing" "" \
   sh -c 'echo "tasks.register(\"printPublishSet\")" >>root-tasks.gradle.kts'
 
 # Build-only changes: what runs the build, and lists of modules that gained an entry.
-all="app-dist lib literal-dist other remote-compose-player-js-dist"
+all="app-dist core lib literal-dist mid other reader remote-compose-player-js-dist top"
 ids_file=build-logic/src/main/kotlin/ee/schimke/composeai/buildlogic/PublishedArtifactIds.kt
 check "a Gradle wrapper bump publishes nothing" "" \
   sed -i 's/9.9.3/9.9.4/' gradle/wrapper/gradle-wrapper.properties
@@ -308,39 +377,39 @@ check "a catalog entry only a test-only region uses: nothing publishes" "" marke
 unmarked_edit() {
   sed -i 's/"history", "true"/"history", "false"/' build-logic/src/main/kotlin/TestConventions.kt
 }
-check "test wiring changed outside the markers: everything publishes" "app-dist lib literal-dist other remote-compose-player-js-dist" unmarked_edit
+check "test wiring changed outside the markers: everything publishes" "app-dist core lib literal-dist mid other reader remote-compose-player-js-dist top" unmarked_edit
 marked_and_code() {
   sed -i 's/"testImplementation"/"testRuntimeOnly"/' build-logic/src/main/kotlin/TestConventions.kt && echo 'val x = 1' >> build-logic/src/main/kotlin/TestConventions.kt
 }
-check "a test-only edit beside a real one: everything publishes" "app-dist lib literal-dist other remote-compose-player-js-dist" marked_and_code
+check "a test-only edit beside a real one: everything publishes" "app-dist core lib literal-dist mid other reader remote-compose-player-js-dist top" marked_and_code
 marked_unclosed() {
   printf '%s\n' '// test-only: begin' 'val x = 1' >> build-logic/src/main/kotlin/TestConventions.kt
 }
-check "a region with no end: everything publishes" "app-dist lib literal-dist other remote-compose-player-js-dist" marked_unclosed
+check "a region with no end: everything publishes" "app-dist core lib literal-dist mid other reader remote-compose-player-js-dist top" marked_unclosed
 marked_compiler() {
   printf '%s\n' '// test-only: begin' 'fun flags() = compilerOptions.add("-X")' '// test-only: end' >> build-logic/src/main/kotlin/TestConventions.kt
 }
-check "a region that sets compiler options: everything publishes" "app-dist lib literal-dist other remote-compose-player-js-dist" marked_compiler
+check "a region that sets compiler options: everything publishes" "app-dist core lib literal-dist mid other reader remote-compose-player-js-dist top" marked_compiler
 marked_dependency() {
   printf '%s\n' '// test-only: begin' 'fun dep() = add("implementation", "okio")' '// test-only: end' >> build-logic/src/main/kotlin/TestConventions.kt
 }
-check "a region that adds a dependency modules ship: everything publishes" "app-dist lib literal-dist other remote-compose-player-js-dist" marked_dependency
+check "a region that adds a dependency modules ship: everything publishes" "app-dist core lib literal-dist mid other reader remote-compose-player-js-dist top" marked_dependency
 marked_test_fixtures() {
   printf '%s\n' '// test-only: begin' 'fun dep() = add("testFixturesImplementation", "okio")' '// test-only: end' >> build-logic/src/main/kotlin/TestConventions.kt
 }
-check "a region that adds a dependency of test fixtures, which are published: everything publishes" "app-dist lib literal-dist other remote-compose-player-js-dist" marked_test_fixtures
+check "a region that adds a dependency of test fixtures, which are published: everything publishes" "app-dist core lib literal-dist mid other reader remote-compose-player-js-dist top" marked_test_fixtures
 marked_line_elsewhere() {
   sed -n 's/^fun junit(/&/p' build-logic/src/main/kotlin/TestConventions.kt > line.tmp && cat line.tmp >> build-logic/src/main/kotlin/TestConventions.kt && rm line.tmp
 }
-check "a marked region's line added again outside the markers: everything publishes" "app-dist lib literal-dist other remote-compose-player-js-dist" marked_line_elsewhere
+check "a marked region's line added again outside the markers: everything publishes" "app-dist core lib literal-dist mid other reader remote-compose-player-js-dist top" marked_line_elsewhere
 marked_unbalanced() {
   printf '%s\n' '// test-only: begin' 'fun open() {' '// test-only: end' '}' >> build-logic/src/main/kotlin/TestConventions.kt
 }
-check "a region that splits a block: everything publishes" "app-dist lib literal-dist other remote-compose-player-js-dist" marked_unbalanced
+check "a region that splits a block: everything publishes" "app-dist core lib literal-dist mid other reader remote-compose-player-js-dist top" marked_unbalanced
 code_moved_out() {
   sed -i -e '/^\/\/ test-only: /d' -e 's/"testImplementation"/"api"/' build-logic/src/main/kotlin/TestConventions.kt
 }
-check "code moved out of a region: everything publishes" "app-dist lib literal-dist other remote-compose-player-js-dist" code_moved_out
+check "code moved out of a region: everything publishes" "app-dist core lib literal-dist mid other reader remote-compose-player-js-dist top" code_moved_out
 marked_framework_plugin() {
   printf '%s\n' '// test-only: begin' 'dependencies { implementation("de.infix.testBalloon:plugin:1") }' '// test-only: end' >> build-logic/build.gradle.kts
 }
@@ -348,7 +417,7 @@ check "a test framework's plugin, marked, on build-logic's class path: nothing p
 marked_other_plugin() {
   printf '%s\n' '// test-only: begin' 'dependencies { implementation("com.android.tools.build:gradle:9") }' '// test-only: end' >> build-logic/build.gradle.kts
 }
-check "any other plugin there, marked or not: everything publishes" "app-dist lib literal-dist other remote-compose-player-js-dist" marked_other_plugin
+check "any other plugin there, marked or not: everything publishes" "app-dist core lib literal-dist mid other reader remote-compose-player-js-dist top" marked_other_plugin
 framework_plugin_opens_block() {
   printf '%s\n' 'plugins {' '  `kotlin-dsl`' '  // test-only: begin' '  id("de.infix.testBalloon") version "1"' '  // test-only: end' '}' > build-logic/build.gradle.kts
 }
@@ -356,7 +425,7 @@ check "a one-line plugins block opened up for a marked test plugin: nothing publ
 other_plugin_opens_block() {
   printf '%s\n' 'plugins {' '  `kotlin-dsl`' '  id("com.example.shrink") version "1"' '}' > build-logic/build.gradle.kts
 }
-check "the same for any other plugin: everything publishes" "app-dist lib literal-dist other remote-compose-player-js-dist" other_plugin_opens_block
+check "the same for any other plugin: everything publishes" "app-dist core lib literal-dist mid other reader remote-compose-player-js-dist top" other_plugin_opens_block
 module_wiring() {
   printf '%s\n' 'alias(libs.plugins.testballoon)' 'testImplementation(kotlin("test"))' 'commonTestImplementation(libs.okio)' >> lib/build.gradle.kts
 }
@@ -369,6 +438,77 @@ module_test_fixtures_dependency() {
   echo 'testFixturesImplementation(kotlin("test"))' >> lib/build.gradle.kts
 }
 check "a dependency of test fixtures, which are published: it publishes" "app-dist lib" module_test_fixtures_dependency
+
+# What a dependent can see of a module it links to. `reader` isn't linked to `core`, so it always
+# publishes with it.
+core_kt=core/src/commonMain/kotlin/Core.kt
+core_body() { sed -i 's/return 1/return 2/' "${core_kt}"; }
+check "a change inside a dependency: its dependents are skipped" "core reader" core_body
+core_inline() { sed -i '0,/  block()/s//  block(); block()/' "${core_kt}"; }
+check "an inline function's body: every module above publishes" "core mid reader top" core_inline
+core_import() { sed -i 's/import old.emit/import new.emit/' "${core_kt}"; }
+check "an import an inline function may use: every module above publishes" "core mid reader top" core_import
+core_import_private() { sed -i 's/import old.TOKEN/import new.TOKEN/' "${core_kt}"; }
+check "an import a private constant uses: every module above publishes" "core mid reader top" core_import_private
+core_import_unused() { sed -i 's/^import old.emit/&\nimport other.thing/' "${core_kt}"; }
+check "an import no inline function names: its dependents are skipped" "core reader" core_import_unused
+core_import_operator() { sed -i 's/^import old.emit/&\nimport other.plus/' "${core_kt}"; }
+check "an imported operator, which nothing names: every module above publishes" "core mid reader top" core_import_operator
+core_string() { sed -i 's/old \*/new */' "${core_kt}"; }
+check "a comment marker inside an inline function's string: every module above publishes" "core mid reader top" core_string
+core_comment() { sed -i 's|^public inline fun twice|/** Runs [block]\n * twice. */\n&|; s|^  block()$|  // Once.\n&|' "${core_kt}"; }
+check "comment lines in and above an inline function: its dependents are skipped" "core reader" core_comment
+core_const() { sed -i 's/BASE + 1/BASE + 2/' "${core_kt}"; }
+check "a public constant's value: every module above publishes" "core mid reader top" core_const
+core_private_const() { sed -i 's/BASE = 4/BASE = 5/' "${core_kt}"; }
+check "a private constant a public one is made from: every module above publishes" "core mid reader top" core_private_const
+core_swap() { sed -i 's/Int = 10$/Int = 0/; s/Int = 20$/Int = 10/; s/Int = 0$/Int = 20/' "${core_kt}"; }
+check "two constants of one name trading values: every module above publishes" "core mid reader top" core_swap
+core_unused_const() { sed -i 's/UNUSED = 1/UNUSED = 2/' "${core_kt}"; }
+check "a private constant nothing else names: its dependents are skipped" "core reader" core_unused_const
+core_new_const() { printf '%s\n' '' 'public const val ADDED: Int = 1' >>"${core_kt}"; }
+check "a new constant: its dependents are skipped" "core reader" core_new_const
+core_android() { echo 'internal fun now() = 2' >core/src/androidMain/kotlin/Now.kt; }
+check "a file the klib dump doesn't cover: every module above publishes" "core mid reader top" core_android
+core_script() { echo 'dependencies { api("a:b:1") }' >>core/build.gradle.kts; }
+check "a dependency's build script: every module above publishes" "core mid reader top" core_script
+core_profile() { mkdir -p core/src/androidMain/generated/baselineProfiles && echo 'HSPL' >core/src/androidMain/generated/baselineProfiles/baseline-prof.txt; }
+check "a dependency's baseline profile: its dependents are skipped" "core reader" core_profile
+api_member() { sed -i '/final fun size/a\    final fun more() // core/Thing.more|more(){}[0]' core/api/core.klib.api; }
+check "a new member of a class: its dependents are skipped" "core reader" api_member
+api_overload() { sed -i '/final fun size/a\    final fun size(kotlin/Int): kotlin/Int // core/Thing.size|size(kotlin.Int){}[0]' core/api/core.klib.api; }
+check "a new overload: every module above publishes" "core mid reader top" api_overload
+api_interface_member() { sed -i '/abstract fun changed/a\    open fun gone() // core/Listener.gone|gone(){}[0]' core/api/core.klib.api; }
+check "a new member of an interface: every module above publishes" "core mid reader top" api_interface_member
+api_abstract_member() { sed -i '/public final fun size/a\	public abstract fun more ()I' core/api/jvm/core.api; }
+check "a new abstract member of a class: every module above publishes" "core mid reader top" api_abstract_member
+api_nested_type() { sed -i '/abstract fun changed/a\    final class Nested { // core/Listener.Nested|null[0]\n        final fun a() // core/Listener.Nested.a|a(){}[0]\n    }' core/api/core.klib.api; }
+check "a new type nested in an interface: its dependents are skipped" "core reader" api_nested_type
+api_new_interface() { printf '%s\n' 'public abstract interface class core/New {' '	public abstract fun a ()V' '}' >>core/api/jvm/core.api; }
+check "a new interface: its dependents are skipped" "core reader" api_new_interface
+api_removed() { sed -i '/public final fun size/d' core/api/jvm/core.api; }
+check "a member removed: every module above publishes" "core mid reader top" api_removed
+api_targets() { sed -i 's/^    final fun size/    \/\/ Targets: [wasmJs]\n&/' core/api/core.klib.api; }
+check "a member no longer on every target: every module above publishes" "core mid reader top" api_targets
+no_dump_change() { echo '// changed' >lib/src/Main.kt; }
+check "a module's own change with no dependents that link to it" "app-dist lib" no_dump_change
+mid_no_dump() { sed -i 's/plugins/ plugins/' mid/build.gradle.kts; mkdir -p mid/src/commonMain/kotlin; echo 'val a = 1' >mid/src/commonMain/kotlin/M.kt; git rm -q --cached mid/api/mid.klib.api; rm mid/api/mid.klib.api; }
+check "a dependency with no klib dump: its dependents publish" "mid top" mid_no_dump
+
+# A dependent skipped at one release is compared with its own last release at the next. `core` last
+# published at v1.1.0, which changed an inline function `mid` and `top` are still built without.
+g checkout -q --detach v1.0.0
+(cd "${fixture}/repo" && core_inline)
+g commit -q -a -m "inline change"
+g tag -f v1.1.0 >/dev/null
+sed 's/"core": "1\.0\.0"/"core": "1.1.0"/; s/"reader": "1\.0\.0"/"reader": "1.1.0"/' "${fixture}/manifest.json" >"${fixture}/manifest-gap.json"
+gap=$(cd "${fixture}/repo" && "${plan}" --head HEAD --manifest "${fixture}/manifest-gap.json" 2>/dev/null | paste -sd' ' -)
+if [ "${gap}" = "mid top" ]; then
+  echo "ok   a change the dependency already published reaches dependents that did not: ${gap}"
+else
+  echo "FAIL a change the dependency already published reaches dependents that did not: got '${gap}'" >&2
+  failures=$((failures + 1))
+fi
 
 if [ "${failures}" -ne 0 ]; then
   echo "${failures} publish-plan fixture case(s) failed" >&2
