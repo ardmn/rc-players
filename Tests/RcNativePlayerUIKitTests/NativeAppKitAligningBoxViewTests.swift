@@ -139,6 +139,33 @@
       #expect(try viewCount(in: [Scene.inContainer([wrapper])]) == 0)
     }
 
+    /// A box that starts to draw gets a new view from the update, with the box it holds.
+    @Test(arguments: WrapperScene.measureVersions)
+    func aBoxInsideAReplacedBoxHasNoView(measureVersion: Int) throws {
+      let notYet: Float = 1_000_000
+      let inner = Scene.aligning(
+        Scene.secondBox, .center, [Scene.size(Scene.childSize)], [Scene.painted()])
+      let outer = Scene.aligning(
+        Scene.box, .center,
+        [
+          Scene.size(Scene.boxSize),
+          .drawFrom(variable: WrapperVariables.drawStart, side: WrapperScene.inset),
+        ], [inner])
+      var document = WrapperScene.document(
+        [Scene.inContainer([outer])],
+        write: .float(variable: WrapperVariables.drawStart, newValue: 0),
+        back: WrapperScene.hiding.1, measureVersion: measureVersion)
+      document.floats[WrapperVariables.drawStart] = notYet
+      let player = try WrapperPlayer(document)
+      let first = player.views(of: [Scene.box])
+
+      try player.press(component: WrapperScene.toggle)
+
+      #expect(player.views(of: [Scene.box])[Scene.box] !== first[Scene.box])
+      #expect(player.viewCount(of: Scene.box) == 1)
+      #expect(player.viewCount(of: Scene.secondBox) == 0)
+    }
+
     @Test(arguments: BoxPlaces.depths)
     func boxesInsideBoxesHaveNoViews(depth: Int) throws {
       let boxes = Scene.nested(depth: depth, .center, [.padding(1)], [Scene.painted()])

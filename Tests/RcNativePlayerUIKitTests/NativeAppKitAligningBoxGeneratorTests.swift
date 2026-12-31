@@ -147,6 +147,20 @@
       }
     }
 
+    /// The list was recorded when the decoder still chose these boxes (commit 3c0060449).
+    @Test func theSameComponentsHaveNoViewAsRecorded() throws {
+      let documentCount = Self.documentsPerBatch * UInt64(Self.batchCount)
+
+      for seed in 0..<documentCount {
+        var random = RandomBoxDocument(seed: seed)
+        let document = random.document()
+        let player = try WrapperPlayer(document)
+        let leftOut = document.componentIDs.filter { player.viewCount(of: $0) == 0 }
+
+        #expect(leftOut == LeftOutComponents.recorded[Int(seed)], "seed \(seed)")
+      }
+    }
+
     /// The comparison above says something only about documents with such boxes.
     @Test func mostRandomDocumentsHaveABoxWithoutAView() throws {
       let documentCount = Self.documentsPerBatch * UInt64(Self.batchCount)

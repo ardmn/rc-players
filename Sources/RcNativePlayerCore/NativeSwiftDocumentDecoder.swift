@@ -280,8 +280,10 @@ enum NativeSwiftDocumentDecoder {
     /// Every component begun, a repeated id included: what `maximumNodes` bounds.
     var nodeCount = 0
     var stack: [ParsedNode] = []
-    /// Closed boxes that need no view of their own if no value reads their size.
-    var boxesThatMayOnlyAlign: [ParsedNode] = []
+    #if os(macOS)
+      /// Closed boxes that need no view of their own if no value reads their size.
+      var boxesThatMayOnlyAlign: [ParsedNode] = []
+    #endif
     var root: ParsedNode?
     var implicitCanvasRoot: ParsedNode?
     var operationCount = 0
@@ -2918,18 +2920,15 @@ enum NativeSwiftDocumentDecoder {
             break
           }
           guard !stack.isEmpty else { throw input.malformed("Unmatched container end") }
-          let closed = stack.removeLast()
-          if closed.kind == .custom || closed.holdsCustomComponent {
-            stack.last?.holdsCustomComponent = true
-          }
           #if os(macOS)
-            // Only the Mac's player leaves a box out. One under a container that never places it
-            // is not kept for the end of the document.
-            if closed.mayOnlyAlign,
-              stack.last.map({ $0.kind == .content || $0.placesAligningBoxes }) ?? true
-            {
-              boxesThatMayOnlyAlign.append(closed)
+            // Only the Mac's player leaves a box out.
+            let closed = stack.removeLast()
+            if closed.kind == .custom || closed.holdsCustomComponent {
+              stack.last?.holdsCustomComponent = true
             }
+            if closed.isBoxOfSizesAlone { boxesThatMayOnlyAlign.append(closed) }
+          #else
+            stack.removeLast()
           #endif
         }
       case NativeSwiftWireOpcode.modifierWidthIn:  // Minimum/maximum width
@@ -3526,29 +3525,9 @@ enum NativeSwiftDocumentDecoder {
     let boundComponentIDs = Set(componentValues.map(\.componentID))
       .union(measuredScrolls.map(\.componentID))
     #if os(macOS)
-      func isWrapper(_ node: ParsedNode) -> Bool {
-        node.onlyHoldsChildren && !boundComponentIDs.contains(node.componentID)
-      }
-      // By the innermost wrapper, so that the boxes beside each other climb its chain once.
-      var placingWrappers: [ObjectIdentifier: Bool] = [:]
-      /// Whether the container of `parent`'s children, above wrappers without a view, places them.
-      func placesBoxes(_ parent: ParsedNode?) -> Bool {
-        guard let parent, isWrapper(parent) else { return parent?.placesAligningBoxes == true }
-        if let known = placingWrappers[ObjectIdentifier(parent)] { return known }
-
-        var container = parent
-        while isWrapper(container), let above = container.parent, above.children.count == 1 {
-          container = above
-        }
-        placingWrappers[ObjectIdentifier(parent)] = container.placesAligningBoxes
-        return container.placesAligningBoxes
-      }
       // Settled here, not in every frame.
       for box in boxesThatMayOnlyAlign where !boundComponentIDs.contains(box.componentID) {
-        var inside = box.children
-        while inside.count == 1, isWrapper(inside[0]) { inside = inside[0].children }
-        guard inside.count <= 1 else { continue }  // Moving its view is cheaper than several.
-        box.onlyAligns = placesBoxes(box.parent)
+        box.mayOnlyAlign = true
       }
     #endif
     return ParsedDocument(
@@ -3782,7 +3761,9 @@ enum NativeSwiftDocumentDecoder {
     _ stack: [ParsedNode], input: WireReader
   ) throws -> ParsedNode {
     let node = try nodeTakingSize(stack, input: input)
-    node.hasOnlySizesAndPaddings = false
+    #if os(macOS)
+      node.hasOnlySizesAndPaddings = false
+    #endif
     return node
   }
 
@@ -3934,36 +3915,27 @@ final class ParsedNode {
   fileprivate(set) var pressSteps: [ParsedPressStep] = []
   /// Whether a modifier or an action was written on the component itself.
   fileprivate(set) var hasOwnOperations = false
-  /// Whether each of them is a size or a padding, which are neither seen nor touched.
-  fileprivate(set) var hasOnlySizesAndPaddings = true
-  /// Whether a host component, such as a text input, stands anywhere below this one.
-  fileprivate(set) var holdsCustomComponent = false
   /// A `LayoutContent` with no operation of its own.
   var onlyHoldsChildren: Bool {
     kind == .content && !isCanvasContent && !hasOwnOperations && accessibility == nil
       && layoutComputes.isEmpty
   }
-  /// As `NativeSwiftNodeSnapshot.onlyAligns`.
-  fileprivate(set) var onlyAligns = false
-  /// Whether this box needs no view of its own if no value reads its size. One around an input
-  /// does: its view decides where Tab goes next.
-  fileprivate var mayOnlyAlign: Bool {
-    kind == .box && hasOnlySizesAndPaddings && children.count <= 1
-      && componentKind == NativeSwiftComponentKind.box && accessibility == nil
-      && layoutComputes.isEmpty && animationSpec == nil && !holdsCustomComponent
-  }
-  /// Whether a box in it needs no view: one that is chosen or slid is hidden or slides by its view.
-  fileprivate var placesAligningBoxes: Bool {
-    guard marqueeVelocityWord == nil else { return false }
-
-    switch componentKind {
-    case NativeSwiftComponentKind.root, NativeSwiftComponentKind.box, NativeSwiftComponentKind.row,
-      NativeSwiftComponentKind.column:
-      return true
-    default:
-      return false
+  #if os(macOS)
+    /// Whether each of its own operations is a size or a padding, which are neither seen nor
+    /// touched.
+    fileprivate(set) var hasOnlySizesAndPaddings = true
+    /// Whether a host component, such as a text input, stands anywhere below this one.
+    fileprivate(set) var holdsCustomComponent = false
+    /// As `NativeSwiftNodeSnapshot.mayOnlyAlign`.
+    fileprivate(set) var mayOnlyAlign = false
+    /// All of `mayOnlyAlign` but the bound values. A box around an input keeps its view, which
+    /// decides where Tab goes next.
+    fileprivate var isBoxOfSizesAlone: Bool {
+      kind == .box && hasOnlySizesAndPaddings && children.count <= 1
+        && componentKind == NativeSwiftComponentKind.box && accessibility == nil
+        && layoutComputes.isEmpty && animationSpec == nil && !holdsCustomComponent
     }
-  }
+  #endif
 
   init(kind: NativeSwiftNodeSnapshot.Kind, componentID: Int) {
     self.kind = kind

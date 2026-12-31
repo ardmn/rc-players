@@ -2131,8 +2131,9 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
       outgoing?.component(withID: transition.stateLayoutID)?.layer?.presentation()?.opacity
     }
     component = NativeMacComponentView(
-      replacing: outgoing, node: snapshot.root, images: images, fontNames: fonts.namesByID,
-      conformanceFontName: conformanceFontName, offscreenTargets: offscreenTargets
+      replacing: outgoing, node: snapshot.root, containerPlacesBoxes: false, images: images,
+      fontNames: fonts.namesByID, conformanceFontName: conformanceFontName,
+      offscreenTargets: offscreenTargets
     ) {
       [weak self] componentID, gesture, sample in
       self?.gesture(gesture, componentID: componentID, sample: sample)
@@ -2799,6 +2800,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   init(
     replacing replaced: NativeMacComponentView?,
     node: NativeMacNode,
+    containerPlacesBoxes: Bool,
     images: [Int: NSImage],
     fontNames: [Int: String],
     conformanceFontName: String?,
@@ -2806,17 +2808,22 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     onGesture: @escaping (Int, NativeSwiftGestureKind, NativeSwiftPointerSample?) -> Void
   ) {
     self.node = node
-    leftOut = node.onlyAligns ? NativeMacLeftOutPlace() : nil
     layoutNode = NativeLayoutNode(snapshot: node)
     semanticNode = .reading(node)
     self.onGesture = onGesture
     self.offscreenTargets = offscreenTargets
     let viewed = Self.viewedChildren(of: node, laidOutAs: layoutNode)
+    // Moving a box's one view is cheaper than moving several children.
+    leftOut =
+      node.mayOnlyAlign && containerPlacesBoxes && viewed.count <= 1
+      ? NativeMacLeftOutPlace() : nil
+    let placesBoxes = Self.placesBoxes(node)
     componentChildren = viewed.enumerated().map { place, child in
       // A new frame has the same children in the same places: only their visibility changes.
       NativeMacComponentView(
-        replacing: replaced?.componentChildren.dropFirst(place).first, node: child, images: images,
-        fontNames: fontNames, conformanceFontName: conformanceFontName,
+        replacing: replaced?.componentChildren.dropFirst(place).first, node: child,
+        containerPlacesBoxes: placesBoxes, images: images, fontNames: fontNames,
+        conformanceFontName: conformanceFontName,
         offscreenTargets: offscreenTargets, onGesture: onGesture)
     }
     holdsLeftOut = componentChildren.contains { $0.leftOut != nil }
@@ -2951,6 +2958,16 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     return children
   }
 
+  /// Whether a box in `node` may go without a view: a chosen or slid child is hidden or slides by
+  /// its view.
+  private static func placesBoxes(_ node: NativeMacNode) -> Bool {
+    let placing = [
+      NativeSwiftComponentKind.root, NativeSwiftComponentKind.box, NativeSwiftComponentKind.row,
+      NativeSwiftComponentKind.column,
+    ]
+    return node.marquee == nil && placing.contains(node.componentKind)
+  }
+
   /// Where this component is in the view its children stand in: its own, or the one around it.
   var area: CGRect { leftOut?.frame ?? bounds }
 
@@ -2986,8 +3003,9 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
         return current
       }
       let child = NativeMacComponentView(
-        replacing: current, node: childNode, images: images, fontNames: fontNames,
-        conformanceFontName: conformanceFontName, offscreenTargets: offscreenTargets,
+        replacing: current, node: childNode, containerPlacesBoxes: Self.placesBoxes(node),
+        images: images, fontNames: fontNames, conformanceFontName: conformanceFontName,
+        offscreenTargets: offscreenTargets,
         onGesture: onGesture)
       // As in a box with a view, a new child stands at the box's origin until it is placed.
       if let leftOut { child.move(by: leftOut.frame.origin) }
