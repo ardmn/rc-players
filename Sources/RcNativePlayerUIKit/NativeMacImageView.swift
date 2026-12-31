@@ -21,8 +21,6 @@
     private var isOnScreen = false
     /// Pixels a point of the window, whatever the zoom: a crop is painted for them.
     private var windowDensity: CGFloat = 1
-    /// Whether the layer's filter is `.trilinear`.
-    private var isFilteredTrilinearly = false
 
     init(image: NSImage, draw: NativeSwiftImageDrawSnapshot, alpha: Float) {
       self.image = image
@@ -89,7 +87,7 @@
         return placeOfWholePicture(pixelsPerPoint: windowDensity)
       }
       let place = placeOfWholePicture(unitsPerPoint: 1)
-      return place.isEmpty ? placeOfWholePicture(unitsPerPoint: Self.partsOfPointOnPage) : place
+      return place.isEmpty ? placeOfWholePicture(unitsPerPoint: 1, inWholeUnits: false) : place
     }
 
     override func updateLayer() { layer?.contents = isOnScreen ? bitmap : nil }
@@ -175,10 +173,8 @@
       // The last digits of a turned length are off; `Float` rounds them away.
       let reduction = Float(max(image.size.width / width, image.size.height / height))
       let skipsPixels = !isPainted && reduction > Self.reductionThatSkipsPixels
-      guard skipsPixels != isFilteredTrilinearly else { return }
-
-      isFilteredTrilinearly = skipsPixels
-      layer?.minificationFilter = skipsPixels ? .trilinear : .linear
+      let filter: CALayerContentsFilter = skipsPixels ? .trilinear : .linear
+      if layer?.minificationFilter != filter { layer?.minificationFilter = filter }
     }
 
     /// Where `ImageScaling` puts the picture from the corner of its box, in whole pixels of a screen
@@ -188,13 +184,16 @@
       return pixelsPerPoint < 1 && place.isEmpty ? placeOfWholePicture(unitsPerPoint: 1) : place
     }
 
-    private func placeOfWholePicture(unitsPerPoint: CGFloat) -> CGRect {
+    private func placeOfWholePicture(
+      unitsPerPoint: CGFloat, inWholeUnits: Bool = true
+    ) -> CGRect {
       let place = NativeImageGeometry.destination(
         source: CGRect(origin: .zero, size: image.size),
         destination: CGRect(
           x: 0, y: 0, width: box.width * unitsPerPoint, height: box.height * unitsPerPoint),
         scaleType: drawCommand.scaleType, scaleFactor: CGFloat(drawCommand.scaleFactor),
-        roomRounding: Self.roomRounding * unitsPerPoint, ownScale: unitsPerPoint)
+        cutsToWholePixels: inWholeUnits, roomRounding: Self.roomRounding * unitsPerPoint,
+        ownScale: unitsPerPoint)
       return CGRect(
         x: place.minX / unitsPerPoint, y: place.minY / unitsPerPoint,
         width: place.width / unitsPerPoint, height: place.height / unitsPerPoint)
@@ -220,9 +219,6 @@
     }
 
     private static func length(_ line: CGSize) -> CGFloat { hypot(line.width, line.height) }
-
-    /// The unit of a picture on a page that is thinner than a point.
-    private static let partsOfPointOnPage: CGFloat = 8
 
     /// Linear smoothing mixes two pixels of the picture along each axis.
     private static let reductionThatSkipsPixels: Float = 2

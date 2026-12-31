@@ -25,21 +25,28 @@
       #expect(differences == [])
     }
 
-    /// A page has no pixel that a picture could be less than: a fine printer shows it.
-    @Test(arguments: Scene.thinnerThanAPoint)
-    func aPageHasAPictureThatIsThinnerThanAPoint(scene: Scene) throws {
-      let player = try NativeAppKitWindowController.makeView(
-        data: ImagePlacementDocument.data(scene.image))
+    /// A page has no pixel that a picture could be less than: it keeps its own fraction of a point.
+    @Test(
+      arguments: [
+        (.fit, BitmapSize(width: 100, height: 1), CGRect(x: 0, y: 9.95, width: 10, height: 0.1)),
+        (.inside, BitmapSize(width: 100, height: 3), CGRect(x: 0, y: 9.85, width: 10, height: 0.3)),
+        (.fit, BitmapSize(width: 4, height: 200), CGRect(x: 4.8, y: 0, width: 0.4, height: 20)),
+      ] as [(ImageScale, BitmapSize, CGRect)])
+    func aPageHasAPictureThatIsThinnerThanAPoint(
+      scale: ImageScale, bitmap: BitmapSize, placeInBox: CGRect
+    ) throws {
+      let box = CGRect(x: 20, y: 20, width: 10, height: 20)
+      let page = try ImageViewPage(.init(box: box, bitmap: bitmap, scale: scale))
 
-      let page = try PlacementWindow.showing(player) {
+      let painted = try PlacementWindow.showing(page.view) {
         try ImageDrawingOutput.pixels(
-          ofPDF: player.dataWithPDF(inside: player.bounds),
+          ofPDF: page.view.dataWithPDF(inside: page.view.bounds),
           pixelsPerPoint: Self.pixelsPerPointOfFinePrinter)
-      }
+      }.paintedBounds(pixelsPerPoint: CGFloat(Self.pixelsPerPointOfFinePrinter))
 
-      let place = scene.place(pixelsPerPoint: Self.pixelsPerPointOfFinePrinter)
-      #expect(place.visiblePicture != nil)
-      #expect(Self.difference(of: page, from: place) == nil)
+      let expected = placeInBox.offsetBy(dx: box.minX, dy: box.minY)
+      let farthestEdge = try #require(painted).farthestEdge(from: expected)
+      #expect(farthestEdge <= Self.pixelOfFinePrinter, "\(farthestEdge)")
     }
 
     /// The comparison itself: a picture drawn at its place is accepted, one a pixel lower is not.
@@ -102,7 +109,10 @@
       rectangle == rectangle.integral
     }
 
-    private static let pixelsPerPointOfFinePrinter = 8
+    /// Every edge of the thin pictures is on one of its pixels.
+    private static let pixelsPerPointOfFinePrinter = 40
+    /// In points.
+    private static let pixelOfFinePrinter = 1 / CGFloat(pixelsPerPointOfFinePrinter)
 
     /// The part of a pixel that four of a channel's 255 steps stand for.
     private static let channelRounding: CGFloat = 4 / 255
@@ -124,10 +134,6 @@
         Picture.allCases.flatMap { picture in
           Box.allCases.map { Scene(scale: scale, picture: picture, box: $0) }
         }
-      }
-
-      static let thinnerThanAPoint = all.filter {
-        $0.place(pixelsPerPoint: 1).visiblePicture == nil
       }
 
       var testDescription: String { "\(scale), \(picture) picture, box \(box)" }

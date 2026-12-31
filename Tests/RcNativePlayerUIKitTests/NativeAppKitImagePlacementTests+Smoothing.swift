@@ -95,6 +95,23 @@
       #expect(view.layer?.minificationFilter == .linear)
     }
 
+    @Test func aNewLayerIsSmoothedAsTheOneBeforeIt() throws {
+      let bitmap = BitmapSize(width: 300, height: 300)
+      let view = NativeMacImageView(image: try picture(bitmap), draw: drawCommand(.fit), alpha: 1)
+      let window = OffscreenWindow(pixelsPerPoint: 1)
+      window.contentView?.addSubview(view)
+      view.place(in: Self.boxOfAReducedPicture)
+      let firstLayer = try #require(view.layer)
+
+      view.wantsLayer = false
+      view.wantsLayer = true
+      view.update(image: try picture(bitmap), draw: drawCommand(.fit), alpha: 1)
+
+      let newLayer = try #require(view.layer)
+      try #require(newLayer !== firstLayer)
+      #expect(newLayer.minificationFilter == .trilinear)
+    }
+
     /// Only a small part of it shows, but each of its pixels does as it is.
     @Test func aPictureOfItsOwnSizeInASmallBoxIsNotReduced() {
       let picture = NSImage(size: NSSize(width: 100, height: 100))

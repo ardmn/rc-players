@@ -15,14 +15,15 @@
 
     let view: NSView = FlippedView(frame: ImagePlacementDocument.pageFrame)
     let imageView: NativeMacImageView
+    private let paintCounter: PaintCounter
     private(set) var box: CGRect
     /// How often the image view was asked to paint.
-    var paintCount: Int { NativeMacImageView.paintCounts[ObjectIdentifier(imageView), default: 0] }
+    var paintCount: Int { paintCounter.count }
 
     init(_ image: NSImage, _ scale: ImageScale = .crop, in box: CGRect) {
       self.box = box
       imageView = NativeMacImageView(image: image, draw: .command(scale), alpha: 1)
-      NativeMacImageView.startCounting(imageView)
+      paintCounter = PaintCounter(of: imageView)
       view.wantsLayer = true
       view.addSubview(imageView)
       imageView.place(in: box)
@@ -53,29 +54,31 @@
     }
   }
 
-  /// The class is final, so its `draw` is exchanged for one that counts.
-  extension NativeMacImageView {
-    fileprivate static var paintCounts: [ObjectIdentifier: Int] = [:]
+  /// Counts how often one view is asked to paint. The class of the view is final, so the view gets a
+  /// class of its own at run time, as key-value observing does; no other view is touched.
+  @MainActor private final class PaintCounter {
+    private(set) var count = 0
 
-    private static let drawIsCounted: Bool = {
-      guard
-        let draw = class_getInstanceMethod(NativeMacImageView.self, #selector(draw(_:))),
-        let countedDraw = class_getInstanceMethod(
-          NativeMacImageView.self, #selector(countedDraw(_:)))
-      else { return false }
-      method_exchangeImplementations(draw, countedDraw)
-      return true
-    }()
-
-    fileprivate static func startCounting(_ view: NativeMacImageView) {
-      #expect(drawIsCounted)
-      paintCounts[ObjectIdentifier(view)] = 0
-    }
-
-    @objc private dynamic func countedDraw(_ dirtyRect: NSRect) {
-      Self.paintCounts[ObjectIdentifier(self), default: 0] += 1
-      // After the exchange this is the class's own `draw`.
-      countedDraw(dirtyRect)
+    init(of view: NSView) {
+      let paint = #selector(NSView.draw(_:))
+      guard let ownClass: AnyClass = object_getClass(view),
+        let ownPaint = class_getInstanceMethod(ownClass, paint),
+        let countingClass = objc_allocateClassPair(ownClass, "Counted\(UUID().uuidString)", 0)
+      else {
+        Issue.record("no class that counts")
+        return
+      }
+      typealias Paint = @convention(c) (NSView, Selector, NSRect) -> Void
+      let paintUncounted = unsafeBitCast(method_getImplementation(ownPaint), to: Paint.self)
+      let countAndPaint: @convention(block) (NSView, NSRect) -> Void = { [weak self] view, area in
+        MainActor.assumeIsolated { self?.count += 1 }
+        paintUncounted(view, paint, area)
+      }
+      class_addMethod(
+        countingClass, paint, imp_implementationWithBlock(countAndPaint),
+        method_getTypeEncoding(ownPaint))
+      objc_registerClassPair(countingClass)
+      object_setClass(view, countingClass)
     }
   }
 

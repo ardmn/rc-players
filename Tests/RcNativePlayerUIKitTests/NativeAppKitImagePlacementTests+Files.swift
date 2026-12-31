@@ -72,7 +72,7 @@
         )
       }
       let page = player.dataWithPDF(inside: player.bounds) as CFData
-      let onPage = try #require(try Self.paintedBounds(ofPDF: page, side: player.bounds.width))
+      let onPage = try #require(try Self.paintedBounds(ofPDF: page))
 
       #expect(sparse == [nil, nil])
       #expect(dense == CGRect(x: 40, y: 129, width: 180, height: 1))
@@ -102,7 +102,7 @@
         context.closePDF()
       }
 
-      #expect(try Self.paintedBounds(ofPDF: file, side: paper.width) == box.applying(toPaper))
+      #expect(try Self.paintedBounds(ofPDF: file) == box.applying(toPaper))
     }
 
     /// A page of a PDF has no pixels that the edges of a box could be rounded to. Only the size of
@@ -126,8 +126,7 @@
           page.view.dataWithPDF(inside: page.view.bounds)
         }
 
-        let side = page.view.bounds.width
-        #expect(try Self.paintedBounds(ofPDF: file as CFData, side: side) == painted)
+        #expect(try Self.paintedBounds(ofPDF: file as CFData) == painted)
       }
     }
 
@@ -136,17 +135,10 @@
     /// In points.
     private static let pixelOfReadPage = 1 / CGFloat(pixelsPerPointOfReadPage)
 
-    /// In points of the first page of `file`, whose sides are `side` long.
-    private static func paintedBounds(ofPDF file: CFData, side: CGFloat) throws -> CGRect? {
-      let pixelsPerPoint = pixelsPerPointOfReadPage
-      let sheet = try #require(
-        CGDataProvider(data: file).flatMap { CGPDFDocument($0) }?.page(at: 1))
-      let sideInPixels = Int(side) * pixelsPerPoint
-      let painted = try PlacementPixels(width: sideInPixels, height: sideInPixels) {
-        $0.scaleBy(x: CGFloat(pixelsPerPoint), y: CGFloat(pixelsPerPoint))
-        $0.drawPDFPage(sheet)
-      }
-      return painted.paintedBounds(pixelsPerPoint: CGFloat(pixelsPerPoint))
+    /// In points of the first page of `file`.
+    private static func paintedBounds(ofPDF file: CFData) throws -> CGRect? {
+      try ImageDrawingOutput.pixels(ofPDF: file as Data, pixelsPerPoint: pixelsPerPointOfReadPage)
+        .paintedBounds(pixelsPerPoint: CGFloat(pixelsPerPointOfReadPage))
     }
 
     /// A copy that the bitmap's drawing left in the layer would have the bitmap's pixels, not the
