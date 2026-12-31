@@ -123,6 +123,7 @@ jobs:
             :rc-creation-foundation:checkKotlinAbi \
             :rc-creation-wear-material3:checkKotlinAbi \
             :rc-creation-bridge:checkKotlinAbi \
+            :rc-creation-androidx:checkKotlinAbi \
             :rc-player-embedded:checkKotlinAbi \
             :rc-player-embedded:compileKotlinWasmJs \
             :rc-player-trace:wasmJsBrowserTest \

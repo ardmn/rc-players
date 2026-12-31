@@ -25,9 +25,11 @@ import androidx.annotation.RestrictTo
 import ee.schimke.composeai.rccreation.common.AnimatedFloatExpression
 import ee.schimke.composeai.rccreation.common.Utils
 import ee.schimke.composeai.rccreation.compose.action.RemoteAction
-import ee.schimke.composeai.rccreation.compose.action.resolveAction
-import ee.schimke.composeai.rccreation.compose.capture.CanvasOp
 import ee.schimke.composeai.rccreation.compose.capture.RemoteComposeCaptureState
+import ee.schimke.composeai.rccreation.compose.capture.recordBody
+import ee.schimke.composeai.rccreation.compose.capture.recordOperation
+import ee.schimke.composeai.rccreation.compose.capture.writeParticles
+import ee.schimke.composeai.rccreation.compose.capture.writeRunAction
 import ee.schimke.composeai.rccreation.compose.capture.writer
 import ee.schimke.composeai.rccreation.compose.state.MeshExpressionLowering
 import ee.schimke.composeai.rccreation.compose.state.MutableRemoteFloat
@@ -138,20 +140,16 @@ public fun RemoteCanvas.createParticles(
 
 /** Writes the `ParticlesCreate` of [system]. */
 internal fun RemoteCanvas.defineParticles(system: RemoteParticleSystem) {
-    val state = creationState
-    buffer.recordRenderingOp(
-        CanvasOp.Draw { _ ->
-            val lowering = particleLowering(state, emptySet(), readsIndex = true)
-            val arrays =
-                system.initialValues.map { particleEquation(it, lowering, "An initial value") }
-            state.writer.addParticles(
-                state.getId(system.handle),
-                IntArray(system.variableHandles.size) { state.getId(system.variableHandles[it]) },
-                arrays.toTypedArray(),
-                system.count,
-            )
-        },
-    )
+    recordOperation { state ->
+        val lowering = particleLowering(state, emptySet(), readsIndex = true)
+        val arrays = system.initialValues.map { particleEquation(it, lowering, "An initial value") }
+        state.writeParticles(
+            state.getId(system.handle),
+            IntArray(system.variableHandles.size) { state.getId(system.variableHandles[it]) },
+            arrays.toTypedArray(),
+            system.count,
+        )
+    }
 }
 
 /**
@@ -177,25 +175,25 @@ public fun RemoteCanvas.particlesLoop(
     require(update.size == system.variableHandles.size) {
         "${update.size} updates for ${system.variableHandles.size} particle variables"
     }
-    val childSpan = buffer.recordInChildSpan(body)
-    childSpan.boundKeys = system.boundKeys()
-    val state = creationState
-    buffer.recordRenderingOp(
-        CanvasOp.Draw { _ ->
-            val variables = system.variableIds(state)
-            val lowering =
-                particleLowering(state, variables, readsIndex = false, system.boundKeys())
-            val restartArray = restart?.let { particleEquation(it, lowering, "A restart") }
-            val updateArrays = update.map { particleEquation(it, lowering, "An update") }
-            state.writer.particlesLoop(
-                Utils.asNan(state.getId(system.handle)),
-                restartArray,
-                updateArrays.toTypedArray(),
-            ) {
-                childSpan.record(state.writer, state)
-            }
-        },
-    )
+    val recorded = recordBody(system.boundKeys(), body)
+    recordOperation { state ->
+        val lowering =
+            particleLowering(
+                state,
+                system.variableIds(state),
+                readsIndex = false,
+                system.boundKeys(),
+            )
+        val restartArray = restart?.let { particleEquation(it, lowering, "A restart") }
+        val updateArrays = update.map { particleEquation(it, lowering, "An update") }
+        state.writer.particlesLoop(
+            Utils.asNan(state.getId(system.handle)),
+            restartArray,
+            updateArrays.toTypedArray(),
+        ) {
+            recorded.write()
+        }
+    }
 }
 
 /**
@@ -218,28 +216,28 @@ public fun RemoteCanvas.particlesComparison(
     require(then.size == system.variableHandles.size) {
         "${then.size} results for ${system.variableHandles.size} particle variables"
     }
-    val childSpan = buffer.recordInChildSpan(body)
-    childSpan.boundKeys = system.boundKeys()
-    val state = creationState
-    buffer.recordRenderingOp(
-        CanvasOp.Draw { _ ->
-            val variables = system.variableIds(state)
-            val lowering =
-                particleLowering(state, variables, readsIndex = false, system.boundKeys())
-            val conditionArray = particleEquation(condition, lowering, "A condition", MaxCompare)
-            val thenArrays = then.map { particleEquation(it, lowering, "A result", MaxCompare) }
-            state.writer.particlesComparison(
-                Utils.asNan(state.getId(system.handle)),
-                0,
-                min?.let { state.getMaybeVariableFloat(it).floatValue } ?: -1f,
-                max?.let { state.getMaybeVariableFloat(it).floatValue } ?: -1f,
-                conditionArray,
-                thenArrays.toTypedArray(),
-            ) {
-                childSpan.record(state.writer, state)
-            }
-        },
-    )
+    val recorded = recordBody(system.boundKeys(), body)
+    recordOperation { state ->
+        val lowering =
+            particleLowering(
+                state,
+                system.variableIds(state),
+                readsIndex = false,
+                system.boundKeys(),
+            )
+        val conditionArray = particleEquation(condition, lowering, "A condition", MaxCompare)
+        val thenArrays = then.map { particleEquation(it, lowering, "A result", MaxCompare) }
+        state.writer.particlesComparison(
+            Utils.asNan(state.getId(system.handle)),
+            0,
+            min?.let { state.getMaybeVariableFloat(it).floatValue } ?: -1f,
+            max?.let { state.getMaybeVariableFloat(it).floatValue } ?: -1f,
+            conditionArray,
+            thenArrays.toTypedArray(),
+        ) {
+            recorded.write()
+        }
+    }
 }
 
 /**
@@ -265,35 +263,25 @@ public fun RemoteCanvas.impulse(
     content: RemoteImpulseScope.() -> Unit,
 ) {
     val scope = RemoteImpulseScope()
-    val initialSpan = buffer.recordInChildSpan { scope.content() }
-    val processSpan = scope.process?.let { buffer.recordInChildSpan(it) }
-    val state = creationState
+    val initial = recordBody { scope.content() }
+    val process = scope.process?.let { recordBody(body = it) }
     // Run once, and the process only within the window: a conditional, as far as what follows it
     // can tell.
-    val op =
-        buffer.recordRenderingOp(
-            CanvasOp.Draw(switchesCanvas = true) { _ ->
-                val writer = state.writer
-                writer.impulse(
-                    state.getMaybeVariableFloat(duration).floatValue,
-                    state.getMaybeVariableFloat(start).floatValue,
-                ) {
-                    initialSpan.record(writer, state)
-                    if (processSpan != null) {
-                        writer.impulseProcess { processSpan.record(writer, state) }
-                    }
-                }
-            },
-        )
-    buffer.addRoots(op, duration, start)
+    recordOperation(conditional = true, reads = listOf(duration, start)) { state ->
+        val writer = state.writer
+        writer.impulse(
+            state.getMaybeVariableFloat(duration).floatValue,
+            state.getMaybeVariableFloat(start).floatValue,
+        ) {
+            initial.write()
+            if (process != null) writer.impulseProcess { process.write() }
+        }
+    }
 }
 
 /** Runs [action] each time the player paints this, which it does not do for a host action. */
 internal fun RemoteCanvas.runAction(action: RemoteAction) {
-    val state = creationState
-    buffer.recordRenderingOp(
-        CanvasOp.Draw { _ -> state.writer.runAction(state.resolveAction(action)) },
-    )
+    recordOperation { state -> state.writeRunAction(action) }
 }
 
 /** [RemoteCanvas.createParticles] in a draw scope. */

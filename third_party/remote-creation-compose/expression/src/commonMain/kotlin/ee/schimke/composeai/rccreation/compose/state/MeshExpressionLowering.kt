@@ -37,7 +37,7 @@ import ee.schimke.composeai.rccreation.compose.capture.RemoteComposeCreationStat
  * cannot leak a reference in.
  *
  * Restricted, not internal: the creation state that consults it is this module's, and the mesh
- * operation that sets it (`Mesh2DWriterOp`) is `rc-creation-compose`'s.
+ * operation that sets it (`RemoteMesh2D.kt`) is `rc-creation-compose`'s.
  *
  * A particle system's equations are lowered the same way, with [keepsInline] saying what has to
  * stay in them: whatever reads the particle's index or variables, which only exist while the player

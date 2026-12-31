@@ -59,6 +59,7 @@ val publishedProjects =
     ":rc-player-aot" to "rc-player-aot",
     ":rc-player-aot-gradle-plugin" to "rc-player-aot-gradle-plugin",
     ":rc-creation-bridge" to "rc-creation-bridge",
+    ":rc-creation-androidx" to "rc-creation-androidx",
     ":rc-creation-writer" to "rc-creation-writer",
     ":rc-creation-expression" to "rc-creation-expression",
     ":rc-creation-compose" to "rc-creation-compose",
