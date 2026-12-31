@@ -68,6 +68,9 @@ Rendered by the CMP player from [`renders/swift-creation/apple/`](../../renders/
   button in it. A custom style is a `makeBody(configuration:)`, as in SwiftUI. The core default
   is `.plain`, so a button outside any style looks like its label. Apple UI
   documents pick their style.
+- **A style cannot disable the button it draws.** A button's tap is written outside its styles, so
+  `RemoteStyledView(configuration).disabled()` throws `buttonDisabledInStyle` instead of drawing a
+  button that looks disabled and still runs its actions. Disable the button around it.
 - **Theme from the environment.** A `RemoteAppleTheme` holds the colours of one version of iOS, each
   an adaptive light/dark pair: `.iOS18`, the one a view takes without a theme, and `.iOS27`.
   `.vibrant` is white on a dark background, for accessory widgets. Its `base`, a `RemoteBaseTheme`

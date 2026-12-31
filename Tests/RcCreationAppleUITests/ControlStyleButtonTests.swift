@@ -53,25 +53,38 @@ import Testing
     }
   }
 
-  @Test func aStyleThatDisablesItsButtonLeavesItEnabled() throws {
+  @Test(arguments: [false, true])
+  func aStyleThatDisablesItsButtonIsRefused(isInStyleAround: Bool) throws {
+    let button = RemoteButton("Go", action: ControlKind.action).buttonStyle(DisablingStyle())
+    let document = RemoteDocument.stateTestScreen {
+      if isInStyleAround {
+        button.buttonStyle(EnabledStateStyle(title: "Far"))
+      } else {
+        button
+      }
+    }
+
+    #expect(throws: RemoteEncodingError.buttonDisabledInStyle) { try document.encode() }
+    // SwiftUI's next style reads `isEnabled == false` after `Button(configuration).disabled(true)`,
+    // recorded; https://developer.apple.com/documentation/swiftui/view/disabled(_:) for the tap.
+    withKnownIssue("a button's tap is written outside its styles") {
+      let probe = try ControlSessionProbe(document)
+      #expect(try probe.texts() == (isInStyleAround ? ["Go", "Far disabled"] : ["Go"]))
+      #expect(try probe.controls().isEmpty)
+    }
+  }
+
+  @Test func aStyleMayDisableAButtonThatIsDisabledAroundIt() throws {
     let probe = try ControlSessionProbe(
       RemoteDocument.stateTestScreen {
         RemoteButton("Go", action: ControlKind.action)
           .buttonStyle(DisablingStyle())
           .buttonStyle(EnabledStateStyle(title: "Far"))
+          .disabled()
       })
-    let texts = try probe.texts()
-    let tappableControls = try probe.controls().count
 
-    // SwiftUI's next style reads `isEnabled == false` after `Button(configuration).disabled(true)`,
-    // recorded; https://developer.apple.com/documentation/swiftui/view/disabled(_:) for the tap.
-    withKnownIssue("a button reads whether it is enabled once, outside its styles") {
-      #expect(texts == ["Go", "Far disabled"])
-      #expect(tappableControls == 0)
-    }
-    // The look and the tap agree.
-    #expect(texts == ["Go", "Far enabled"])
-    #expect(tappableControls == 1)
+    #expect(try probe.texts() == ["Go", "Far disabled"])
+    #expect(try probe.controls().isEmpty)
   }
 
   private struct LargeRedStyle: RemoteButtonStyle {

@@ -54,7 +54,8 @@ public protocol RemoteStyleConfiguration: Sendable {
 /// }
 /// ```
 ///
-/// A button is disabled around it, not in its style: `disabled()` on this view leaves it enabled.
+/// A button is disabled around it, not in its style: `disabled()` on this view throws
+/// ``RemoteEncodingError/buttonDisabledInStyle``.
 public struct RemoteStyledView<Configuration: RemoteStyleConfiguration>: RemoteView,
   RemotePrimitive
 {
@@ -177,6 +178,12 @@ extension RemoteWriter {
   private func enterStyle<Configuration: RemoteStyleConfiguration>(
     of configuration: Configuration
   ) throws(RemoteEncodingError) -> StyledControl {
+    // Only a style's body can draw a button in another environment than the button read.
+    if !stylesBeingDrawn.isEmpty, !environment.isEnabled,
+      let button = configuration as? RemoteButtonStyleConfiguration, button.isEnabled
+    {
+      throw .buttonDisabledInStyle
+    }
     let style = nearestStyleNotBeingDrawn(Configuration.self)
     let isPlainStyle =
       style?.isPlainButton ?? (Configuration.BuiltInStyle.self == RemotePlainButtonStyle.self)

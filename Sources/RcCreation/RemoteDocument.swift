@@ -30,6 +30,9 @@ public enum RemoteEncodingError: Error, Sendable, Hashable {
   case invalidPageCount(Int)
   /// One ``RemoteScrollPosition`` given to two scroll views: a position belongs to one.
   case scrollPositionReused
+  /// A button's style sets `disabled()` on the button it draws. Its tap is written outside its
+  /// styles, so it would look disabled and still run its actions: disable the button around it.
+  case buttonDisabledInStyle
   /// A number format whose digit counts are outside 0...16.
   case invalidNumberFormat(integerDigits: Int, decimals: Int)
   /// A number is a NaN or an infinity. On the wire a NaN is a reference to a variable, so it

@@ -82,6 +82,7 @@ import Testing
     case .invalidScrollOffset: "invalidScrollOffset"
     case .invalidSpacerMinLength: "invalidSpacerMinLength"
     case .invalidStackSpacing: "invalidStackSpacing"
+    case .buttonDisabledInStyle: "buttonDisabledInStyle"
     case .invalidPageCount: "invalidPageCount"
     case .scrollPositionReused: "scrollPositionReused"
     case .invalidNumberFormat: "invalidNumberFormat"
