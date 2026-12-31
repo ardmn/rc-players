@@ -39,6 +39,24 @@ import Testing
       [written.right, written.bottom].map(\.bitPattern) == [addedThenScaled, addedThenScaled])
   }
 
+  /// The size of a text style is rounded to a `Float` before it is scaled, not only afterwards.
+  @Test func theSizeOfATextStyleIsScaledAsAFloat() throws {
+    let roundedThenScaled: UInt32 = 0x41B3_EB84
+    let styleSize = 17.3  // lint-ok: scaled as a Double, it has another last bit
+    let document = RemoteDocument(width: 100, height: 100, displayScale: unevenScale) {
+      RemoteText("Styled").font(.textStyle(size: styleSize))
+    }
+
+    let operations = try WireDocument.load(from: document.encode()).operations
+
+    let size = try #require(
+      operations.lazy.compactMap { operation -> FloatExpression? in
+        guard case .floatExpression(let expression) = operation else { return nil }
+        return expression
+      }.first)
+    #expect(size.expression.first?.bitPattern == roundedThenScaled)
+  }
+
   @Test(arguments: [1.0, 2.0])
   func aNegativeZeroKeepsItsSign(displayScale: Double) throws {
     let negativeZero = RemoteFloat(-0.0)
@@ -57,6 +75,17 @@ import Testing
   func aLengthBeyondEveryFloatIsRefused(start: Double, side: Double, displayScale: Double) {
     #expect(throws: RemoteEncodingError.nonFiniteValue) {
       try square(from: RemoteFloat(start), side: RemoteFloat(side), displayScale: displayScale)
+    }
+  }
+
+  /// Only the left and top edges are beyond every `Float`.
+  @Test func anArcThatStartsBeyondEveryFloatIsRefused() {
+    let farMiddle = RemoteFloat(-3e38)
+    let arc = RemoteDrawShape.arc(
+      center: RemotePoint(x: farMiddle, y: farMiddle), radius: 3e38, startAngle: 0, sweep: 90)
+
+    #expect(throws: RemoteEncodingError.nonFiniteValue) {
+      try first(of: arc, displayScale: 1) { _ in true }
     }
   }
 

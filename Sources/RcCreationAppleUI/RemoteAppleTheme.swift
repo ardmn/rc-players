@@ -98,16 +98,19 @@ private final class NearestAppleTheme: NearestTheme {
 
   init(_ theme: RemoteAppleTheme) { self.theme = theme }
 
-  /// The theme of iOS 18 on the base values of a theme that is not Apple's.
-  convenience init(onBaseOf other: any NearestTheme) {
-    var theme = RemoteAppleTheme.iOS18
-    theme.base = other.base
-    self.init(theme)
-  }
-
-  /// Not inlined, or every change of a theme reserves room for two more.
+  /// The Apple theme of a view under `nearest`. Not inlined, or every change of a theme reserves
+  /// room for one more.
   @inline(never)
-  func copy() -> NearestAppleTheme { NearestAppleTheme(theme) }
+  init(under nearest: (any NearestTheme)?) { theme = Self.appleTheme(of: nearest) }
+
+  /// The nearest theme if it is Apple's, else the theme of iOS 18 on the nearest base values.
+  static func appleTheme(of nearest: (any NearestTheme)?) -> RemoteAppleTheme {
+    guard let nearest else { return .iOS18 }
+    if let nearest = nearest as? NearestAppleTheme { return nearest.theme }
+    var theme = RemoteAppleTheme.iOS18
+    theme.base = nearest.base
+    return theme
+  }
 
   var base: RemoteBaseTheme { theme.base }
   var label: RemoteColor { theme.base.label }
@@ -127,11 +130,12 @@ extension RemoteEnvironmentValues {
   /// The theme the Apple controls in this view draw with. Its `base` is the environment's
   /// `baseTheme`, whichever of the two set it last.
   public var appleTheme: RemoteAppleTheme {
-    // Lent by its owner: a theme made here would take memory at each reading.
+    // Lent by its owner, not copied.
     _read { yield nearestAppleTheme.theme }
     set { nearestTheme = NearestAppleTheme(newValue) }
     _modify {
-      let changed = nearestAppleTheme.copy()
+      // Changed before the environment holds it, so nobody else sees the change.
+      let changed = NearestAppleTheme(under: nearestTheme)
       defer { nearestTheme = changed }
       yield &changed.theme
     }
@@ -141,7 +145,7 @@ extension RemoteEnvironmentValues {
   private var nearestAppleTheme: NearestAppleTheme {
     @inline(never) get {
       guard let nearestTheme else { return .iOS18 }
-      return nearestTheme as? NearestAppleTheme ?? NearestAppleTheme(onBaseOf: nearestTheme)
+      return nearestTheme as? NearestAppleTheme ?? NearestAppleTheme(under: nearestTheme)
     }
   }
 }
