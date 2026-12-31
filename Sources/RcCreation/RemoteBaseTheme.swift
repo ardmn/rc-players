@@ -76,7 +76,7 @@ public struct RemoteBaseTheme: Sendable {
   /// iOS 18 and earlier.
   public static let iOS18 = RemoteBaseTheme(accent: .blue)
 
-  /// iOS 26 and 27.
+  /// iOS 27.
   public static let iOS27 = RemoteBaseTheme(
     accent: .adaptive(light: .hex(0x0088FF), dark: .hex(0x0091FF)))
 }

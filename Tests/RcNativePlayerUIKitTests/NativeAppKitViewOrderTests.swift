@@ -85,7 +85,7 @@
     @Test func aPressThatReplacesChildrenKeepsTheViewsAroundThem() throws {
       typealias Scene = StartedDrawingDocument
       let nested = NestedTexts(levels: 1, firstID: 300)
-      let player = try WrapperPlayer(Scene.document(nested))
+      let player = try WrapperPlayer(Scene.document(boxAround: nested.item))
       func views(_ componentIDs: [Int]) throws -> [NSView] {
         try componentIDs.map { try #require(player.newestTree.componentView(withID: $0)) }
       }
@@ -96,6 +96,39 @@
 
       #expect(zip(try views(around), keptBefore).allSatisfy { $0 === $1 })
       #expect(zip(try views([Scene.drawingBox]), replacedBefore).allSatisfy { $0 !== $1 })
+    }
+
+    /// A field that leaves the window commits what is being composed in it, and the player shows the
+    /// new text at once, while it is still at the press.
+    @Test func aPressThatReplacesAFieldInUseLeavesOneField() throws {
+      typealias Scene = StartedDrawingDocument
+      let inputID = 300
+      let player = try WrapperPlayer(
+        Scene.document(boxAround: .node(.textInput, componentID: inputID)))
+      func inputView() throws -> NativeMacInputView {
+        let component = try #require(player.newestTree.componentView(withID: inputID))
+        return try #require(component.subviews.compactMap { $0 as? NativeMacInputView }.first)
+      }
+      func field(of input: NativeMacInputView) throws -> NSTextField {
+        try #require(
+          input.arrangedSubviews.compactMap { $0 as? NSTextField }.first { $0.isEditable })
+      }
+      let composed = "ni"
+      let replacedInput = try inputView()
+      let usedField = try field(of: replacedInput)
+      #expect(player.window.makeFirstResponder(usedField))
+      let editor = try #require(usedField.currentEditor() as? NSTextView)
+      editor.setMarkedText(
+        composed, selectedRange: NSRange(location: composed.utf16.count, length: 0),
+        replacementRange: NSRange(location: NSNotFound, length: 0))
+      try #require(editor.hasMarkedText())
+
+      try player.press(component: Scene.button)
+
+      #expect(replacedInput.window == nil)
+      #expect(player.viewCount(of: Scene.drawingBox) == 1)
+      #expect(player.viewCount(of: inputID) == 1)
+      #expect(try field(of: inputView()).stringValue == composed)
     }
 
     @Test(arguments: Holder.allCases)

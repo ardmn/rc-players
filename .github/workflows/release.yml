@@ -142,13 +142,13 @@ jobs:
       # Which of the eight coordinates this release actually uploads.
       #
       # `maven-publish-plan.sh` compares each module's inputs against the tag it last published at,
-      # propagates to dependents, and resolves every uncertainty to "publish": Central refuses a
+      # propagates to dependents that can see the change, and resolves every uncertainty to "publish": Central refuses a
       # second upload of a version, so an unnecessary publish costs quota while a wrongly-skipped
       # one is unrepairable. Over v1.54.0..v1.63.0 these rules would have published 57 of 152
       # module-publications.
       #
-      # A module's inputs are its own directory plus every project in its transitive dependency
-      # closure, unpublished ones included, and any directory outside its own that it packages
+      # A module's inputs are its own directory plus every unpublished project it depends on, the
+      # published ones it does more than link to, and any directory outside its own that it packages
       # (#512): `remote-compose-player-js-dist` republishes when `third_party/remote-compose-player/`
       # changes. `.github/scripts/test-maven-publish-plan.sh`
       # holds those rules to fixtures in CI.
