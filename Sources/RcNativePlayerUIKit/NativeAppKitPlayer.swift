@@ -2760,7 +2760,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// document units before that. Published positions take it back out.
   var placedOffset: CGPoint {
     let scale =
-      NativeLayoutEngine(context: layoutContext).usesCompositionalMeasure(layoutNode)
+      layoutContext.isCompositional(measureVersion: node.measureVersion)
       ? layoutContext.layoutUnitScale : layoutContext.documentScale
     return CGPoint(x: CGFloat(node.offsetX) * scale, y: CGFloat(node.offsetY) * scale)
   }
@@ -3463,7 +3463,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     guard !supported.isEmpty else { return false }
     let offset = placedOffset
     let scale =
-      NativeLayoutEngine(context: layoutContext).usesCompositionalMeasure(layoutNode)
+      layoutContext.isCompositional(measureVersion: node.measureVersion)
       ? layoutContext.layoutUnitScale : layoutContext.documentScale
     let x = Float(local.x + offset.x)
     let y = Float(local.y + offset.y)

@@ -101,8 +101,7 @@ extension NativeLayoutEngine {
 
   /// Whether `node` lays out with measure version 5 in this pass.
   func usesCompositionalMeasure(_ node: NativeLayoutNode) -> Bool {
-    context.honoursMeasureVersion
-      && node.measureVersion >= NativeSwiftMeasureVersion.compositional
+    context.isCompositional(measureVersion: node.measureVersion)
   }
 
   static func isUnbounded(_ value: CGFloat) -> Bool { value >= unboundedThreshold }

@@ -169,6 +169,11 @@ struct NativeLayoutContext: Equatable {
   /// measure version 4 did; on, a version 5 document (the default) measures its modifier chains
   /// compositionally — see `NativeCompositionalLayout.swift`.
   var honoursMeasureVersion: Bool = false
+
+  /// Whether a node of `measureVersion` lays out with measure version 5 in this pass.
+  func isCompositional(measureVersion: Int) -> Bool {
+    honoursMeasureVersion && measureVersion >= NativeSwiftMeasureVersion.compositional
+  }
 }
 
 /// Measurements a component has already answered, keyed on the exact constraint.
