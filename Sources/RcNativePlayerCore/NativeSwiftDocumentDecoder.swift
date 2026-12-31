@@ -1125,6 +1125,20 @@ enum NativeSwiftDocumentDecoder {
       }
     }
 
+    let isClip = { (step: ParsedPressStep) -> Bool in
+      if case .clip = step { true } else { false }
+    }
+    let isOffset = { (step: ParsedPressStep) -> Bool in
+      if case .offset = step { true } else { false }
+    }
+    // Whether a modifier of the chain can move what follows it off the box.
+    let narrows = { (modifier: ParsedLayoutModifier) -> Bool in
+      switch modifier {
+      case .padding: true
+      case .constraint(_, let isRequired, _, _): isRequired
+      case .dimension, .scroll: false
+      }
+    }
     while true {
       if input.isAtEnd {
         guard let suspended = suspendedInputs.popLast() else { break }
@@ -1752,6 +1766,14 @@ enum NativeSwiftDocumentDecoder {
         node.backgroundARGB =
           !usesColorID ? argb(red: red, green: green, blue: blue, alpha: alpha) : nil
         node.backgroundColorID = usesColorID ? colorID : nil
+        // A background has no place of its own yet, so it is painted at the clip: right only if
+        // nothing moves or resizes it from there.
+        if let position = node.insetClipPosition,
+          node.layoutModifiers.dropFirst(position).contains(where: narrows)
+            || node.pressSteps.drop(while: { !isClip($0) }).contains(where: isOffset)
+        {
+          node.insetClipPosition = nil
+        }
       case NativeSwiftWireOpcode.modifierPadding:  // Padding
         let node = try nodeTakingOperation(stack, input: input)
         node.paddingWords = ParsedInsetWords(
@@ -2924,29 +2946,15 @@ enum NativeSwiftDocumentDecoder {
           // A component stays inset if its one clip has four equal radii that can round, no border
           // needs the whole box, and something moves the clip off the box.
           if let position = node.insetClipPosition {
-            let isClip = { (step: ParsedPressStep) -> Bool in
-              if case .clip = step { true } else { false }
-            }
-            let isOffset = { (step: ParsedPressStep) -> Bool in
-              if case .offset = step { true } else { false }
-            }
-            let isNarrowed = node.layoutModifiers.prefix(position).contains { modifier in
-              switch modifier {
-              case .padding: true
-              case .constraint(_, let isRequired, _, _): isRequired
-              case .dimension, .scroll: false
-              }
-            }
+            let isNarrowed = node.layoutModifiers.prefix(position).contains(where: narrows)
             let isLeftByTheContent = node.pressSteps.drop { !isClip($0) }.contains(where: isOffset)
-            // A background has no place of its own yet, so an offset would move it with the clip.
-            let hasBackground = node.backgroundARGB != nil || node.backgroundColorID != nil
             let radius = node.cornerRadiusWords[0]
             if node.kind == .root || node.kind == .content || node.kind == .canvas
               || node.stateIndexID != nil || node.borderARGB != nil || node.borderColorID != nil
               || node.pressSteps.filter(isClip).count != 1
               || node.cornerRadiusWords.contains(where: { $0 != radius })
               || Float(bitPattern: radius) <= 0
-              || !(isLeftByTheContent ? !hasBackground : isNarrowed)
+              || !(isNarrowed || isLeftByTheContent)
             {
               node.insetClipPosition = nil
             }

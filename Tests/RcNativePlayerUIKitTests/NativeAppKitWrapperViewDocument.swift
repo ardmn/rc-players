@@ -96,6 +96,7 @@
     /// The same variable padding on every edge.
     case boundPadding(variable: Int)
     case requiredWidth(Float)
+    case requiredHeight(Float)
     /// As large as the parent lets it be.
     case fill
     /// The color variable `colorID`.

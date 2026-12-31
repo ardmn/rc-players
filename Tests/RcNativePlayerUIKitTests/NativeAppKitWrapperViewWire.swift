@@ -167,6 +167,9 @@
       case .requiredWidth(let width):
         u8(Op.modifierDimensionConstraints)
           .u8(NativeSwiftDimensionConstraintType.requiredHorizontal).float(width).float(width)
+      case .requiredHeight(let height):
+        u8(Op.modifierDimensionConstraints)
+          .u8(NativeSwiftDimensionConstraintType.requiredVertical).float(height).float(height)
       case .roundedClip(let radius):
         u8(Op.modifierRoundedClipRect).float(radius).float(radius).float(radius).float(radius)
       case .cornerClip(let radii):

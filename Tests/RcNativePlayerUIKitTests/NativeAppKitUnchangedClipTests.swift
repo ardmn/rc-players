@@ -18,12 +18,18 @@
       case offsetDownAndRightBeforeABackground, offsetBeforeABackgroundAfterAPadding
       case offsetBeforeABackgroundByID, offsetAfterARequiredWidth, offsetDownAfterARequiredWidth
       case roundTopLeft, roundTopRight, roundBottomLeft, roundBottomRight, noRadius
+      case requiredWidthAndAPaddingBeforeABackground, requiredHeightAndAPaddingBeforeABackground
+      case paddingBetweenTheClipAndABackground
 
       private static let upAndLeft = WrapperModifier.offset(x: -6, y: -4)
       /// Past the 40 of the size before it, so the clip after it overhangs the box.
       private static let widerThanTheSize: Float = 50
       /// Half the height of the size: the roundest a corner can be.
       private static let largerRadius: Float = 12
+      /// 10 past each side of the 40 of the size; a padding of 10 comes back to it.
+      private static let requiredWidth: Float = 60
+      /// 8 past the top and the bottom of the 24 of the size.
+      private static let requiredHeight: Float = 40
 
       var fixture: String { "unchanged-clips/\(rawValue).png" }
 
@@ -75,6 +81,18 @@
           case .roundBottomLeft: [padding, .cornerClip(radii: [0, 0, round, 0]), sized, paint]
           case .roundBottomRight: [padding, .cornerClip(radii: [0, 0, 0, round]), sized, paint]
           case .noRadius: [padding, .cornerClip(radii: [0, 0, 0, 0]), sized, paint]
+          case .requiredWidthAndAPaddingBeforeABackground:
+            [
+              sized, .requiredWidth(Self.requiredWidth), smallerClip,
+              .unevenPadding(left: 10, top: 0, right: 10, bottom: 0), paint,
+            ]
+          case .requiredHeightAndAPaddingBeforeABackground:
+            [
+              sized, .requiredHeight(Self.requiredHeight), smallerClip,
+              .unevenPadding(left: 0, top: 8, right: 0, bottom: 8), paint,
+            ]
+          case .paddingBetweenTheClipAndABackground:
+            [padding, smallerClip, .padding(2), sized, paint]
           }
         let kind: WrapperKind =
           switch self {
