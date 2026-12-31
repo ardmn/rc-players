@@ -9,19 +9,8 @@
   @MainActor @Suite(.serialized) struct ImageCropEdgeTests {
     private nonisolated static let densities: [CGFloat] = [1, 1.5, 2, 3]
 
-    @Test(arguments: PixelBox.ofWholeSizes, densities)
-    func anEdgeIsAsStrongAsTheShareOfThePixelItsBoxCovers(
-      box: PixelBox, density: CGFloat
-    ) throws {
-      let differences = try Self.differencesOfNewCrops(in: box, density: density)
-
-      #expect(differences == [])
-    }
-
-    /// `ImageScaling` makes the side that a crop does not cut a whole number of pixels
-    /// (ImageScaling.java:139-140), so there its picture can end before the box does.
-    @Test(arguments: PixelBox.ofFractionalSizes, densities)
-    func anEdgeOfABoxOfAFractionalSizeIsAsStrongAsItsShare(
+    @Test(arguments: PixelBox.betweenPixels, densities)
+    func anEdgeIsAsStrongAsTheShareOfThePixelThatIsCovered(
       box: PixelBox, density: CGFloat
     ) throws {
       let differences = try Self.differencesOfNewCrops(in: box, density: density)
@@ -36,12 +25,14 @@
         let page = ImageCommandPage(
           try .ofFiveColours(bitmap.size(for: box)), in: box.points(density: density))
         let shown = try DensityOutput.window.pixels(of: page.view, density: density)
-        return Self.difference(of: shown, from: box.pixels).map { "\(bitmap): \($0)" }
+        let expected = box.cropOnWholePixels(of: bitmap.size(for: box))
+        return Self.difference(of: shown, from: expected).map { "\(bitmap): \($0)" }
       }
     }
 
-    @Test(arguments: [PixelBox.ofOneSize, PixelBox.ofManySizes], densities)
-    func theEdgesFollowTheBox(boxes: [PixelBox], density: CGFloat) throws {
+    @Test(arguments: densities)
+    func theEdgesFollowABoxOfAnotherSize(density: CGFloat) throws {
+      let boxes = PixelBox.ofManySizes
       let first = try #require(boxes.first)
       let page = ImageCommandPage(
         try .ofFiveColours(.landscape), in: first.points(density: density))
@@ -50,7 +41,8 @@
         try boxes.compactMap { box in
           page.show(in: box.points(density: density))
           let shown = try ImageDrawingOutput.layer.pixels(of: screen)
-          return Self.difference(of: shown, from: box.pixels).map { "\(box): \($0)" }
+          let expected = box.cropOnWholePixels(of: .landscape)
+          return Self.difference(of: shown, from: expected).map { "\(box): \($0)" }
         }
       }
 
@@ -163,10 +155,19 @@
       /// Each of these begins and ends between two pixels.
       static let ofWholeSizes = [quarter, threeQuarters, both]
       static let betweenPixels = ofWholeSizes + ofFractionalSizes
-      static let ofOneSize = [whole, quarter, threeQuarters, both, whole]
-      static let ofManySizes = [whole] + ofFractionalSizes + [quarter, whole]
+      static let ofManySizes = [
+        whole, ofFractionalSizes[0], quarter, ofFractionalSizes[2], both, ofFractionalSizes[3],
+        whole,
+      ]
 
       func points(density: CGFloat) -> CGRect { pixels.scaled(by: 1 / density) }
+
+      /// What the box shows of a picture whose corner is on the nearest whole pixel.
+      func cropOnWholePixels(of bitmap: BitmapSize) -> CGRect {
+        AndroidXImageScaling.picture(bitmap, in: pixels.size, .crop)
+          .offsetBy(dx: pixels.minX.rounded(), dy: pixels.minY.rounded())
+          .intersection(pixels)
+      }
 
       var testDescription: String { description }
     }

@@ -8,7 +8,7 @@
   ///
   /// In a window its layer cuts the bitmap; a bitmap drawing, a PDF and a print paint it. A crop is
   /// always painted: a small box then does not keep all of a large picture in memory.
-  final class NativeMacImageView: NSView {
+  class NativeMacImageView: NSView {
     private(set) var image: NSImage { didSet { bitmap = Self.bitmap(of: image) } }
     /// The bitmap of `image`: finding it anew takes longer than drawing it.
     private var bitmap: CGImage?
@@ -17,6 +17,8 @@
     private var box = CGRect.zero
     /// Whether the picture covers a pixel of the screen.
     private var isOnScreen = false
+    /// Pixels a point of the window, whatever the zoom: a crop is painted for them.
+    private var windowDensity: CGFloat = 1
 
     init(image: NSImage, draw: NativeSwiftImageDrawSnapshot, alpha: Float) {
       self.image = image
@@ -58,11 +60,14 @@
         pixelsPerPoint: hasPixels ? Self.length(alongX) : pixelsPerPointWithoutBitmap)
       var (start, cut) = (room.origin, room)
       let pixels = Self.nearestPixels(to: context.convertToDeviceSpace(room))
-      if hasPixels, Self.isLevel(alongX), Self.isLevel(alongY), !pixels.isEmpty {
+      // A layer is drawn again at another zoom without this method: its corner is rounded at none.
+      let isUnzoomedLayer =
+        NSGraphicsContext.current?.isDrawingToScreen == true && Self.length(alongX) == windowDensity
+      if hasPixels || isUnzoomedLayer, Self.isLevel(alongX), Self.isLevel(alongY), !pixels.isEmpty {
         // Quartz takes longer for a picture that ends between two pixels.
         let corner = context.convertToDeviceSpace(start)
         start = context.convertToUserSpace(CGPoint(x: corner.x.rounded(), y: corner.y.rounded()))
-        cut = context.convertToUserSpace(pixels)
+        if hasPixels { cut = context.convertToUserSpace(pixels) }
       }
       let picture = place.offsetBy(dx: start.x, dy: start.y)
       if !cut.contains(picture) { cut.clip() }
@@ -75,7 +80,7 @@
     /// The density of a drawing that has no pixels itself: the window's, or 1 on a page of a PDF.
     private var pixelsPerPointWithoutBitmap: CGFloat {
       let isForLayer = NSGraphicsContext.current?.isDrawingToScreen == true
-      return isForLayer ? Self.length(convertToBacking(Self.pointAlongX)) : 1
+      return isForLayer ? windowDensity : 1
     }
 
     override func updateLayer() { layer?.contents = isOnScreen ? bitmap : nil }
@@ -94,8 +99,9 @@
     /// AppKit calls it for another screen scale and when the view comes into a window.
     override func viewDidChangeBackingProperties() {
       super.viewDidChangeBackingProperties()
-      // A crop finds its place in the pixels it is painted for.
-      if isPainted { needsDisplay = true }
+      let density = window?.backingScaleFactor ?? 1
+      if isPainted, density != windowDensity { needsDisplay = true }
+      windowDensity = density
       putInPlace()
     }
 
@@ -104,11 +110,13 @@
       show(alpha: alpha)
       guard self.image !== image || drawCommand != draw else { return }
 
+      let isAnotherSize = drawCommand.scaleFactor != draw.scaleFactor
+      let isPaintedOtherwise = self.image !== image || drawCommand.scaleType != draw.scaleType
       if self.image !== image { self.image = image }
       drawCommand = draw
       describe(draw)
-      showPicture()
-      putInPlace()
+      if isPaintedOtherwise { showPicture() }
+      if isPaintedOtherwise || isAnotherSize { putInPlace() }
     }
 
     /// Puts the picture in `box` by its scale type, cut at its edges.

@@ -13,15 +13,25 @@
       override var isFlipped: Bool { true }
     }
 
+    private final class CountedImageView: NativeMacImageView {
+      private(set) var paintCount = 0
+
+      override func draw(_ dirtyRect: NSRect) {
+        paintCount += 1
+        super.draw(dirtyRect)
+      }
+    }
+
     let view: NSView = FlippedView(frame: ImagePlacementDocument.pageFrame)
-    let imageView: NativeMacImageView
+    var imageView: NativeMacImageView { countedView }
+    private let countedView: CountedImageView
     private(set) var box: CGRect
-    /// How often `display` painted the image view.
-    private(set) var paintCount = 0
+    /// How often the image view was asked to paint.
+    var paintCount: Int { countedView.paintCount }
 
     init(_ image: NSImage, _ scale: ImageScale = .crop, in box: CGRect) {
       self.box = box
-      imageView = NativeMacImageView(image: image, draw: .command(scale), alpha: 1)
+      countedView = CountedImageView(image: image, draw: .command(scale), alpha: 1)
       view.wantsLayer = true
       view.addSubview(imageView)
       imageView.place(in: box)
@@ -43,7 +53,6 @@
       root.layoutSubtreeIfNeeded()
       // A window that is never on a screen gives its views their layers only here.
       CATransaction.flush()
-      if imageView.layer?.needsDisplay() == true { paintCount += 1 }
       root.layer.map(Self.display)
     }
 
