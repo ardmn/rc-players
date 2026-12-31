@@ -85,7 +85,7 @@
 
     /// The child takes half of the player's width (`CompositionalMeasurePolicy.java:803-810`)
     /// and the box stays 100 wide, so its child is at (100 - 60) / 2, then (100 - 90) / 2.
-    @Test func aChildMeasuredForANewWidthMovesInABoxThatKeepsItsSize() throws {
+    private func halfShare(column modifiers: [WrapperModifier]) -> WrapperDocument {
       let leastSide: Float = 100
       /// More than the wider player, so that the box's constraint is the player's width.
       let mostSide: Float = 1000
@@ -96,21 +96,40 @@
         [.operation(.fillWidthShare(half)), .operation(.height(childHeight)), .background(.red)])
       let box = Scene.aligning(
         Scene.box, .center, [.operation(.limits(minimum: leastSide, maximum: mostSide))], [child])
-      let column = WrapperItem.node(
-        .column, componentID: Scene.container,
-        [.operation(.fillWidth), .operation(.fillHeight)], [box])
-      let player = try WrapperPlayer(WrapperDocument(items: [column]))
-      let narrow = CGRect(x: 20, y: 40, width: 60, height: 20)
-      let wide = CGRect(x: 5, y: 40, width: 90, height: 20)
-      let wider = CGSize(width: WrapperDocument.side * 3 / 2, height: WrapperDocument.side)
+      let column = WrapperItem.node(.column, componentID: Scene.container, modifiers, [box])
+      return WrapperDocument(items: [column])
+    }
 
-      #expect(player.frame(of: Scene.child) == narrow)
-      player.resizeWithoutAFrame(wider)
-      #expect(player.frame(of: Scene.child) == wide)
-      #expect(try player.tree()[Scene.child]?.frame == wide)
+    private static let narrowShare = CGRect(x: 20, y: 40, width: 60, height: 20)
+    private static let wideShare = CGRect(x: 5, y: 40, width: 90, height: 20)
+    private static let wider = CGSize(
+      width: WrapperDocument.side * 3 / 2, height: WrapperDocument.side)
+
+    @Test func aChildMeasuredForANewWidthMovesInABoxThatKeepsItsSize() throws {
+      let player = try WrapperPlayer(
+        halfShare(column: [.operation(.fillWidth), .operation(.fillHeight)]))
+
+      #expect(player.frame(of: Scene.child) == Self.narrowShare)
+      player.resizeWithoutAFrame(Self.wider)
+      #expect(player.frame(of: Scene.child) == Self.wideShare)
+      #expect(try player.tree()[Scene.child]?.frame == Self.wideShare)
       player.resizeWithoutAFrame(CGSize(width: WrapperDocument.side, height: WrapperDocument.side))
 
-      #expect(player.frame(of: Scene.child) == narrow)
+      #expect(player.frame(of: Scene.child) == Self.narrowShare)
+    }
+
+    /// Main's own fault, with a box's view too: a column that keeps its size is not laid out again.
+    @Test(arguments: [false, true])
+    func aShareOfANewWidthIsKeptInAColumnThatKeepsItsSize(keepsEveryBox: Bool) throws {
+      let document = halfShare(column: [])
+      let player = try WrapperPlayer(keepsEveryBox ? document.withEveryBoxKept : document)
+      try #require(player.frame(of: Scene.child) == Self.narrowShare)
+
+      player.resizeWithoutAFrame(Self.wider)
+
+      withKnownIssue("main does not measure a column that keeps its size again") {
+        #expect(player.frame(of: Scene.child) == Self.wideShare)
+      }
     }
 
     /// The box keeps its size and moves: a column's end follows the player's width, and a weight
