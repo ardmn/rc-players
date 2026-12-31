@@ -2726,6 +2726,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// Set for a box that only aligns. It stays out of the window, without a layer, and its children
   /// stand in the view around it.
   private let leftOut: NativeMacLeftOutPlace?
+  /// Whether a child is left out, so that this component places its children itself.
+  private let holdsLeftOut: Bool
   /// The horizontal offset a marquee draws its text at, placed by `layout()`. The tree reports it as
   /// `scroll_x`.
   private(set) var marqueeOffset: CGFloat = 0
@@ -2814,6 +2816,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
         conformanceFontName: conformanceFontName, offscreenTargets: offscreenTargets,
         onGesture: onGesture)
     }
+    holdsLeftOut = componentChildren.contains { $0.leftOut != nil }
     let drawCommands = Self.canvasCommands(for: node)
     canvas =
       drawCommands.isEmpty
@@ -2858,7 +2861,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     if let canvas { addSubview(canvas) }
     labels.forEach(addSubview)
     imageViews.forEach(addSubview)
-    guard componentChildren.contains(where: { $0.leftOut != nil }) else { return componentChildren }
+    guard holdsLeftOut else { return componentChildren }
     return componentChildren.flatMap { $0.leftOut == nil ? [$0] : $0.addOwnViews() }
   }
 
@@ -3744,16 +3747,16 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       if change.isFitBoxAlternative { change.item.ignoresOwnVisibility = true }
     }
     if let containerIsHidden = arrangement.containerIsHidden { isHidden = containerIsHidden }
+    guard leftOut != nil || holdsLeftOut else {
+      for placement in arrangement.placements { placement.item.frame = placement.frame }
+      return
+    }
     if distance != .zero {
       // Not placed again, but a hidden child keeps its place in the box.
       for child in componentChildren where child.isHidden { child.move(by: distance) }
     }
     for placement in arrangement.placements {
       let item = placement.item
-      guard leftOut != nil || item.leftOut != nil else {
-        item.frame = placement.frame
-        continue
-      }
       var place = placement.frame
       // What a structural child holds stands in that child, which covers this component.
       if let leftOut, (item.superview as? NativeMacComponentView)?.isStructural != true {
