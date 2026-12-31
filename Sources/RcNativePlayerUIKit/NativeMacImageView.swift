@@ -103,9 +103,10 @@
     /// A layer that nobody can see stays empty: finding its bitmap costs. A drawing paints by
     /// `draw(_:)`, which AppKit does not call under an alpha of 0.
     private var canBeSeen: Bool {
-      guard let window, !(window is NativeMacDrawingWindow) else { return false }
+      guard !(window is NativeMacDrawingWindow), !isHiddenOrHasHiddenAncestor else { return false }
 
-      return !isHiddenOrHasHiddenAncestor
+      // Out of its window a view keeps its layers, which a host can still draw.
+      return window != nil || layer?.superlayer != nil
     }
 
     override func viewDidUnhide() {

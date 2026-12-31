@@ -75,6 +75,25 @@
       #expect(view.layer?.contents != nil)
     }
 
+    /// A host draws the layers of a view that it took out of a window before the view had a size.
+    @Test func aPictureWhoseLayerOutlivesTheWindowIsPaintedOnceItHasRoom() throws {
+      let picture = CountedPicture(.landscape)
+      let view = NativeMacImageView(image: picture.image, draw: drawCommand(.fit), alpha: 1)
+      let window = OffscreenWindow(contentSize: Self.unseenBox.size)
+      let page = NSView(frame: Self.unseenBox)
+      page.wantsLayer = true
+      page.addSubview(view)
+      window.contentView?.addSubview(page)
+
+      page.removeFromSuperview()
+      let countWithoutRoom = picture.drawCount
+      view.place(in: Self.unseenBox)
+
+      #expect(countWithoutRoom == 0)
+      #expect(picture.drawCount == 1)
+      #expect(view.layer?.contents != nil)
+    }
+
     @Test func aPictureThatMovesToAnotherWindowKeepsItsBitmap() {
       let picture = CountedPicture(.landscape)
       let view = NativeMacImageView(image: picture.image, draw: drawCommand(.fit), alpha: 1)
@@ -105,7 +124,8 @@
 
     /// The alpha of the component, or of one above it, hides the picture of a drawing.
     @Test(
-      arguments: [(alpha: 1, parentAlpha: 1), (0, 1), (1, 0)] as [(alpha: Float, parentAlpha: CGFloat)])
+      arguments: [(alpha: 1, parentAlpha: 1), (0, 1), (1, 0)]
+        as [(alpha: Float, parentAlpha: CGFloat)])
     func aDrawingAsksOnlyForThePictureThatItShows(
       seen: (alpha: Float, parentAlpha: CGFloat)
     ) throws {
