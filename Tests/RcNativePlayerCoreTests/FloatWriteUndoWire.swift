@@ -97,8 +97,7 @@ extension Writer {
 
   /// `PaintBundle.COLOR_ID`: the colour at an id.
   func paintColor(_ colorID: Int) {
-    let colorIDTag = 19
-    paintValues([colorIDTag, colorID])
+    paintValues([Int(NativeSwiftPaintCommand.colorID), colorID])
   }
 
   /// A row that scrolls and settles on the nearest of `pageCount` pages

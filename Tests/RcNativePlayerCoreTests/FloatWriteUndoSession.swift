@@ -27,6 +27,8 @@ struct FloatWriteUndoView: Equatable {
   let texts: [Int: String]
   let colors: [Int: UInt32]
   let written: [String: NativeSwiftNamedValue]
+  /// The stored fields of the session, by their paths; empty after a resolution.
+  let state: [String: String]
 
   /// What `session` holds, without resolving it, and the `snapshot` it has just given.
   init(of session: NativeSwiftDocumentSession, snapshot: NativeSwiftDocumentSnapshot? = nil) {
@@ -36,7 +38,19 @@ struct FloatWriteUndoView: Equatable {
     (integers, texts, colors) = (held.integers, held.texts, held.colors)
     written = Dictionary(
       uniqueKeysWithValues: session.writtenNamedValues().map { ($0.name, $0.value) })
+    state = snapshot == nil ? storedState(of: session) : [:]
   }
+}
+
+/// All that `session` keeps for later but the undo itself, which is empty once used.
+private func storedState(of session: NativeSwiftDocumentSession) -> [String: String] {
+  let left = ["document", "namedVariableDeclarations", "stateLock", "writeUndo"]
+  var state: [String: String] = [:]
+  for child in Mirror(reflecting: session).children {
+    guard let field = child.label, !left.contains(field) else { continue }
+    for (path, text) in storedFields(of: child.value) { state[field + path] = text }
+  }
+  return state
 }
 
 /// A session of a scenario's document and what is done to it.
@@ -185,6 +199,7 @@ private func differences(_ view: FloatWriteUndoView, _ expected: FloatWriteUndoV
     integers [\(changed(view.integers, expected.integers))], \
     texts [\(changed(view.texts, expected.texts))], \
     colours [\(changed(view.colors, expected.colors))], \
-    written \(view.written) for \(expected.written)
+    written \(view.written) for \(expected.written), \
+    state [\(changed(view.state, expected.state).prefix(longestFieldReport))]
     """
 }

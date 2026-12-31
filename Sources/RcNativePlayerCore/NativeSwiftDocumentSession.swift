@@ -645,6 +645,7 @@ extension NativeSwiftDocumentSession {
     // A text that only the resolution after wrote had an override or the document's text.
     for textID in textIDsWrittenSinceFrameStart.subtracting(earlier.lazy.map(\.id)) {
       texts[textID] = textOverrides[textID] ?? document.texts[textID]
+      textIDsWrittenSinceFrameStart.remove(textID)
     }
   }
 

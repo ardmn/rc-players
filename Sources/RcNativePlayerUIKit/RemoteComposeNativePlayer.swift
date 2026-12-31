@@ -1495,11 +1495,17 @@
         // Evaluated first: an optional-chained call skips its argument when a gesture has no reply.
         let outcome = presentInput(
           update, of: pending.input, on: presentation, generation: generation)
-        let restoredFloat =
-          outcome == .failed
-          ? await presentation.engine.restoreNamedFloat(after: update) : false
-        recordOutcome(outcome, of: pending, on: presentation, restoredFloat: restoredFloat)
+        let engine = presentation.engine
+        if outcome == .failed, Self.isNamedWrite(pending.input) {
+          let restoredFloat = await engine.undoNamedWrite()
+          recordOutcome(outcome, of: pending, on: presentation, restoredFloat: restoredFloat)
+          pending.reply?(.refused)
+          return
+        }
+        // Before the engine is waited for: a reopen meanwhile carries what is recorded here.
+        recordOutcome(outcome, of: pending, on: presentation)
         pending.reply?(outcome == .accepted ? .accepted : .refused)
+        if Self.isNamedWrite(pending.input) { await engine.keepNamedWrite() }
       case .failure(let error):
         if !(error is CancellationError) {
           show(error: error, retaining: presentation)

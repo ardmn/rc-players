@@ -23,4 +23,18 @@ import Testing
     #expect(text.size == SizedText.shownSize)
     #expect(await engine.writtenNamedValues().isEmpty)
   }
+
+  @Test func aWriteThatIsKeptCannotBeTakenBack() async throws {
+    let (engine, _) = try await NativePlayerEngine.open(
+      data: SizedText.document(playing: .haptic),
+      maximumDocumentBytes: ScrollMetricsDocument.maximumDocumentBytes)
+    let size = SizedText.shownSize + 1
+    _ = try await engine.apply(.setNamed(SizedText.sizeName, value: .float(size)))
+
+    await engine.keepNamedWrite()
+
+    #expect(await !engine.undoNamedWrite())
+    let next = try await engine.frame(at: 1, wallClock: nil)
+    #expect(next.snapshot.root.children.first?.text?.size == size)
+  }
 }

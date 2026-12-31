@@ -360,6 +360,7 @@ extension NativeSwiftDocumentSession {
     let runtime = try NativeSwiftFloatAnimationRuntime(
       animationWords: expression.animationWords ?? [], offset: expression.offset)
     floatAnimationRuntimes[expression.id] = runtime
+    writeUndo.started(animation: expression.id)
     return runtime
   }
 

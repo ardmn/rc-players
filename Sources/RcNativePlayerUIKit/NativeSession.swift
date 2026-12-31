@@ -134,8 +134,6 @@
       let events: [RemoteComposeNativePlayerEvent]
       /// The document time `frame` was resolved at.
       let timeSeconds: TimeInterval
-      /// Whether it is of a host's named write, which a refusal takes back when it is of a float.
-      fileprivate(set) var isOfNamedWrite = false
     }
 
     /// The open document's state. Read through `changingSession()` by anything that may change
@@ -317,18 +315,21 @@
     ) throws -> Update {
       let session = changingSession()
       do {
-        var result = try update(accepted: write(session), timeSeconds: time)
-        result.isOfNamedWrite = true
-        return result
+        return try update(accepted: write(session), timeSeconds: time)
       } catch {
         _ = session.undoNamedFloatWrite()
         throw error
       }
     }
 
-    /// Takes back a refused write of a float. Called before the engine's next frame or input.
-    func restoreNamedFloat(after update: Update) -> Bool {
-      update.isOfNamedWrite && changingSession().undoNamedFloatWrite()
+    /// Lets go of what the last named write replaced: its frame was not refused.
+    func keepNamedWrite() { liveSession.keepNamedFloatWrite() }
+
+    /// Takes back the last named write if it is of a float, before the engine's next frame or
+    /// input. The refused frame is never shown, so it needs no copy of the session.
+    func undoNamedWrite() -> Bool {
+      latestFrameCopy = nil
+      return liveSession.undoNamedFloatWrite()
     }
 
     func click(componentID: Int, at timeSeconds: TimeInterval) throws -> Update {

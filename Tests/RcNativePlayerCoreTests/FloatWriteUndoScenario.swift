@@ -61,7 +61,7 @@ struct FloatWriteUndoScenario: Sendable, CustomTestStringConvertible {
 }
 
 extension FloatWriteUndoScenario {
-  /// Halfway through a tween of a second, and while the spring still moves.
+  /// A quarter of the way through a tween of a second at the write, and while the spring moves.
   private static let inFlight: [FloatWriteUndoStep] = [
     .frame(0), .write(100, at: 1), .frame(1.1), .frame(1.2),
   ]
