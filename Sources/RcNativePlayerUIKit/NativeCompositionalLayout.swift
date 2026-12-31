@@ -193,10 +193,10 @@ extension NativeLayoutEngine {
   ) -> NativeCompositionalMeasurement {
     let key = NativeCompositionalKey(
       constraints: constraints, viewportWidth: viewport.width, viewportHeight: viewport.height)
-    let mutable = Self.hasMutableContent(item)
-    if !mutable, let cached = item.layoutCache.compositional[key] { return cached }
+    // Nothing with a host's control below it is stored, so a hit needs no walk for one.
+    if let cached = item.layoutCache.compositional[key] { return cached }
     let measurement = evaluateChain(item, constraints, viewport: viewport)
-    if !mutable { item.layoutCache.compositional[key] = measurement }
+    if !Self.hasMutableContent(item) { item.layoutCache.compositional[key] = measurement }
     return measurement
   }
 

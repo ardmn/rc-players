@@ -421,10 +421,9 @@ struct NativeLayoutEngine {
     if usesCompositionalMeasure(item.layoutNode) {
       return compositionalMeasurement(of: item, .upTo(available)).size
     }
-    if Self.hasMutableContent(item) { return measure(item, in: available) }
     if let cached = item.layoutCache.size(for: available) { return cached }
     let size = measure(item, in: available)
-    item.layoutCache.store(size, for: available)
+    if !Self.hasMutableContent(item) { item.layoutCache.store(size, for: available) }
     return size
   }
 
