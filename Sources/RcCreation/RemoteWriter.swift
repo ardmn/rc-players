@@ -17,14 +17,14 @@ package final class RemoteWriter {
   /// document. Put into `body` at once, each would move all that it holds.
   private var centredStacks: [Int32: [WireOperation]] = [:]
 
-  /// Hands over the whole document, in order, and leaves the writer without a body. The body is the
-  /// largest list of an encoding, so it is not copied.
+  /// Hands over the whole document, in order. Read once: the body is the largest list of an
+  /// encoding, and the writer gives it away where it can rather than copy it.
   func takeOperations() -> [WireOperation] {
-    var body = body
-    self.body = []
     guard !centredStacks.isEmpty else {
-      body.insert(contentsOf: declarations, at: 0)
-      return body
+      var operations = body
+      body = []
+      operations.insert(contentsOf: declarations, at: 0)
+      return operations
     }
 
     var operations = declarations
