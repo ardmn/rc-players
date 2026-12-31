@@ -1635,9 +1635,10 @@ enum NativeSwiftDocumentDecoder {
         }
         node.pressSteps.append(.clip(chainPosition: node.layoutModifiers.count))
         // A clip behind a paint or a scroll cuts the whole box.
-        if node.backgroundARGB == nil, node.backgroundColorID == nil, node.scrollDirection == nil {
-          node.insetClipPosition = node.layoutModifiers.count
-        }
+        let isFirstToPaint =
+          node.backgroundARGB == nil && node.backgroundColorID == nil && node.scrollDirection == nil
+        node.roundedClip =
+          isFirstToPaint ? .inside(position: node.layoutModifiers.count) : .wholeBox
       case NativeSwiftWireOpcode.modifierClick:  // Click modifier encloses its action operations.
         let node = try nodeTakingOperation(stack, input: input)
         node.isClickable = true
@@ -2923,7 +2924,7 @@ enum NativeSwiftDocumentDecoder {
             break
           }
           guard !stack.isEmpty else { throw input.malformed("Unmatched container end") }
-          stack.removeLast().settleInsetClip()
+          stack.removeLast().settleRoundedClip()
         }
       case NativeSwiftWireOpcode.modifierWidthIn:  // Minimum/maximum width
         let node = try nodeTakingOperation(stack, input: input)
@@ -3912,8 +3913,8 @@ final class ParsedNode {
   fileprivate(set) var layoutComputes: [ParsedLayoutCompute] = []
   /// Paddings, offsets, clips and press handlers in wire order, for `NativeSwiftPressRegion`.
   fileprivate(set) var pressSteps: [ParsedPressStep] = []
-  /// Where in `layoutModifiers` the rounded clip stands, when it cuts inside the component's box.
-  fileprivate(set) var insetClipPosition: Int?
+  /// What the rounded clip cuts; settled once the component is read to its end.
+  fileprivate(set) var roundedClip = NativeSwiftRoundedClip.none
   /// Where in the chain the last background stands.
   fileprivate(set) var backgroundPlace: ParsedChainPlace?
   /// Whether a modifier or an action was written on the component itself.
@@ -3929,11 +3930,11 @@ final class ParsedNode {
     self.componentID = componentID
   }
 
-  /// Forgets a rounded clip that cuts the whole box, once the component is read to its end.
-  fileprivate func settleInsetClip() {
-    guard let position = insetClipPosition else { return }
+  /// Finds a clip that cuts the whole box, once the component is read to its end.
+  fileprivate func settleRoundedClip() {
+    guard let position = roundedClip.insetPosition else { return }
 
-    if !cutsInsideItsBox(at: position) { insetClipPosition = nil }
+    if !cutsInsideItsBox(at: position) { roundedClip = .wholeBox }
   }
 
   /// Whether something moves the clip off the box, and one layer can still cut at it: it is the

@@ -1542,7 +1542,7 @@
         for child in exits { child.arrangesAsVisible = false }
         forgetCompositionalMeasurements()
         if compositional {
-          for (item, measure) in zip(items, committed) { item.layoutCache.committed = measure }
+          for (item, key) in zip(items, committed) { item.layoutCache.committed = key }
         }
       }
       let visible = layoutEngine.arrange(self, in: bounds)

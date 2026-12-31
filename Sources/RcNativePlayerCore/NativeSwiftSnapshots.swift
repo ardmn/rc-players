@@ -1,4 +1,5 @@
 import Foundation
+
 #if canImport(RcNumerics)
   import RcNumerics
 #endif
@@ -225,6 +226,19 @@ public struct NativeSwiftImageResourceSnapshot: Sendable {
   public let data: Data
 }
 
+/// What a component's rounded clip cuts.
+public enum NativeSwiftRoundedClip: Equatable, Sendable {
+  case none
+  case wholeBox
+  /// A clip inside the layout box, under measure version 5: `position` layout modifiers precede it.
+  case inside(position: Int)
+
+  /// Where in the layout modifiers a clip inside the box stands.
+  public var insetPosition: Int? {
+    if case .inside(let position) = self { position } else { nil }
+  }
+}
+
 public struct NativeSwiftNodeSnapshot: Sendable {
   public enum Kind: Sendable {
     case root, content, canvas, box, row, column, text, image, custom
@@ -351,10 +365,9 @@ public struct NativeSwiftNodeSnapshot: Sendable {
   /// Where each of the component's press handlers answers, in wire order. Empty for a component
   /// with none.
   public internal(set) var pressRegions: [NativeSwiftPressRegion] = []
-  /// How many `layoutModifiers` come before a rounded clip that cuts inside the layout box, under
-  /// measure version 5. Nil for a component whose clips cut the whole box.
-  public internal(set) var insetClipPosition: Int?
-  /// The sum of the offsets written before that clip, in document units.
+  /// What the component's rounded clip cuts, whatever its radius.
+  public internal(set) var roundedClip = NativeSwiftRoundedClip.none
+  /// The sum of the offsets written before a clip inside the box, in document units.
   public internal(set) var insetClipOffset = NativeSwiftPoint(x: 0, y: 0)
 }
 
@@ -782,7 +795,9 @@ public struct NativeSwiftOffscreenTargetSnapshot: Sendable, Equatable {
   func resolvingComponents(values: [Int: Float], integers: [Int: Int]) -> Self {
     func resolve(_ id: Int) -> Int {
       if let integer = integers[id], integer != 0 { return integer }
-      if let value = values[id], value.isFinite, value != 0 { return RcFloatConversion.clampedInt(value) }
+      if let value = values[id], value.isFinite, value != 0 {
+        return RcFloatConversion.clampedInt(value)
+      }
       return id
     }
     let buffer =

@@ -394,11 +394,13 @@ extension NativeSwiftDocumentSession {
     let press = resolvedPressRegions(
       node.pressSteps, values: values, chainIsAsWritten: node.stateIndexID == nil)
     snapshot.pressRegions = press.regions
-    if let position = node.insetClipPosition, let clip = press.clips.first,
-      measureVersion >= NativeSwiftMeasureVersion.compositional
-    {
-      snapshot.insetClipPosition = position
-      snapshot.insetClipOffset = NativeSwiftPoint(x: clip.offsetX, y: clip.offsetY)
+    snapshot.roundedClip = node.roundedClip
+    if node.roundedClip.insetPosition != nil {
+      if measureVersion >= NativeSwiftMeasureVersion.compositional, let clip = press.clips.first {
+        snapshot.insetClipOffset = NativeSwiftPoint(x: clip.offsetX, y: clip.offsetY)
+      } else {
+        snapshot.roundedClip = .wholeBox
+      }
     }
     return snapshot
   }

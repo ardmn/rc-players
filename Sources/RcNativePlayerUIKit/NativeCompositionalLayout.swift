@@ -64,8 +64,6 @@ final class NativeCompositionalMeasurement {
     /// `origin` is already right to left: a position computation ran on the mirrored alignment,
     /// so the arrangement places it as it is.
     var originIsMirrored = false
-    /// Its measurement's `chainFrames`.
-    var chainFrames: NativeSwiftChainFrames?
 
     var isGone: Bool { key == nil || isSelfHidden || isOverriddenGone }
   }
@@ -198,7 +196,11 @@ extension NativeLayoutEngine {
     let mutable = Self.hasMutableContent(item)
     if !mutable, let cached = item.layoutCache.compositional[key] { return cached }
     let measurement = evaluateChain(item, constraints, viewport: viewport)
-    if !mutable { item.layoutCache.compositional[key] = measurement }
+    if !mutable {
+      item.layoutCache.compositional[key] = measurement
+    } else if item.layoutNode.needsChainFrames {
+      item.layoutCache.chainFramesOfMutableContent[key] = measurement.chainFrames
+    }
     return measurement
   }
 
@@ -451,7 +453,6 @@ extension NativeLayoutEngine {
     state.isSelfHidden = measured.isSelfHidden
     state.contentWidth = measured.contentFrame.width
     state.contentHeight = measured.contentFrame.height
-    state.chainFrames = measured.chainFrames
   }
 
   /// A measure followed by the child's `LayoutComputeOperation`s of type measure, which re-measure
@@ -1355,7 +1356,7 @@ extension NativeLayoutEngine {
   func committedMeasurement<Item: NativeLayoutItem>(of item: Item, in bounds: CGRect)
     -> NativeCompositionalMeasurement
   {
-    if let committed = item.layoutCache.committed?.key {
+    if let committed = item.layoutCache.committed {
       let measurement = compositionalMeasurement(
         of: item, committed.constraints,
         viewport: CGSize(width: committed.viewportWidth, height: committed.viewportHeight))
@@ -1385,9 +1386,7 @@ extension NativeLayoutEngine {
     if measurement.isSelfHidden { result.containerIsHidden = true }
     let items = Self.flattenedLayoutItems(of: item)
     for (child, state) in zip(items, measurement.children) {
-      if let key = state.key {
-        child.layoutCache.committed = .init(key: key, chainFrames: state.chainFrames)
-      }
+      if let key = state.key { child.layoutCache.committed = key }
       let hidden = state.isGone
       result.visibilityChanges.append(
         .init(

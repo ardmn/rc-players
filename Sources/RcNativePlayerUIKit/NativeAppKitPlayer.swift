@@ -2796,7 +2796,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   ) {
     self.node = node
     layoutNode = NativeLayoutNode(snapshot: node)
-    clipPlace = node.insetClipPosition == nil ? nil : InsetClipPlace()
+    clipPlace = node.roundedClip.insetPosition == nil ? nil : InsetClipPlace()
     if clipPlace != nil { layoutNode.needsChainFrames = true }
     semanticNode = .reading(node)
     self.onGesture = onGesture
@@ -2870,7 +2870,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       node.custom?.config == next.custom?.config,
       node.supportedGestures == next.supportedGestures,
       (semanticElement != nil) == (next.semanticDescriptor != nil),
-      (clipPlace != nil) == (next.insetClipPosition != nil),
+      (clipPlace != nil) == (next.roundedClip.insetPosition != nil),
       (canvas != nil) == !Self.canvasCommands(for: next).isEmpty,
       labels.count == Self.labelTexts(for: next).count
     else { return false }
@@ -2964,8 +2964,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private func standAtClip() {
     guard let box = clipPlace?.box else { return }
     var clip = CGRect(origin: .zero, size: box.size)
-    if let position = node.insetClipPosition,
-      let element = layoutCache.committed?.chainFrames?.frame(at: position)
+    if let position = node.roundedClip.insetPosition,
+      let element = layoutCache.committedChainFrames?.frame(at: position)
     {
       let (scale, placed) = (layoutContext.layoutUnitScale, placedOffset)
       clip = CGRect(
@@ -3164,10 +3164,9 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private func applyLayerStyle() {
     // A scrolled container's children are laid out against their content, which is larger than the
     // viewport by design, so the viewport has to clip them or the overflow paints outside it. A
-    // marquee's text is wider than its box for the same reason. An inset clip cuts at any radius.
+    // marquee's text is wider than its box for the same reason. A clip cuts at any radius.
     layer?.masksToBounds =
-      node.cornerRadius > 0 || clipPlace != nil || node.scrollDirection != nil
-      || node.marquee != nil
+      node.roundedClip != .none || node.scrollDirection != nil || node.marquee != nil
     applyCornerRadius()
     layer?.backgroundColor =
       node.hasBackground ? NSColor(remoteComposeARGB: node.backgroundColor).cgColor : nil

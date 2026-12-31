@@ -261,10 +261,11 @@ import Testing
     #expect(tree.frame(ofComponent: 3)?.isHidden == false)
   }
 
-  /// A component with a host's control keeps no measurement, so its view cannot look the place of
-  /// its clip up later without measuring everything in it again.
-  @Test func aParentLeavesThePlaceOfAClipWithItsChild() {
-    let clipped = item(.box, id: 2, children: [item(.custom, id: 3)]) {
+  /// Its view asks for the place of its clip after the layout, also where a host's control in it
+  /// keeps it from storing its measurement.
+  @Test(arguments: [NativeLayoutNode.Kind.box, .custom])
+  func thePlaceOfAClipIsKnownAfterTheLayout(content: NativeLayoutNode.Kind) {
+    let clipped = item(.box, id: 2, children: [item(content, id: 3)]) {
       $0.needsChainFrames = true
       $0.layoutModifiers = [
         .padding(left: 8, top: 4, right: 0, bottom: 0),
@@ -275,7 +276,7 @@ import Testing
 
     _ = Self.engine.arrange(
       item(.root, id: 1, children: [clipped]), in: CGRect(x: 0, y: 0, width: 100, height: 100))
-    let afterThePadding = clipped.layoutCache.committed?.chainFrames?.frame(at: 1)
+    let afterThePadding = clipped.layoutCache.committedChainFrames?.frame(at: 1)
 
     #expect(afterThePadding == .init(x: 8, y: 4, width: 40, height: 24))
   }

@@ -184,14 +184,15 @@ final class NativeLayoutSizeCache {
   private var sizes: [Key: CGSize] = [:]
   /// Measure version 5's measurements, keyed on their constraints and viewport.
   var compositional: [NativeCompositionalKey: NativeCompositionalMeasurement] = [:]
-  /// The measure this component's parent last placed it with, under measure version 5.
-  var committed: Committed?
+  /// The constraints this component's parent last measured it with, which its own arrangement
+  /// reuses under measure version 5.
+  var committed: NativeCompositionalKey?
+  /// The chain frames of a component whose measurements are not kept, since its content can change.
+  var chainFramesOfMutableContent: [NativeCompositionalKey: NativeSwiftChainFrames] = [:]
 
-  struct Committed {
-    /// The constraints, which the component's own arrangement reuses.
-    let key: NativeCompositionalKey
-    /// Where the elements of its modifier chain sat.
-    let chainFrames: NativeSwiftChainFrames?
+  /// Where the elements of the modifier chain sat when the parent placed the component.
+  var committedChainFrames: NativeSwiftChainFrames? {
+    committed.flatMap { compositional[$0]?.chainFrames ?? chainFramesOfMutableContent[$0] }
   }
 
   init() {}
@@ -207,6 +208,7 @@ final class NativeLayoutSizeCache {
   func removeAll() {
     sizes.removeAll(keepingCapacity: true)
     compositional.removeAll(keepingCapacity: true)
+    if !chainFramesOfMutableContent.isEmpty { chainFramesOfMutableContent.removeAll() }
     committed = nil
   }
 }

@@ -92,7 +92,7 @@
     }
 
     /// Without this, content that never reaches a corner passes the first test for free.
-    @Test(arguments: InsetClipScene.all)
+    @Test(arguments: InsetClipScene.all.filter { !$0.cutCorners.isEmpty })
     func withoutTheClipTheContentReachesTheCornersItCuts(scene: InsetClipScene) throws {
       let pixels = try DrawnPixels.rendering(
         scene.document(clips: false), density: scene.density)
