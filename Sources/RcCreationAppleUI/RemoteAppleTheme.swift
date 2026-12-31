@@ -58,7 +58,7 @@ public struct RemoteAppleTheme: Sendable {
   /// The colours of iOS 18 and earlier: the theme of a view outside any `appleTheme`.
   public static let iOS18 = RemoteAppleTheme(base: .iOS18)
 
-  /// The colours of iOS 26 and 27, and the thicker lines of their lists. The sizes and shapes of
+  /// The colours of iOS 27, and the thicker lines of its lists. The sizes and shapes of
   /// controls are those of ``iOS18``.
   public static let iOS27 = RemoteAppleTheme(
     base: .iOS27,
@@ -136,8 +136,8 @@ extension RemoteEnvironmentValues {
     }
   }
 
-  /// The owner of `appleTheme`; the controls read the theme there without a copy. Not inlined, or
-  /// every reader reserves room for a theme made here.
+  /// The owner of `appleTheme`, which the controls read. Not inlined, or every reader reserves
+  /// room for a theme made here.
   var nearestAppleTheme: NearestAppleTheme {
     @inline(never) get {
       guard let nearestTheme else { return .iOS18 }

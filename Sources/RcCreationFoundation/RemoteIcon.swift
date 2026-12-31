@@ -79,9 +79,10 @@ public struct RemoteDivider: RemoteView {
     case horizontal, vertical
   }
 
-  let axis: Axis
-  let color: RemoteColor?
+  // In this order they take the least room: each row that may show a divider reserves it.
   let thickness: RemoteFloat?
+  let color: RemoteColor?
+  let axis: Axis
 
   /// - Parameters:
   ///   - axis: The direction the line runs.

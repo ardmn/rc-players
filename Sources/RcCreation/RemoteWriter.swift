@@ -302,18 +302,21 @@ package final class RemoteWriter {
       try appendRPN(lhs, to: &words)
       let middle = words.count
       try appendRPN(rhs, to: &words)
-      let (lhsLength, rhsLength) = (middle - start, words.count - middle)
-      if lhsLength + rhsLength >= limit {
-        // The longer one goes; both do when the other one alone leaves no room.
-        let bothGo = min(lhsLength, rhsLength) > limit - 2
-        // The right one first: the left one's place stays the same.
-        if bothGo || rhsLength > lhsLength {
-          moveToOwnExpression(middle..<words.count, of: &words)
-        }
-        if bothGo || lhsLength >= rhsLength { moveToOwnExpression(start..<middle, of: &words) }
+      if words.count - start >= limit {
+        makeRoom(for: start..<middle, middle..<words.count, in: &words)
       }
       words.append(Self.operatorWord(operation))
     }
+  }
+
+  /// Moves the longer operand of an operator to an expression of its own; both when the other one
+  /// alone leaves no room. Not inlined: almost no value is that long, and all of them pass by.
+  @inline(never)
+  private func makeRoom(for lhs: Range<Int>, _ rhs: Range<Int>, in words: inout [Float]) {
+    let bothGo = min(lhs.count, rhs.count) > WireLimits.maxExpressionSize - 2
+    // The right one first: the left one's place stays the same.
+    if bothGo || rhs.count > lhs.count { moveToOwnExpression(rhs, of: &words) }
+    if bothGo || lhs.count >= rhs.count { moveToOwnExpression(lhs, of: &words) }
   }
 
   /// Leaves a reference to an expression with the words of `operand` in their place.
@@ -342,6 +345,7 @@ package final class RemoteWriter {
   /// The declared expressions by the bits of their words. Nil until one is written in parts: only
   /// then can two have the same words.
   private var partIDs: [[UInt32]: Int32]?
+  private var hasParts: Bool { partIDs != nil }
 
   /// `node` with the canvas being drawn's size in place of each read of it: its
   /// `ComponentValue`s, which are pixels, over the scale where the reader wanted points.
@@ -1609,12 +1613,12 @@ package final class RemoteWriter {
       switch value {
       case .none: (type, valueID) = (HostNamedAction.noneType, IdEncoding.noId)
       case .float(let float):
-        try Self.refuseParts(of: float.node)
         (type, valueID) = (HostNamedAction.floatType, try floatID(float))
+        if hasParts { try Self.refuseParts(of: float.node) }
       case .int(let int): (type, valueID) = (HostNamedAction.intType, try intID(int))
       case .string(let string):
-        try Self.refuseParts(of: string.node)
         (type, valueID) = (HostNamedAction.stringType, try stringID(string))
+        if hasParts { try Self.refuseParts(of: string.node) }
       }
       return .hostNamedAction(HostNamedAction(textId: nameID, type: type, valueId: valueID))
     case .setDouble(let variable, let value):
@@ -1668,12 +1672,13 @@ package final class RemoteWriter {
   func floatExpressionID(_ node: RemoteFloat.Node) throws(RemoteEncodingError) -> Int32 {
     switch node {
     case .unary, .binary:
-      try Self.refuseParts(of: node)
-      return try floatID(node)
+      let id = try floatID(node)
+      if hasParts { try Self.refuseParts(of: node) }
+      return id
     default:
       if let id = floatReferenceExpressionIDs[node] { return id }
-      try Self.refuseParts(of: node)
       let word = Self.reference(try floatID(node))
+      if hasParts { try Self.refuseParts(of: node) }
       let id = newDataID()
       declare(.floatExpression(FloatExpression(id: id, expression: [word])))
       floatReferenceExpressionIDs[node] = id
@@ -1733,13 +1738,16 @@ package final class RemoteWriter {
   /// The id of an `IntegerExpression` for `node`, as an action's source must be: a variable is
   /// wrapped in a one-word expression that reads it.
   private func intExpressionID(_ node: RemoteInt.Node) throws(RemoteEncodingError) -> Int32 {
-    try Self.refuseParts(of: node)
     switch node {
-    case .unary, .binary: return try intID(node)
+    case .unary, .binary:
+      let id = try intID(node)
+      if hasParts { try Self.refuseParts(of: node) }
+      return id
     default:
       if let id = intReferenceExpressionIDs[node] { return id }
       var words: [(value: Int32, isReference: Bool)] = []
       try appendIntegerRPN(node, to: &words)
+      if hasParts { try Self.refuseParts(of: node) }
       let id = declareIntegerWords(words)
       intReferenceExpressionIDs[node] = id
       return id

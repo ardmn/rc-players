@@ -13,7 +13,7 @@
     private static let drawingStart = 600
     private static let side: Float = 20
 
-    static func document(_ nested: NestedTexts) -> WrapperDocument {
+    static func document(boxAround item: WrapperItem) -> WrapperDocument {
       let started: Float = 0
       let buttonModifiers: [WrapperModifier] = [
         .size(width: side, height: side),
@@ -21,24 +21,25 @@
       ]
       return WrapperDocument(
         items: items(
-          button: buttonModifiers, box: [.drawFrom(variable: drawingStart, side: side)], nested),
+          button: buttonModifiers, box: [.drawFrom(variable: drawingStart, side: side)],
+          around: item),
         floats: [drawingStart: HiddenLabelTimes.longerThanAnyTest])
     }
 
-    static func itemsOnceDrawn(_ nested: NestedTexts) -> [WrapperItem] {
-      items(button: [], box: [.draw(side: side)], nested)
+    static func itemsOnceDrawn(boxAround item: WrapperItem) -> [WrapperItem] {
+      items(button: [], box: [.draw(side: side)], around: item)
     }
 
     private static func items(
       button buttonModifiers: [WrapperModifier], box boxModifiers: [WrapperModifier],
-      _ nested: NestedTexts
+      around item: WrapperItem
     ) -> [WrapperItem] {
       [
         .node(
           .column, componentID: column, [],
           [
             .node(.box, componentID: button, buttonModifiers),
-            .node(.box, componentID: drawingBox, boxModifiers, [nested.item]),
+            .node(.box, componentID: drawingBox, boxModifiers, [item]),
             .node(.text, componentID: lastText),
           ])
       ]

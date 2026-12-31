@@ -146,13 +146,14 @@
     }
 
     fileprivate static func replacingChildren(with nested: NestedTexts) throws -> BuiltTree {
-      let player = try WrapperPlayer(StartedDrawingDocument.document(nested))
+      let player = try WrapperPlayer(StartedDrawingDocument.document(boxAround: nested.item))
 
       try player.press(component: StartedDrawingDocument.button)
 
       return BuiltTree(
         root: player.newestTree,
-        expectedOutline: ViewOutline.expected(root: StartedDrawingDocument.itemsOnceDrawn(nested)))
+        expectedOutline: ViewOutline.expected(
+          root: StartedDrawingDocument.itemsOnceDrawn(boxAround: nested.item)))
     }
   }
 #endif
