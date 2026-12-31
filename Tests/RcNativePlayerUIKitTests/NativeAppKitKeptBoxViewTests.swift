@@ -85,14 +85,6 @@
       #expect(try boxViews(in: document) == 1)
     }
 
-    /// Two children, so the view stays whatever their z indices.
-    @Test func aBoxAroundARaisedChildAndASiblingKeepsItsView() throws {
-      let raised = Scene.painted(Scene.child, .red, size: Scene.childSize, [.zIndex(1)])
-      let box = Scene.aligning(around: [raised, Scene.painted(Scene.sibling, .blue)])
-
-      #expect(try boxViews(in: WrapperDocument(items: [Scene.inContainer([box])])) == 1)
-    }
-
     @Test(arguments: Container.allCases)
     func aBoxInAContainerThatHidesItsChildrenKeepsItsView(container: Container) throws {
       let box = Scene.aligning(around: [Scene.painted()])

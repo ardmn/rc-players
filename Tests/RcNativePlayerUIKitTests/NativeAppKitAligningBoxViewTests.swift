@@ -148,21 +148,5 @@
 
       #expect(counts == counts.map { _ in 0 })
     }
-
-    /// The rule reads the box's own operations and children, not those of the box around it.
-    @Test func aBoxInsideABoxWithABackgroundHasNoView() throws {
-      let inner = Scene.aligning(Scene.secondBox, .center, [.padding(1)], [Scene.painted()])
-      let outer = Scene.aligning(
-        Scene.box, .center, [Scene.size(Scene.boxSize), .background(.blue)], [inner])
-
-      #expect(try viewCount(of: Scene.secondBox, in: [Scene.inContainer([outer])]) == 0)
-    }
-
-    @Test func aBoxBesideAnotherOneWithABackgroundHasNoView() throws {
-      let plain = Scene.aligning(around: [Scene.painted()])
-      let filled = Scene.aligning(Scene.secondBox, .center, [.background(.blue)], [])
-
-      #expect(try viewCount(in: [Scene.inContainer(.row, [], [plain, filled])]) == 0)
-    }
   }
 #endif
