@@ -5,7 +5,7 @@ AndroidX's `remote-foundation` and `remote-material3` do for Android's:
 
 | Library | Contents | AndroidX counterpart |
 | --- | --- | --- |
-| `RcCreationFoundation` | Apple's system colours (`.systemBlue`, `.label`, `.secondarySystemGroupedBackground`, …) as light/dark pairs; `RemoteSymbol`, a small set of SF-Symbol-shaped icons drawn as paths; `RemoteIcon`, `RemoteLabel`, `RemoteDivider`; `RemoteButton(_:symbol:action:)` | `remote-foundation` |
+| `RcCreationFoundation` | Apple's system colours (`.systemBlue`, `.secondarySystemGroupedBackground`, …) as light/dark pairs; `RemoteSymbol`, a small set of SF-Symbol-shaped icons drawn as paths; `RemoteIcon`, `RemoteLabel`, `RemoteDivider`; `RemoteButton(_:symbol:action:)` | `remote-foundation` |
 | `RcCreationAppleUI` | `RemoteAppleTheme` (`.iOS18`, `.iOS27`, `.vibrant`); the HIG button styles; `RemoteToggle`, `RemoteStepper`, `RemoteSegmentedPicker`, `RemoteProgressView`, `RemoteGauge`, `RemoteBadge`; `RemoteList` / `RemoteSection` / `RemoteNavigationRow` in the inset-grouped style, scrolling; `RemoteWidget` with WidgetKit's families; `RemoteText.time(_:)` clocks | `remote-material3` |
 
 Everything is written in `RcCreation`'s own operations. A document needs nothing on the player

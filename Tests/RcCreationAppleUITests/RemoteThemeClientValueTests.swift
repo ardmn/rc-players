@@ -60,6 +60,7 @@ private struct Rating: RemoteView {
   fileprivate static let brandStarSize = 26.0
   private static let defaultStarSize: Float = 14
   private static let changedStarSize = 31.0
+  private static let changedThickness = 3.0
 
   /// The width and the colour of each star drawn in `view`.
   private func stars(_ view: some RemoteView) throws -> [ThemePainting.Line] {
@@ -114,6 +115,27 @@ private struct Rating: RemoteView {
         == [brandSize])
     #expect(
       try sizes(Rating().environment(\.baseTheme.accent, .red).appleTheme(.brand)) == [brandSize])
+  }
+
+  @Test func aLengthAndAClientsValueKeepEachOther() throws {
+    let ratingAndLine = RemoteHStack(spacing: 0) {
+      Rating()
+      RemoteDivider(.vertical)
+    }
+    var lengthFirst = RemoteBaseTheme.iOS18
+    lengthFirst.dividerThickness = RemoteFloat(Self.changedThickness)
+    var both = lengthFirst
+    both.rating.starSize = Self.changedStarSize
+    var starFirst = RemoteBaseTheme.iOS18
+    starFirst.rating.starSize = Self.changedStarSize
+    starFirst.dividerThickness = RemoteFloat(Self.changedThickness)
+
+    let changed = [Float(Self.changedStarSize), Float(Self.changedThickness)]
+    #expect(try sizes(ratingAndLine.environment(\.baseTheme, both)) == changed)
+    #expect(try sizes(ratingAndLine.environment(\.baseTheme, starFirst)) == changed)
+    #expect(
+      try sizes(ratingAndLine.environment(\.baseTheme, lengthFirst))
+        == [Self.defaultStarSize, Float(Self.changedThickness)])
   }
 
   @Test func aWholeThemeReplacesTheClientsValueToo() throws {
