@@ -257,9 +257,14 @@
       private static func nearest(
         from start: CGFloat, to end: CGFloat, length: CGFloat
       ) -> (start: CGFloat, end: CGFloat) {
-        let (first, whole) = (start.rounded(), length.rounded())
+        let (first, whole) = (nearestEdge(to: start), length.rounded())
         let isWhole = abs(length - whole) <= length * slantedLength
-        return (first, isWhole ? first + (end < start ? -whole : whole) : end.rounded())
+        return (first, isWhole ? first + (end < start ? -whole : whole) : nearestEdge(to: end))
+      }
+
+      /// Half a pixel goes the same way on both sides of 0, where `rounded()` turns.
+      private static func nearestEdge(to position: CGFloat) -> CGFloat {
+        (position + 0.5).rounded(.down)
       }
 
       /// At most this share is added to a length by a slant that still counts as level. A length

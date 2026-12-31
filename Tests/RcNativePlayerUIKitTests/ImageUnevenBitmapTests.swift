@@ -88,10 +88,13 @@
       }
     }
 
-    /// Their common edge is at 14.50000003: the first is a little wider than the 10 pixels it is near.
-    @Test func picturesSideBySideLeaveNoGap() throws {
-      let left = CGRect(
-        x: CGFloat(Float(0.9)) * 5, y: 5, width: CGFloat(Float(0.1)) * 100, height: 40)
+    /// The first is a little wider than the 10 pixels it is near and ends at 14.50000003, or it
+    /// starts half a pixel before the page.
+    @Test(arguments: [
+      (CGFloat(Float(0.9)) * 5, CGFloat(Float(0.1)) * 100), (-0.5, 10),
+    ])
+    func picturesSideBySideLeaveNoGap(start: CGFloat, width: CGFloat) throws {
+      let left = CGRect(x: start, y: 5, width: width, height: 40)
       let right = CGRect(x: left.maxX, y: 5, width: 10, height: 40)
       let pages = try [left, right].map {
         try ImageViewPage(
@@ -105,7 +108,7 @@
         ).pixels
       }
 
-      let columns = Int(left.minX.rounded())..<Int(right.maxX.rounded())
+      let columns = max(0, Int(left.minX.rounded()))..<Int(right.maxX)
       #expect(columns.filter { pixels.isPage(x: $0, y: Int(left.midY)) } == [])
     }
 
@@ -200,14 +203,6 @@
         CGRect(x: 20.5, y: 20.5, width: 64, height: 61),
         CGRect(x: 20, y: 20.6, width: 60, height: 65),
       ].map { ImageViewPage.Content(box: $0, bitmap: .landscape, scale: scale) }
-    }
-  }
-
-  extension PlacementPixels {
-    /// Whether nothing is painted at this pixel: the page is white.
-    fileprivate func isPage(x: Int, y: Int) -> Bool {
-      let offset = (y * width + x) * 4
-      return bytes[offset..<offset + 3].allSatisfy { $0 == 255 }
     }
   }
 #endif

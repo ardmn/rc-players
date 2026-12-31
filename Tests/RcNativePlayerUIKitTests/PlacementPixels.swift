@@ -145,7 +145,7 @@ enum EdgeSmoothing {
 struct PlacementPixels: Equatable {
   let width: Int
   let height: Int
-  let bytes: [UInt8]
+  private let bytes: [UInt8]
   var edgeSmoothing = EdgeSmoothing.once
 
   init(_ image: CGImage, edgeSmoothing: EdgeSmoothing) throws {
@@ -173,6 +173,12 @@ struct PlacementPixels: Equatable {
     self.width = width
     self.height = height
     bytes = Array(UnsafeRawBufferPointer(start: painted, count: width * height * 4))
+  }
+
+  /// Whether nothing is painted at this pixel.
+  func isPage(x: Int, y: Int) -> Bool {
+    let offset = (y * width + x) * 4
+    return bytes[offset..<offset + 3].elementsEqual(PlacementColour.page.channels)
   }
 
   /// The edges of what is painted on the page, in points; nil when nothing is. An edge within a pixel
