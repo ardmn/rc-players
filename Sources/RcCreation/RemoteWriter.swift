@@ -1169,30 +1169,27 @@ package final class RemoteWriter {
   private func changingMinimum(
     _ minLength: SpacerMinLength, in modifiers: ArraySlice<RemoteModifierElement>, axisIsWidth: Bool
   ) -> RemoteFloat {
-    var points = 0.0
     var changing: RemoteFloat?
-    var mayBeBelowZero = false
+    // The numbers since `changing`, and what they leave at least: no padding leaves less than 0.
+    var points = 0.0
+    var least = 0.0
     switch minLength {
-    case .points(let length): points = length
-    case .variable(let length): (changing, mayBeBelowZero) = (length, true)
+    case .points(let length): (points, least) = (length, length)
+    case .variable(let length): changing = length
     }
     for case .padding(let insets) in modifiers.reversed() {
       let sides = insets.sides(alongWidth: axisIsWidth)
-      if sides.start.constant == 0, sides.end.constant == 0 { continue }
-      if mayBeBelowZero {
-        changing = changing.map { .max(0, $0.adding(points: points)) }
-        points = changing == nil ? max(0, points) : 0
-        mayBeBelowZero = false
+      let numbers = [sides.start, sides.end].reduce(0.0) { $0 + Double($1.constant ?? 0) }
+      let live = [sides.start, sides.end].filter { $0.constant == nil }
+      if live.isEmpty {
+        points += numbers
+        least = max(0, least + numbers)
+      } else {
+        let inside = changing.map { RemoteFloat.max(RemoteFloat(least), $0.adding(points: points)) }
+        changing = live.reduce(inside) { sum, side in sum.map { $0 + side } ?? side }
+        points = (inside == nil ? least : 0) + numbers
+        least = 0
       }
-      for side in [sides.start, sides.end] {
-        if let number = side.constant {
-          points += Double(number)
-        } else {
-          changing = changing.map { $0 + side } ?? side
-          mayBeBelowZero = true
-        }
-      }
-      if points < 0 { mayBeBelowZero = true }
     }
     return (changing ?? 0).adding(points: points)
   }

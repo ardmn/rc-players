@@ -104,6 +104,16 @@ import Testing
     #expect(try Self.expressionWords(in: moved).joined().count == limits + numberAndSum)
   }
 
+  @Test func numbersBetweenTwoHostPaddingsAreWrittenAsOne() throws {
+    let inside = RemoteSpacer().padding(.leading, Self.hostPadding)
+    let oneByOne = inside.padding(.leading, -1).padding(.leading, -2).padding(.leading, -3)
+    let atOnce = inside.padding(.leading, -6)
+
+    let words = try Self.expressionWords(in: oneByOne.padding(.leading, Self.hostPadding))
+
+    #expect(try words == Self.expressionWords(in: atOnce.padding(.leading, Self.hostPadding)))
+  }
+
   /// The words of each expression as bits: an operator is a NaN, which equals nothing.
   private static func expressionWords(in spacer: some RemoteView) throws -> [[UInt32]] {
     try WireDocument.load(from: document(spacer, displayScale: 1).encode()).operations
