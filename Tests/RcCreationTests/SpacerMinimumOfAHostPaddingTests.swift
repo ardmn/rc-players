@@ -83,6 +83,59 @@ import Testing
     #expect(try Self.minimumWidth(of: spacer(RemoteFloat(scene.inner))) == scene.room)
   }
 
+  /// Its sides cancel each other, so there is nothing to limit at 0.
+  @Test func aPaddingThatAddsNothingWritesNothingMore() throws {
+    let spacer = RemoteSpacer().environment(\.baseTheme.stackSpacing, Self.hostPadding)
+    let moved = RemoteSpacer().padding(RemoteEdgeInsets(leading: -1, trailing: 1))
+      .environment(\.baseTheme.stackSpacing, Self.hostPadding)
+
+    #expect(try Self.expressionWords(in: moved) == Self.expressionWords(in: spacer))
+  }
+
+  /// One limit at 0 for the sum, not another for the host's length alone.
+  @Test func aNumberOutsideAHostLengthIsLimitedWithIt() throws {
+    let spacer = RemoteSpacer().environment(\.baseTheme.stackSpacing, Self.hostPadding)
+    let moved = RemoteSpacer().padding(.leading, -10)
+      .environment(\.baseTheme.stackSpacing, Self.hostPadding)
+
+    let limits = try Self.expressionWords(in: spacer).joined().count
+    let numberAndSum = 2
+
+    #expect(try Self.expressionWords(in: moved).joined().count == limits + numberAndSum)
+  }
+
+  @Test func numbersBetweenTwoHostPaddingsAreWrittenAsOne() throws {
+    let inside = RemoteSpacer().padding(.leading, Self.hostPadding)
+    let oneByOne = inside.padding(.leading, -1).padding(.leading, -2).padding(.leading, -3)
+    let atOnce = inside.padding(.leading, -6)
+
+    let words = try Self.expressionWords(in: oneByOne.padding(.leading, Self.hostPadding))
+
+    #expect(try words == Self.expressionWords(in: atOnce.padding(.leading, Self.hostPadding)))
+  }
+
+  /// Only the padding of -10 that stands inside can take all that is there: then 10 are left.
+  @Test func theOrderOfTheNumbersBetweenTwoHostPaddingsCounts() throws {
+    let inside = RemoteSpacer(minLength: 0).padding(.leading, Self.hostPadding)
+    let lessThenMore = inside.padding(.leading, -10).padding(.leading, 10)
+    let moreThenLess = inside.padding(.leading, 10).padding(.leading, -10)
+
+    try expectMinimum(of: lessThenMore.padding(.leading, Self.hostPadding), displayScale: 1) {
+      10 + $0
+    }
+    try expectMinimum(of: moreThenLess.padding(.leading, Self.hostPadding), displayScale: 1) {
+      $0 + $0
+    }
+  }
+
+  /// The words of each expression as bits: an operator is a NaN, which equals nothing.
+  private static func expressionWords(in spacer: some RemoteView) throws -> [[UInt32]] {
+    try WireDocument.load(from: document(spacer, displayScale: 1).encode()).operations
+      .compactMap {
+        if case .floatExpression(let part) = $0 { part.expression.map(\.bitPattern) } else { nil }
+      }
+  }
+
   /// SwiftUI: 34 points for two squares of 10, the gap of 7 on each side and no spacer.
   @Test func aNegativePaddingLeavesTheGapOfTheRow() throws {
     let gap: Double = 7

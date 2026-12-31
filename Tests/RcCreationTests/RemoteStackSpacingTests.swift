@@ -415,6 +415,28 @@ import Testing
         == .init(widths: [Self.swiftUISpacerMinLength + Self.spacerPaddingLength], heights: []))
   }
 
+  /// Without a least width of 0 AndroidX measures the spacer below it in a row that is overfull
+  /// (`RowLayout.java:404-417` at eea249910d72).
+  @Test func aLeastLengthThatAPaddingTakesAwayIsWrittenAsZero() throws {
+    let length: Double = 10
+    let row = RemoteHStack {
+      RemoteSpacer(minLength: length).padding(.leading, RemoteFloat(-length))
+    }
+
+    #expect(try writtenMinimums(row) == .init(widths: [0], heights: []))
+  }
+
+  /// The paddings are added before the least length: apart each is too small to change it.
+  @Test func smallPaddingsAreAddedToEachOther() throws {
+    let halfwayToTheNextFloat = 1 + Double(Float(1).ulp) / 2
+    let row = RemoteHStack {
+      RemoteSpacer(minLength: halfwayToTheNextFloat).padding(.leading, 1e-16)
+        .padding(.leading, 1e-16)
+    }
+
+    #expect(try writtenMinimums(row) == .init(widths: [Float(1).nextUp], heights: []))
+  }
+
   /// SwiftUI's `frame(height:)` leaves the padded spacer's width alone, 12 pt, so the padding
   /// inside it still counts.
   @Test func aWeightedSpacerMinimumIncludesPaddingInsideAFrameAcrossItsRow() throws {
@@ -471,9 +493,8 @@ import Testing
 
     for expectation in table {
       let minimum = RemoteWriter.spacerMinimum(
-        minLength: .points(Double(Self.explicitLength)),
         nearestStackAxisIsWidth: expectation.nearestStackAxisIsWidth, flexibleMembersInStack: 1,
-        exactFrame: expectation.exactFrame, weightedBoxPadding: .init())
+        exactFrame: expectation.exactFrame, length: RemoteFloat(Double(Self.explicitLength)))
 
       #expect(
         (minimum.width != nil, minimum.height != nil) == expectation.expected, "\(expectation)")
@@ -484,8 +505,8 @@ import Testing
   @Test(arguments: [true, false])
   func aSpacerMinimumIsWrittenOnlyForItsStacksSoleFlexibleMember(stackAxisIsWidth: Bool) {
     let minimum = RemoteWriter.spacerMinimum(
-      minLength: .points(Double(Self.explicitLength)), nearestStackAxisIsWidth: stackAxisIsWidth,
-      flexibleMembersInStack: 2, exactFrame: (false, false), weightedBoxPadding: .init())
+      nearestStackAxisIsWidth: stackAxisIsWidth, flexibleMembersInStack: 2,
+      exactFrame: (false, false), length: RemoteFloat(Double(Self.explicitLength)))
 
     #expect(minimum.width == nil && minimum.height == nil)
   }
