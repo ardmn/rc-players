@@ -322,14 +322,16 @@
       }
     }
 
-    /// Lets go of what the last named write replaced: its frame was not refused.
-    func keepNamedWrite() { liveSession.keepNamedFloatWrite() }
+    /// Lets go of what the last named write replaced: its frame was not refused. The session has a
+    /// lock of its own, so the player need not wait for the actor between a write and its answer.
+    nonisolated func keepNamedWrite() { liveSession.keepNamedFloatWrite() }
 
     /// Takes back the last named write if it is of a float, before the engine's next frame or
     /// input. The refused frame is never shown, so it needs no copy of the session.
     func undoNamedWrite() -> Bool {
+      guard liveSession.undoNamedFloatWrite() else { return false }
       latestFrameCopy = nil
-      return liveSession.undoNamedFloatWrite()
+      return true
     }
 
     func click(componentID: Int, at timeSeconds: TimeInterval) throws -> Update {

@@ -44,7 +44,7 @@ import Testing
   private struct Frame: Equatable {
     let shownWidths: [Float]
     let needsContinuousFrames: Bool
-    let held: FloatWriteUndoView
+    let held: FloatWriteUndoView?
   }
 
   private static let targetID = 50
@@ -73,12 +73,12 @@ import Testing
   }
 
   private static func frame(
-    _ index: Int, of session: NativeSwiftDocumentSession
+    _ index: Int, of session: NativeSwiftDocumentSession, readsState: Bool = true
   ) throws -> Frame {
     let snapshot = try session.snapshot(timeSeconds: Double(index) * frameSeconds)
     return Frame(
       shownWidths: snapshot.drawnWidths, needsContinuousFrames: snapshot.needsContinuousFrames,
-      held: FloatWriteUndoView(of: session))
+      held: readsState ? FloatWriteUndoView(of: session) : nil)
   }
 
   /// The frames of a motion nobody disturbs, to a few after its rest.
@@ -143,8 +143,12 @@ import Testing
     for refusedFrame in expected.indices {
       let disturbed = try Self.session(motion, from: start, to: target)
       for index in expected.indices {
-        let shown = try Self.frame(index, of: disturbed)
-        try #require(shown == expected[index], "refused after \(refusedFrame), frame \(index)")
+        // The state is compared after each undo above; to read it in every frame here is slow.
+        let shown = try Self.frame(index, of: disturbed, readsState: false)
+        try #require(
+          shown.shownWidths == expected[index].shownWidths
+            && shown.needsContinuousFrames == expected[index].needsContinuousFrames,
+          "refused after \(refusedFrame), frame \(index)")
         if index == refusedFrame {
           try Self.refuse(
             refused.number(from: start, to: target), in: disturbed, afterFrame: index, share: 0.5)

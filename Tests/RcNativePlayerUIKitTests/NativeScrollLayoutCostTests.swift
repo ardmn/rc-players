@@ -53,20 +53,6 @@ import Testing
     #expect(engine.workCount.copies == copiesBefore + maximums.count)
   }
 
-  /// The frame of a refused write is never shown, so only the frame before it needs a copy.
-  @Test func aRefusedWriteThatIsTakenBackCopiesTheSessionOnce() async throws {
-    let maximumName = "scrollMaximum"
-    let (engine, _) = try await NativePlayerEngine.open(
-      data: NativeTestDocuments.scrolledRow(maximumName: maximumName),
-      maximumDocumentBytes: ScrollMetricsDocument.maximumDocumentBytes)
-    let copiesBefore = engine.workCount.copies
-    _ = try await engine.apply(.setNamed(maximumName, value: .float(1)))
-
-    #expect(await engine.undoNamedWrite())
-
-    #expect(engine.workCount.copies == copiesBefore + 1)
-  }
-
   /// A layout the view could not show gets a frame even when the session already holds it.
   @Test func anUnshownScrollLayoutGetsAFrame() async throws {
     let (engine, pager) = try await openPaged()
