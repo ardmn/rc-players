@@ -2942,7 +2942,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     fontNames: [Int: String],
     conformanceFontName: String?
   ) {
-    componentChildren = zip(componentChildren, nextNodes).map { current, childNode in
+    let previous = componentChildren
+    componentChildren = zip(previous, nextNodes).map { current, childNode in
       if current.canUpdate(with: childNode, images: images) {
         current.update(
           node: childNode, images: images, fontNames: fontNames,
@@ -2955,8 +2956,11 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
         onGesture: onGesture)
       child.addSubviewsFromTheTopDown()
       child.layoutContext = layoutContext
-      replaceSubview(current, with: child)
       return child
+    }
+    // Last: a text field that leaves the window ends its editing, which can update this view again.
+    for (current, child) in zip(previous, componentChildren) where current !== child {
+      replaceSubview(current, with: child)
     }
   }
 
