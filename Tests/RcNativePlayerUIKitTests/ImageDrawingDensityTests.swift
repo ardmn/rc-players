@@ -39,6 +39,19 @@
       #expect(differences == [])
     }
 
+    @Test func aPictureLessThanHalfAPixelOnGoesBack() throws {
+      let x = CGFloat(Float(10.5).nextDown)
+      let page = try ImageViewPage(
+        .init(
+          box: CGRect(x: x, y: 5, width: 60, height: 40), bitmap: .landscape, scale: .fillBounds))
+
+      let drawing = try PlacementWindow.showing(page.view) {
+        try DensityDrawing(of: page.view, density: 1)
+      }
+
+      #expect(drawing.pixels.paintedBounds(pixelsPerPoint: 1)?.minX == 10)
+    }
+
     /// Half a pixel wide, it has the same paint wherever between two pixels it stands.
     @Test func aLineKeepsItsThicknessInABoxOfAnyWidth() throws {
       for width in 98...101 {

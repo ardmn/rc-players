@@ -70,13 +70,16 @@
       if hasPixels || isUnzoomedLayer, Self.isLevel(alongX), Self.isLevel(alongY), !pixels.isEmpty {
         // Quartz takes longer for a picture that ends between two pixels.
         if hasPixels, across != down, place.width >= 1 / across, place.height >= 1 / down {
-          // `place` counts in the pixels along x: its rows can end anywhere.
-          let whole = Self.nearestPixels(to: context.convertToDeviceSpace(picture))
+          // `place` counts in the pixels along x: only its rows can end anywhere.
+          var whole = Self.nearestPixels(to: context.convertToDeviceSpace(picture))
+          let columns = (place.width * across).rounded()
+          let isTurnedAside = abs(alongX.height) > abs(alongX.width)
+          if isTurnedAside { whole.size.height = columns } else { whole.size.width = columns }
           picture = context.convertToUserSpace(whole)
         } else {
           let corner = context.convertToDeviceSpace(room.origin)
           let start = context.convertToUserSpace(
-            CGPoint(x: Self.nearestPixel(to: corner.x), y: Self.nearestPixel(to: corner.y)))
+            CGPoint(x: corner.x.rounded(), y: corner.y.rounded()))
           picture = place.offsetBy(dx: start.x, dy: start.y)
         }
         if hasPixels { cut = context.convertToUserSpace(pixels) }
@@ -221,20 +224,10 @@
     }
 
     private static func nearestPixels(to rect: CGRect) -> CGRect {
-      let (minX, minY) = (nearestPixel(to: rect.minX), nearestPixel(to: rect.minY))
+      let (minX, minY) = (rect.minX.rounded(), rect.minY.rounded())
       return CGRect(
-        x: minX, y: minY, width: nearestPixel(to: rect.maxX) - minX,
-        height: nearestPixel(to: rect.maxY) - minY)
+        x: minX, y: minY, width: rect.maxX.rounded() - minX, height: rect.maxY.rounded() - minY)
     }
-
-    /// The upper one of two that are equally near, also for an edge whose last digits are lost in a
-    /// conversion: else both edges of a line of one pixel can fall on the same pixel.
-    private static func nearestPixel(to edge: CGFloat) -> CGFloat {
-      (edge + lostDigits + 0.5).rounded(.down)
-    }
-
-    /// Far more than a conversion loses, and far less than can be seen.
-    private static let lostDigits: CGFloat = 1e-6
 
     private static func length(_ line: CGSize) -> CGFloat { hypot(line.width, line.height) }
 

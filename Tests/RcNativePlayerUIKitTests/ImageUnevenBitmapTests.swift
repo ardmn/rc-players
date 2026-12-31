@@ -23,9 +23,20 @@
       try Self.check(scene, in: bitmap)
     }
 
-    /// A full turn of its page is a last digit away from none.
-    @Test(arguments: [160, 200, 161], [CGFloat(0), 360, -360])
-    func aLineOfOnePixelStaysOnePixelWhereverItStands(pixelsWide: Int, degrees: CGFloat) throws {
+    /// A page that is turned or moved by less than can be seen: an edge at half a pixel falls to one
+    /// side of it or the other.
+    struct Nudge {
+      var degrees: CGFloat = 0
+      var origin: CGFloat = 0
+
+      static let all = [
+        Nudge(), Nudge(degrees: 360), Nudge(degrees: -360), Nudge(origin: 0.0000008),
+        Nudge(origin: -0.0000008),
+      ]
+    }
+
+    @Test(arguments: [160, 200, 161], Nudge.all)
+    func aLineOfOnePixelStaysOnePixelWhereverItStands(pixelsWide: Int, nudge: Nudge) throws {
       let side: CGFloat = 160
       let across = CGFloat(pixelsWide) / side
       let line = BitmapSize(width: 1, height: 80)
@@ -38,7 +49,8 @@
         let root = NSView(frame: CGRect(x: 0, y: 0, width: side, height: side))
         page.view.frame = root.frame
         root.addSubview(page.view)
-        page.view.frameCenterRotation = degrees
+        page.view.frameCenterRotation = nudge.degrees
+        root.setBoundsOrigin(CGPoint(x: nudge.origin, y: 0))
         let drawing = try PlacementWindow.showing(root) {
           try DensityDrawing(of: root, pixelsWide: pixelsWide, pixelsHigh: Int(side))
         }
@@ -49,6 +61,26 @@
         #expect(painted.width == 1, "\(box)")
         #expect(abs(painted.minX - exact.minX) <= Self.halfAPixel, "\(box)")
       }
+    }
+
+    /// A quarter turn puts the columns of the picture on the rows of the bitmap.
+    @Test(arguments: [CGFloat(90), -90, 180])
+    func aLineOfOnePixelStaysOnePixelWhereItIsTurned(degrees: CGFloat) throws {
+      let page = try ImageViewPage(
+        .init(
+          box: CGRect(x: 42, y: 5, width: 67, height: 96.25),
+          bitmap: BitmapSize(width: 1, height: 80), scale: .fit))
+      let root = NSView(frame: CGRect(x: 0, y: 0, width: 160, height: 160))
+      page.view.frame = root.frame
+      root.addSubview(page.view)
+      page.view.frameCenterRotation = degrees
+
+      let drawing = try PlacementWindow.showing(root) {
+        try DensityDrawing(of: root, pixelsWide: 200, pixelsHigh: 160)
+      }
+
+      let painted = try #require(drawing.pixels.paintedBounds(pixelsPerPoint: 1))
+      #expect(min(painted.width, painted.height) == 1)
     }
 
     /// Up to the 42 points where a full turn lost the line.
