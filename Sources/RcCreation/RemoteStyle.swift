@@ -146,7 +146,7 @@ private final class StyledButtonLabel: RemoteView, RemotePrimitive, RemoteConten
 private struct StyledControl {
   enum Style { case builtIn, setAround }
 
-  let view: AnyRemoteView
+  let view: any RemoteView
   /// Whether `view` is the label of a plain button.
   let isPlainButton: Bool
   let drawnBy: Style
@@ -166,7 +166,7 @@ extension RemoteWriter {
     if control.isPlainButton {
       try writePlainButton(control.view)
     } else {
-      try write(control.view.view)
+      try write(control.view)
     }
   }
 
@@ -181,14 +181,13 @@ extension RemoteWriter {
     // A row spaces a plain button by the views of its label.
     let plainLabel =
       isPlainStyle ? (configuration as? RemoteButtonStyleConfiguration)?.label : nil
-    let view: AnyRemoteView =
+    let view: any RemoteView =
       if let plainLabel {
-        plainLabel
+        plainLabel.view
       } else if let style {
-        AnyRemoteView(
-          try style.body(withStyleInLabel(configuration, ObjectIdentifier(style)), self))
+        try style.body(withStyleInLabel(configuration, ObjectIdentifier(style)), self)
       } else {
-        AnyRemoteView(try installedBody(of: Configuration.builtInStyle, for: configuration))
+        try installedBody(of: Configuration.builtInStyle, for: configuration)
       }
     // A plain button's label is no style's body: the styles around are the label's own too.
     guard let style, plainLabel == nil else {

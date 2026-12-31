@@ -770,7 +770,7 @@ package final class RemoteWriter {
 
   /// Writes a plain button's `label`. In an automatic row the button has the edges of an `HStack`
   /// around its label, as in SwiftUI, although no component is written for it.
-  func writePlainButton(_ label: AnyRemoteView) throws(RemoteEncodingError) {
+  func writePlainButton(_ label: any RemoteView) throws(RemoteEncodingError) {
     guard let stack = parents.indices.last, parents[stack].isInAutomaticRow else {
       return try write(label)
     }
