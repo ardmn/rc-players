@@ -61,7 +61,7 @@ Rendered by the CMP player from [`renders/swift-creation/apple/`](../../renders/
   button itself:
   - `RemoteButton`, `RemoteButtonRole` and `RemoteControlSize`;
   - the `RemoteButtonStyle` protocol;
-  - `.buttonStyle(_:)`, `.disabled(_:)` and `.controlSize(_:)`, which are environment values.
+  - `.disabled(_:)` and `.controlSize(_:)`, which are environment values, and `.buttonStyle(_:)`.
 
   `RcCreationAppleUI` adds `.borderless`, `.bordered` and `.borderedProminent`. They read the
   theme, the tint and the control size, so `.buttonStyle(.bordered)` on a section styles every

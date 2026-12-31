@@ -53,6 +53,8 @@ public protocol RemoteStyleConfiguration: Sendable {
 ///   }
 /// }
 /// ```
+///
+/// A button is disabled around it, not in its style: `disabled()` on this view leaves it enabled.
 public struct RemoteStyledView<Configuration: RemoteStyleConfiguration>: RemoteView,
   RemotePrimitive
 {
