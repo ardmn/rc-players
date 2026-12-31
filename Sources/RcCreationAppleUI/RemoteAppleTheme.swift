@@ -91,9 +91,23 @@ public struct RemoteAppleTheme: Sendable {
 }
 
 private final class NearestAppleTheme: NearestTheme {
-  let theme: RemoteAppleTheme
+  static let iOS18 = NearestAppleTheme(.iOS18)
+
+  /// Changed only by the one who made the object, before the environment holds it.
+  nonisolated(unsafe) fileprivate(set) var theme: RemoteAppleTheme
 
   init(_ theme: RemoteAppleTheme) { self.theme = theme }
+
+  /// The theme of iOS 18 on the base values of a theme that is not Apple's.
+  convenience init(onBaseOf other: any NearestTheme) {
+    var theme = RemoteAppleTheme.iOS18
+    theme.base = other.base
+    self.init(theme)
+  }
+
+  /// Not inlined, or every change of a theme reserves room for two more.
+  @inline(never)
+  func copy() -> NearestAppleTheme { NearestAppleTheme(theme) }
 
   var base: RemoteBaseTheme { theme.base }
   var label: RemoteColor { theme.base.label }
@@ -110,19 +124,22 @@ extension RemoteEnvironmentValues {
   /// The theme the Apple controls in this view draw with. Its `base` is the environment's
   /// `baseTheme`, whichever of the two set it last.
   public var appleTheme: RemoteAppleTheme {
-    // Lent, not copied.
-    _read {
-      if let nearest = nearestTheme as? NearestAppleTheme {
-        yield nearest.theme
-      } else if nearestTheme == nil {
-        yield RemoteAppleTheme.iOS18
-      } else {
-        var theme = RemoteAppleTheme.iOS18
-        theme.base = baseTheme
-        yield theme
-      }
-    }
+    // Lent by its owner: a theme made here would take memory at each reading.
+    _read { yield nearestAppleTheme.theme }
     set { nearestTheme = NearestAppleTheme(newValue) }
+    _modify {
+      let changed = nearestAppleTheme.copy()
+      defer { nearestTheme = changed }
+      yield &changed.theme
+    }
+  }
+
+  /// Not inlined, or every reader of the theme reserves room for one made here.
+  private var nearestAppleTheme: NearestAppleTheme {
+    @inline(never) get {
+      guard let nearestTheme else { return .iOS18 }
+      return nearestTheme as? NearestAppleTheme ?? NearestAppleTheme(onBaseOf: nearestTheme)
+    }
   }
 }
 
