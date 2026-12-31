@@ -12,6 +12,8 @@
   @MainActor @Suite(.serialized, RemovesWrapperPlayers()) struct NativeAppKitInsetClipPlayTests {
     /// The block malloc hands out for a component view; past it every component costs the next.
     private static let componentViewBlock = 2048
+    /// What a snapshot of one component took before it held an inset clip.
+    private static let snapshotBytes = 944
     private static let inset: Float = 8
     private static let clipRadius: Float = 12
     private static let contentSize = CGSize(width: 40, height: 24)
@@ -26,6 +28,10 @@
       let size = class_getInstanceSize(type(of: component))
 
       #expect(size <= Self.componentViewBlock, "\(size) bytes")
+    }
+
+    @Test func aSnapshotOfAComponentTakesNoMoreMemoryForItsInsetClip() {
+      #expect(MemoryLayout<NativeSwiftNodeSnapshot>.stride <= Self.snapshotBytes)
     }
 
     /// AndroidX reads the padding again before it paints (`ComponentModifiers.java:642-645`).
