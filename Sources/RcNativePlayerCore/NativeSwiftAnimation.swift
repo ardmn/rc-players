@@ -278,6 +278,31 @@ final class NativeSwiftFloatAnimationRuntime {
     springBoundaryMode = .none
   }
 
+  /// All that a frame changes.
+  struct Motion {
+    fileprivate let initialValue, targetValue, lastTarget, lastChange: Float
+    fileprivate let springTarget, springPosition, springVelocity: Double
+    fileprivate let springLastTime: Float
+    fileprivate let springHasMoved: Bool
+  }
+
+  var motion: Motion {
+    get {
+      Motion(
+        initialValue: initialValue, targetValue: targetValue, lastTarget: lastTarget,
+        lastChange: lastChange, springTarget: springTarget, springPosition: springPosition,
+        springVelocity: springVelocity, springLastTime: springLastTime,
+        springHasMoved: springHasMoved)
+    }
+    set {
+      (initialValue, targetValue) = (newValue.initialValue, newValue.targetValue)
+      (lastTarget, lastChange) = (newValue.lastTarget, newValue.lastChange)
+      (springTarget, springPosition) = (newValue.springTarget, newValue.springPosition)
+      (springVelocity, springLastTime) = (newValue.springVelocity, newValue.springLastTime)
+      springHasMoved = newValue.springHasMoved
+    }
+  }
+
   private init(copying other: NativeSwiftFloatAnimationRuntime) {
     duration = other.duration
     curve = other.curve
