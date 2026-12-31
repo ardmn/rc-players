@@ -145,6 +145,7 @@
       arguments: [
         (CGPoint(x: 60.5, y: 90), 60),
         (CGPoint(x: 10 - (CGFloat(Float(0.001)) * 60 + CGFloat(Float(0.44))), y: 70), 70),
+        (CGPoint(x: 0.5 - 1e-9, y: 75), 75),
       ] as [(CGPoint, CGFloat)], [CGFloat(0), 360, -360, CGFloat(Float(360).nextDown)])
     func picturesThatShareAnEdgeLeaveNoGap(
       places: (start: CGPoint, nextTop: CGFloat), degrees: CGFloat
