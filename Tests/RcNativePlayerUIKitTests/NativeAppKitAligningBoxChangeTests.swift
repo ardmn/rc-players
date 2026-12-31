@@ -86,7 +86,10 @@
     /// The child takes half of the player's width (`CompositionalMeasurePolicy.java:803-810`)
     /// and the box stays 100 wide, so its child is at (100 - 60) / 2, then (100 - 90) / 2.
     @Test func aChildMeasuredForANewWidthMovesInABoxThatKeepsItsSize() throws {
-      let (leastSide, mostSide, childHeight): (Float, Float, Float) = (100, 1000, 20)
+      let leastSide: Float = 100
+      /// More than the wider player, so that the box's constraint is the player's width.
+      let mostSide: Float = 1000
+      let childHeight: Float = 20
       let half: Float = 0.5
       let child = WrapperItem.node(
         .box, componentID: Scene.child,

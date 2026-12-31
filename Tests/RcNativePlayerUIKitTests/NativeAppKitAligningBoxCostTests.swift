@@ -9,11 +9,11 @@
   /// The least CPU time of this thread in which the decoder reads `document`.
   private func decodingNanoseconds(_ document: WrapperDocument) throws -> UInt64 {
     let runs = 5
-    let data = document.wireData
+    let wireBytes = document.wireData
     var times: [UInt64] = []
     for _ in 0..<runs {
       let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
-      let decoded = try NativeSwiftDocumentDecoder.decode(data)
+      let decoded = try NativeSwiftDocumentDecoder.decode(wireBytes)
       times.append(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start)
       withExtendedLifetime(decoded) {}
     }
@@ -126,8 +126,10 @@
 
     /// Boxes that may go without a view beside each other, inside `depth` bare wrappers.
     private func wrappedBoxes(depth: Int) -> WrapperDocument {
-      let (count, firstBoxID) = (4000, 1000)
-      let boxes = (0..<count).map { Scene.aligning(firstBoxID + $0, .center, [], []) }
+      // Enough for the climbs to show, within the decoder's 20,000 components.
+      let boxCount = 4000
+      let firstBoxID = 1000
+      let boxes = (0..<boxCount).map { Scene.aligning(firstBoxID + $0, .center, [], []) }
       return WrapperDocument(
         items: [Scene.inContainer(.row, [], [WrapperScene.nested(depth: depth, boxes)])])
     }

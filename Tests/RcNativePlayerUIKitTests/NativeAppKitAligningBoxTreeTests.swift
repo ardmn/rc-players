@@ -13,10 +13,8 @@
       try WrapperReplay(document, timeSeconds: 0).components
     }
 
-    /// What the document reads of the child, before and after its box moves right by 10:
-    /// `POS_X` and `POS_Y` are the place in the box's content, `POS_ROOT_X` and `POS_ROOT_Y` add
-    /// the place and padding of each component above (`Component.java:452-470`,
-    /// `LayoutComponent.java:700-707`).
+    /// What the document reads of the child: its place in its parent's content, and for the root's
+    /// each place and padding above too (`Component.java:452-470`, `LayoutComponent.java:700-707`).
     struct PublishedPlace: CustomTestStringConvertible {
       let type: Int
       let before: Double
@@ -36,7 +34,9 @@
     func aChildOfABoxThatMovesPublishesItsPlace(
       place: PublishedPlace, measureVersion: Int
     ) throws {
-      let (movedWidth, above): (Float, Float) = (50, 10)
+      // 10 more than the width it starts with.
+      let movedWidth: Float = 50
+      let above: Float = 10
       let spacer = WrapperItem.node(
         .box, componentID: Scene.sibling, [.size(width: 1, height: above)])
       let beside = WrapperItem.node(
