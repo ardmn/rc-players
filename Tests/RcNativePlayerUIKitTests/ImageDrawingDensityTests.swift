@@ -39,6 +39,22 @@
       #expect(differences == [])
     }
 
+    /// Half a pixel wide, it has the same paint wherever between two pixels it stands.
+    @Test func aLineKeepsItsThicknessInABoxOfAnyWidth() throws {
+      for width in 98...101 {
+        let line = Scene(
+          BitmapSize(width: 1, height: 80), .none, in: ContentSize(width: width, height: 100))
+        let page = try ImageViewPage(line.content)
+        let area = try PlacementWindow.showing(page.view) {
+          try DensityDrawing(of: page.view, density: 0.5).paintedArea()
+        }
+
+        let halfAPixelTimesFortyRows: CGFloat = 20
+        let lastDigitsOfTheAlpha: CGFloat = 0.5
+        #expect(abs(area - halfAPixelTimesFortyRows) < lastDigitsOfTheAlpha, "box \(width) wide")
+      }
+    }
+
     @Test(arguments: Scene.ofThinAndSmallPictures + Scene.ofCutPictures)
     func aWindowOfOneAndAHalfPixelsAPointShowsThePictureInItsPlace(scene: Scene) throws {
       let density: CGFloat = 1.5

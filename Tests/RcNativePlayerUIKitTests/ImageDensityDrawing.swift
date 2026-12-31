@@ -79,17 +79,6 @@
       self.bitmap = bitmap
     }
 
-    /// The pixels that an edge of the picture crosses.
-    func partlyPaintedPixelCount() -> Int {
-      (0..<bitmap.pixelsHigh).reduce(0) { count, y in
-        count
-          + (0..<bitmap.pixelsWide).count { x in
-            let alpha = bitmap.colorAt(x: x, y: y)?.alphaComponent ?? 0
-            return alpha > 0 && alpha < 1
-          }
-      }
-    }
-
     /// In pixels, each counted by its alpha.
     func paintedArea() -> CGFloat {
       (0..<bitmap.pixelsHigh).reduce(0) { area, y in

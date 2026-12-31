@@ -73,10 +73,14 @@
         if hasPixels { cut = context.convertToUserSpace(pixels) }
       }
       var picture = place.offsetBy(dx: start.x, dy: start.y)
-      if hasPixels, Self.isLevel(alongX), Self.isLevel(alongY) {
-        // `place` counts in the pixels along x; a bitmap can have another number of them along y.
-        let whole = Self.nearestPixels(to: context.convertToDeviceSpace(picture))
-        if !whole.isEmpty { picture = context.convertToUserSpace(whole) }
+      if hasPixels, Self.length(alongX) != Self.length(alongY), Self.isLevel(alongX),
+        Self.isLevel(alongY)
+      {
+        // `place` counts in the pixels along x, and this bitmap has another number of them along y.
+        let exact = context.convertToDeviceSpace(place.offsetBy(dx: room.minX, dy: room.minY))
+        if min(exact.width, exact.height) >= 1 {
+          picture = context.convertToUserSpace(Self.nearestPixels(to: exact))
+        }
       }
       if !cut.contains(picture) { cut.clip() }
       // Quartz draws a bitmap with its first row at the largest y.

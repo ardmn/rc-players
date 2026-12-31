@@ -5,9 +5,9 @@
 
   /// A picture in a bitmap that has other numbers of pixels a point along its two sides.
   @MainActor @Suite(.serialized) struct ImageUnevenBitmapTests {
-    /// ImageScaling.java:134-232 puts a picture in whole pixels, so none of them is painted in part.
+    /// ImageScaling.java:134-232 puts a picture in whole pixels. Those along x are the player's.
     @Test(arguments: Bitmap.all)
-    func everyEdgeOfAPictureEndsBetweenTwoPixels(bitmap: Bitmap) throws {
+    func aPictureFillsTheNearestWholePixels(bitmap: Bitmap) throws {
       for scene in Self.scenes {
         let page = try ImageViewPage(scene)
 
@@ -17,8 +17,11 @@
         }
 
         let row = Comment("\(scene.bitmap) \(scene.scale) in \(scene.box)")
-        #expect(drawing.paintedArea() > 0, row)
-        #expect(drawing.partlyPaintedPixelCount() == 0, row)
+        let expected = bitmap.place(of: scene)
+        #expect(
+          drawing.pixels.paintedBounds(pixelsPerPoint: 1) == expected.visiblePicture, row)
+        let part = drawing.pixels.pixelsOfPart(of: expected, pixelsPerPoint: 1, tolerance: 1)
+        #expect(part.wrong == 0, row)
       }
     }
 
@@ -28,10 +31,26 @@
 
       static let all = [
         CGSize(width: 240, height: 240), CGSize(width: 240, height: 99.5),
-        CGSize(width: 200.6, height: 150.3),
+        CGSize(width: 200.6, height: 150.3), CGSize(width: 240, height: 99.9),
       ].flatMap { viewSize in
         [CGSize(width: 1, height: 1), CGSize(width: 2, height: 1), CGSize(width: 1, height: 2)]
           .map { Bitmap(viewSize: viewSize, pixelsPerPoint: $0) }
+      }
+
+      func place(of scene: ImageViewPage.Content) -> ImagePlace {
+        let across = CGFloat(Int(viewSize.width * pixelsPerPoint.width)) / viewSize.width
+        let down = CGFloat(Int(viewSize.height * pixelsPerPoint.height)) / viewSize.height
+        let place = ImagePlace(scene.bitmap, in: scene.box, scene.scale, density: across)
+        let toRows = CGAffineTransform(scaleX: 1, y: down / across)
+        return ImagePlace(
+          bitmap: place.bitmap, box: Self.wholePixels(place.box.applying(toRows)),
+          picture: Self.wholePixels(place.picture.applying(toRows)))
+      }
+
+      private static func wholePixels(_ rect: CGRect) -> CGRect {
+        let (minX, minY) = (rect.minX.rounded(), rect.minY.rounded())
+        return CGRect(
+          x: minX, y: minY, width: rect.maxX.rounded() - minX, height: rect.maxY.rounded() - minY)
       }
 
       var testDescription: String {
@@ -44,6 +63,7 @@
       [
         CGRect(x: 20, y: 20, width: 90, height: 50),
         CGRect(x: 20.5, y: 20.5, width: 64, height: 61),
+        CGRect(x: 20, y: 20.6, width: 60, height: 65),
       ].map { ImageViewPage.Content(box: $0, bitmap: .landscape, scale: scale) }
     }
   }
