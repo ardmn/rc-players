@@ -2735,7 +2735,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private var marqueeMoves = false
   private(set) var componentChildren: [NativeMacComponentView]
   /// Set for an inset clip: the view stands at the clip, and its bounds keep the box's coordinates.
-  private var clipPlace: InsetClipPlace?
+  private let clipPlace: InsetClipPlace?
   /// The scales this component lays out with, handed down the tree by the document view: document
   /// units, left to right, at the document view's `layoutDensity`.
   var layoutContext = NativeLayoutContext(honoursMeasureVersion: true) {
@@ -2800,8 +2800,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   ) {
     self.node = node
     layoutNode = NativeLayoutNode(snapshot: node)
-    layoutNode.needsChainFrames = node.insetClipPosition != nil
     clipPlace = node.insetClipPosition == nil ? nil : InsetClipPlace(box: .zero)
+    if clipPlace != nil { layoutNode.needsChainFrames = true }
     semanticNode = .reading(node)
     self.onGesture = onGesture
     self.offscreenTargets = offscreenTargets
@@ -2874,6 +2874,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       node.custom?.config == next.custom?.config,
       node.supportedGestures == next.supportedGestures,
       (semanticElement != nil) == (next.semanticDescriptor != nil),
+      (clipPlace != nil) == (next.insetClipPosition != nil),
       (canvas != nil) == !Self.canvasCommands(for: next).isEmpty,
       labels.count == Self.labelTexts(for: next).count
     else { return false }
@@ -2893,16 +2894,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   ) {
     node = next
     layoutNode = NativeLayoutNode(snapshot: next)
-    layoutNode.needsChainFrames = next.insetClipPosition != nil
-    if next.insetClipPosition == nil {
-      if let box = clipPlace?.box {
-        clipPlace = nil
-        setBoundsOrigin(.zero)
-        frame = box
-      }
-    } else if clipPlace == nil {
-      clipPlace = InsetClipPlace(box: frame)
-    }
+    if clipPlace != nil { layoutNode.needsChainFrames = true }
     // `canUpdate` lets no component gain or lose its semantics.
     if semanticNode != nil { semanticNode = .reading(next) }
     // A FitBox parent sets this again during its layout, exactly as it does on a fresh view.

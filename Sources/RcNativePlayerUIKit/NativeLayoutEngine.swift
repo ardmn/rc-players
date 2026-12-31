@@ -87,11 +87,8 @@ struct NativeLayoutNode: Equatable {
   /// reference's `mHasCanvasLayoutContent`, which makes `CanvasLayout` fill every child to its
   /// content size instead of laying them out as a `BoxLayout`.
   var hasCanvasContent: Bool = false
-  /// Whether a press handler answers on this component, so its layout keeps where each element of
-  /// its modifier chain sits (`NativeSwiftChainFrames`).
-  var hasPressRegions: Bool = false
-  /// Whether a view stands at an inset clip, which its layout finds in the same frames. Set by the
-  /// renderer that does so.
+  /// Whether its layout keeps where each element of the modifier chain sits
+  /// (`NativeSwiftChainFrames`): for a press handler's region or an inset clip.
   var needsChainFrames: Bool = false
   var flowMaximumLines: Int? = nil
   var collapsiblePriorityOrientation: Int? = nil
@@ -142,7 +139,7 @@ extension NativeLayoutNode {
     layoutComputes = snapshot.layoutComputes
     measureVersion = snapshot.measureVersion
     layoutModifiers = snapshot.layoutModifiers
-    hasPressRegions = !snapshot.pressRegions.isEmpty
+    needsChainFrames = !snapshot.pressRegions.isEmpty
     alignBy = snapshot.alignBy.map { CGFloat($0) }
     hasCanvasContent =
       snapshot.kind == .canvas
