@@ -18,6 +18,23 @@
     }
   }
 
+  /// How many times views changed their frame, a move of the origin alone included.
+  @MainActor private final class FrameChanges: NSObject {
+    private(set) var count = 0
+
+    init(of views: [NSView]) {
+      super.init()
+      // AppKit posts on the main thread, and forgets an observer that is gone.
+      for view in views {
+        NotificationCenter.default.addObserver(
+          self, selector: #selector(changed), name: NSView.frameDidChangeNotification,
+          object: view)
+      }
+    }
+
+    @objc private func changed() { count += 1 }
+  }
+
   /// A new size of the player does not place again what stands in a box that keeps its size.
   @MainActor @Suite(RemovesWrapperPlayers()) struct NativeAppKitAligningBoxCostTests {
     private static let boxCount = 10
@@ -43,6 +60,52 @@
       view.frame = NSRect(origin: .zero, size: Scene.childSize)
 
       #expect(assignments.count == 1)
+    }
+
+    @Test func aMoveIsCounted() {
+      let view = NSView(frame: NSRect(origin: .zero, size: Scene.childSize))
+      let changes = FrameChanges(of: [view])
+
+      view.setFrameOrigin(CGPoint(x: Scene.childSize.width, y: 0))
+
+      #expect(changes.count == 1)
+    }
+
+    /// The box is as tall as the player less the part above it, so a taller player only moves it.
+    private func movingBox(childCount: Int) -> WrapperDocument {
+      let above = WrapperItem.node(
+        .box, componentID: Scene.sibling, [.operation(.fillWidth), .operation(.weightHeight)])
+      let children = (0..<childCount).map { Scene.painted(Self.firstChild + $0) }
+      let column = WrapperItem.node(
+        .column, componentID: Scene.container,
+        [.operation(.fillWidth), .operation(.fillHeight)],
+        [above, Scene.aligning(around: children)])
+      return WrapperDocument(items: [column])
+    }
+
+    /// Frame changes of the box and of its children when the player gets taller.
+    private func changesOfAMove(
+      _ document: WrapperDocument, childCount: Int
+    ) throws -> Int {
+      let player = try WrapperPlayer(document)
+      let ids = [Scene.box] + (0..<childCount).map { Self.firstChild + $0 }
+      let changes = FrameChanges(of: Array(player.views(of: ids).values))
+      let taller = CGSize(width: WrapperDocument.side, height: WrapperDocument.side * 2)
+
+      player.resizeWithoutAFrame(taller)
+
+      return changes.count
+    }
+
+    @Test(arguments: [1, 3])
+    func aBoxThatOnlyMovesCostsNoMoreThanWithItsView(childCount: Int) throws {
+      let document = movingBox(childCount: childCount)
+
+      let withTheView = try changesOfAMove(document.withEveryBoxKept, childCount: childCount)
+      let changed = try changesOfAMove(document, childCount: childCount)
+
+      #expect(withTheView > 0)
+      #expect(changed <= withTheView)
     }
 
     @Test func aNewSizeOfThePlayerPlacesNoChildOfAnUnchangedBox() throws {
