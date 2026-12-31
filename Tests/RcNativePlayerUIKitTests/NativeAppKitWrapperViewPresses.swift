@@ -87,7 +87,8 @@
 
     /// Keeps the press, made at the player's size, for `tree()`.
     private func recordPress(_ kind: PressKind, at point: CGPoint) {
-      var step = WrapperReplay.pressStep(kind, at: point, seconds: TimeInterval(replaySteps.count + 1))
+      let seconds = TimeInterval(replaySteps.count + 1)
+      var step = WrapperReplay.pressStep(kind, at: point, seconds: seconds)
       step["width"] = view.bounds.width
       step["height"] = view.bounds.height
       replaySteps.append(step)
