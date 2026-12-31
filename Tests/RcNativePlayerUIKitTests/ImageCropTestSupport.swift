@@ -13,25 +13,16 @@
       override var isFlipped: Bool { true }
     }
 
-    private final class CountedImageView: NativeMacImageView {
-      private(set) var paintCount = 0
-
-      override func draw(_ dirtyRect: NSRect) {
-        paintCount += 1
-        super.draw(dirtyRect)
-      }
-    }
-
     let view: NSView = FlippedView(frame: ImagePlacementDocument.pageFrame)
-    var imageView: NativeMacImageView { countedView }
-    private let countedView: CountedImageView
+    let imageView: NativeMacImageView
     private(set) var box: CGRect
     /// How often the image view was asked to paint.
-    var paintCount: Int { countedView.paintCount }
+    var paintCount: Int { NativeMacImageView.paintCounts[ObjectIdentifier(imageView), default: 0] }
 
     init(_ image: NSImage, _ scale: ImageScale = .crop, in box: CGRect) {
       self.box = box
-      countedView = CountedImageView(image: image, draw: .command(scale), alpha: 1)
+      imageView = NativeMacImageView(image: image, draw: .command(scale), alpha: 1)
+      NativeMacImageView.startCounting(imageView)
       view.wantsLayer = true
       view.addSubview(imageView)
       imageView.place(in: box)
@@ -59,6 +50,32 @@
     private static func display(_ layer: CALayer) {
       layer.displayIfNeeded()
       layer.sublayers?.forEach(display)
+    }
+  }
+
+  /// The class is final, so its `draw` is exchanged for one that counts.
+  extension NativeMacImageView {
+    fileprivate static var paintCounts: [ObjectIdentifier: Int] = [:]
+
+    private static let drawIsCounted: Bool = {
+      guard
+        let draw = class_getInstanceMethod(NativeMacImageView.self, #selector(draw(_:))),
+        let countedDraw = class_getInstanceMethod(
+          NativeMacImageView.self, #selector(countedDraw(_:)))
+      else { return false }
+      method_exchangeImplementations(draw, countedDraw)
+      return true
+    }()
+
+    fileprivate static func startCounting(_ view: NativeMacImageView) {
+      #expect(drawIsCounted)
+      paintCounts[ObjectIdentifier(view)] = 0
+    }
+
+    @objc private dynamic func countedDraw(_ dirtyRect: NSRect) {
+      Self.paintCounts[ObjectIdentifier(self), default: 0] += 1
+      // After the exchange this is the class's own `draw`.
+      countedDraw(dirtyRect)
     }
   }
 
