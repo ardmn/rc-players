@@ -294,6 +294,7 @@ enum NativeSwiftDocumentDecoder {
     // snapshot cache. Whether it asks for frames is the host's call: only its measurement knows
     // whether the content overflows (`applyAndroidXMarquee` acquires frame demand the same way).
     var hasMarquee = false
+    var roundedClipNodes: [ParsedNode] = []
     var impulses: [ParsedImpulse] = []
     var wakeWords: [UInt32] = []
     /// An open impulse container: its setup (-1) or one of its process containers, closed when
@@ -1633,6 +1634,11 @@ enum NativeSwiftDocumentDecoder {
             NativeSwiftWireField.cornerRadius)
         }
         node.pressSteps.append(.clip(chainPosition: node.layoutModifiers.count))
+        // A clip behind a paint or a scroll cuts the whole box.
+        if node.backgroundARGB == nil, node.backgroundColorID == nil, node.scrollDirection == nil {
+          node.insetClipPosition = node.layoutModifiers.count
+          roundedClipNodes.append(node)
+        }
       case NativeSwiftWireOpcode.modifierClick:  // Click modifier encloses its action operations.
         let node = try nodeTakingOperation(stack, input: input)
         node.isClickable = true
@@ -3479,6 +3485,37 @@ enum NativeSwiftDocumentDecoder {
         pending.append(contentsOf: node.children)
       }
     }
+    // A clip is inset when it is the only one, no border needs the whole box, and a padding or a
+    // required size before it, or an offset after it, can move it off the box.
+    for node in roundedClipNodes {
+      guard let position = node.insetClipPosition else { continue }
+      let isClip = { (step: ParsedPressStep) -> Bool in
+        switch step {
+        case .clip: true
+        case .padding, .offset, .handler: false
+        }
+      }
+      let isNarrowed = node.layoutModifiers.prefix(position).contains { modifier in
+        switch modifier {
+        case .padding: true
+        case .constraint(_, let isRequired, _, _): isRequired
+        case .dimension, .scroll: false
+        }
+      }
+      let isLeftByTheContent = node.pressSteps.drop { !isClip($0) }.contains { step in
+        switch step {
+        case .offset: true
+        case .padding, .clip, .handler: false
+        }
+      }
+      let hasBoxOfItsOwn = node.kind != .root && node.kind != .content && node.kind != .canvas
+      if !hasBoxOfItsOwn || node.stateIndexID != nil || node.borderARGB != nil
+        || node.borderColorID != nil || node.pressSteps.filter(isClip).count != 1
+        || !(isNarrowed || isLeftByTheContent)
+      {
+        node.insetClipPosition = nil
+      }
+    }
     let floatExpressionsReadForward = ParsedResolutionStep.floatExpressionsReadForward(
       resolutionSteps)
     // Particle equations and impulse windows read values each frame too, though no clock scan
@@ -3882,6 +3919,8 @@ final class ParsedNode {
   fileprivate(set) var layoutComputes: [ParsedLayoutCompute] = []
   /// Paddings, offsets, clips and press handlers in wire order, for `NativeSwiftPressRegion`.
   fileprivate(set) var pressSteps: [ParsedPressStep] = []
+  /// Where in `layoutModifiers` the rounded clip stands, when it cuts inside the component's box.
+  fileprivate(set) var insetClipPosition: Int?
   /// Whether a modifier or an action was written on the component itself.
   fileprivate(set) var hasOwnOperations = false
   /// A `LayoutContent` with no operation of its own.

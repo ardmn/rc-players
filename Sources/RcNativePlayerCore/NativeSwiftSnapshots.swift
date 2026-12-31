@@ -350,6 +350,11 @@ public struct NativeSwiftNodeSnapshot: Sendable {
   /// Where each of the component's press handlers answers, in wire order. Empty for a component
   /// with none.
   public internal(set) var pressRegions: [NativeSwiftPressRegion] = []
+  /// How many `layoutModifiers` come before a rounded clip that cuts inside the layout box, under
+  /// measure version 5. Nil for a component whose clips cut the whole box.
+  public internal(set) var insetClipPosition: Int?
+  /// The sum of the offsets written before that clip, in document units.
+  public internal(set) var insetClipOffset = NativeSwiftPoint(x: 0, y: 0)
 }
 
 /// Where one press handler (a click, multi-click or touch modifier) answers, as Compose UI's

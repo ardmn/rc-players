@@ -1821,7 +1821,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
           || (view.node.presentedVisibility == NativeSwiftVisibility.invisible
             && !view.ignoresOwnVisibility))
       if named {
-        let frame = view.frame
+        let frame = view.placedFrame
         var entry: [String: Any] = [
           "id": view.node.componentID,
           "kind": kind,
@@ -2693,6 +2693,16 @@ extension NSView {
   }
 }
 
+/// The box of a component whose view stands at its inset clip.
+private final class InsetClipPlace {
+  /// The box the parent gave the component, in the parent's coordinates.
+  var box: CGRect
+
+  init(box: CGRect) {
+    self.box = box
+  }
+}
+
 /// `NativeLayoutItem` is nonisolated so the shared engine runs in tests without views. This view
 /// only hands itself to the engine from its own main-actor methods, which the `@preconcurrency`
 /// conformance checks at run time — as the UIKit renderer's component view does.
@@ -2724,6 +2734,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// Whether the marquee can sweep and its content overflows, so it moves and needs frames.
   private var marqueeMoves = false
   private(set) var componentChildren: [NativeMacComponentView]
+  /// Set for an inset clip: the view stands at the clip, and its bounds keep the box's coordinates.
+  private var clipPlace: InsetClipPlace?
   /// The scales this component lays out with, handed down the tree by the document view: document
   /// units, left to right, at the document view's `layoutDensity`.
   var layoutContext = NativeLayoutContext(honoursMeasureVersion: true) {
@@ -2788,6 +2800,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   ) {
     self.node = node
     layoutNode = NativeLayoutNode(snapshot: node)
+    layoutNode.needsChainFrames = node.insetClipPosition != nil
+    clipPlace = node.insetClipPosition == nil ? nil : InsetClipPlace(box: .zero)
     semanticNode = .reading(node)
     self.onGesture = onGesture
     self.offscreenTargets = offscreenTargets
@@ -2879,6 +2893,16 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   ) {
     node = next
     layoutNode = NativeLayoutNode(snapshot: next)
+    layoutNode.needsChainFrames = next.insetClipPosition != nil
+    if next.insetClipPosition == nil {
+      if let box = clipPlace?.box {
+        clipPlace = nil
+        setBoundsOrigin(.zero)
+        frame = box
+      }
+    } else if clipPlace == nil {
+      clipPlace = InsetClipPlace(box: frame)
+    }
     // `canUpdate` lets no component gain or lose its semantics.
     if semanticNode != nil { semanticNode = .reading(next) }
     // A FitBox parent sets this again during its layout, exactly as it does on a fresh view.
@@ -2928,10 +2952,47 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     return children
   }
 
+  /// The component's box in its own coordinates: its bounds, unless it stands at an inset clip.
+  var area: CGRect {
+    clipPlace.map { CGRect(origin: .zero, size: $0.box.size) } ?? bounds
+  }
+
+  /// The component's box in its parent, which is its frame unless it stands at an inset clip.
+  var placedFrame: CGRect {
+    get { clipPlace?.box ?? frame }
+    set {
+      guard let clipPlace else {
+        frame = newValue
+        return
+      }
+      // AppKit sees only the clip's size, which a box of another size does not change.
+      if clipPlace.box.size != newValue.size { needsLayout = true }
+      clipPlace.box = newValue
+      setFrameOrigin(CGPoint(x: newValue.minX + bounds.minX, y: newValue.minY + bounds.minY))
+    }
+  }
+
+  /// Moves the view to its inset clip, found in the box by the last layout's chain frames.
+  private func standAtClip() {
+    guard let box = clipPlace?.box else { return }
+    var clip = CGRect(origin: .zero, size: box.size)
+    if let position = node.insetClipPosition,
+      let element = layoutChainFrames?.frame(at: position)
+    {
+      let (scale, placed) = (layoutContext.layoutUnitScale, placedOffset)
+      clip = CGRect(
+        x: CGFloat(element.x) + CGFloat(node.insetClipOffset.x) * scale - placed.x,
+        y: CGFloat(element.y) + CGFloat(node.insetClipOffset.y) * scale - placed.y,
+        width: CGFloat(element.width), height: CGFloat(element.height))
+    }
+    frame = clip.offsetBy(dx: box.minX, dy: box.minY)
+    setBoundsOrigin(clip.origin)
+  }
+
   /// Whether a press at `local` can reach the children: a dropped wrapper stops a press outside
   /// this view's bounds, as its own view would.
   private func childrenArePressed(at local: CGPoint) -> Bool {
-    bounds.contains(local) || !Self.dropsWrapper(of: node, laidOutAs: layoutNode)
+    area.contains(local) || !Self.dropsWrapper(of: node, laidOutAs: layoutNode)
   }
 
   /// Updates each child in its place: a session keeps the components of its document and their
@@ -3131,7 +3192,9 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
 
   private func applyCornerRadius() {
     guard let layer else { return }
-    let requested = CGFloat(node.cornerRadius)
+    // An inset clip's radius is in document units, as its place is.
+    let requested =
+      CGFloat(node.cornerRadius) * (clipPlace == nil ? 1 : layoutContext.layoutUnitScale)
     // Match the UIKit clip. The bounds can change independently of the document snapshot.
     let radius =
       requested > 0 ? min(requested, max(min(bounds.width, bounds.height) / 2, 0)) : requested
@@ -3214,15 +3277,15 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     parentShift: CGFloat = 0
   ) {
     let root = root ?? self
-    let measurable = bounds.size == .zero ? inherited : bounds.size
+    let measurable = area.size == .zero ? inherited : area.size
     if wanted.contains(node.componentID), let measurable {
       let rootOrigin = convert(CGPoint.zero, to: root)
       result[node.componentID] = NativeSwiftMeasuredSize(
         width: Float(measurable.width), height: Float(measurable.height),
         scroll: scrollMeasurement,
         position: NativeSwiftPoint(
-          x: Float(frame.origin.x - parentPadding.left - placedOffset.x - parentShift),
-          y: Float(frame.origin.y - parentPadding.top - placedOffset.y)),
+          x: Float(placedFrame.origin.x - parentPadding.left - placedOffset.x - parentShift),
+          y: Float(placedFrame.origin.y - parentPadding.top - placedOffset.y)),
         rootPosition: NativeSwiftPoint(x: Float(rootOrigin.x), y: Float(rootOrigin.y)))
     }
     // A structural wrapper carries no padding of its own; its children sit against the nearest
@@ -3262,7 +3325,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// Resolved on every read so a scrolled ancestor or a moved window is always current.
   var semanticScreenFrame: NSRect {
     guard let window else { return .zero }
-    let local = isStructural ? structuralSemanticBounds : bounds
+    let local = isStructural ? structuralSemanticBounds : area
     guard !local.isEmpty else { return .zero }
     return window.convertToScreen(convert(local, to: nil))
   }
@@ -3271,10 +3334,10 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     let rendered =
       flattenedLayoutItems
       .filter { !$0.isHidden && $0.alphaValue > 0.01 }
-      .map { convert($0.bounds, from: $0) }
+      .map { convert($0.area, from: $0) }
       .filter { !$0.isEmpty && !$0.isNull }
       .reduce(NSRect.null) { $0.union($1) }
-    let clipped = rendered.intersection(bounds)
+    let clipped = rendered.intersection(area)
     return clipped.isNull ? .zero : clipped
   }
 
@@ -3429,7 +3492,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     // offset. Convert once, here, and hand the children a point in *this* view's coordinates, which
     // is what their own hit test expects.
     let local = superview.map { convert(point, from: $0) } ?? point
-    guard !isHidden, alphaValue > 0.01, bounds.contains(local) || answersPress(nil, at: local)
+    guard !isHidden, alphaValue > 0.01, area.contains(local) || answersPress(nil, at: local)
     else { return nil }
     if childrenArePressed(at: local) {
       for child in childrenInPressOrder(by: { $0.node.zIndex }).reversed() {
@@ -3445,7 +3508,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// handlers' regions is, since an offset before a handler can carry it outside the box.
   func pressTarget(at point: CGPoint, for kind: NativeSwiftGestureKind) -> Int? {
     let local = superview.map { convert(point, from: $0) } ?? point
-    guard !isHidden, alphaValue > 0.01, bounds.contains(local) || answersPress(nil, at: local)
+    guard !isHidden, alphaValue > 0.01, area.contains(local) || answersPress(nil, at: local)
     else { return nil }
     if childrenArePressed(at: local) {
       for child in childrenInPressOrder(by: { $0.node.zIndex }).reversed() {
@@ -3470,7 +3533,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     return node.pressRegions.contains { region in
       (kind.map { region.gesture == $0 } ?? true) && supported.contains(region.gesture)
         && region.contains(
-          x: x, y: y, width: Float(bounds.width), height: Float(bounds.height),
+          x: x, y: y, width: Float(area.width), height: Float(area.height),
           scale: Float(scale), chain: layoutChainFrames)
     }
   }
@@ -3501,7 +3564,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// their superview.
   func scrollTarget(at point: CGPoint) -> NativeMacScrollTarget? {
     let local = superview.map { convert(point, from: $0) } ?? point
-    guard !isHidden, alphaValue > 0.01, bounds.contains(local) else { return nil }
+    guard !isHidden, alphaValue > 0.01, area.contains(local) else { return nil }
     for child in componentChildren.reversed() {
       if let target = child.scrollTarget(at: local) { return target }
     }
@@ -3518,19 +3581,21 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
 
   override func layout() {
     super.layout()
-    if node.cornerRadius > 0 { applyCornerRadius() }
     // Rows, columns, flows, boxes, FitBoxes and the root: the shared engine decides, in document
     // units and left to right, and this view only writes the result onto its children. Arranged
     // first, because under measure version 5 it also says where this component's content box is.
     let arrangement =
       isStructural
       ? nil
-      : NativeLayoutEngine(context: layoutContext).arrange(self, in: bounds)
+      : NativeLayoutEngine(context: layoutContext).arrange(self, in: area)
     layoutContentFrame = arrangement?.contentFrame
     layoutChainFrames = arrangement?.chainFrames
+    standAtClip()
+    // After the view stands at its clip, whose sides bound the radius.
+    if node.cornerRadius > 0 { applyCornerRadius() }
     inputView?.frame = contentRect
     inputView?.refresh()
-    canvas?.frame = bounds
+    canvas?.frame = area
     if !imageViews.isEmpty {
       let box = contentRect
       imageViews.forEach { $0.place(in: box) }
@@ -3620,7 +3685,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     // their frames already reach as far as the content does; this is how far that, plus the
     // spacing, runs past the box.
     let content = contentRect
-    let reach = componentChildren.filter { !$0.isHidden }.map(\.frame.maxX).max() ?? content.minX
+    let shown = componentChildren.filter { !$0.isHidden }
+    let reach = shown.map(\.placedFrame.maxX).max() ?? content.minX
     let natural = reach - content.minX
     let overflow = Float(natural + CGFloat(marquee.spacing) - content.width)
     let offset = CGFloat(
@@ -3629,7 +3695,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
         elapsedSeconds: documentView?.marqueeElapsedSeconds ?? 0))
     setMarquee(offset: offset, moves: marquee.moves(overflowDistance: overflow, density: 1))
     guard offset != 0 else { return }
-    for child in componentChildren { child.frame.origin.x += offset }
+    for child in componentChildren { child.placedFrame.origin.x += offset }
   }
 
   /// Records where the marquee is and whether it can move, telling the document view when the
@@ -3696,7 +3762,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       if change.isFitBoxAlternative { change.item.ignoresOwnVisibility = true }
     }
     if let containerIsHidden = arrangement.containerIsHidden { isHidden = containerIsHidden }
-    for placement in arrangement.placements { placement.item.frame = placement.frame }
+    for placement in arrangement.placements { placement.item.placedFrame = placement.frame }
   }
 
   private var isStructural: Bool {
@@ -3710,7 +3776,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private func prepareStructuralChildren() {
     componentChildren.forEach { child in
       if child.isStructural {
-        child.frame = bounds
+        child.placedFrame = area
         child.prepareStructuralChildren()
       }
     }
@@ -3720,8 +3786,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   var insets: MacInsets {
     if let content = layoutContentFrame {
       return MacInsets(
-        top: content.minY, left: content.minX, bottom: bounds.height - content.maxY,
-        right: bounds.width - content.maxX)
+        top: content.minY, left: content.minX, bottom: area.height - content.maxY,
+        right: area.width - content.maxX)
     }
     return MacInsets(
       top: CGFloat(node.paddingTop), left: CGFloat(node.paddingLeft),
@@ -3735,8 +3801,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private var layoutChainFrames: NativeSwiftChainFrames?
   private var contentRect: CGRect {
     CGRect(
-      x: insets.left, y: insets.top, width: max(bounds.width - insets.left - insets.right, 0),
-      height: max(bounds.height - insets.top - insets.bottom, 0))
+      x: insets.left, y: insets.top, width: max(area.width - insets.left - insets.right, 0),
+      height: max(area.height - insets.top - insets.bottom, 0))
   }
 
   private static func makeLabel(

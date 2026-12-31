@@ -393,6 +393,22 @@ extension NativeSwiftDocumentSession {
     }.map { resolvedLayoutModifier($0, values: values) }
     snapshot.pressRegions = resolvedPressRegions(
       node.pressSteps, values: values, chainIsAsWritten: node.stateIndexID == nil)
+    if let position = node.insetClipPosition,
+      measureVersion >= NativeSwiftMeasureVersion.compositional
+    {
+      var x: Float = 0
+      var y: Float = 0
+      for step in node.pressSteps {
+        if case .clip = step { break }
+        guard case .offset(let xWord, let yWord) = step else { continue }
+        let movedX = NativeSwiftFloatExpression.resolve(xWord, values: values)
+        let movedY = NativeSwiftFloatExpression.resolve(yWord, values: values)
+        x += movedX.isFinite ? movedX : 0
+        y += movedY.isFinite ? movedY : 0
+      }
+      snapshot.insetClipPosition = position
+      snapshot.insetClipOffset = NativeSwiftPoint(x: x, y: y)
+    }
     return snapshot
   }
 

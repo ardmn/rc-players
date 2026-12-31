@@ -70,7 +70,7 @@
 
     /// The clip fills its parent, so another window gives it another size and another radius.
     @Test func aClipFollowsTheSizeOfTheWindow() throws {
-      let (inset, writtenRadius) = (Float(8), Float(100))
+      let (inset, writtenRadius) = (Float(8), Float(100))  // lint-ok: R13 over half the height
       let player = try WrapperPlayer(
         WrapperDocument(items: [
           .node(
@@ -83,6 +83,32 @@
       player.view.frame = window
       player.layout()
       let misplaced = try player.pixelsThatDiffer(from: RoundedShape(content, radius: 12))
+
+      #expect(misplaced.isEmpty, "\(misplaced.count) px, first \(misplaced.first.debugDescription)")
+    }
+  }
+
+  extension NativeAppKitInsetClipTests {
+    /// AndroidX multiplies an offset and a radius by the density
+    /// (`OffsetModifierOperation.java:109-123`, `RoundedClipRectModifierOperation.java:106-119`).
+    @Test func aClipInADocumentInDpScalesItsPlaceAndRadius() throws {
+      let density: Float = 2
+      var document = WrapperDocument(items: [
+        .node(
+          .box, componentID: InsetClipContent.componentID,
+          [
+            .padding(8), .offset(x: 5, y: 7), .roundedClip(radius: 6),
+            .size(width: 40, height: 24), .background(.red),
+          ])
+      ])
+      document.dpDensity = density
+      let scaledClip = RoundedShape(CGRect(x: 26, y: 30, width: 80, height: 48), radius: 12)
+
+      let frame = try NativeAppKitWindowController.renderFrame(
+        data: document.wireData, executionLimits: .init(), density: CGFloat(density))
+      let pixels = try DrawnPixels(png: frame.png)
+      let misplaced = pixels.pointsThatDiffer(
+        from: scaledClip.scaled(by: CGFloat(pixels.width) / CGFloat(WrapperDocument.side)))
 
       #expect(misplaced.isEmpty, "\(misplaced.count) px, first \(misplaced.first.debugDescription)")
     }
@@ -121,10 +147,17 @@
     /// The pixels painted outside `shape`, given in points, or blank inside it when it `isSolid`.
     func pixelsThatDiffer(from shape: RoundedShape, isSolid: Bool = true) throws -> [CGPoint] {
       let pixels = try DrawnPixels(#require(try bitmap().cgImage))
-      let onPixels = shape.scaled(by: CGFloat(pixels.width) / view.bounds.width)
-      let page = CGRect(x: 0, y: 0, width: pixels.width, height: pixels.height)
-      return pixels.points(in: page) { pixel, centre in
-        let distance = onPixels.distance(to: centre)
+      return pixels.pointsThatDiffer(
+        from: shape.scaled(by: CGFloat(pixels.width) / view.bounds.width), isSolid: isSolid)
+    }
+  }
+
+  extension DrawnPixels {
+    /// The pixels painted outside `shape`, given in pixels, or blank inside it when it `isSolid`.
+    func pointsThatDiffer(from shape: RoundedShape, isSolid: Bool = true) -> [CGPoint] {
+      let page = CGRect(x: 0, y: 0, width: width, height: height)
+      return points(in: page) { pixel, centre in
+        let distance = shape.distance(to: centre)
         return pixel.isPainted
           ? distance > DrawnPixels.smoothedWidth
           : isSolid && distance < -DrawnPixels.smoothedWidth

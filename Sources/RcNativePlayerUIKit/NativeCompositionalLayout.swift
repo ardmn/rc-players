@@ -358,7 +358,7 @@ extension NativeLayoutEngine {
     return NativeCompositionalMeasurement(
       size: size, contentFrame: content, isSelfHidden: inner.isSelfHidden, children: children,
       scroll: scroll,
-      chainFrames: node.hasPressRegions
+      chainFrames: node.hasPressRegions || node.needsChainFrames
         ? Self.chainFrames(kinds, received, contentW: contentW, contentH: contentH) : nil)
   }
 

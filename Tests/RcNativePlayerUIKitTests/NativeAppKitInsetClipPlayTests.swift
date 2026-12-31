@@ -114,6 +114,27 @@
       }
     }
 
+    /// A clip cuts no press (`Component.java:1610-1669`).
+    @Test func aChildMovedIntoThePaddingIsPressedThere() throws {
+      let outOfTheClip = -Self.inset
+      let child = WrapperItem.node(
+        .box, componentID: WrapperScene.second,
+        [
+          .offset(x: outOfTheClip, y: outOfTheClip), Self.sized,
+          .click(action: WrapperScene.second),
+        ])
+      let parent = WrapperItem.node(
+        .box, componentID: WrapperScene.first,
+        [.padding(Self.inset), .roundedClip(radius: Self.clipRadius), Self.sized],
+        [WrapperScene.wrapped([child])])
+      let player = try WrapperPlayer(WrapperDocument(items: [parent]))
+      let insideThePadding = CGPoint(x: Int(Self.inset) / 2, y: Int(Self.inset) / 2)
+
+      let events = try player.press(at: insideThePadding)
+
+      #expect(events == [action(WrapperScene.second)])
+    }
+
     /// AndroidX paints children by `zIndex` (`LayoutComponent.java:845-862`).
     @Test func aChildWithNegativeZIsDrawnBehindItsSiblingInTheClip() throws {
       func child(_ componentID: Int, _ color: WrapperColor, z: Float) -> WrapperItem {

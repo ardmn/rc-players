@@ -90,6 +90,9 @@ struct NativeLayoutNode: Equatable {
   /// Whether a press handler answers on this component, so its layout keeps where each element of
   /// its modifier chain sits (`NativeSwiftChainFrames`).
   var hasPressRegions: Bool = false
+  /// Whether a view stands at an inset clip, which its layout finds in the same frames. Set by the
+  /// renderer that does so.
+  var needsChainFrames: Bool = false
   var flowMaximumLines: Int? = nil
   var collapsiblePriorityOrientation: Int? = nil
   /// The line an align-by modifier lines this component up by in a row or column.
