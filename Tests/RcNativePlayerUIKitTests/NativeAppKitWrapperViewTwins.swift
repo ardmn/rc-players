@@ -68,9 +68,8 @@
       // A box that only aligns may have no view, so no frame to compare: the tree tells its place.
       #expect(try player.tree() == twin.tree(), moment, sourceLocation: sourceLocation)
       // A kept wrapper counts as one child, so the two need not leave out the same boxes.
-      let leftOutBoxIDs = player.document.leftOutBoxIDs.union(twin.document.leftOutBoxIDs)
       let hasAView = { (component: (key: Int, value: CGRect)) in
-        !leftOutBoxIDs.contains(component.key)
+        player.viewCount(of: component.key) > 0 && twin.viewCount(of: component.key) > 0
       }
       #expect(
         seen.frames.filter(hasAView) == expected.frames.filter(hasAView), moment,

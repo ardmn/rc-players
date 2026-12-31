@@ -68,18 +68,6 @@
     case border, roundedClip, opaqueLayer, animationSpec
     case touchDown, touchUp, touchCancel
     case collapsiblePriority
-
-    /// Whether it only sizes or pads its box.
-    var onlySizes: Bool {
-      switch self {
-      case .fillWidth, .fillHeight, .fillWidthShare, .weightWidth, .weightHeight, .height, .limits,
-        .insets:
-        true
-      case .border, .roundedClip, .opaqueLayer, .animationSpec, .touchDown, .touchUp,
-        .touchCancel, .collapsiblePriority:
-        false
-      }
-    }
   }
 
   extension NativeTestWire {

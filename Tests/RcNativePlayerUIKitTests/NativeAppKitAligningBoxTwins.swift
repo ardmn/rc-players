@@ -94,10 +94,10 @@
     init(_ document: WrapperDocument, gridStep: Int = WrapperPlayer.fineGridStep) throws {
       player = try WrapperPlayer(document, gridStep: gridStep)
       twin = try WrapperPlayer(document.withEveryBoxKept, gridStep: gridStep)
-      let leftOutBoxIDs = document.leftOutBoxIDs
-      viewIDs = document.componentIDs.filter { !leftOutBoxIDs.contains($0) }
       Self.window.hold(player.view)
       Self.twinWindow.hold(twin.view)
+      let opened = player
+      viewIDs = document.componentIDs.filter { opened.viewCount(of: $0) > 0 }
       both { $0.layout() }
     }
 
