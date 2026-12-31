@@ -105,20 +105,30 @@
       let inputID = 300
       let player = try WrapperPlayer(
         Scene.document(boxAround: .node(.textInput, componentID: inputID)))
-      let component = try #require(player.newestTree.componentView(withID: inputID))
-      let input = try #require(component.subviews.compactMap { $0 as? NativeMacInputView }.first)
-      let field = try #require(
-        input.arrangedSubviews.compactMap { $0 as? NSTextField }.first { $0.isEditable })
-      #expect(player.window.makeFirstResponder(field))
-      let editor = try #require(field.currentEditor() as? NSTextView)
-      let unknown = NSRange(location: NSNotFound, length: 0)
-      editor.setMarkedText("ni", selectedRange: unknown, replacementRange: unknown)
+      func inputView() throws -> NativeMacInputView {
+        let component = try #require(player.newestTree.componentView(withID: inputID))
+        return try #require(component.subviews.compactMap { $0 as? NativeMacInputView }.first)
+      }
+      func field(of input: NativeMacInputView) throws -> NSTextField {
+        try #require(
+          input.arrangedSubviews.compactMap { $0 as? NSTextField }.first { $0.isEditable })
+      }
+      let composed = "ni"
+      let replacedInput = try inputView()
+      let usedField = try field(of: replacedInput)
+      #expect(player.window.makeFirstResponder(usedField))
+      let editor = try #require(usedField.currentEditor() as? NSTextView)
+      editor.setMarkedText(
+        composed, selectedRange: NSRange(location: composed.utf16.count, length: 0),
+        replacementRange: NSRange(location: NSNotFound, length: 0))
+      try #require(editor.hasMarkedText())
 
       try player.press(component: Scene.button)
 
-      #expect(input.window == nil)
+      #expect(replacedInput.window == nil)
       #expect(player.viewCount(of: Scene.drawingBox) == 1)
       #expect(player.viewCount(of: inputID) == 1)
+      #expect(try field(of: inputView()).stringValue == composed)
     }
 
     @Test(arguments: Holder.allCases)
