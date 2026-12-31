@@ -54,9 +54,9 @@
       guard let context = NSGraphicsContext.current?.cgContext, let bitmap else { return }
 
       let room = box.offsetBy(dx: -frame.minX, dy: -frame.minY)
-      let alongX = context.convertToDeviceSpace(Self.pointAlongX)
-      let alongY = context.convertToDeviceSpace(Self.pointAlongY)
-      let (across, down) = (Self.length(alongX), Self.length(alongY))
+      let toPixels = context.userSpaceToDeviceSpaceTransform
+      let across = hypot(toPixels.a, toPixels.b)
+      let down = hypot(toPixels.c, toPixels.d)
       // A bitmap has pixels of its own. A layer records the drawing for its window's pixels.
       let hasPixels = context.width > 0
       let place =
@@ -66,8 +66,7 @@
         NSGraphicsContext.current?.isDrawingToScreen == true
         && across == windowDensity && down == windowDensity
       var (picture, cut) = (place.offsetBy(dx: room.minX, dy: room.minY), room)
-      if hasPixels || isUnzoomedLayer, Self.isLevel(alongX), Self.isLevel(alongY) {
-        let grid = PixelGrid(context: context, across: across, down: down, alongX: alongX)
+      if hasPixels || isUnzoomedLayer, let grid = PixelGrid(toPixels) {
         let pixels = grid.nearest(to: room)
         if !pixels.isEmpty {
           // Quartz takes longer for a picture that ends between two pixels.
@@ -212,22 +211,24 @@
     private static let pointAlongX = CGSize(width: 1, height: 0)
     private static let pointAlongY = CGSize(width: 0, height: 1)
 
-    /// The sine of quarter turns, which are a last digit away from whole numbers, is below it.
-    nonisolated private static let leastTurn: CGFloat = 1e-6
-
-    /// Whether `line` runs along a side of the pixels.
-    private static func isLevel(_ line: CGSize) -> Bool {
-      min(abs(line.width), abs(line.height)) <= leastTurn * length(line)
-    }
-
     /// The pixels of a drawing whose sides run along those of the view.
     private struct PixelGrid {
-      let context: CGContext
-      /// Pixels a point of the view along its x and its y.
-      let across: CGFloat
-      let down: CGFloat
-      /// A point along the view's x, in pixels: a quarter turn puts it on the drawing's y.
-      let alongX: CGSize
+      private var toPixels: CGAffineTransform
+
+      /// Nil where a side of the view runs across the pixels.
+      init?(_ toPixels: CGAffineTransform) {
+        self.toPixels = toPixels
+        let (a, b) = (abs(toPixels.a), abs(toPixels.b))
+        let (c, d) = (abs(toPixels.c), abs(toPixels.d))
+        // The slant is left out: an edge lies at one place along its whole length.
+        if b <= Self.leastTurn * a, c <= Self.leastTurn * d {
+          (self.toPixels.b, self.toPixels.c) = (0, 0)
+        } else if a <= Self.leastTurn * b, d <= Self.leastTurn * c {
+          (self.toPixels.a, self.toPixels.d) = (0, 0)
+        } else {
+          return nil
+        }
+      }
 
       /// Two opposite corners in whole pixels, the first of them where the view's rectangle starts.
       struct Pixels {
@@ -242,34 +243,31 @@
         }
       }
 
-      /// The pixels nearest to the corners of `rect`. A side with a whole number of pixels keeps it
-      /// wherever it stands: two corners at half a pixel lose their last digits apart.
+      /// The pixels nearest to the corners of `rect`.
       func nearest(to rect: CGRect) -> Pixels {
-        let start = context.convertToDeviceSpace(rect.origin)
-        let end = context.convertToDeviceSpace(CGPoint(x: rect.maxX, y: rect.maxY))
-        let (width, height) = (rect.width * across, rect.height * down)
-        let isAside = abs(alongX.width) < abs(alongX.height)
-        let x = Self.nearest(from: start.x, to: end.x, length: isAside ? height : width)
-        let y = Self.nearest(from: start.y, to: end.y, length: isAside ? width : height)
-        return Pixels(start: CGPoint(x: x.start, y: y.start), end: CGPoint(x: x.end, y: y.end))
+        Pixels(
+          start: nearestCorner(to: rect.origin),
+          end: nearestCorner(to: CGPoint(x: rect.maxX, y: rect.maxY)))
       }
 
-      private static func nearest(
-        from start: CGFloat, to end: CGFloat, length: CGFloat
-      ) -> (start: CGFloat, end: CGFloat) {
-        let (first, whole) = (nearestEdge(to: start), length.rounded())
-        let isWhole = abs(length - whole) <= length * slantedLength
-        return (first, isWhole ? first + (end < start ? -whole : whole) : nearestEdge(to: end))
+      private func nearestCorner(to point: CGPoint) -> CGPoint {
+        let corner = point.applying(toPixels)
+        return CGPoint(x: Self.nearestEdge(to: corner.x), y: Self.nearestEdge(to: corner.y))
       }
 
-      /// Half a pixel goes the same way on both sides of 0, where `rounded()` turns.
+      /// Half a pixel goes to the greater edge on both sides of 0, also where its last digits are
+      /// lost: pictures that share an edge, or are whole pixels long, keep that.
       private static func nearestEdge(to position: CGFloat) -> CGFloat {
-        (position + 0.5).rounded(.down)
+        let steps = (position * stepsInAPixel).rounded()
+        return (steps / stepsInAPixel + 0.5).rounded(.down)
       }
 
-      /// At most this share is added to a length by a slant that still counts as level. A length
-      /// that is off by more is no whole one: the picture beside it starts at its real end.
-      private static let slantedLength = leastTurn * leastTurn
+      /// The sine of quarter turns, which are a last digit away from whole numbers, is below it.
+      private static let leastTurn: CGFloat = 1e-6
+
+      /// Half a step is more than a conversion loses in the pixels of a screen, and less than the way
+      /// from half a pixel to the `Float` before it, 1 / 2^25, which goes back.
+      private static let stepsInAPixel = CGFloat(1 << 30)
     }
 
     private static func length(_ line: CGSize) -> CGFloat { hypot(line.width, line.height) }

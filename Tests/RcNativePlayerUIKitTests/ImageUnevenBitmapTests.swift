@@ -112,6 +112,35 @@
       #expect(columns.filter { pixels.isPage(x: $0, y: Int(left.midY)) } == [])
     }
 
+    /// Two pictures whose common edge is at half a pixel, on a page that is turned, moved or both.
+    @Test(arguments: [CGFloat(0), 90, 180, 270, 360, -90, CGFloat(Float(360).nextDown)])
+    func picturesSideBySideLeaveNoGapOnATurnedPage(degrees: CGFloat) throws {
+      let size = CGSize(width: 10, height: 40)
+      for halfPoints in 80..<140 {
+        let left = CGRect(origin: CGPoint(x: CGFloat(halfPoints) / 2, y: 60.5), size: size)
+        let pages = try [left, left.offsetBy(dx: size.width, dy: 0)].map {
+          try ImageViewPage(
+            .init(box: $0, bitmap: BitmapSize(width: 100, height: 100), scale: .crop))
+        }
+        pages[0].view.addSubview(pages[1].imageView)
+
+        let pixels = try Self.pixels(
+          of: pages[0], nudge: Nudge(degrees: degrees), pixelsWide: Int(Self.side),
+          pixelsHigh: Int(Self.side))
+
+        let painted = try #require(pixels.paintedBounds(pixelsPerPoint: 1))
+        let isAside = painted.height < painted.width
+        let sides = [painted.width, painted.height].sorted()
+        #expect(sides == [2 * size.width, size.height], "\(left)")
+        let middle = (x: Int(painted.midX), y: Int(painted.midY))
+        let along = isAside ? painted.minY..<painted.maxY : painted.minX..<painted.maxX
+        let gaps = (Int(along.lowerBound)..<Int(along.upperBound)).filter {
+          isAside ? pixels.isPage(x: middle.x, y: $0) : pixels.isPage(x: $0, y: middle.y)
+        }
+        #expect(gaps == [], "\(left)")
+      }
+    }
+
     /// A quarter turn puts the columns of the picture on the rows of the bitmap.
     @Test(arguments: [CGFloat(90), -90])
     func aLineOfOneColumnStaysOneRowWhereItIsTurned(degrees: CGFloat) throws {
@@ -127,19 +156,25 @@
     private static func paintedBounds(
       of scene: ImageViewPage.Content, nudge: Nudge, pixelsWide: Int, pixelsHigh: Int
     ) throws -> CGRect {
-      let page = try ImageViewPage(scene)
+      let pixels = try pixels(
+        of: ImageViewPage(scene), nudge: nudge, pixelsWide: pixelsWide, pixelsHigh: pixelsHigh)
+
+      return try #require(
+        pixels.paintedBounds(pixelsPerPoint: 1), "\(scene.box) has no picture")
+    }
+
+    private static func pixels(
+      of page: ImageViewPage, nudge: Nudge, pixelsWide: Int, pixelsHigh: Int
+    ) throws -> PlacementPixels {
       let root = NSView(frame: CGRect(x: 0, y: 0, width: side, height: side))
       page.view.frame = root.frame
       root.addSubview(page.view)
       page.view.frameCenterRotation = nudge.degrees
       root.setBoundsOrigin(CGPoint(x: nudge.origin, y: nudge.origin))
 
-      let drawing = try PlacementWindow.showing(root) {
-        try DensityDrawing(of: root, pixelsWide: pixelsWide, pixelsHigh: pixelsHigh)
+      return try PlacementWindow.showing(root) {
+        try DensityDrawing(of: root, pixelsWide: pixelsWide, pixelsHigh: pixelsHigh).pixels
       }
-
-      return try #require(
-        drawing.pixels.paintedBounds(pixelsPerPoint: 1), "\(scene.box) has no picture")
     }
 
     private static let side: CGFloat = 160
