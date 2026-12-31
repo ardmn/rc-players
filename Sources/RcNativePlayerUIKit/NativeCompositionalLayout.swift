@@ -196,11 +196,7 @@ extension NativeLayoutEngine {
     let mutable = Self.hasMutableContent(item)
     if !mutable, let cached = item.layoutCache.compositional[key] { return cached }
     let measurement = evaluateChain(item, constraints, viewport: viewport)
-    if !mutable {
-      item.layoutCache.compositional[key] = measurement
-    } else if item.layoutNode.needsChainFrames {
-      item.layoutCache.chainFramesOfMutableContent[key] = measurement.chainFrames
-    }
+    if !mutable { item.layoutCache.compositional[key] = measurement }
     return measurement
   }
 

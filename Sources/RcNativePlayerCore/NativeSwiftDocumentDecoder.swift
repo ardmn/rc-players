@@ -1633,12 +1633,17 @@ enum NativeSwiftDocumentDecoder {
           try input.word(
             NativeSwiftWireField.cornerRadius)
         }
-        node.pressSteps.append(.clip(chainPosition: node.layoutModifiers.count))
-        // A clip behind a paint or a scroll cuts the whole box.
+        let position = node.layoutModifiers.count
+        node.pressSteps.append(.clip(chainPosition: position))
+        // A layer can't cut inside the box behind a paint or a scroll.
         let isFirstToPaint =
           node.backgroundARGB == nil && node.backgroundColorID == nil && node.scrollDirection == nil
-        node.roundedClip =
-          isFirstToPaint ? .inside(position: node.layoutModifiers.count) : .wholeBox
+        if isFirstToPaint {
+          node.roundedClip = .inside(position: position)
+        } else {
+          let isMoved = node.layoutModifiers.contains(where: \.movesWhatFollows)
+          node.roundedClip = isMoved ? .misplaced : .wholeBox
+        }
       case NativeSwiftWireOpcode.modifierClick:  // Click modifier encloses its action operations.
         let node = try nodeTakingOperation(stack, input: input)
         node.isClickable = true
@@ -3930,23 +3935,33 @@ final class ParsedNode {
     self.componentID = componentID
   }
 
-  /// Finds a clip that cuts the whole box, once the component is read to its end.
+  /// Decides what the rounded clip cuts, once the component is read to its end.
   fileprivate func settleRoundedClip() {
-    guard let position = roundedClip.insetPosition else { return }
-
-    if !cutsInsideItsBox(at: position) { roundedClip = .wholeBox }
+    switch roundedClip {
+    case .none, .misplaced: break
+    case .wholeBox:
+      if hasOffsetAfterItsClip { roundedClip = .misplaced }
+    case .inside(let position):
+      let isMoved = layoutModifiers.prefix(position).contains(where: \.movesWhatFollows)
+      if !isMoved, !hasOffsetAfterItsClip {
+        roundedClip = .wholeBox
+      } else if !canBeCutByOneLayer(at: position) {
+        roundedClip = .misplaced
+      }
+    }
   }
 
-  /// Whether something moves the clip off the box, and one layer can still cut at it: it is the
-  /// only clip, has four equal radii, and no border needs the whole box.
-  private func cutsInsideItsBox(at position: Int) -> Bool {
-    let isMoved = layoutModifiers.prefix(position).contains(where: \.movesWhatFollows)
+  /// An offset moves the box, and leaves the clips before it where they were.
+  private var hasOffsetAfterItsClip: Bool {
     // The clip is a step itself, so a single step leaves no offset.
-    guard isMoved || pressSteps.count > 1 else { return false }
+    pressSteps.count > 1
+      && pressSteps.reversed().prefix(while: { !$0.isClip }).contains(where: \.isOffset)
+  }
 
+  /// Whether the clip is the only one, has four equal radii, and no border needs the whole box.
+  private func canBeCutByOneLayer(at position: Int) -> Bool {
     guard let clip = pressSteps.firstIndex(where: \.isClip),
       clip == pressSteps.lastIndex(where: \.isClip),
-      isMoved || pressSteps[clip...].contains(where: \.isOffset),
       kind != .root, kind != .content, kind != .canvas, stateIndexID == nil,
       borderARGB == nil, borderColorID == nil,
       cornerRadiusWords.allSatisfy({ $0 == cornerRadiusWords[0] })

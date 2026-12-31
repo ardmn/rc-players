@@ -261,11 +261,9 @@ import Testing
     #expect(tree.frame(ofComponent: 3)?.isHidden == false)
   }
 
-  /// Its view asks for the place of its clip after the layout, also where a host's control in it
-  /// keeps it from storing its measurement.
-  @Test(arguments: [NativeLayoutNode.Kind.box, .custom])
-  func thePlaceOfAClipIsKnownAfterTheLayout(content: NativeLayoutNode.Kind) {
-    let clipped = item(.box, id: 2, children: [item(content, id: 3)]) {
+  /// Its view asks for the place of its clip after the layout.
+  @Test func thePlaceOfAClipIsKnownAfterTheLayout() {
+    let clipped = item(.box, id: 2, children: [item(.box, id: 3)]) {
       $0.needsChainFrames = true
       $0.layoutModifiers = [
         .padding(left: 8, top: 4, right: 0, bottom: 0),

@@ -1,0 +1,57 @@
+#if canImport(AppKit) && !targetEnvironment(macCatalyst)
+  import CoreGraphics
+  import RcNativePlayerTestDocuments
+  import Testing
+
+  @testable import RcNativePlayerCore
+  @testable import RcNativePlayerUIKit
+
+  /// Clips that one layer can't show, and what the layout keeps for a clip.
+  extension NativeAppKitInsetClipTests {
+    private nonisolated static let boundRadius = WrapperVariables.radius
+    nonisolated static let squareClips: [WrapperModifier] = [
+      .roundedClip(radius: 0), .boundRoundedClip(variable: boundRadius),
+    ]
+
+    /// The clip reaches 10 past both sides of the box (`CompositionalMeasurePolicy.java:656-676`),
+    /// and the page starts with the box.
+    @Test(arguments: squareClips)
+    func aSquareClipWiderThanItsBoxLeavesTheContentInIt(clip: WrapperModifier) throws {
+      let (width, height, widthOfTheClip) = (Float(40), Float(24), Float(60))
+      let child = WrapperItem.node(
+        .box, componentID: WrapperScene.second,
+        [.size(width: widthOfTheClip, height: height), .background(.blue)])
+      var document = WrapperDocument(items: [
+        .node(
+          .box, componentID: InsetClipContent.componentID,
+          [
+            .size(width: width, height: height), .background(.red),
+            .requiredWidth(widthOfTheClip), clip,
+          ], [WrapperScene.wrapped([child])])
+      ])
+      document.floats[Self.boundRadius] = 0
+
+      let picture = try WrapperPlayer(document).picture()
+
+      #expect(picture.bounds(of: .blue) == CGRect(x: 0, y: 0, width: 50, height: 24))
+    }
+
+    /// The box of a field never changes by itself, so its containers are measured once.
+    @Test func aClipAroundAFieldIsPlacedFromTheKeptMeasurement() throws {
+      let field = WrapperItem.node(
+        .textInput, componentID: WrapperScene.second, [.size(width: 20, height: 10)])
+      let player = try WrapperPlayer(
+        WrapperDocument(items: [
+          .node(
+            .box, componentID: InsetClipContent.componentID,
+            [.padding(8), .roundedClip(radius: 6), .size(width: 40, height: 24)],
+            [WrapperScene.wrapped([field])])
+        ]))
+      let component = try #require(
+        player.newestTree.componentView(withID: InsetClipContent.componentID))
+
+      #expect(!component.layoutCache.compositional.isEmpty)
+      #expect(component.frame == CGRect(x: 8, y: 8, width: 40, height: 24))
+    }
+  }
+#endif

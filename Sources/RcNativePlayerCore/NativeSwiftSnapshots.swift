@@ -230,6 +230,8 @@ public struct NativeSwiftImageResourceSnapshot: Sendable {
 public enum NativeSwiftRoundedClip: Equatable, Sendable {
   case none
   case wholeBox
+  /// A clip off the box that the component's one layer can't show. It is drawn at the box.
+  case misplaced
   /// A clip inside the layout box, under measure version 5: `position` layout modifiers precede it.
   case inside(position: Int)
 

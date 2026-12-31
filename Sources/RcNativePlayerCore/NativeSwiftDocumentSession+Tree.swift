@@ -399,7 +399,7 @@ extension NativeSwiftDocumentSession {
       if measureVersion >= NativeSwiftMeasureVersion.compositional, let clip = press.clips.first {
         snapshot.insetClipOffset = NativeSwiftPoint(x: clip.offsetX, y: clip.offsetY)
       } else {
-        snapshot.roundedClip = .wholeBox
+        snapshot.roundedClip = .misplaced
       }
     }
     return snapshot

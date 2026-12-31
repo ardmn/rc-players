@@ -3164,9 +3164,11 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private func applyLayerStyle() {
     // A scrolled container's children are laid out against their content, which is larger than the
     // viewport by design, so the viewport has to clip them or the overflow paints outside it. A
-    // marquee's text is wider than its box for the same reason. A clip cuts at any radius.
+    // marquee's text is wider than its box for the same reason. A clip in its place cuts at any
+    // radius.
+    let isCutInPlace = node.roundedClip != .none && node.roundedClip != .misplaced
     layer?.masksToBounds =
-      node.roundedClip != .none || node.scrollDirection != nil || node.marquee != nil
+      node.cornerRadius > 0 || isCutInPlace || node.scrollDirection != nil || node.marquee != nil
     applyCornerRadius()
     layer?.backgroundColor =
       node.hasBackground ? NSColor(remoteComposeARGB: node.backgroundColor).cgColor : nil
@@ -3699,6 +3701,9 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   // MARK: NativeLayoutItem
 
   var layoutChildren: [NativeMacComponentView] { componentChildren }
+
+  /// Its fields take the box they are given.
+  static var hasResizingControls: Bool { false }
 
   /// What this view draws itself, for the engine's text and image measurements. This renderer has
   /// no host custom views, so a custom component measures as nothing.

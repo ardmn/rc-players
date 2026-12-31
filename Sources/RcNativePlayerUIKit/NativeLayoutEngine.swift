@@ -187,12 +187,10 @@ final class NativeLayoutSizeCache {
   /// The constraints this component's parent last measured it with, which its own arrangement
   /// reuses under measure version 5.
   var committed: NativeCompositionalKey?
-  /// The chain frames of a component whose measurements are not kept, since its content can change.
-  var chainFramesOfMutableContent: [NativeCompositionalKey: NativeSwiftChainFrames] = [:]
 
   /// Where the elements of the modifier chain sat when the parent placed the component.
   var committedChainFrames: NativeSwiftChainFrames? {
-    committed.flatMap { compositional[$0]?.chainFrames ?? chainFramesOfMutableContent[$0] }
+    committed.flatMap { compositional[$0]?.chainFrames }
   }
 
   init() {}
@@ -208,7 +206,6 @@ final class NativeLayoutSizeCache {
   func removeAll() {
     sizes.removeAll(keepingCapacity: true)
     compositional.removeAll(keepingCapacity: true)
-    if !chainFramesOfMutableContent.isEmpty { chainFramesOfMutableContent.removeAll() }
     committed = nil
   }
 }
@@ -224,6 +221,12 @@ protocol NativeLayoutItem: AnyObject {
   /// The size of what a text, image or custom component draws itself, within the content box
   /// `available`. Only asked of those three kinds; `.zero` when there is nothing to draw.
   func layoutContentSize(fitting available: CGSize) -> CGSize
+  /// Whether a host's control in a custom component can change its size without a new document.
+  static var hasResizingControls: Bool { get }
+}
+
+extension NativeLayoutItem {
+  static var hasResizingControls: Bool { true }
 }
 
 /// What a container gives the components it lays out, for the renderer to write onto its views.
@@ -325,7 +328,9 @@ struct NativeLayoutEngine {
   /// A host custom component can change its fitting size without a document update, so neither it
   /// nor any ancestor keeps a measurement.
   static func hasMutableContent<Item: NativeLayoutItem>(_ item: Item) -> Bool {
-    item.layoutNode.kind == .custom || item.layoutChildren.contains { hasMutableContent($0) }
+    Item.hasResizingControls
+      && (item.layoutNode.kind == .custom
+        || item.layoutChildren.contains { hasMutableContent($0) })
   }
 
   /// A `FitBox`: it shows the first alternative whose natural size fits, and shows nothing at all
