@@ -80,6 +80,18 @@ struct CanvasSizeWire {
           let numbers = [circle.centerX, circle.centerY, circle.radius]
           drawings.append(Drawing(index: index, content: content, reads: resolved(numbers)))
         }
+      case .drawLine(let line):
+        if let content {
+          let numbers = [line.x1, line.y1, line.x2, line.y2]
+          drawings.append(Drawing(index: index, content: content, reads: resolved(numbers)))
+        }
+      case .drawArc(let arc):
+        if let content {
+          let numbers = [
+            arc.left, arc.top, arc.right, arc.bottom, arc.startAngle, arc.sweepAngle,
+          ]
+          drawings.append(Drawing(index: index, content: content, reads: resolved(numbers)))
+        }
       case .containerEnd:
         try #require(!open.isEmpty, "unbalanced containers at operation \(index)")
         open.removeLast()
