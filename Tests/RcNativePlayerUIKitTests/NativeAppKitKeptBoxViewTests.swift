@@ -60,11 +60,6 @@
       }
     }
 
-    /// `ComponentValue.java:43-46`.
-    enum Measured: Int, CaseIterable {
-      case width, height, x, y
-    }
-
     private func boxViews(in document: WrapperDocument) throws -> Int {
       try WrapperPlayer(document).viewCount(of: Scene.box)
     }
@@ -77,12 +72,15 @@
       #expect(try boxViews(in: WrapperDocument(items: [Scene.inContainer([box])])) == 1)
     }
 
-    @Test(arguments: Measured.allCases)
-    func aBoxAValueMeasuresKeepsItsView(measured: Measured) throws {
+    @Test(arguments: [
+      NativeSwiftComponentValueType.width, NativeSwiftComponentValueType.height,
+      NativeSwiftComponentValueType.localX, NativeSwiftComponentValueType.localY,
+    ])
+    func aBoxAValueMeasuresKeepsItsView(measuredValueType: Int) throws {
       var document = WrapperDocument(
         items: [Scene.inContainer([Scene.aligning(around: [Scene.painted()])])])
       document.measuredID = Scene.box
-      document.measuredValueType = measured.rawValue
+      document.measuredValueType = measuredValueType
 
       #expect(try boxViews(in: document) == 1)
     }

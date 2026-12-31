@@ -13,6 +13,54 @@
       try WrapperReplay(document, timeSeconds: 0).components
     }
 
+    /// What the document reads of the child, before and after its box moves right by 10:
+    /// `POS_X` and `POS_Y` are the place in the box's content, `POS_ROOT_X` and `POS_ROOT_Y` add
+    /// the place and padding of each component above (`Component.java:452-470`,
+    /// `LayoutComponent.java:700-707`).
+    struct PublishedPlace: CustomTestStringConvertible {
+      let type: Int
+      let before: Double
+      let after: Double
+      var testDescription: String { "type \(type)" }
+
+      // (64 - 4 - 8 - 30) / 2 and (50 - 6 - 10 - 20) / 2 in the content, a box at (40, 10).
+      static let all = [
+        PublishedPlace(type: NativeSwiftComponentValueType.localX, before: 11, after: 11),
+        PublishedPlace(type: NativeSwiftComponentValueType.localY, before: 7, after: 7),
+        PublishedPlace(type: NativeSwiftComponentValueType.rootX, before: 55, after: 65),
+        PublishedPlace(type: NativeSwiftComponentValueType.rootY, before: 23, after: 23),
+      ]
+    }
+
+    @Test(arguments: PublishedPlace.all, WrapperScene.measureVersions)
+    func aChildOfABoxThatMovesPublishesItsPlace(
+      place: PublishedPlace, measureVersion: Int
+    ) throws {
+      let (movedWidth, above): (Float, Float) = (50, 10)
+      let spacer = WrapperItem.node(
+        .box, componentID: Scene.sibling, [.size(width: 1, height: above)])
+      let beside = WrapperItem.node(
+        .box, componentID: Scene.secondBox,
+        [.boundWidth(variable: WrapperVariables.width, height: 1)])
+      let box = Scene.aligning(
+        Scene.box, .center, [Scene.size(Scene.boxSize), .operation(.insets(Scene.insets))],
+        [Scene.painted()])
+      let row = WrapperItem.node(.row, componentID: Scene.secondChild, [], [beside, box])
+      let column = WrapperItem.node(.column, componentID: Scene.container, [], [spacer, row])
+      var document = WrapperScene.document(
+        [column], write: .float(variable: WrapperVariables.width, newValue: movedWidth),
+        back: WrapperScene.hiding.0, measureVersion: measureVersion)
+      document.measuredID = Scene.child
+      document.measuredValueType = place.type
+
+      let before = try WrapperReplay(document, timeSeconds: 0)
+      let after = try WrapperReplay.pressing(.tap, at: WrapperScene.toggleMiddle, in: document)
+
+      #expect(try WrapperPlayer(document).viewCount(of: Scene.box) == 0)
+      #expect(before.measuredValue == place.before)
+      #expect(after.measuredValue == place.after)
+    }
+
     /// A tree place leaves out the whole padding of the box, not only the last one written.
     @Test(arguments: WrapperScene.measureVersions)
     func aBoxWithTwoPaddingsHasItsChildAtTheContentsStart(measureVersion: Int) throws {
