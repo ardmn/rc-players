@@ -253,6 +253,16 @@ public interface RemoteWriter {
 
   public fun startLoop(indexId: Int, from: Float, step: Float, until: Float)
 
+  /** [startLoop] with an index of its own, from 0 until [until]; returns the index. */
+  public fun startLoop(until: Float): Float = startLoopVar(0f, 1f, until)
+
+  /** [startLoop] with an index of its own, which it returns, as `RemoteComposeWriter`'s. */
+  public fun startLoopVar(from: Float, step: Float, until: Float): Float {
+    val index = nextId()
+    startLoop(index, from, step, until)
+    return Utils.asNan(index)
+  }
+
   public fun endLoop()
 
   /** A loop around [content], as `RemoteComposeWriter.loop`. */
@@ -585,6 +595,30 @@ public interface RemoteWriter {
   public fun addPathData(pathData: FloatArray, winding: Int = 0): Int
 
   /**
+   * `RemoteComposeWriter.pathCreate`: starts a path the player builds where this is written, at
+   * ([x], [y]), so that its points can be what a loop computes. Returns its id, for the
+   * `pathAppend…` functions and [drawPath].
+   */
+  public fun pathCreate(x: Float, y: Float): Int =
+    throw UnsupportedOperationException("This writer builds no paths on the player")
+
+  /** `PathAppend`: adds [data], in the form [addPathData] takes, to a [pathCreate] path. */
+  public fun pathAppend(pathId: Int, vararg data: Float): Unit =
+    throw UnsupportedOperationException("This writer builds no paths on the player")
+
+  public fun pathAppendMoveTo(pathId: Int, x: Float, y: Float): Unit =
+    pathAppend(pathId, Utils.asNan(PathMove), x, y)
+
+  // A command after the first starts with the point before it, which players do not read.
+  public fun pathAppendLineTo(pathId: Int, x: Float, y: Float): Unit =
+    pathAppend(pathId, Utils.asNan(PathLine), 0f, 0f, x, y)
+
+  public fun pathAppendQuadTo(pathId: Int, x1: Float, y1: Float, x2: Float, y2: Float): Unit =
+    pathAppend(pathId, Utils.asNan(PathQuadratic), 0f, 0f, x1, y1, x2, y2)
+
+  public fun pathAppendClose(pathId: Int): Unit = pathAppend(pathId, Utils.asNan(PathClose))
+
+  /**
    * LOCAL PATCH (rc-players): writes `ShaderData` (`DATA_SHADER`), an AGSL runtime shader compiled
    * from the text [sourceId] (see [addText]), and returns the id [PaintBundle.setShader] takes.
    *
@@ -907,3 +941,12 @@ public object ComponentValue {
  * interface, so the carried text can stand.
  */
 public typealias RemoteComposeWriter = RemoteWriter
+
+// `PathAppend`'s commands, which `PathData`'s are too.
+private const val PathMove = 10
+
+private const val PathLine = 11
+
+private const val PathQuadratic = 12
+
+private const val PathClose = 15
