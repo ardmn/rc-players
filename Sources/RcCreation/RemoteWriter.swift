@@ -1187,23 +1187,29 @@ package final class RemoteWriter {
           drawingSize(ComponentValue.height, of: drawingID)
         )
       }
-      defer { canvasSize = nil }
-
-      var paint: [Int32]? = nil
-      for command in commands {
-        let words = try paintWords(command)
-        if words != paint {
-          emit(.paintData(PaintData(words: words)))
-          paint = words
-        }
-        emit(try drawOperation(command))
-      }
+      try writeDrawing(of: commands)
       emit(.containerEnd(ContainerEnd()))
       emit(.containerEnd(ContainerEnd()))
       emit(.containerEnd(ContainerEnd()))
       try addChild(
         edges: .spacingEdges(of: .leaf, childEdges: [], modifiedBy: childModifiers(saved)),
         startingAt: bodyIndex)
+    }
+  }
+
+  /// Writes the commands of one canvas, the only ones that may read its size.
+  private func writeDrawing(of commands: [RemoteGraphicsContext.Command])
+    throws(RemoteEncodingError)
+  {
+    defer { canvasSize = nil }
+    var paint: [Int32]? = nil
+    for command in commands {
+      let words = try paintWords(command)
+      if words != paint {
+        emit(.paintData(PaintData(words: words)))
+        paint = words
+      }
+      emit(try drawOperation(command))
     }
   }
 
