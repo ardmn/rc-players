@@ -65,10 +65,15 @@
     /// Whole pixels leave a view of a fractional size not quite `pixelsPerPoint` along each side.
     init(of drawnView: NSView?, pixelsPerPoint: CGSize) throws {
       let view = try #require(drawnView)
+      try self.init(
+        of: view, pixelsWide: Int(view.bounds.width * pixelsPerPoint.width),
+        pixelsHigh: Int(view.bounds.height * pixelsPerPoint.height))
+    }
+
+    init(of view: NSView, pixelsWide: Int, pixelsHigh: Int) throws {
       let bitmap = try #require(
         NSBitmapImageRep(
-          bitmapDataPlanes: nil, pixelsWide: Int(view.bounds.width * pixelsPerPoint.width),
-          pixelsHigh: Int(view.bounds.height * pixelsPerPoint.height), bitsPerSample: 8,
+          bitmapDataPlanes: nil, pixelsWide: pixelsWide, pixelsHigh: pixelsHigh, bitsPerSample: 8,
           samplesPerPixel: 4,
           hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0,
           bitsPerPixel: 0))

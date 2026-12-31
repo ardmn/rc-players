@@ -11,21 +11,36 @@
       for scene in Self.scenes { try Self.check(scene, in: bitmap) }
     }
 
-    /// The last digits of its thickness must not follow from where it stands.
-    @Test(arguments: [CGFloat(1), 1.25, 1.005], [CGFloat(1), 0.99])
-    func aLineOfOnePixelStaysOnePixelWhereverItStands(across: CGFloat, down: CGFloat) throws {
-      let viewSize = CGSize(width: 200, height: 200)
+    /// It is one pixel wide, and the last digits of its width follow from where it stands.
+    @Test(arguments: [CGFloat(20), 21])
+    func aThinPictureFillsWholePixelsWhereverItStands(x: CGFloat) throws {
+      let scene = ImageViewPage.Content(
+        box: CGRect(x: x, y: 20, width: 60, height: 95), bitmap: BitmapSize(width: 1, height: 80),
+        scale: .fit)
+      let bitmap = Bitmap(
+        viewSize: CGSize(width: 201.2, height: 150.95), pixelsPerPoint: CGSize(width: 1, height: 1))
+
+      try Self.check(scene, in: bitmap)
+    }
+
+    /// A full turn of its page is a last digit away from none.
+    @Test(arguments: [160, 200, 161], [CGFloat(0), 360, -360])
+    func aLineOfOnePixelStaysOnePixelWhereverItStands(pixelsWide: Int, degrees: CGFloat) throws {
+      let side: CGFloat = 160
+      let across = CGFloat(pixelsWide) / side
       let line = BitmapSize(width: 1, height: 80)
       // It is made 1.2 times larger: reduced it would be less than a pixel, and is not drawn.
       let boxHeight = 96.25 / across
 
-      for halfPoints in 0..<40 {
+      for halfPoints in 0..<Self.placesOfTheLine {
         let box = CGRect(x: CGFloat(halfPoints) / 2, y: 5, width: 67, height: boxHeight)
         let page = try ImageViewPage(.init(box: box, bitmap: line, scale: .fit))
-        let drawing = try PlacementWindow.showing(page.view) {
-          page.view.setFrameSize(viewSize)
-          return try DensityDrawing(
-            of: page.view, pixelsPerPoint: CGSize(width: across, height: down))
+        let root = NSView(frame: CGRect(x: 0, y: 0, width: side, height: side))
+        page.view.frame = root.frame
+        root.addSubview(page.view)
+        page.view.frameCenterRotation = degrees
+        let drawing = try PlacementWindow.showing(root) {
+          try DensityDrawing(of: root, pixelsWide: pixelsWide, pixelsHigh: Int(side))
         }
 
         let painted = try #require(
@@ -36,8 +51,10 @@
       }
     }
 
+    /// Up to the 42 points where a full turn lost the line.
+    private static let placesOfTheLine = 90
     /// The nearest pixel is no farther; the rest is for the last digits.
-    private static let halfAPixel: CGFloat = 0.5 + 1e-9
+    private static let halfAPixel: CGFloat = 0.5 + 1e-5
 
     private static func check(_ scene: ImageViewPage.Content, in bitmap: Bitmap) throws {
       let page = try ImageViewPage(scene)
