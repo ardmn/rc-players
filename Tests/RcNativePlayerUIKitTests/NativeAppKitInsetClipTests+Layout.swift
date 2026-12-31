@@ -36,6 +36,28 @@
       #expect(picture.bounds(of: .blue) == CGRect(x: 0, y: 0, width: 50, height: 24))
     }
 
+    /// The first clip covers 0..<40, and the second one -20..<40
+    /// (`ComponentModifiers.java:646-668`, `ClipRectModifierOperation.java:43-55`).
+    @Test func aSquareClipBeforeAnOffsetAndARectangularClipCutsNoContent() throws {
+      let (width, height, wider) = (Float(40), Float(24), Float(60))
+      let child = WrapperItem.node(
+        .box, componentID: WrapperScene.second,
+        [.size(width: wider, height: height), .background(.blue)])
+
+      let picture = try WrapperPlayer(
+        WrapperDocument(items: [
+          .node(
+            .box, componentID: InsetClipContent.componentID,
+            [
+              .size(width: width, height: height), .roundedClip(radius: 0), .offset(x: -10, y: 0),
+              .requiredWidth(wider), .clipRect,
+            ], [WrapperScene.wrapped([child])])
+        ])
+      ).picture()
+
+      #expect(picture.bounds(of: .blue) == CGRect(x: 0, y: 0, width: 40, height: 24))
+    }
+
     /// The box of a field never changes by itself, so its containers are measured once.
     @Test func aClipAroundAFieldIsPlacedFromTheKeptMeasurement() throws {
       let field = WrapperItem.node(
