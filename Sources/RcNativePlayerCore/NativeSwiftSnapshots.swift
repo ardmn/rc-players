@@ -1,5 +1,4 @@
 import Foundation
-
 #if canImport(RcNumerics)
   import RcNumerics
 #endif
@@ -797,9 +796,7 @@ public struct NativeSwiftOffscreenTargetSnapshot: Sendable, Equatable {
   func resolvingComponents(values: [Int: Float], integers: [Int: Int]) -> Self {
     func resolve(_ id: Int) -> Int {
       if let integer = integers[id], integer != 0 { return integer }
-      if let value = values[id], value.isFinite, value != 0 {
-        return RcFloatConversion.clampedInt(value)
-      }
+      if let value = values[id], value.isFinite, value != 0 { return RcFloatConversion.clampedInt(value) }
       return id
     }
     let buffer =

@@ -1,5 +1,4 @@
 import Foundation
-
 #if canImport(RcNumerics)
   import RcNumerics
 #endif
@@ -1641,8 +1640,7 @@ enum NativeSwiftDocumentDecoder {
         if isFirstToPaint {
           node.roundedClip = .inside(position: position)
         } else {
-          let isMoved = node.layoutModifiers.contains(where: \.movesWhatFollows)
-          node.roundedClip = isMoved ? .misplaced : .wholeBox
+          node.roundedClip = node.roundedClipThatOneLayerCannotShow(at: position)
         }
       case NativeSwiftWireOpcode.modifierClick:  // Click modifier encloses its action operations.
         let node = try nodeTakingOperation(stack, input: input)
@@ -1759,8 +1757,7 @@ enum NativeSwiftDocumentDecoder {
         node.backgroundARGB =
           !usesColorID ? argb(red: red, green: green, blue: blue, alpha: alpha) : nil
         node.backgroundColorID = usesColorID ? colorID : nil
-        node.backgroundPlace = ParsedChainPlace(
-          modifiers: node.layoutModifiers.count, steps: node.pressSteps.count)
+        node.checkBackgroundIsAtItsClip()
       case NativeSwiftWireOpcode.modifierPadding:  // Padding
         let node = try nodeTakingOperation(stack, input: input)
         node.paddingWords = ParsedInsetWords(
@@ -3804,12 +3801,6 @@ enum ParsedPressStep {
   }
 }
 
-/// A place in a modifier chain: how many modifiers and press steps were written before it.
-struct ParsedChainPlace {
-  let modifiers: Int
-  let steps: Int
-}
-
 /// One component of a decoded document.
 ///
 /// Ownership: a node is built and mutated only while `NativeSwiftDocumentDecoder.decode` runs --
@@ -3920,8 +3911,6 @@ final class ParsedNode {
   fileprivate(set) var pressSteps: [ParsedPressStep] = []
   /// What the rounded clip cuts; settled once the component is read to its end.
   fileprivate(set) var roundedClip = NativeSwiftRoundedClip.none
-  /// Where in the chain the last background stands.
-  fileprivate(set) var backgroundPlace: ParsedChainPlace?
   /// Whether a modifier or an action was written on the component itself.
   fileprivate(set) var hasOwnOperations = false
   /// A `LayoutContent` with no operation of its own.
@@ -3935,20 +3924,33 @@ final class ParsedNode {
     self.componentID = componentID
   }
 
+  /// A background has no place of its own, so it is painted at the clip: right only where nothing
+  /// between them moves it from there.
+  fileprivate func checkBackgroundIsAtItsClip() {
+    guard case .inside(let position) = roundedClip,
+      hasOffsetAfterItsClip || layoutModifiers[position...].contains(where: \.movesWhatFollows)
+    else { return }
+
+    roundedClip = roundedClipThatOneLayerCannotShow(at: position)
+  }
+
   /// Decides what the rounded clip cuts, once the component is read to its end.
   fileprivate func settleRoundedClip() {
-    switch roundedClip {
-    case .none, .misplaced: break
-    case .wholeBox:
-      if hasOffsetAfterItsClip { roundedClip = .misplaced }
-    case .inside(let position):
-      let isMoved = layoutModifiers.prefix(position).contains(where: \.movesWhatFollows)
-      if !isMoved, !hasOffsetAfterItsClip {
-        roundedClip = .wholeBox
-      } else if !canBeCutByOneLayer(at: position) {
-        roundedClip = .misplaced
-      }
+    if case .inside(let position) = roundedClip,
+      !isMoved(before: position) && !hasOffsetAfterItsClip || !canBeCutByOneLayer
+    {
+      roundedClip = roundedClipThatOneLayerCannotShow(at: position)
     }
+    if roundedClip == .wholeBox, hasOffsetAfterItsClip { roundedClip = .misplaced }
+  }
+
+  fileprivate func roundedClipThatOneLayerCannotShow(at position: Int) -> NativeSwiftRoundedClip {
+    isMoved(before: position) ? .misplaced : .wholeBox
+  }
+
+  /// Whether the box is moved from what stands at `position` in the layout modifiers.
+  private func isMoved(before position: Int) -> Bool {
+    layoutModifiers.prefix(position).contains(where: \.movesWhatFollows)
   }
 
   /// An offset moves the box, and leaves the clips before it where they were.
@@ -3959,18 +3961,12 @@ final class ParsedNode {
   }
 
   /// Whether the clip is the only one, has four equal radii, and no border needs the whole box.
-  private func canBeCutByOneLayer(at position: Int) -> Bool {
-    guard let clip = pressSteps.firstIndex(where: \.isClip),
-      clip == pressSteps.lastIndex(where: \.isClip),
-      kind != .root, kind != .content, kind != .canvas, stateIndexID == nil,
-      borderARGB == nil, borderColorID == nil,
-      cornerRadiusWords.allSatisfy({ $0 == cornerRadiusWords[0] })
-    else { return false }
+  private var canBeCutByOneLayer: Bool {
+    guard let clip = pressSteps.firstIndex(where: \.isClip) else { return false }
 
-    // A background has no place of its own, so it is painted at the clip: right only where nothing
-    // moves it from there.
-    guard let background = backgroundPlace else { return true }
-    return !layoutModifiers[position..<background.modifiers].contains(where: \.movesWhatFollows)
-      && !pressSteps[clip..<background.steps].contains(where: \.isOffset)
+    return clip == pressSteps.lastIndex(where: \.isClip)
+      && kind != .root && kind != .content && kind != .canvas && stateIndexID == nil
+      && borderARGB == nil && borderColorID == nil
+      && cornerRadiusWords.allSatisfy { $0 == cornerRadiusWords[0] }
   }
 }
