@@ -2704,8 +2704,8 @@ extension NSView {
 /// The place of a box left out of the window, which only such a box has: its view has no frame.
 private final class NativeMacLeftOutPlace {
   var frame = CGRect.zero
-  /// What its children were measured for when it arranged them: AppKit never lays it out.
-  var arrangedFor: [NativeCompositionalKey?]?
+  /// What it last arranged its children from, empty before version 5; nil once that is out of date.
+  var arrangedFrom: NativeCompositionalMeasurement?
 }
 
 /// `NativeLayoutItem` is nonisolated so the shared engine runs in tests without views. This view
@@ -2983,7 +2983,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// After a change of what its sizes and its children's places were worked out from.
   private func forgetLayout() {
     layoutCache.removeAll()
-    leftOut?.arrangedFor = nil
+    leftOut?.arrangedFrom = nil
   }
 
   /// Updates each child in its place: a session keeps the components of its document and their
@@ -3773,36 +3773,56 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     }
   }
 
-  /// Gives this component `frame`. A left out box also arranges its children, or only moves them
-  /// while its size and what they are measured for stay.
+  /// Gives this component `frame`. A left out box, which AppKit never lays out, also arranges its
+  /// children, or only moves them while it keeps its size and would place them as before.
   private func place(at frame: CGRect, in document: NativeMacDocumentView?) {
     guard let leftOut else {
-      self.frame = frame
+      if self.frame != frame { self.frame = frame }
       return
     }
     let distance = CGPoint(x: frame.minX - leftOut.frame.minX, y: frame.minY - leftOut.frame.minY)
-    let measuredFor = childConstraints(at: frame.size)
-    if leftOut.arrangedFor == measuredFor, leftOut.frame.size == frame.size {
+    let engine = NativeLayoutEngine(context: layoutContext)
+    let bounds = CGRect(origin: .zero, size: frame.size)
+    let measurement =
+      engine.usesCompositionalMeasure(layoutNode)
+      ? engine.committedMeasurement(of: self, in: bounds) : Self.noMeasurement
+    let last = leftOut.arrangedFrom
+    leftOut.arrangedFrom = measurement
+    if let last, leftOut.frame.size == frame.size, Self.placesTheSame(last, measurement) {
       if distance != .zero { move(by: distance) }
+      // The same measurement again has nothing new for the children.
+      if last !== measurement { keepPlaces(measuredAs: measurement, in: document) }
       return
     }
-    leftOut.arrangedFor = measuredFor
     leftOut.frame = frame
-    let arrangement = NativeLayoutEngine(context: layoutContext).arrange(
-      self, in: CGRect(origin: .zero, size: frame.size))
+    let arrangement = engine.arrange(self, in: bounds)
     layoutContentFrame = arrangement.contentFrame
     prepareStructuralChildren()
     apply(arrangement, movedBy: distance, in: document)
   }
 
-  /// What measure version 5 measures each child for at `size`: a new size of the player can change
-  /// it while this box keeps its own. Nothing before that version.
-  private func childConstraints(at size: CGSize) -> [NativeCompositionalKey?] {
-    let engine = NativeLayoutEngine(context: layoutContext)
-    guard engine.usesCompositionalMeasure(layoutNode) else { return [] }
+  private static let noMeasurement = NativeCompositionalMeasurement(
+    size: .zero, contentFrame: .zero, isSelfHidden: false, children: [], scroll: nil)
 
-    let bounds = CGRect(origin: .zero, size: size)
-    return engine.committedMeasurement(of: self, in: bounds).children.map(\.key)
+  private static func placesTheSame(
+    _ old: NativeCompositionalMeasurement, _ new: NativeCompositionalMeasurement
+  ) -> Bool {
+    old === new
+      || old.contentFrame == new.contentFrame
+        && old.children.elementsEqual(new.children) {
+          $0.origin == $1.origin && $0.size == $1.size && $0.isGone == $1.isGone
+        }
+  }
+
+  /// The children stay, but a new measurement can have measured them for another size of the
+  /// player, which a left out box among them has to look at.
+  private func keepPlaces(
+    measuredAs measurement: NativeCompositionalMeasurement, in document: NativeMacDocumentView?
+  ) {
+    for (child, state) in zip(flattenedLayoutItems, measurement.children) {
+      if let key = state.key { child.layoutCache.committed = key }
+      if child.leftOut != nil, !state.isGone { child.place(at: child.placedFrame, in: document) }
+    }
   }
 
   private func move(by distance: CGPoint) {
