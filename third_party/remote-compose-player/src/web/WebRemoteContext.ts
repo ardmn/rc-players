@@ -11,7 +11,9 @@ export class WebRemoteContext extends RemoteContext {
     private canvasPaintContext: CanvasPaintContext;
 
     // Named variable tracking
-    private namedVariables = new Map<string, { id: number; type: number }>();
+    // LOCAL (rc-players): `ids` is every variable declared with the name, since a value shared by
+    // several canvases is declared in each; `id` is the latest.
+    private namedVariables = new Map<string, { id: number; type: number; ids: Set<number> }>();
     private namedColorOverrides = new Map<string, number>();
     private namedStringOverrides = new Map<string, string>();
     private namedBooleanOverrides = new Map<string, boolean>();
@@ -39,7 +41,9 @@ export class WebRemoteContext extends RemoteContext {
     // --- Variables ---
 
     loadVariableName(varName: string, varId: number, varType: number): void {
-        this.namedVariables.set(varName, { id: varId, type: varType });
+        const known = this.namedVariables.get(varName);
+        const ids = known?.type === varType ? known.ids.add(varId) : new Set([varId]);
+        this.namedVariables.set(varName, { id: varId, type: varType, ids });
 
         // Apply default Material Design system color if this is a color variable
         // with a known system name and no explicit override has been set.
@@ -57,9 +61,13 @@ export class WebRemoteContext extends RemoteContext {
         return this.namedVariables;
     }
 
+    private idsOf(name: string): Iterable<number> {
+        return this.namedVariables.get(name)?.ids ?? [];
+    }
+
     getVariableNameMap(): Map<number, string> {
         const map = new Map<number, string>();
-        this.namedVariables.forEach(({ id }, name) => map.set(id, name));
+        this.namedVariables.forEach(({ ids }, name) => ids.forEach((id) => map.set(id, name)));
         return map;
     }
 
@@ -71,8 +79,7 @@ export class WebRemoteContext extends RemoteContext {
 
     setNamedColorOverride(colorName: string, color: number): void {
         this.namedColorOverrides.set(colorName, color);
-        const v = this.namedVariables.get(colorName);
-        if (v) this.mRemoteComposeState.overrideColor(v.id, color);
+        for (const id of this.idsOf(colorName)) this.mRemoteComposeState.overrideColor(id, color);
     }
 
     getColor(id: number): number { return this.mRemoteComposeState.getColor(id); }
@@ -81,19 +88,17 @@ export class WebRemoteContext extends RemoteContext {
 
     setNamedStringOverride(stringName: string, value: string): void {
         this.namedStringOverrides.set(stringName, value);
-        const v = this.namedVariables.get(stringName);
-        if (v) {
-            this.mRemoteComposeState.overrideData(v.id, value);
+        for (const id of this.idsOf(stringName)) {
+            this.mRemoteComposeState.overrideData(id, value);
             // Text is drawn from the paint context's cache, not the state's data map: without
             // this the override was stored and never shown.
-            this.canvasPaintContext.loadText(v.id, value);
+            this.canvasPaintContext.loadText(id, value);
         }
     }
 
     clearNamedStringOverride(stringName: string): void {
         this.namedStringOverrides.delete(stringName);
-        const v = this.namedVariables.get(stringName);
-        if (v) this.mRemoteComposeState.clearDataOverride(v.id);
+        for (const id of this.idsOf(stringName)) this.mRemoteComposeState.clearDataOverride(id);
     }
 
     // --- Boolean ---
@@ -110,28 +115,24 @@ export class WebRemoteContext extends RemoteContext {
 
     setNamedIntegerOverride(integerName: string, value: number): void {
         this.namedIntegerOverrides.set(integerName, value);
-        const v = this.namedVariables.get(integerName);
-        if (v) this.mRemoteComposeState.overrideInteger(v.id, value);
+        for (const id of this.idsOf(integerName)) this.mRemoteComposeState.overrideInteger(id, value);
     }
 
     clearNamedIntegerOverride(integerName: string): void {
         this.namedIntegerOverrides.delete(integerName);
-        const v = this.namedVariables.get(integerName);
-        if (v) this.mRemoteComposeState.clearIntegerOverride(v.id);
+        for (const id of this.idsOf(integerName)) this.mRemoteComposeState.clearIntegerOverride(id);
     }
 
     // --- Float ---
 
     setNamedFloatOverride(floatName: string, value: number): void {
         this.namedFloatOverrides.set(floatName, value);
-        const v = this.namedVariables.get(floatName);
-        if (v) this.mRemoteComposeState.overrideFloat(v.id, value);
+        for (const id of this.idsOf(floatName)) this.mRemoteComposeState.overrideFloat(id, value);
     }
 
     clearNamedFloatOverride(floatName: string): void {
         this.namedFloatOverrides.delete(floatName);
-        const v = this.namedVariables.get(floatName);
-        if (v) this.mRemoteComposeState.clearFloatOverride(v.id);
+        for (const id of this.idsOf(floatName)) this.mRemoteComposeState.clearFloatOverride(id);
     }
 
     // --- Long ---
@@ -141,24 +142,20 @@ export class WebRemoteContext extends RemoteContext {
     // --- Data ---
 
     setNamedDataOverride(dataName: string, value: any): void {
-        const v = this.namedVariables.get(dataName);
-        if (v) this.mRemoteComposeState.overrideData(v.id, value);
+        for (const id of this.idsOf(dataName)) this.mRemoteComposeState.overrideData(id, value);
     }
 
     clearNamedDataOverride(dataName: string): void {
-        const v = this.namedVariables.get(dataName);
-        if (v) this.mRemoteComposeState.clearDataOverride(v.id);
+        for (const id of this.idsOf(dataName)) this.mRemoteComposeState.clearDataOverride(id);
     }
 
     /** A float array the document exports by name (DataListFloat), replaced by the host. */
     setNamedFloatArrayOverride(name: string, values: ArrayLike<number>): void {
-        const v = this.namedVariables.get(name);
-        if (v) this.mRemoteComposeState.overrideFloatArray(v.id, values);
+        for (const id of this.idsOf(name)) this.mRemoteComposeState.overrideFloatArray(id, values);
     }
 
     clearNamedFloatArrayOverride(name: string): void {
-        const v = this.namedVariables.get(name);
-        if (v) this.mRemoteComposeState.clearFloatArrayOverride(v.id);
+        for (const id of this.idsOf(name)) this.mRemoteComposeState.clearFloatArrayOverride(id);
     }
 
     // --- Collections & DataMaps ---
