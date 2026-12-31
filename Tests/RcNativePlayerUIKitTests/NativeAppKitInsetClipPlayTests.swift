@@ -15,7 +15,7 @@
     /// What a snapshot of one component took before it held an inset clip.
     private static let snapshotBytes = 944
     private static let inset: Float = 8
-    private static let clipRadius: Float = 12
+    private nonisolated static let clipRadius: Float = 12
     private static let contentSize = CGSize(width: 40, height: 24)
     private static let sized = WrapperModifier.size(
       width: Float(contentSize.width), height: Float(contentSize.height))
@@ -69,10 +69,14 @@
       #expect(player.newestTree.componentView(withID: WrapperScene.first) === openedView)
     }
 
-    /// AndroidX reads a radius given by a variable for each frame (`DrawBase4.java:76-80`).
-    @Test func theClipFollowsARadiusTheDocumentChanges() throws {
+    /// AndroidX reads a radius given by a variable for each frame (`DrawBase4.java:76-80`), and cuts
+    /// at one of 0 too (`AndroidPaintContext.java:1530-1552`).
+    @Test(arguments: [clipRadius / 2, 0])
+    func theClipFollowsARadiusTheDocumentChanges(smaller: Float) throws {
       let radius = WrapperVariables.radius
-      let (large, small) = (Float(12), Float(6))
+      let overTheLeftEdge = WrapperItem.node(
+        .box, componentID: WrapperScene.second,
+        [.offset(x: -4, y: 0), Self.sized, .background(.red)])
       var document = WrapperScene.document(
         [
           .node(
@@ -80,15 +84,18 @@
             [
               .padding(Self.inset), .boundRoundedClip(variable: radius), Self.sized,
               .background(.red),
-            ])
-        ], write: .float(variable: radius, newValue: small),
-        back: .float(variable: radius, newValue: large))
-      document.floats[radius] = large
+            ], [overTheLeftEdge])
+        ], write: .float(variable: radius, newValue: smaller),
+        back: .float(variable: radius, newValue: Self.clipRadius))
+      document.floats[radius] = Self.clipRadius
       let player = try WrapperPlayer(document)
       let origin = CGPoint(x: Int(Self.inset), y: Int(Self.inset))
       let clip = CGRect(origin: origin, size: Self.contentSize)
 
-      let presses = [(nil, large), (WrapperScene.toggle, small), (WrapperScene.restore, large)]
+      let presses = [
+        (nil, Self.clipRadius), (WrapperScene.toggle, smaller),
+        (WrapperScene.restore, Self.clipRadius),
+      ]
       for (component, radius) in presses {
         if let component { try player.press(component: component) }
         let misplaced = try player.pixelsThatDiffer(

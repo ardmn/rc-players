@@ -221,27 +221,21 @@
       ])
       document.dpDensity = density
       let scaledSize = CGSize(width: 80, height: 48)
-      func scaledClip(radius: CGFloat) -> RoundedShape {
-        RoundedShape(CGRect(origin: clip.origin, size: scaledSize), radius: radius)
-      }
-
       let frame = try NativeAppKitWindowController.renderFrame(
         data: document.wireData, executionLimits: .init(), density: CGFloat(density))
       let pixels = try DrawnPixels(png: frame.png)
       let pixelsPerUnit = CGFloat(pixels.width) / CGFloat(WrapperDocument.side)
-      let radiusOnMain: CGFloat = 6
-      let uncutCorners = pixels.pointsThatDiffer(
-        from: scaledClip(radius: radiusOnMain).scaled(by: pixelsPerUnit), isSolid: false)
-      let shape = scaledClip(radius: 12).scaled(by: pixelsPerUnit)
-      let misplaced = pixels.pointsThatDiffer(from: shape)
-      let blank = pixels.points(in: shape.frame) { pixel, centre in
-        !pixel.isPainted && shape.distance(to: centre) < -DrawnPixels.smoothedWidth
+      func misplaced(from radius: CGFloat) -> [CGPoint] {
+        let shape = RoundedShape(CGRect(origin: clip.origin, size: scaledSize), radius: radius)
+        return pixels.pointsThatDiffer(from: shape.scaled(by: pixelsPerUnit))
       }
 
-      #expect(uncutCorners.isEmpty, "\(uncutCorners.count) px outside")
-      #expect(blank.isEmpty, "\(blank.count) px blank")
+      let unscaled = misplaced(from: 6)
+      let scaled = misplaced(from: 12)
+
+      #expect(unscaled.isEmpty, "\(unscaled.count) px")
       withKnownIssue("the Mac player does not scale the radius of a clip in dp") {
-        #expect(misplaced.isEmpty, "\(misplaced.count) px")
+        #expect(scaled.isEmpty, "\(scaled.count) px")
       }
     }
   }

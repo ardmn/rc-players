@@ -3164,9 +3164,10 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private func applyLayerStyle() {
     // A scrolled container's children are laid out against their content, which is larger than the
     // viewport by design, so the viewport has to clip them or the overflow paints outside it. A
-    // marquee's text is wider than its box for the same reason.
+    // marquee's text is wider than its box for the same reason. An inset clip cuts at any radius.
     layer?.masksToBounds =
-      node.cornerRadius > 0 || node.scrollDirection != nil || node.marquee != nil
+      node.cornerRadius > 0 || clipPlace != nil || node.scrollDirection != nil
+      || node.marquee != nil
     applyCornerRadius()
     layer?.backgroundColor =
       node.hasBackground ? NSColor(remoteComposeARGB: node.backgroundColor).cgColor : nil
