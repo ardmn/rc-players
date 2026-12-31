@@ -294,7 +294,6 @@ enum NativeSwiftDocumentDecoder {
     // snapshot cache. Whether it asks for frames is the host's call: only its measurement knows
     // whether the content overflows (`applyAndroidXMarquee` acquires frame demand the same way).
     var hasMarquee = false
-    var roundedClipNodes: [ParsedNode] = []
     var impulses: [ParsedImpulse] = []
     var wakeWords: [UInt32] = []
     /// An open impulse container: its setup (-1) or one of its process containers, closed when
@@ -1637,7 +1636,6 @@ enum NativeSwiftDocumentDecoder {
         // A clip behind a paint or a scroll cuts the whole box.
         if node.backgroundARGB == nil, node.backgroundColorID == nil, node.scrollDirection == nil {
           node.insetClipPosition = node.layoutModifiers.count
-          roundedClipNodes.append(node)
         }
       case NativeSwiftWireOpcode.modifierClick:  // Click modifier encloses its action operations.
         let node = try nodeTakingOperation(stack, input: input)
@@ -2922,7 +2920,32 @@ enum NativeSwiftDocumentDecoder {
             break
           }
           guard !stack.isEmpty else { throw input.malformed("Unmatched container end") }
-          stack.removeLast()
+          let node = stack.removeLast()
+          // A component stays inset if it has one clip, no border needs
+          // the whole box, and something moves the clip off the box.
+          if let position = node.insetClipPosition {
+            let isClip = { (step: ParsedPressStep) -> Bool in
+              if case .clip = step { true } else { false }
+            }
+            let isOffset = { (step: ParsedPressStep) -> Bool in
+              if case .offset = step { true } else { false }
+            }
+            let isNarrowed = node.layoutModifiers.prefix(position).contains { modifier in
+              switch modifier {
+              case .padding: true
+              case .constraint(_, let isRequired, _, _): isRequired
+              case .dimension, .scroll: false
+              }
+            }
+            let isLeftByTheContent = node.pressSteps.drop { !isClip($0) }.contains(where: isOffset)
+            if node.kind == .root || node.kind == .content || node.kind == .canvas
+              || node.stateIndexID != nil || node.borderARGB != nil || node.borderColorID != nil
+              || node.pressSteps.filter(isClip).count != 1
+              || !(isNarrowed || isLeftByTheContent)
+            {
+              node.insetClipPosition = nil
+            }
+          }
         }
       case NativeSwiftWireOpcode.modifierWidthIn:  // Minimum/maximum width
         let node = try nodeTakingOperation(stack, input: input)
@@ -3483,37 +3506,6 @@ enum NativeSwiftDocumentDecoder {
           node.commands[index].markComponentGeometry(componentValueIDs)
         }
         pending.append(contentsOf: node.children)
-      }
-    }
-    // A clip is inset when it is the only one, no border needs the whole box, and a padding or a
-    // required size before it, or an offset after it, can move it off the box.
-    for node in roundedClipNodes {
-      guard let position = node.insetClipPosition else { continue }
-      let isClip = { (step: ParsedPressStep) -> Bool in
-        switch step {
-        case .clip: true
-        case .padding, .offset, .handler: false
-        }
-      }
-      let isNarrowed = node.layoutModifiers.prefix(position).contains { modifier in
-        switch modifier {
-        case .padding: true
-        case .constraint(_, let isRequired, _, _): isRequired
-        case .dimension, .scroll: false
-        }
-      }
-      let isLeftByTheContent = node.pressSteps.drop { !isClip($0) }.contains { step in
-        switch step {
-        case .offset: true
-        case .padding, .clip, .handler: false
-        }
-      }
-      let hasBoxOfItsOwn = node.kind != .root && node.kind != .content && node.kind != .canvas
-      if !hasBoxOfItsOwn || node.stateIndexID != nil || node.borderARGB != nil
-        || node.borderColorID != nil || node.pressSteps.filter(isClip).count != 1
-        || !(isNarrowed || isLeftByTheContent)
-      {
-        node.insetClipPosition = nil
       }
     }
     let floatExpressionsReadForward = ParsedResolutionStep.floatExpressionsReadForward(

@@ -391,34 +391,26 @@ extension NativeSwiftDocumentSession {
       if case .scroll = modifier { return true }
       return false
     }.map { resolvedLayoutModifier($0, values: values) }
-    snapshot.pressRegions = resolvedPressRegions(
+    let press = resolvedPressRegions(
       node.pressSteps, values: values, chainIsAsWritten: node.stateIndexID == nil)
-    if let position = node.insetClipPosition,
+    snapshot.pressRegions = press.regions
+    if let position = node.insetClipPosition, let clip = press.clips.first,
       measureVersion >= NativeSwiftMeasureVersion.compositional
     {
-      var x: Float = 0
-      var y: Float = 0
-      for step in node.pressSteps {
-        if case .clip = step { break }
-        guard case .offset(let xWord, let yWord) = step else { continue }
-        let movedX = NativeSwiftFloatExpression.resolve(xWord, values: values)
-        let movedY = NativeSwiftFloatExpression.resolve(yWord, values: values)
-        x += movedX.isFinite ? movedX : 0
-        y += movedY.isFinite ? movedY : 0
-      }
       snapshot.insetClipPosition = position
-      snapshot.insetClipOffset = NativeSwiftPoint(x: x, y: y)
+      snapshot.insetClipOffset = NativeSwiftPoint(x: clip.offsetX, y: clip.offsetY)
     }
     return snapshot
   }
 
-  /// `NativeSwiftPressRegion`s from a component's press steps, with the frame's values. A value
+  /// `NativeSwiftPressRegion`s and the box at each clip, from a component's press steps with the
+  /// frame's values. A value
   /// that is not a finite number moves nothing, as a padding or offset that does not resolve.
   /// `chainIsAsWritten` is false when the snapshot's `layoutModifiers` drop some of the wire's, so
   /// a position counted on the wire names no element of the chain the host lays out.
   private func resolvedPressRegions(
     _ steps: [ParsedPressStep], values: [Int: Float], chainIsAsWritten: Bool
-  ) -> [NativeSwiftPressRegion] {
+  ) -> (regions: [NativeSwiftPressRegion], clips: [NativeSwiftPressRegion.Box]) {
     func finite(_ word: UInt32) -> Float {
       let value = NativeSwiftFloatExpression.resolve(word, values: values)
       return value.isFinite ? value : 0
@@ -444,7 +436,7 @@ extension NativeSwiftDocumentSession {
         regions.append(NativeSwiftPressRegion(gesture: gesture, box: box, clips: clips))
       }
     }
-    return regions
+    return (regions, clips)
   }
 
   /// A chain modifier with the frame's values. A value that does not resolve to a finite number is
