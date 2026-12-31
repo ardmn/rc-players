@@ -17,9 +17,15 @@ package final class RemoteWriter {
   /// document. Put into `body` at once, each would move all that it holds.
   private var centredStacks: [Int32: [WireOperation]] = [:]
 
-  /// The whole document, in order.
-  var operations: [WireOperation] {
-    guard !centredStacks.isEmpty else { return declarations + body }
+  /// Hands over the whole document, in order, and leaves the writer without a body. The body is the
+  /// largest list of an encoding, so it is not copied.
+  func takeOperations() -> [WireOperation] {
+    var body = body
+    self.body = []
+    guard !centredStacks.isEmpty else {
+      body.insert(contentsOf: declarations, at: 0)
+      return body
+    }
 
     var operations = declarations
     operations.reserveCapacity(declarations.count + body.count + 2 * centredStacks.count)
