@@ -3,17 +3,13 @@ import Foundation
 /// What a host's write of a float, and the resolution after it, replaced: enough to put back the
 /// state before the write when its frame is refused. The storage is kept until the next frame.
 struct NativeSwiftFloatWriteUndo {
-  /// The written variable and the instant, as they were.
+  /// What the write and any resolution change, as it was.
   struct Before {
     let variableID: Int
-    let float: Float?
-    let integer: Int?
     let isOverridden: Bool
     let isClaimed: Bool
     let isWrittenFloat: Bool
-    let isWrittenInteger: Bool
     let wallClock: NativeSwiftWallClock?
-    let timeSeconds: TimeInterval
     let measuredComponents: [Int: NativeSwiftMeasuredSize]
     let firstPaintSeconds: TimeInterval?
     let scrollSettles: NativeSwiftSettlingScrolls
@@ -36,8 +32,6 @@ struct NativeSwiftFloatWriteUndo {
   private(set) var motions:
     [(runtime: NativeSwiftFloatAnimationRuntime, motion: NativeSwiftFloatAnimationRuntime.Motion)] =
       []
-  /// The animations that did not run before.
-  private(set) var startedAnimationIDs: [Int] = []
   /// A nil track is of a component that no frame had shown yet.
   private(set) var tracks: [(id: Int, track: NativeSwiftVisibilityTracker.Track?)] = []
   private(set) var claimedSystemIDs: [Int] = []
@@ -56,7 +50,6 @@ struct NativeSwiftFloatWriteUndo {
     texts.removeAll(keepingCapacity: true)
     colors.removeAll(keepingCapacity: true)
     motions.removeAll(keepingCapacity: true)
-    startedAnimationIDs.removeAll(keepingCapacity: true)
     tracks.removeAll(keepingCapacity: true)
     claimedSystemIDs.removeAll(keepingCapacity: true)
   }
@@ -87,10 +80,6 @@ struct NativeSwiftFloatWriteUndo {
     if isRecording { motions.append((runtime, runtime.motion)) }
   }
 
-  mutating func started(animation id: Int) {
-    if isRecording { startedAnimationIDs.append(id) }
-  }
-
   mutating func replaced(track id: Int, _ track: NativeSwiftVisibilityTracker.Track?) {
     if isRecording { tracks.append((id, track)) }
   }
@@ -105,12 +94,10 @@ extension NativeSwiftDocumentSession {
   func startUndoableWrite(of variableID: Int) {
     writeUndo.start(
       NativeSwiftFloatWriteUndo.Before(
-        variableID: variableID, float: floats[variableID], integer: integers[variableID],
-        isOverridden: overriddenFloats.contains(variableID),
+        variableID: variableID, isOverridden: overriddenFloats.contains(variableID),
         isClaimed: claimedSystemIDs.contains(variableID),
         isWrittenFloat: writtenFloatIDs.contains(variableID),
-        isWrittenInteger: writtenIntegerAndTextIDs.contains(variableID),
-        wallClock: frameWallClock, timeSeconds: frameTimeSeconds,
+        wallClock: frameWallClock,
         measuredComponents: lastMeasuredComponents, firstPaintSeconds: firstPaintSeconds,
         scrollSettles: scrollSettles, resolvedFrameTime: resolvedFrameTime,
         staticSnapshotCache: staticSnapshotCache))
@@ -130,9 +117,7 @@ extension NativeSwiftDocumentSession {
     if writeUndo.hasResetTexts { putBackTexts(writeUndo.texts) }
     for replaced in writeUndo.colors.reversed() { colors[replaced.id] = replaced.color }
     for (runtime, motion) in writeUndo.motions.reversed() { runtime.motion = motion }
-    for id in writeUndo.startedAnimationIDs { floatAnimationRuntimes[id] = nil }
     claimedSystemIDs.subtract(writeUndo.claimedSystemIDs)
-    (frameTimeSeconds, frameWallClock) = (before.timeSeconds, before.wallClock)
     putBack(before)
     for replaced in writeUndo.tracks.reversed() {
       visibilityTracker.putBack(replaced.track, of: replaced.id)
@@ -146,12 +131,10 @@ extension NativeSwiftDocumentSession {
     func setMembership(of ids: inout Set<Int>, to isMember: Bool) {
       if isMember { ids.insert(variableID) } else { ids.remove(variableID) }
     }
-    floats[variableID] = before.float
-    integers[variableID] = before.integer
     setMembership(of: &overriddenFloats, to: before.isOverridden)
     setMembership(of: &claimedSystemIDs, to: before.isClaimed)
     setMembership(of: &writtenFloatIDs, to: before.isWrittenFloat)
-    setMembership(of: &writtenIntegerAndTextIDs, to: before.isWrittenInteger)
+    frameWallClock = before.wallClock
     lastMeasuredComponents = before.measuredComponents
     firstPaintSeconds = before.firstPaintSeconds
     scrollSettles = before.scrollSettles
