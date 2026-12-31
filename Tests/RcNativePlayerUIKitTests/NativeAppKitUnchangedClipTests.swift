@@ -17,6 +17,7 @@
       case offsetBeforeABackground, offsetBeforeABackgroundWithALargerRadius
       case offsetDownAndRightBeforeABackground, offsetBeforeABackgroundAfterAPadding
       case offsetBeforeABackgroundByID, offsetAfterARequiredWidth, offsetDownAfterARequiredWidth
+      case roundTopLeft, roundTopRight, roundBottomLeft, roundBottomRight, noRadius
 
       private static let upAndLeft = WrapperModifier.offset(x: -6, y: -4)
 
@@ -58,6 +59,11 @@
             [sized, .requiredWidth(50), smallerClip, Self.upAndLeft, sized, paint]
           case .offsetDownAfterARequiredWidth:
             [sized, .requiredWidth(50), smallerClip, .offset(x: 0, y: 20), sized, paint]
+          case .roundTopLeft: [padding, .cornerClip(radii: [12, 0, 0, 0]), sized, paint]
+          case .roundTopRight: [padding, .cornerClip(radii: [0, 12, 0, 0]), sized, paint]
+          case .roundBottomLeft: [padding, .cornerClip(radii: [0, 0, 12, 0]), sized, paint]
+          case .roundBottomRight: [padding, .cornerClip(radii: [0, 0, 0, 12]), sized, paint]
+          case .noRadius: [padding, .cornerClip(radii: [0, 0, 0, 0]), sized, paint]
           }
         let kind: WrapperKind =
           switch self {

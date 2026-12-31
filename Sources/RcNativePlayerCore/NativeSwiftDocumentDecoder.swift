@@ -2921,8 +2921,8 @@ enum NativeSwiftDocumentDecoder {
           }
           guard !stack.isEmpty else { throw input.malformed("Unmatched container end") }
           let node = stack.removeLast()
-          // A component stays inset if it has one clip, no border needs
-          // the whole box, and something moves the clip off the box.
+          // A component stays inset if its one clip has four equal radii that can round, no border
+          // needs the whole box, and something moves the clip off the box.
           if let position = node.insetClipPosition {
             let isClip = { (step: ParsedPressStep) -> Bool in
               if case .clip = step { true } else { false }
@@ -2940,9 +2940,12 @@ enum NativeSwiftDocumentDecoder {
             let isLeftByTheContent = node.pressSteps.drop { !isClip($0) }.contains(where: isOffset)
             // A background has no place of its own yet, so an offset would move it with the clip.
             let hasBackground = node.backgroundARGB != nil || node.backgroundColorID != nil
+            let radius = node.cornerRadiusWords[0]
             if node.kind == .root || node.kind == .content || node.kind == .canvas
               || node.stateIndexID != nil || node.borderARGB != nil || node.borderColorID != nil
               || node.pressSteps.filter(isClip).count != 1
+              || node.cornerRadiusWords.contains(where: { $0 != radius })
+              || Float(bitPattern: radius) <= 0
               || !(isLeftByTheContent ? !hasBackground : isNarrowed)
             {
               node.insetClipPosition = nil

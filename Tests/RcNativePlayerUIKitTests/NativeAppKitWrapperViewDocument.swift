@@ -87,6 +87,8 @@
     /// Shows its content from the point `WrapperVariables.scrollPosition` on.
     case verticalScroll
     case roundedClip(radius: Float)
+    /// The radii in wire order: top left, top right, bottom left, bottom right.
+    case cornerClip(radii: [Float])
     case unevenPadding(left: Float, top: Float, right: Float, bottom: Float)
     /// The same variable padding on every edge.
     case boundPadding(variable: Int)

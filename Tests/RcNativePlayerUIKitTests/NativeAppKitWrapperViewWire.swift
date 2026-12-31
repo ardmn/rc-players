@@ -169,6 +169,9 @@
           .u8(NativeSwiftDimensionConstraintType.requiredHorizontal).float(width).float(width)
       case .roundedClip(let radius):
         u8(Op.modifierRoundedClipRect).float(radius).float(radius).float(radius).float(radius)
+      case .cornerClip(let radii):
+        u8(Op.modifierRoundedClipRect)
+        for radius in radii { float(radius) }
       case .offset(let x, let y):
         u8(Op.modifierOffset).float(x).float(y)
       case .boundOffsetX(let variable):
