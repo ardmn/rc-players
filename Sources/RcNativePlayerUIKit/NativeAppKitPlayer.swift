@@ -2973,7 +2973,6 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     conformanceFontName: String?
   ) {
     let previous = componentChildren
-    assert(previous.count == nextNodes.count)
     componentChildren = zip(previous, nextNodes).map { current, childNode in
       if current.canUpdate(with: childNode, images: images) {
         current.update(
