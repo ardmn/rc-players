@@ -1160,34 +1160,39 @@ package final class RemoteWriter {
 
     let length = changingMinimum(minLength, in: inside, axisIsWidth: axisIsWidth)
       .adding(points: fromOutside)
-    return least == fromOutside ? length : .max(RemoteFloat(least), length)
+    return .max(RemoteFloat(least), length)
   }
 
   /// The least length of a spacer with the paddings in `modifiers` where the host may change one of
-  /// them: from the inside out, which writes each once. Numbers are added in `Double`.
+  /// them: from the inside out, which writes each once. The outermost may take it below 0. Numbers
+  /// are added in `Double`.
   private func changingMinimum(
     _ minLength: SpacerMinLength, in modifiers: ArraySlice<RemoteModifierElement>, axisIsWidth: Bool
   ) -> RemoteFloat {
     var points = 0.0
     var changing: RemoteFloat?
+    var mayBeBelowZero = false
     switch minLength {
     case .points(let length): points = length
-    case .variable(let length): changing = .max(0, length)
+    case .variable(let length): (changing, mayBeBelowZero) = (length, true)
     }
     for case .padding(let insets) in modifiers.reversed() {
       let sides = insets.sides(alongWidth: axisIsWidth)
-      var hasChanged = false
+      if sides.start.constant == 0, sides.end.constant == 0 { continue }
+      if mayBeBelowZero {
+        changing = changing.map { .max(0, $0.adding(points: points)) }
+        points = changing == nil ? max(0, points) : 0
+        mayBeBelowZero = false
+      }
       for side in [sides.start, sides.end] {
         if let number = side.constant {
           points += Double(number)
         } else {
           changing = changing.map { $0 + side } ?? side
-          hasChanged = true
+          mayBeBelowZero = true
         }
       }
-      guard hasChanged || points < 0 else { continue }
-      changing = changing.map { .max(0, $0.adding(points: points)) }
-      points = changing == nil ? max(0, points) : 0
+      if points < 0 { mayBeBelowZero = true }
     }
     return (changing ?? 0).adding(points: points)
   }

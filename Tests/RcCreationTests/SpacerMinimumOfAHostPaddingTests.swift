@@ -85,15 +85,31 @@ import Testing
 
   /// Its sides cancel each other, so there is nothing to limit at 0.
   @Test func aPaddingThatAddsNothingWritesNothingMore() throws {
-    func expressions(in spacer: some RemoteView) throws -> Int {
-      try WireDocument.load(from: Self.document(spacer, displayScale: 1).encode()).operations
-        .filter { if case .floatExpression = $0 { true } else { false } }.count
-    }
     let spacer = RemoteSpacer().environment(\.baseTheme.stackSpacing, Self.hostPadding)
     let moved = RemoteSpacer().padding(RemoteEdgeInsets(leading: -1, trailing: 1))
       .environment(\.baseTheme.stackSpacing, Self.hostPadding)
 
-    #expect(try expressions(in: moved) == expressions(in: spacer))
+    #expect(try Self.expressionWords(in: moved) == Self.expressionWords(in: spacer))
+  }
+
+  /// One limit at 0 for the sum, not another for the host's length alone.
+  @Test func aNumberOutsideAHostLengthIsLimitedWithIt() throws {
+    let spacer = RemoteSpacer().environment(\.baseTheme.stackSpacing, Self.hostPadding)
+    let moved = RemoteSpacer().padding(.leading, -10)
+      .environment(\.baseTheme.stackSpacing, Self.hostPadding)
+
+    let limits = try Self.expressionWords(in: spacer).joined().count
+    let numberAndSum = 2
+
+    #expect(try Self.expressionWords(in: moved).joined().count == limits + numberAndSum)
+  }
+
+  /// The words of each expression as bits: an operator is a NaN, which equals nothing.
+  private static func expressionWords(in spacer: some RemoteView) throws -> [[UInt32]] {
+    try WireDocument.load(from: document(spacer, displayScale: 1).encode()).operations
+      .compactMap {
+        if case .floatExpression(let part) = $0 { part.expression.map(\.bitPattern) } else { nil }
+      }
   }
 
   /// SwiftUI: 34 points for two squares of 10, the gap of 7 on each side and no spacer.
