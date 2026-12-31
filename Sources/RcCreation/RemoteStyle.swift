@@ -147,12 +147,14 @@ private final class StyledButtonLabel: RemoteView, RemotePrimitive, RemoteConten
 
 /// A control as its style draws it, ready to write.
 private struct StyledControl {
-  enum Style { case builtIn, setAround }
+  enum Drawing {
+    /// The view is the button's label.
+    case plainButton
+    case builtInStyle, styleSetAround
+  }
 
   let view: any RemoteView
-  /// Whether `view` is the label of a plain button.
-  let isPlainButton: Bool
-  let drawnBy: Style
+  let drawing: Drawing
 }
 
 extension RemoteWriter {
@@ -165,11 +167,10 @@ extension RemoteWriter {
   /// Recurses for a control in a control, so it is not generic and keeps one small value on the
   /// stack.
   private func write(_ control: StyledControl) throws(RemoteEncodingError) {
-    defer { leaveStyle(control.drawnBy) }
-    if control.isPlainButton {
-      try writePlainButton(control.view)
-    } else {
-      try write(control.view)
+    defer { leaveStyle(control.drawing) }
+    switch control.drawing {
+    case .plainButton: try writePlainButton(control.view)
+    case .builtInStyle, .styleSetAround: try write(control.view)
     }
   }
 
@@ -200,14 +201,14 @@ extension RemoteWriter {
       }
     // A plain button's label is no style's body: the styles around are the label's own too.
     guard let style, plainLabel == nil else {
-      return StyledControl(view: view, isPlainButton: plainLabel != nil, drawnBy: .builtIn)
+      return StyledControl(view: view, drawing: plainLabel == nil ? .builtInStyle : .plainButton)
     }
     stylesBeingDrawn.append(ObjectIdentifier(style))
-    return StyledControl(view: view, isPlainButton: false, drawnBy: .setAround)
+    return StyledControl(view: view, drawing: .styleSetAround)
   }
 
   /// `configuration`, where a button's label leaves `style`, the one that draws the button, in
-  /// force: a button in the label of a button takes the same styles as that one.
+  /// force: a button in the label of a button takes the styles of that one, and any set in its body.
   private func withStyleInLabel<Configuration: RemoteStyleConfiguration>(
     _ configuration: Configuration, _ style: ObjectIdentifier
   ) -> Configuration {
@@ -219,10 +220,10 @@ extension RemoteWriter {
   }
 
   @inline(never)
-  private func leaveStyle(_ drawnBy: StyledControl.Style) {
-    switch drawnBy {
-    case .builtIn: break
-    case .setAround: stylesBeingDrawn.removeLast()
+  private func leaveStyle(_ drawing: StyledControl.Drawing) {
+    switch drawing {
+    case .plainButton, .builtInStyle: break
+    case .styleSetAround: stylesBeingDrawn.removeLast()
     }
   }
 
