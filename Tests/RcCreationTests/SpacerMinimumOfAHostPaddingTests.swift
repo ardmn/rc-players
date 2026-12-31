@@ -35,6 +35,29 @@ import Testing
     #expect(try Self.minimumWidth(of: RemoteSpacer(minLength: 0)) == 0)
   }
 
+  /// A least size is never below 0 (`RemoteDocument`).
+  @Test func aNegativePaddingGivesNoLeastLengthBelowZero() throws {
+    let spacer = RemoteSpacer(minLength: 0).padding(.horizontal, RemoteFloat(-10))
+
+    #expect(try Self.minimumWidth(of: spacer) == 0)
+  }
+
+  /// The gap of a row stands inside the spacer's box: SwiftUI keeps it beside a spacer that has
+  /// shrunk to nothing.
+  @Test func aSpacerWithoutALeastLengthKeepsTheGapOfItsRow() throws {
+    let gap: Double = 7
+    let document = RemoteDocument(width: 100, height: 100) {
+      RemoteHStack(spacing: gap) {
+        RemoteColor.red.frame(width: 10, height: 10)
+        RemoteSpacer(minLength: 0)
+      }
+    }
+    let session = try NativeSwiftDocumentSession.open(data: document.encodedData())
+    let row = try #require(Self.shownChildren(of: try session.snapshot().root).first)
+
+    #expect(Self.shownChildren(of: row).last?.minimumWidth == Float(gap))
+  }
+
   /// One padding fits the 32 words of an expression (`Limits.java:66`), both sides do not.
   @Test(arguments: scales)
   func theMinimumFollowsAPaddingThatIsALongExpression(displayScale: Double) throws {
