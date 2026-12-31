@@ -2697,8 +2697,6 @@ extension NSView {
 private final class InsetClipPlace {
   /// The box the parent gave the component, in the parent's coordinates.
   var box = CGRect.zero
-  /// The committed key of the measurement the view stands for; nil when it has to stand again.
-  var measuredFor: NativeCompositionalKey?
 }
 
 /// `NativeLayoutItem` is nonisolated so the shared engine runs in tests without views. This view
@@ -2739,7 +2737,6 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   var layoutContext = NativeLayoutContext(honoursMeasureVersion: true) {
     didSet {
       guard layoutContext != oldValue else { return }
-      clipPlace?.measuredFor = nil
       componentChildren.forEach { $0.layoutContext = layoutContext }
       layoutCache.removeAll()
       autosizedTexts.removeAll(keepingCapacity: true)
@@ -2894,7 +2891,6 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     node = next
     layoutNode = NativeLayoutNode(snapshot: next)
     if clipPlace != nil { layoutNode.needsChainFrames = true }
-    clipPlace?.measuredFor = nil
     // `canUpdate` lets no component gain or lose its semantics.
     if semanticNode != nil { semanticNode = .reading(next) }
     // A FitBox parent sets this again during its layout, exactly as it does on a fresh view.
@@ -2958,25 +2954,15 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
         return
       }
       // The frame is the clip, so AppKit can't see the box change its size.
-      if clipPlace.box.size != newValue.size {
-        needsLayout = true
-        clipPlace.measuredFor = nil
-      }
+      if clipPlace.box.size != newValue.size { needsLayout = true }
       clipPlace.box = newValue
-      guard let measured = clipPlace.measuredFor, measured == layoutCache.committed else {
-        standAtClip()
-        return
-      }
-      // The same measurement gives the same clip: the view only moves.
-      let origin = CGPoint(x: newValue.minX + bounds.minX, y: newValue.minY + bounds.minY)
-      if frame.origin != origin { setFrameOrigin(origin) }
+      standAtClip()
     }
   }
 
   /// Stands an inset view at its clip, found in the measurement its parent committed for the box.
   private func standAtClip() {
-    guard let clipPlace else { return }
-    let box = clipPlace.box
+    guard let box = clipPlace?.box else { return }
     var clip = CGRect(origin: .zero, size: box.size)
     if let position = node.insetClipPosition,
       let element = NativeLayoutEngine(context: layoutContext)
@@ -2991,10 +2977,6 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     let placed = clip.offsetBy(dx: box.minX, dy: box.minY)
     if frame != placed { frame = placed }
     if bounds.origin != clip.origin { setBoundsOrigin(clip.origin) }
-    // A measurement that is not kept, as one with custom content, can change under the same key.
-    clipPlace.measuredFor = layoutCache.committed.flatMap {
-      layoutCache.compositional[$0] == nil ? nil : $0
-    }
   }
 
   /// Whether a press at `local` can reach the children: a dropped wrapper stops a press outside
