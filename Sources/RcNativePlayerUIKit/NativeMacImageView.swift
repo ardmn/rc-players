@@ -100,8 +100,13 @@
 
     override func updateLayer() { layer?.contents = isOnScreen && canBeSeen ? bitmap : nil }
 
-    /// A layer that nobody can see stays empty: finding its bitmap costs.
-    private var canBeSeen: Bool { window != nil && !isHiddenOrHasHiddenAncestor }
+    /// A layer that nobody can see stays empty: finding its bitmap costs. A drawing paints by
+    /// `draw(_:)`, which AppKit does not call under an alpha of 0.
+    private var canBeSeen: Bool {
+      guard let window, !(window is NativeMacDrawingWindow) else { return false }
+
+      return !isHiddenOrHasHiddenAncestor
+    }
 
     override func viewDidUnhide() {
       super.viewDidUnhide()

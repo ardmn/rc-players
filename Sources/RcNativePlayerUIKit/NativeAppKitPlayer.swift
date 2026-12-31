@@ -394,6 +394,9 @@ struct NativeMacRenderedFrame {
   let inputHandled: Bool?
 }
 
+/// The window of a drawing into a bitmap, which paints by `draw(_:)` and never shows a layer.
+final class NativeMacDrawingWindow: NSWindow {}
+
 @MainActor
 public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
   public static let shared = NativeAppKitWindowController()
@@ -401,8 +404,8 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
 
   /// A window for a render that never reaches the screen. A deferred window that is never shown takes
   /// no WindowServer window; others outlive `close()` until the run loop turns, and a worker has none.
-  private static func offscreenWindow(contentRect: NSRect) -> NSWindow {
-    let window = NSWindow(
+  static func offscreenWindow(contentRect: NSRect) -> NSWindow {
+    let window = NativeMacDrawingWindow(
       contentRect: contentRect, styleMask: .borderless, backing: .buffered, defer: true)
     window.isReleasedWhenClosed = false
     return window

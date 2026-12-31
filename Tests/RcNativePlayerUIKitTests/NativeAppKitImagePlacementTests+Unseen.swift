@@ -102,5 +102,46 @@
       #expect(thin.drawCount == 0)
       #expect(view.layer?.contents == nil)
     }
+
+    /// The alpha of the component, or of one above it, hides the picture of a drawing.
+    @Test(
+      arguments: [(alpha: 1, parentAlpha: 1), (0, 1), (1, 0)] as [(alpha: Float, parentAlpha: CGFloat)])
+    func aDrawingAsksOnlyForThePictureThatItShows(
+      seen: (alpha: Float, parentAlpha: CGFloat)
+    ) throws {
+      let picture = CountedPicture(.landscape)
+      let view = NativeMacImageView(
+        image: picture.image, draw: drawCommand(.fit), alpha: seen.alpha)
+      let window = NativeAppKitWindowController.offscreenWindow(contentRect: Self.unseenBox)
+      let parent = NSView(frame: Self.unseenBox)
+      parent.wantsLayer = true
+      parent.alphaValue = seen.parentAlpha
+      parent.addSubview(view)
+      window.contentView?.addSubview(parent)
+
+      view.place(in: Self.unseenBox)
+      let countBeforeTheDrawing = picture.drawCount
+      let drawing = try DensityDrawing(of: window.contentView, density: 1)
+
+      let isShown = seen.alpha > 0 && seen.parentAlpha > 0
+      #expect(countBeforeTheDrawing == 0)
+      #expect(picture.drawCount == (isShown ? 1 : 0))
+      #expect((drawing.paintedArea() > 0) == isShown)
+    }
+
+    @Test(arguments: ImageScale.allCases)
+    func aRenderedFileHasThePictureInItsPlace(scale: ImageScale) throws {
+      let scene = ImagePlacementScene(
+        surroundings: .exact(.tall), scale: scale, bitmaps: [.landscape])
+      let side = ImagePlacementDocument.side
+
+      let png = try NativeAppKitWindowController.renderPNG(
+        data: try ImagePlacementDocument.data(scene), pixelWidth: side, pixelHeight: side,
+        density: 1)
+
+      let painted = try PlacementPixels(
+        #require(NSBitmapImageRep(data: png)?.cgImage), edgeSmoothing: .none)
+      #expect(painted.difference(from: try placesOnPixels(scene)) == nil)
+    }
   }
 #endif
