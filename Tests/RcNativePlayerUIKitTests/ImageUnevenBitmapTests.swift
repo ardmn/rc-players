@@ -141,7 +141,7 @@
     }
 
     /// Full turns, whose slant is less than can be seen. One picture stands higher than the other,
-    /// or their edge is 1 / 2^31 before half a pixel.
+    /// or their edge is so near half a pixel that the last digits choose its side.
     @Test(
       arguments: [
         (CGPoint(x: 60.5, y: 90), 60),
@@ -150,21 +150,44 @@
     func picturesThatShareAnEdgeLeaveNoGap(
       places: (start: CGPoint, nextTop: CGFloat), degrees: CGFloat
     ) throws {
+      #expect(
+        try Self.unpaintedColumns(
+          between: places.start, andTheNextAt: places.nextTop, nudge: Nudge(degrees: degrees)) == []
+      )
+    }
+
+    /// Just before half a pixel an edge goes to the greater pixel. Around the place where that
+    /// begins, the last digits choose, and they are others after a full turn.
+    @Test(arguments: [CGFloat(0), 360, -360])
+    func picturesLeaveNoGapWhereTheLastDigitsChooseThePixel(degrees: CGFloat) throws {
+      let (beginning, lastDigit) = (10.5 - 1e-9, CGFloat(10.5).ulp)
+      let starts = (-8...8).map { beginning + CGFloat($0) * lastDigit }
+
+      let gaps = try starts.flatMap {
+        try Self.unpaintedColumns(
+          between: CGPoint(x: $0, y: 75), andTheNextAt: 75, nudge: Nudge(degrees: degrees))
+      }
+
+      #expect(gaps == [])
+    }
+
+    /// The columns without a picture between the middles of one at `start` and the next at its right.
+    private static func unpaintedColumns(
+      between start: CGPoint, andTheNextAt nextTop: CGFloat, nudge: Nudge
+    ) throws -> [Int] {
       let size = CGSize(width: 10, height: 40)
-      let left = CGRect(origin: places.start, size: size)
-      let right = CGRect(origin: CGPoint(x: left.maxX, y: places.nextTop), size: size)
+      let left = CGRect(origin: start, size: size)
+      let right = CGRect(origin: CGPoint(x: left.maxX, y: nextTop), size: size)
       let pages = try [left, right].map {
         try ImageViewPage(.init(box: $0, bitmap: BitmapSize(width: 10, height: 40), scale: .crop))
       }
       pages[0].view.addSubview(pages[1].imageView)
 
-      let pixels = try Self.pixels(
-        of: pages[0], nudge: Nudge(degrees: degrees), pixelsWide: Int(Self.side),
-        pixelsHigh: Int(Self.side))
+      let pixels = try pixels(
+        of: pages[0], nudge: nudge, pixelsWide: Int(side), pixelsHigh: Int(side))
 
       let rowOfBoth = Int((left.minY + right.maxY) / 2)
-      let columns = Int(left.midX)..<Int(right.midX)
-      #expect(columns.filter { pixels.isPage(x: $0, y: rowOfBoth) } == [])
+      return (Int(left.midX)..<Int(right.midX)).filter { pixels.isPage(x: $0, y: rowOfBoth) }
     }
 
     /// A quarter turn puts the columns of the picture on the rows of the bitmap.

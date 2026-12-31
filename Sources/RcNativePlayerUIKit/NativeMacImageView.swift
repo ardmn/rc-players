@@ -217,13 +217,20 @@
 
       /// Nil where a side of the view runs across the pixels.
       init?(_ toPixels: CGAffineTransform) {
-        let (a, b) = (abs(toPixels.a), abs(toPixels.b))
-        let (c, d) = (abs(toPixels.c), abs(toPixels.d))
-        let isUpright = b <= Self.lostTurn * a && c <= Self.lostTurn * d
-        let isAside = a <= Self.lostTurn * b && d <= Self.lostTurn * c
-        guard isUpright || isAside else { return nil }
-
-        self.toPixels = toPixels
+        let (a, b, c, d) = (toPixels.a, toPixels.b, toPixels.c, toPixels.d)
+        // What is left of a slant moves each picture by its own share. Measured from the first
+        // pixel, which all pictures have in common, it leaves a shared edge in one place.
+        if abs(b) < Self.lostTurn * abs(a), abs(c) < Self.lostTurn * abs(d) {
+          self.toPixels = CGAffineTransform(
+            a: a, b: 0, c: 0, d: d, tx: toPixels.tx - c / d * toPixels.ty,
+            ty: toPixels.ty - b / a * toPixels.tx)
+        } else if abs(a) < Self.lostTurn * abs(b), abs(d) < Self.lostTurn * abs(c) {
+          self.toPixels = CGAffineTransform(
+            a: 0, b: b, c: c, d: 0, tx: toPixels.tx - a / b * toPixels.ty,
+            ty: toPixels.ty - d / c * toPixels.tx)
+        } else {
+          return nil
+        }
       }
 
       /// Two opposite corners in whole pixels, the first of them where the view's rectangle starts.
@@ -262,8 +269,8 @@
       /// of `Float`s could stand exactly there, and its last digit would choose the pixel.
       private static let lostDigits: CGFloat = 1e-9
 
-      /// The sine of a quarter turn is off by less, and over the pixels of a screen it adds up to
-      /// less than `lostDigits`. A page that is turned by more is drawn as a slanted one.
+      /// The sine of a quarter turn is off by less. A page that is turned by more is drawn as a
+      /// slanted one.
       private static let lostTurn: CGFloat = 1e-14
     }
 
