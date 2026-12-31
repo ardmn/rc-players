@@ -48,7 +48,8 @@
             [WrapperScene.wrapped([field])])
         ]))
       let component = try #require(
-        player.newestTree.componentView(withID: InsetClipContent.componentID))
+        player.newestTree.componentView(withID: InsetClipContent.componentID)
+          as? NativeMacComponentView)
 
       #expect(!component.layoutCache.compositional.isEmpty)
       #expect(component.frame == CGRect(x: 8, y: 8, width: 40, height: 24))
