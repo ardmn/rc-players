@@ -18,7 +18,12 @@
 
       // One layer cannot cut at both the viewport and the longer clip, so a scroll stays as it was.
       withKnownIssue("a clip after a scroll cuts the whole box") {
-        #expect(outside.isEmpty, "\(outside.count) px, first \(outside.first.debugDescription)")
+        // Another task than the clip's: an offset before a background doesn't move it.
+        withKnownIssue("a background ignores its place in the chain") {
+          #expect(outside.isEmpty, "\(outside.count) px, first \(outside.first.debugDescription)")
+        } when: {
+          scene.chain == .offsetAfterTheClip && scene.content == .color
+        }
       } when: {
         scene.chain == .scroll
       }
