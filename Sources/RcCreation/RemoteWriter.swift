@@ -1179,17 +1179,19 @@ package final class RemoteWriter {
     }
     for case .padding(let insets) in modifiers.reversed() {
       let sides = insets.sides(alongWidth: axisIsWidth)
-      let numbers = [sides.start, sides.end].reduce(0.0) { $0 + Double($1.constant ?? 0) }
-      let live = [sides.start, sides.end].filter { $0.constant == nil }
-      if live.isEmpty {
+      let (start, end) = (sides.start.constant, sides.end.constant)
+      let numbers = Double(start ?? 0) + Double(end ?? 0)
+      if start != nil, end != nil {
         points += numbers
         least = max(0, least + numbers)
-      } else {
-        let inside = changing.map { RemoteFloat.max(RemoteFloat(least), $0.adding(points: points)) }
-        changing = live.reduce(inside) { sum, side in sum.map { $0 + side } ?? side }
-        points = (inside == nil ? least : 0) + numbers
-        least = 0
+        continue
       }
+      var sum = changing.map { RemoteFloat.max(RemoteFloat(least), $0.adding(points: points)) }
+      points = (sum == nil ? least : 0) + numbers
+      least = 0
+      if start == nil { sum = sum.map { $0 + sides.start } ?? sides.start }
+      if end == nil { sum = sum.map { $0 + sides.end } ?? sides.end }
+      changing = sum
     }
     return (changing ?? 0).adding(points: points)
   }

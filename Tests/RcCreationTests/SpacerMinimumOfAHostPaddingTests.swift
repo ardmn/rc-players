@@ -114,6 +114,20 @@ import Testing
     #expect(try words == Self.expressionWords(in: atOnce.padding(.leading, Self.hostPadding)))
   }
 
+  /// Only the padding of -10 that stands inside can take all that is there: then 10 are left.
+  @Test func theOrderOfTheNumbersBetweenTwoHostPaddingsCounts() throws {
+    let inside = RemoteSpacer(minLength: 0).padding(.leading, Self.hostPadding)
+    let lessThenMore = inside.padding(.leading, -10).padding(.leading, 10)
+    let moreThenLess = inside.padding(.leading, 10).padding(.leading, -10)
+
+    try expectMinimum(of: lessThenMore.padding(.leading, Self.hostPadding), displayScale: 1) {
+      10 + $0
+    }
+    try expectMinimum(of: moreThenLess.padding(.leading, Self.hostPadding), displayScale: 1) {
+      $0 + $0
+    }
+  }
+
   /// The words of each expression as bits: an operator is a NaN, which equals nothing.
   private static func expressionWords(in spacer: some RemoteView) throws -> [[UInt32]] {
     try WireDocument.load(from: document(spacer, displayScale: 1).encode()).operations
