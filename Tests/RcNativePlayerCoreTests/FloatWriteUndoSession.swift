@@ -67,9 +67,9 @@ struct FloatWriteUndoSession {
   }
 
   /// Writes a value the player is about to refuse, without resolving it.
-  func write(_ value: Float) throws {
+  func write(_ refused: Float) throws {
     try #require(
-      session.setNamedValue(.float(value), for: FloatWriteUndoDocument.floatName, undoably: true))
+      session.setNamedValue(.float(refused), for: FloatWriteUndoDocument.floatName, undoably: true))
   }
 
   /// Resolves the document for the written value, as the player does before it refuses it.
@@ -151,6 +151,9 @@ func expectSameViews(
     sourceLocation: sourceLocation)
 }
 
+/// Enough of the changed fields to find the first ones.
+private let longestFieldReport = 600
+
 private func differences(_ view: FloatWriteUndoView, _ expected: FloatWriteUndoView) -> String {
   func changed<Key: Comparable, Value: Equatable>(
     _ actual: [Key: Value], _ wanted: [Key: Value]
@@ -159,7 +162,7 @@ private func differences(_ view: FloatWriteUndoView, _ expected: FloatWriteUndoV
       .map { "\($0): \(actual[$0] as Any) for \(wanted[$0] as Any)" }.joined(separator: ", ")
   }
   return """
-    snapshot [\(changed(view.snapshot, expected.snapshot).prefix(600))], \
+    snapshot [\(changed(view.snapshot, expected.snapshot).prefix(longestFieldReport))], \
     float bits [\(changed(view.floatBits, expected.floatBits))], \
     integers [\(changed(view.integers, expected.integers))], \
     texts [\(changed(view.texts, expected.texts))], \

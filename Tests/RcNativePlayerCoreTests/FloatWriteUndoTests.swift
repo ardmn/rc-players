@@ -3,11 +3,8 @@ import Testing
 
 @testable @_spi(Conformance) @_spi(RemoteComposeController) import RcNativePlayerCore
 
-/// After a refused write of a named float is taken back, the document is as if nobody had written
-/// it: every later view equals that of a twin that never saw the write.
-///
-/// What a write changes: `RemoteComposeState.overrideFloat` (the float, its integer view, the
-/// listeners) and `FloatExpression.updateVariables` (the start and the target of an animation).
+/// After a refused write is taken back, every later view is that of a twin that never saw it.
+/// What a write changes: `RemoteComposeState.overrideFloat`, `FloatExpression.updateVariables`.
 @Suite struct FloatWriteUndoTests {
   typealias Scenario = FloatWriteUndoScenario
 

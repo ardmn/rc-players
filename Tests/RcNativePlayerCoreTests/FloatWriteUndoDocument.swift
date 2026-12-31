@@ -37,17 +37,25 @@ struct FloatWriteUndoDocument {
   static let scrolledRowID = 6
   /// Four pages of 100, on one of which the scroll settles.
   static let scrollMeasurement = scrollMeasurement(contentWidth: 400)
+  private static let red: UInt32 = 0xffff_0000
+  private static let blue: UInt32 = 0xff00_00ff
   private static let pageCount: Float = 4
 
   static let floatID = 50
   private static let shownID = 51
-  private static let (redID, blueID) = (52, 53)
+  private static let redID = 52
+  private static let blueID = 53
   private static let instantID = 54
-  private static let (scrollMaximumID, scrollContentID) = (55, 56)
-  private static let (limitedSizeID, limitedTextID, limitedLayoutID) = (57, 58, 7)
-  private static let (functionID, functionProgressID) = (59, 60)
+  private static let scrollMaximumID = 55
+  private static let scrollContentID = 56
+  private static let limitedSizeID = 57
+  private static let limitedTextID = 58
+  private static let limitedLayoutID = 7
+  private static let functionID = 59
+  private static let functionProgressID = 60
   private static let changedBoxID = 8
-  private static let (measuredWidthID, otherPositionID) = (61, 62)
+  private static let measuredWidthID = 61
+  private static let otherPositionID = 62
 
   let reader: Reader
   let refused: Float
@@ -103,8 +111,8 @@ struct FloatWriteUndoDocument {
       document.namedVariable(
         id: Self.shownID, type: NativeSwiftNamedVariableType.string, name: Self.textName)
     case .color:
-      document.colorConstant(Self.redID, 0xffff_0000)
-      document.colorConstant(Self.blueID, 0xff00_00ff)
+      document.colorConstant(Self.redID, Self.red)
+      document.colorConstant(Self.blueID, Self.blue)
       document.u8(Op.colorExpressions).int(Self.shownID)
         .int(NativeSwiftColorExpressionMode.idIDInterpolate).int(Self.redID).int(Self.blueID)
         .int(Writer.nanReference(Self.floatID))

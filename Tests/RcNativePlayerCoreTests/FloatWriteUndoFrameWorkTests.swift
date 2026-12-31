@@ -6,7 +6,8 @@ import Testing
 /// A refused write that is taken back leaves the work a document does once in every frame alone:
 /// AndroidX does it when it paints (`RunActionOperation.java:80`, `ParticlesLoop.java:371`).
 @Suite struct FloatWriteUndoFrameWorkTests {
-  private static let frameSeconds = 1.0 / 60
+  private static let framesPerSecond = 60.0
+  private static let frameSeconds = 1 / framesPerSecond
   /// The impulse of the document starts between the frames 3 and 4, where the write comes.
   private static let framesBeforeTheWrite = 0...3
   private static let framesAfterTheWrite = 4...90

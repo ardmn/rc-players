@@ -8,14 +8,19 @@ import Testing
   typealias Scenario = FloatWriteUndoScenario
 
   /// The value the float holds when the host writes it again or clears it.
-  private static let held: Float = 100
+  fileprivate static let held: Float = 100
+
+  /// Shorter than the pause between the last frame of a history and the refused write.
+  private static let secondsHeld = 0.1
+  /// Within the first frame after the refused write.
+  private static let secondsToAnotherFrame = 0.01
 
   /// Scenarios in which the host holds the float at `held` when the refused change comes.
   private static let heldScenarios: [Scenario] = (Scenario.values + Scenario.animations)
     .filter { !$0.history.isEmpty }
     .map { scenario in
       var heldScenario = scenario
-      heldScenario.history += [.write(held, at: scenario.writeSeconds - 0.1)]
+      heldScenario.history += [.write(held, at: scenario.writeSeconds - secondsHeld)]
       return heldScenario
     }
 
@@ -86,7 +91,7 @@ import Testing
       let player = try FloatWriteUndoSession(scenario)
       try player.write(scenario.refused)
       try player.resolveWrite()
-      try player.snapshot(at: scenario.writeSeconds + 0.01)
+      try player.snapshot(at: scenario.writeSeconds + Self.secondsToAnotherFrame)
       return player
     }
     let expected = try writeAndShowAFrame().viewsAfterTheWrite()
@@ -109,7 +114,8 @@ import Testing
             .text("host"), for: FloatWriteUndoDocument.textName, undoably: true))
       case .floatNotUndoable:
         try #require(
-          player.session.setNamedValue(.float(70), for: FloatWriteUndoDocument.floatName))
+          player.session.setNamedValue(
+            .float(FloatWriteUndoOrderTests.held), for: FloatWriteUndoDocument.floatName))
       }
     }
   }

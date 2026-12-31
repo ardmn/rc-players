@@ -18,7 +18,7 @@ private struct StoredFieldReader {
     // By bits: a NaN equals itself, and 0 is not -0.
     case let number as Float: fields[path] = "\(number) \(number.bitPattern)"
     case let number as Double: fields[path] = "\(number) \(number.bitPattern)"
-    case let data as Data: fields[path] = data.base64EncodedString()
+    case let encoded as Data: fields[path] = encoded.base64EncodedString()
     default: readChildren(of: subject, at: path)
     }
   }
