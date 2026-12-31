@@ -1,0 +1,131 @@
+#if canImport(AppKit) && !targetEnvironment(macCatalyst)
+  import AppKit
+  import RcNativePlayerTestDocuments
+  import Testing
+
+  @testable import RcNativePlayerCore
+
+  private typealias Scene = BoxScene
+
+  /// A box that only sizes, pads and aligns has no view.
+  @MainActor @Suite(RemovesWrapperPlayers()) struct NativeAppKitAligningBoxViewTests {
+    enum Sizing: CaseIterable {
+      case none, fixed, fill, weight, bound, limits, padding, paddingAroundASize
+
+      var modifiers: [WrapperModifier] {
+        let size = BoxScene.size(BoxScene.boxSize)
+        let insets = WrapperModifier.operation(.insets(BoxScene.insets))
+        return switch self {
+        case .none: []
+        case .fixed: [size]
+        case .fill: [.operation(.fillWidth), .operation(.fillHeight)]
+        case .weight: [.operation(.weightWidth), .operation(.weightHeight)]
+        case .bound: [.boundWidth(variable: WrapperVariables.width, height: BoxScene.siblingWidth)]
+        case .limits: [.operation(.limits(minimum: 1, maximum: BoxScene.containerSide))]
+        case .padding: [insets]
+        case .paddingAroundASize: [insets, size]
+        }
+      }
+    }
+
+    enum Container: CaseIterable {
+      case box, row, column
+
+      var kind: WrapperKind {
+        switch self {
+        case .box: .box
+        case .row: .row
+        case .column: .column
+        }
+      }
+    }
+
+    enum Children: CaseIterable {
+      case none, one, several, text, image, scroll
+
+      var items: [WrapperItem] {
+        let child = BoxScene.painted()
+        return switch self {
+        case .none: []
+        case .one: [child]
+        case .several: [child, BoxScene.painted(BoxScene.sibling, .blue)]
+        case .text: [.node(.text, componentID: BoxScene.child)]
+        case .image:
+          [.node(.image, componentID: BoxScene.child, [BoxScene.size(BoxScene.childSize)])]
+        case .scroll:
+          [
+            .node(
+              .row, componentID: BoxScene.sibling,
+              [BoxScene.size(BoxScene.childSize), .horizontalScroll], [child])
+          ]
+        }
+      }
+    }
+
+    private func viewCount(
+      of componentID: Int = Scene.box, in items: [WrapperItem],
+      measureVersion: Int = NativeSwiftMeasureVersion.compositional
+    ) throws -> Int {
+      let document = WrapperDocument(items: items, measureVersion: measureVersion)
+      return try WrapperPlayer(document).viewCount(of: componentID)
+    }
+
+    @Test(arguments: Sizing.allCases, WrapperScene.measureVersions)
+    func aBoxThatOnlySizesHasNoView(sizing: Sizing, measureVersion: Int) throws {
+      let box = Scene.aligning(Scene.box, .center, sizing.modifiers, [Scene.painted()])
+
+      #expect(
+        try viewCount(in: [Scene.inContainer(.row, [], [box])], measureVersion: measureVersion)
+          == 0)
+    }
+
+    @Test(arguments: BoxAlignment.all)
+    func aBoxOfAnyAlignmentHasNoView(alignment: BoxAlignment) throws {
+      let box = Scene.aligning(alignment, around: [Scene.painted()])
+
+      #expect(try viewCount(in: [Scene.inContainer([box])]) == 0)
+    }
+
+    @Test(arguments: Container.allCases)
+    func aBoxInABoxARowOrAColumnHasNoView(container: Container) throws {
+      let box = Scene.aligning(around: [Scene.painted()])
+
+      #expect(try viewCount(in: [Scene.inContainer(container.kind, [], [box])]) == 0)
+    }
+
+    @Test func aBoxUnderTheRootHasNoView() throws {
+      #expect(try viewCount(in: [Scene.aligning(around: [Scene.painted()])]) == 0)
+    }
+
+    @Test(arguments: Children.allCases)
+    func aBoxHasNoViewWhateverItAligns(children: Children) throws {
+      #expect(try viewCount(in: [Scene.inContainer([Scene.aligning(around: children.items)])]) == 0)
+    }
+
+    @Test(arguments: BoxPlaces.depths)
+    func boxesInsideBoxesHaveNoViews(depth: Int) throws {
+      let boxes = Scene.nested(depth: depth, .center, [.padding(1)], [Scene.painted()])
+      let player = try WrapperPlayer(WrapperDocument(items: [Scene.inContainer([boxes])]))
+
+      let counts = (0..<depth).map { player.viewCount(of: Scene.firstNestedBox + $0) }
+
+      #expect(counts == counts.map { _ in 0 })
+    }
+
+    /// The rule reads the box's own operations and children, not those of the box around it.
+    @Test func aBoxInsideABoxWithABackgroundHasNoView() throws {
+      let inner = Scene.aligning(Scene.secondBox, .center, [.padding(1)], [Scene.painted()])
+      let outer = Scene.aligning(
+        Scene.box, .center, [Scene.size(Scene.boxSize), .background(.blue)], [inner])
+
+      #expect(try viewCount(of: Scene.secondBox, in: [Scene.inContainer([outer])]) == 0)
+    }
+
+    @Test func aBoxBesideAnotherOneWithABackgroundHasNoView() throws {
+      let plain = Scene.aligning(around: [Scene.painted()])
+      let filled = Scene.aligning(Scene.secondBox, .center, [.background(.blue)], [])
+
+      #expect(try viewCount(in: [Scene.inContainer(.row, [], [plain, filled])]) == 0)
+    }
+  }
+#endif

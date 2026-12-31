@@ -1791,8 +1791,8 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
   func layoutTree() -> [[String: Any]] {
     var nodes: [[String: Any]] = []
     func walk(
-      _ view: NativeMacComponentView, depth: Int, parentPadding: MacInsets, parentShift: CGFloat,
-      ancestorIsGone: Bool, ancestorIsInvisible: Bool
+      _ view: NativeMacComponentView, depth: Int, parentOrigin: CGPoint, parentPadding: MacInsets,
+      parentShift: CGFloat, ancestorIsGone: Bool, ancestorIsInvisible: Bool
     ) {
       let kind = view.node.componentKind
       let named = !kind.isEmpty
@@ -1826,8 +1826,10 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
           "id": view.node.componentID,
           "kind": kind,
           "x": Double(
-            frame.origin.x - parentPadding.left - view.placedOffset.x - parentShift),
-          "y": Double(frame.origin.y - parentPadding.top - view.placedOffset.y),
+            frame.origin.x - parentOrigin.x - parentPadding.left - view.placedOffset.x
+              - parentShift),
+          "y": Double(
+            frame.origin.y - parentOrigin.y - parentPadding.top - view.placedOffset.y),
           "width": Double(frame.size.width),
           "height": Double(frame.size.height),
           "depth": depth,
@@ -1861,13 +1863,13 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
       let shift = view.node.marquee != nil && view.node.kind != .text ? view.marqueeOffset : 0
       for child in view.componentChildren {
         walk(
-          child, depth: childDepth, parentPadding: padding, parentShift: shift,
-          ancestorIsGone: gone, ancestorIsInvisible: invisible)
+          child, depth: childDepth, parentOrigin: view.area.origin, parentPadding: padding,
+          parentShift: shift, ancestorIsGone: gone, ancestorIsInvisible: invisible)
       }
     }
     walk(
-      component, depth: 0, parentPadding: MacInsets.zero, parentShift: 0, ancestorIsGone: false,
-      ancestorIsInvisible: false)
+      component, depth: 0, parentOrigin: .zero, parentPadding: MacInsets.zero, parentShift: 0,
+      ancestorIsGone: false, ancestorIsInvisible: false)
     // §4.3: nodes are sorted by component id ascending, which puts a node after all its descendants.
     return nodes.sorted { ($0["id"] as? Int ?? 0) < ($1["id"] as? Int ?? 0) }
   }
@@ -2714,6 +2716,12 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// modifier — a document switches alternatives with it — so the tree reports the box's choice
   /// rather than the modifier's, and the fit test sees the alternative's real size.
   var ignoresOwnVisibility = false
+  /// Whether this is a box that only aligns. It stays out of the window, without a layer, and its
+  /// children stand in the view around it.
+  private let isLeftOut: Bool
+  /// Whether the children of a left out box stand where its last size and nodes put them: AppKit
+  /// never lays it out.
+  private var isArranged = false
   /// The horizontal offset a marquee draws its text at, placed by `layout()`. The tree reports it as
   /// `scroll_x`.
   private(set) var marqueeOffset: CGFloat = 0
@@ -2730,7 +2738,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     didSet {
       guard layoutContext != oldValue else { return }
       componentChildren.forEach { $0.layoutContext = layoutContext }
-      layoutCache.removeAll()
+      forgetLayout()
       autosizedTexts.removeAll(keepingCapacity: true)
       // A dp-typed literal font size scales with the density as padding does; the labels were
       // configured before this view knew its context.
@@ -2780,6 +2788,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   init(
     replacing replaced: NativeMacComponentView?,
     node: NativeMacNode,
+    isLeftOut: Bool = false,
     images: [Int: NSImage],
     fontNames: [Int: String],
     conformanceFontName: String?,
@@ -2787,6 +2796,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     onGesture: @escaping (Int, NativeSwiftGestureKind, NativeSwiftPointerSample?) -> Void
   ) {
     self.node = node
+    self.isLeftOut = isLeftOut
     layoutNode = NativeLayoutNode(snapshot: node)
     semanticNode = .reading(node)
     self.onGesture = onGesture
@@ -2795,9 +2805,10 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     componentChildren = viewed.enumerated().map { place, child in
       // A new frame has the same children in the same places: only their visibility changes.
       NativeMacComponentView(
-        replacing: replaced?.componentChildren.dropFirst(place).first, node: child, images: images,
-        fontNames: fontNames, conformanceFontName: conformanceFontName,
-        offscreenTargets: offscreenTargets, onGesture: onGesture)
+        replacing: replaced?.componentChildren.dropFirst(place).first, node: child,
+        isLeftOut: Self.leavesOut(child, in: node), images: images, fontNames: fontNames,
+        conformanceFontName: conformanceFontName, offscreenTargets: offscreenTargets,
+        onGesture: onGesture)
     }
     let drawCommands = Self.canvasCommands(for: node)
     canvas =
@@ -2813,6 +2824,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       NativeMacImageView(image: $0.image, draw: $0.draw, alpha: $0.alpha)
     }
     super.init(frame: .zero)
+    if isLeftOut { return }
     if semanticNode != nil {
       semanticElement = replaced?.semanticElement ?? NativeMacSemanticElement()
       semanticElement?.owner = self
@@ -2842,7 +2854,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     if let canvas { addSubview(canvas) }
     labels.forEach(addSubview)
     imageViews.forEach(addSubview)
-    return componentChildren
+    guard componentChildren.contains(where: \.isLeftOut) else { return componentChildren }
+    return componentChildren.flatMap { $0.isLeftOut ? $0.addOwnViews() : [$0] }
   }
 
   /// Whether `next` can be applied to this view in place rather than by building a new one.
@@ -2883,7 +2896,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     if semanticNode != nil { semanticNode = .reading(next) }
     // A FitBox parent sets this again during its layout, exactly as it does on a fresh view.
     ignoresOwnVisibility = false
-    layoutCache.removeAll()
+    forgetLayout()
     autosizedTexts.removeAll(keepingCapacity: true)
     inputView?.update(next.custom)
     canvas?.update(commands: Self.canvasCommands(for: next))
@@ -2928,10 +2941,31 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     return children
   }
 
+  /// Whether `box` is left out of `container`. One that chooses what it shows, or slides it, needs
+  /// a view to hide or to slide.
+  private static func leavesOut(_ box: NativeMacNode, in container: NativeMacNode) -> Bool {
+    guard box.onlyAligns, container.marquee == nil else { return false }
+    return switch container.componentKind {
+    case NativeSwiftComponentKind.root, NativeSwiftComponentKind.box,
+      NativeSwiftComponentKind.row, NativeSwiftComponentKind.column:
+      true
+    default: false
+    }
+  }
+
+  /// Where this component is in the view its children stand in: its own, or the one around it.
+  var area: CGRect { isLeftOut ? frame : bounds }
+
   /// Whether a press at `local` can reach the children: a dropped wrapper stops a press outside
   /// this view's bounds, as its own view would.
   private func childrenArePressed(at local: CGPoint) -> Bool {
-    bounds.contains(local) || !Self.dropsWrapper(of: node, laidOutAs: layoutNode)
+    area.contains(local) || !Self.dropsWrapper(of: node, laidOutAs: layoutNode)
+  }
+
+  /// After a change of what its sizes and its children's places were worked out from.
+  private func forgetLayout() {
+    layoutCache.removeAll()
+    isArranged = false
   }
 
   /// Updates each child in its place: a session keeps the components of its document and their
@@ -2943,6 +2977,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     conformanceFontName: String?
   ) {
     let previous = componentChildren
+    assert(previous.count == nextNodes.count)
     componentChildren = zip(previous, nextNodes).map { current, childNode in
       if current.canUpdate(with: childNode, images: images) {
         current.update(
@@ -2960,7 +2995,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     }
     // Last: a text field that leaves the window ends its editing, which can update this view again.
     for (current, child) in zip(previous, componentChildren) where current !== child {
-      replaceSubview(current, with: child)
+      current.superview?.replaceSubview(current, with: child)
     }
   }
 
@@ -3210,8 +3245,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   ///     but the reference applies at paint time, so `POS_X` takes it back out as `layoutTree` does.
   func collectMeasuredSizes(
     of wanted: Set<Int>, into result: inout [Int: NativeSwiftMeasuredSize],
-    inherited: CGSize? = nil, parentPadding: MacInsets = .zero, root: NSView? = nil,
-    parentShift: CGFloat = 0
+    inherited: CGSize? = nil, parentOrigin: CGPoint = .zero, parentPadding: MacInsets = .zero,
+    root: NSView? = nil, parentShift: CGFloat = 0
   ) {
     let root = root ?? self
     let measurable = bounds.size == .zero ? inherited : bounds.size
@@ -3221,8 +3256,9 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
         width: Float(measurable.width), height: Float(measurable.height),
         scroll: scrollMeasurement,
         position: NativeSwiftPoint(
-          x: Float(frame.origin.x - parentPadding.left - placedOffset.x - parentShift),
-          y: Float(frame.origin.y - parentPadding.top - placedOffset.y)),
+          x: Float(
+            frame.origin.x - parentOrigin.x - parentPadding.left - placedOffset.x - parentShift),
+          y: Float(frame.origin.y - parentOrigin.y - parentPadding.top - placedOffset.y)),
         rootPosition: NativeSwiftPoint(x: Float(rootOrigin.x), y: Float(rootOrigin.y)))
     }
     // A structural wrapper carries no padding of its own; its children sit against the nearest
@@ -3231,8 +3267,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     let shift = node.marquee != nil && node.kind != .text ? marqueeOffset : 0
     for child in componentChildren {
       child.collectMeasuredSizes(
-        of: wanted, into: &result, inherited: measurable, parentPadding: padding, root: root,
-        parentShift: shift)
+        of: wanted, into: &result, inherited: measurable, parentOrigin: area.origin,
+        parentPadding: padding, root: root, parentShift: shift)
     }
   }
 
@@ -3429,7 +3465,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     // offset. Convert once, here, and hand the children a point in *this* view's coordinates, which
     // is what their own hit test expects.
     let local = superview.map { convert(point, from: $0) } ?? point
-    guard !isHidden, alphaValue > 0.01, bounds.contains(local) || answersPress(nil, at: local)
+    guard area.contains(local) || answersPress(nil, at: local), !isHidden, alphaValue > 0.01
     else { return nil }
     if childrenArePressed(at: local) {
       for child in childrenInPressOrder(by: { $0.node.zIndex }).reversed() {
@@ -3445,7 +3481,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// handlers' regions is, since an offset before a handler can carry it outside the box.
   func pressTarget(at point: CGPoint, for kind: NativeSwiftGestureKind) -> Int? {
     let local = superview.map { convert(point, from: $0) } ?? point
-    guard !isHidden, alphaValue > 0.01, bounds.contains(local) || answersPress(nil, at: local)
+    guard area.contains(local) || answersPress(nil, at: local), !isHidden, alphaValue > 0.01
     else { return nil }
     if childrenArePressed(at: local) {
       for child in childrenInPressOrder(by: { $0.node.zIndex }).reversed() {
@@ -3501,7 +3537,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// their superview.
   func scrollTarget(at point: CGPoint) -> NativeMacScrollTarget? {
     let local = superview.map { convert(point, from: $0) } ?? point
-    guard !isHidden, alphaValue > 0.01, bounds.contains(local) else { return nil }
+    guard area.contains(local), !isHidden, alphaValue > 0.01 else { return nil }
     for child in componentChildren.reversed() {
       if let target = child.scrollTarget(at: local) { return target }
     }
@@ -3603,7 +3639,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
         }
       }
     }
-    if let arrangement { apply(arrangement) }
+    if let arrangement { apply(arrangement, in: documentView) }
     applyContainerMarquee()
   }
 
@@ -3680,9 +3716,11 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   }
 
   /// Writes an arrangement the engine produced for this container onto its children.
-  private func apply(_ arrangement: NativeLayoutArrangement<NativeMacComponentView>) {
+  private func apply(
+    _ arrangement: NativeLayoutArrangement<NativeMacComponentView>, movedBy distance: CGPoint = .zero,
+    in document: NativeMacDocumentView?
+  ) {
     scrollMeasurement = arrangement.scrollMeasurement
-    let document = documentView
     for change in arrangement.visibilityChanges {
       if change.isCompositional, let document {
         let node = change.item.node
@@ -3696,7 +3734,49 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       if change.isFitBoxAlternative { change.item.ignoresOwnVisibility = true }
     }
     if let containerIsHidden = arrangement.containerIsHidden { isHidden = containerIsHidden }
-    for placement in arrangement.placements { placement.item.frame = placement.frame }
+    if distance != .zero {
+      // Not placed again, but a hidden child keeps its place in the box.
+      for child in componentChildren where child.isHidden { child.move(by: distance) }
+    }
+    for placement in arrangement.placements {
+      let item = placement.item
+      guard isLeftOut || item.isLeftOut else {
+        item.frame = placement.frame
+        continue
+      }
+      var place = placement.frame
+      // What a structural child holds stands in that child, which covers this component.
+      if isLeftOut, (item.superview as? NativeMacComponentView)?.isStructural != true {
+        place = place.offsetBy(dx: frame.minX, dy: frame.minY)
+      }
+      item.place(at: place, in: document)
+    }
+  }
+
+  /// Gives this component `frame`. A left out box also arranges its children, or only moves them
+  /// while its size stays.
+  private func place(at frame: CGRect, in document: NativeMacDocumentView?) {
+    guard isLeftOut else {
+      self.frame = frame
+      return
+    }
+    let distance = CGPoint(x: frame.minX - self.frame.minX, y: frame.minY - self.frame.minY)
+    if isArranged, self.frame.size == frame.size {
+      if distance != .zero { move(by: distance) }
+      return
+    }
+    isArranged = true
+    self.frame = frame
+    let arrangement = NativeLayoutEngine(context: layoutContext).arrange(
+      self, in: CGRect(origin: .zero, size: frame.size))
+    layoutContentFrame = arrangement.contentFrame
+    prepareStructuralChildren()
+    apply(arrangement, movedBy: distance, in: document)
+  }
+
+  private func move(by distance: CGPoint) {
+    setFrameOrigin(CGPoint(x: frame.minX + distance.x, y: frame.minY + distance.y))
+    if isLeftOut { componentChildren.forEach { $0.move(by: distance) } }
   }
 
   private var isStructural: Bool {
@@ -3710,7 +3790,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private func prepareStructuralChildren() {
     componentChildren.forEach { child in
       if child.isStructural {
-        child.frame = bounds
+        child.frame = area
         child.prepareStructuralChildren()
       }
     }

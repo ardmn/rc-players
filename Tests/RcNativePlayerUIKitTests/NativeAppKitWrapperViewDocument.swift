@@ -1,5 +1,6 @@
 #if canImport(AppKit) && !targetEnvironment(macCatalyst)
   import Foundation
+  import RcNativePlayerTestDocuments
 
   @testable import RcNativePlayerCore
 
@@ -81,12 +82,15 @@
     case layoutCompute
     case clipRect
     case horizontalScroll
+    /// An operation of the aligning box documents, `NativeAppKitAligningBoxWire`.
+    case operation(BoxOperation)
   }
 
   enum WrapperKind {
     case box, row, column, flow, collapsibleRow, collapsibleColumn, fitBox, state
     /// A box whose children lie in its bottom right corner.
     case cornerBox
+    case alignedBox(BoxAlignment)
     case text, image, textInput
     case canvas(draws: Bool)
   }
@@ -142,6 +146,8 @@
     ]
     /// A component whose measured width the document reads.
     var measuredID: Int?
+    /// What it reads of that component, a `NativeTestWire.ComponentValueType`.
+    var measuredValueType = NativeTestWire.ComponentValueType.width
 
     var withEveryWrapperKept: WrapperDocument {
       var document = self

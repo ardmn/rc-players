@@ -375,6 +375,9 @@ enum NativeSwiftDocumentDecoder {
         throw input.malformed("Nesting depth exceeds \(maximumNestingDepth)")
       }
       nodeCount += 1
+      if node.kind == .custom {
+        for outer in stack { outer.holdsCustomComponent = true }
+      }
       componentOpenDepths[ObjectIdentifier(node)] = (
         suspendedInputs.count, modifierContainers.count
       )
@@ -2376,7 +2379,7 @@ enum NativeSwiftDocumentDecoder {
         try begin(node)
       case NativeSwiftWireOpcode.layoutRow:  // Row
         let node = ParsedNode(kind: .row, componentID: try input.int("row component id"))
-        node.componentKind = "RowLayout"
+        node.componentKind = NativeSwiftComponentKind.row
         node.animationID = try input.int("row animation id")
         node.horizontalPositioning = try input.int("row horizontal positioning")
         node.verticalPositioning = try input.int("row vertical positioning")
@@ -2384,7 +2387,7 @@ enum NativeSwiftDocumentDecoder {
         try begin(node)
       case NativeSwiftWireOpcode.layoutColumn:  // Column
         let node = ParsedNode(kind: .column, componentID: try input.int("column component id"))
-        node.componentKind = "ColumnLayout"
+        node.componentKind = NativeSwiftComponentKind.column
         node.animationID = try input.int("column animation id")
         node.horizontalPositioning = try input.int("column horizontal positioning")
         node.verticalPositioning = try input.int("column vertical positioning")
@@ -3509,6 +3512,14 @@ enum NativeSwiftDocumentDecoder {
         || references(where: isTarget, includingReadsWhenRun: true, countingScrollExtents: false)
         || readByParticlesOrImpulses(where: isTarget)
     }
+    let boundComponentIDs = Set(componentValues.map(\.componentID))
+      .union(measuredScrolls.map(\.componentID))
+    // Fixed by now as well, and asked for each component in every frame.
+    var undecided = [root]
+    while let node = undecided.popLast() {
+      node.onlyAligns = node.isAligningBox && !boundComponentIDs.contains(node.componentID)
+      undecided.append(contentsOf: node.children)
+    }
     return ParsedDocument(
       width: width, height: height, density: density, densityBehavior: densityBehavior,
       declaredMeasureVersion: measureVersion, root: root, nodes: nodes, texts: texts,
@@ -3544,8 +3555,7 @@ enum NativeSwiftDocumentDecoder {
       // A component offscreen buffer is not an image a host loads; it is drawn into.
       imageSnapshots: images.values.filter { !$0.isComponentOffscreenBuffer }
         .sorted { $0.id < $1.id }.map(\.snapshot),
-      boundComponentIDs: Set(componentValues.map(\.componentID))
-        .union(measuredScrolls.map(\.componentID)),
+      boundComponentIDs: boundComponentIDs,
       sizeBoundComponentIDs: Set(componentValues.map(\.componentID)),
       measuredScrollIDs: Set(measuredScrolls.map(\.componentID)),
       scrollsWithExtents: scrolls,
@@ -3736,12 +3746,12 @@ enum NativeSwiftDocumentDecoder {
     }
   }
 
-  /// The open component, marked as having an operation of its own.
+  /// The open component, which counts the operation as its own.
   private static func nodeTakingOperation(
     _ stack: [ParsedNode], input: WireReader
   ) throws -> ParsedNode {
     guard let node = stack.last else { throw input.malformed("Modifier has no component") }
-    node.hasOwnOperations = true
+    node.ownOperationCount += 1
     return node
   }
 
@@ -3882,12 +3892,27 @@ final class ParsedNode {
   fileprivate(set) var layoutComputes: [ParsedLayoutCompute] = []
   /// Paddings, offsets, clips and press handlers in wire order, for `NativeSwiftPressRegion`.
   fileprivate(set) var pressSteps: [ParsedPressStep] = []
-  /// Whether a modifier or an action was written on the component itself.
-  fileprivate(set) var hasOwnOperations = false
+  /// How many modifiers and actions were written on the component itself.
+  fileprivate(set) var ownOperationCount = 0
+  /// Whether a host component, such as a text input, stands anywhere below this one.
+  fileprivate(set) var holdsCustomComponent = false
   /// A `LayoutContent` with no operation of its own.
   var onlyHoldsChildren: Bool {
-    kind == .content && !isCanvasContent && !hasOwnOperations && accessibility == nil
+    kind == .content && !isCanvasContent && ownOperationCount == 0 && accessibility == nil
       && layoutComputes.isEmpty
+  }
+  /// As `NativeSwiftNodeSnapshot.onlyAligns`.
+  fileprivate(set) var onlyAligns = false
+  /// A `BoxLayout` whose every operation is a size or a padding: it is neither seen nor touched.
+  /// Not one around an input, whose view decides where Tab goes next.
+  fileprivate var isAligningBox: Bool {
+    componentKind == NativeSwiftComponentKind.box && ownOperationCount == layoutModifiers.count
+      && scrollDirection == nil && accessibility == nil && layoutComputes.isEmpty
+      && animationSpec == nil && !holdsCustomComponent && !hasChildWithZIndex
+  }
+  /// A z index counts only among the children of its own box.
+  private var hasChildWithZIndex: Bool {
+    children.contains { $0.zIndexWord != nil || ($0.onlyHoldsChildren && $0.hasChildWithZIndex) }
   }
 
   init(kind: NativeSwiftNodeSnapshot.Kind, componentID: Int) {

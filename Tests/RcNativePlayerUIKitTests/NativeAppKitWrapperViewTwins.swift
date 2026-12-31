@@ -59,13 +59,24 @@
     init(_ document: WrapperDocument, gridStep: Int = WrapperPlayer.fineGridStep) throws {
       player = try WrapperPlayer(document, gridStep: gridStep)
       twin = try WrapperPlayer(document.withEveryWrapperKept, gridStep: gridStep)
+      // A box that only aligns may have no view, so no frame to compare: the tree tells its place.
+      let places = try [player, twin].map {
+        try WrapperReplay($0.document, steps: [], timeSeconds: 0).components
+      }
+      #expect(places[0] == places[1])
     }
 
     func expectSame(_ moment: Comment, sourceLocation: SourceLocation = #_sourceLocation) throws {
       let seen = try player.observe()
       let expected = try twin.observe()
       #expect(seen.picture == expected.picture, moment, sourceLocation: sourceLocation)
-      #expect(seen.frames == expected.frames, moment, sourceLocation: sourceLocation)
+      let sizingBoxIDs = player.document.sizingBoxIDs
+      let hasAView = { (component: (key: Int, value: CGRect)) in
+        !sizingBoxIDs.contains(component.key)
+      }
+      #expect(
+        seen.frames.filter(hasAView) == expected.frames.filter(hasAView), moment,
+        sourceLocation: sourceLocation)
       #expect(seen.presses == expected.presses, moment, sourceLocation: sourceLocation)
       #expect(seen.voiceOver == expected.voiceOver, moment, sourceLocation: sourceLocation)
     }

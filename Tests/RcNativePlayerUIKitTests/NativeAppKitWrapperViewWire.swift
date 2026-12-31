@@ -48,7 +48,7 @@
         wire.u8(Op.dataFloat).int(variableID).float(0)
       }
       if let measuredID {
-        wire.u8(Op.componentValue).int(NativeTestWire.ComponentValueType.width).int(measuredID)
+        wire.u8(Op.componentValue).int(measuredValueType).int(measuredID)
           .int(WrapperVariables.measuredValue)
       }
       wire.beginRoot()
@@ -100,6 +100,9 @@
       case .cornerBox:
         u8(Op.layoutBox).int(componentID).int(Self.noAnimationID).int(NativeSwiftPositioning.end)
           .int(NativeSwiftPositioning.bottom)
+      case .alignedBox(let alignment):
+        u8(Op.layoutBox).int(componentID).int(Self.noAnimationID).int(alignment.horizontal.position)
+          .int(alignment.vertical.position)
       case .fitBox: layout(Op.layoutFitBox)
       case .row:
         layout(Op.layoutRow)
@@ -258,6 +261,8 @@
         }
         dragScroll()
         end()
+      case .operation(let operation):
+        write(operation)
       }
     }
   }
