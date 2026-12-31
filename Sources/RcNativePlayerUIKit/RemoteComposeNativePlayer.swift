@@ -272,9 +272,9 @@
   /// One open document and the work queued against it.
   ///
   /// Frames and input run one at a time, in arrival order, on a single pump task, so a frame never
-  /// lands on top of the state a later input produced. An input resolves at the time it happens, or
-  /// at that of the frame on screen while the document's time stands still. The pump exists only
-  /// while there is work, and holds no chain of tasks.
+  /// lands on top of the state a later input produced. An input resolves at the time it happens; a
+  /// scroll layout, and any input while the document's time stands still, at the last instant. The
+  /// pump exists only while there is work, and holds no chain of tasks.
   @MainActor
   private final class NativePlayerPresentation {
     let engine: NativePlayerEngine
