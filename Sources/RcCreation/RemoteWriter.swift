@@ -598,8 +598,14 @@ package final class RemoteWriter {
   // MARK: - Layouts
 
   /// Writes `content`: a built-in view's own operations, or anything else's `body`.
-  package func write(_ content: some RemoteStackContent) throws(RemoteEncodingError) {
-    if let primitive = content as? any RemotePrimitive {
+  package func write<Content: RemoteStackContent>(
+    _ content: Content
+  ) throws(RemoteEncodingError) {
+    // The cast to a protocol would copy a hidden view to the heap. The types are compared first, as
+    // a cast that fails costs more.
+    if Content.self == AnyRemoteView.self, let hidden = content as? AnyRemoteView {
+      try hidden.write(to: self)
+    } else if let primitive = content as? any RemotePrimitive {
       try primitive.write(to: self)
     } else if let view = content as? any RemoteView {
       try writeBody(of: view)

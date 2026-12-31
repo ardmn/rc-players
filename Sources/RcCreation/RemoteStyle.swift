@@ -37,7 +37,7 @@ public protocol RemoteStyleConfiguration: Sendable {
   associatedtype BuiltInStyle: RemoteStyle where BuiltInStyle.StyleConfiguration == Self
 
   /// Draws the control where no view around it sets a style. It draws the configuration
-  /// itself: a ``RemoteStyledView`` in it would be drawn by it again.
+  /// itself: a ``RemoteStyledView`` in it, or ``RemoteAutomaticStyle``, would be drawn by it again.
   static var builtInStyle: BuiltInStyle { get }
 }
 
@@ -119,6 +119,29 @@ private struct ControlStyleKey<Configuration: RemoteStyleConfiguration>: RemoteE
   static var defaultValue: SetStyle<Configuration>? { nil }
 }
 
+/// The label of a button that `style` draws, with that style in force for the buttons in it.
+/// A class, as the writer's cast of a struct of this size to a protocol copies it to the heap.
+private final class StyledButtonLabel: RemoteView, RemotePrimitive, RemoteContentWrapping {
+  typealias Body = Never
+
+  let content: any RemoteView
+  let style: ObjectIdentifier
+
+  init(content: any RemoteView, style: ObjectIdentifier) {
+    self.content = content
+    self.style = style
+  }
+
+  var wrappedContent: any RemoteStackContent { content }
+
+  func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
+    let index = writer.stylesBeingDrawn.lastIndex(of: style)
+    if let index { writer.stylesBeingDrawn.remove(at: index) }
+    defer { if let index { writer.stylesBeingDrawn.insert(style, at: index) } }
+    try writer.write(content)
+  }
+}
+
 /// A control as its style draws it, ready to write.
 private struct StyledControl {
   enum Style { case builtIn, setAround }
@@ -183,20 +206,8 @@ extension RemoteWriter {
     guard var button = configuration as? RemoteButtonStyleConfiguration else {
       return configuration
     }
-    button.label.stylesOfItsButton.append(style)
+    button.label = AnyRemoteView(StyledButtonLabel(content: button.label.view, style: style))
     return button as? Configuration ?? configuration
-  }
-
-  /// Writes the label of a button that `styles` draw, with those styles in force.
-  func write(_ label: any RemoteView, ofButtonDrawnBy styles: ArraySlice<ObjectIdentifier>)
-    throws(RemoteEncodingError)
-  {
-    guard let style = styles.last else { return try write(label) }
-
-    let index = stylesBeingDrawn.lastIndex(of: style)
-    if let index { stylesBeingDrawn.remove(at: index) }
-    defer { if let index { stylesBeingDrawn.insert(style, at: index) } }
-    try write(label, ofButtonDrawnBy: styles.dropLast())
   }
 
   @inline(never)
