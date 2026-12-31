@@ -73,6 +73,46 @@ private let secondHalf: Float = 4
       drawing.values.map { $0 / pixelsPerPoint } == [firstValue, firstValue, end, end])
   }
 
+  /// The left and top edges are differences, and each of their parts may be a constant or live.
+  @Test(arguments: [
+    ArcOfNumbers("of a live radius", around: 6, radius: RemoteFloat(hostHalf)),
+    ArcOfNumbers("of live numbers", around: RemoteFloat(hostNumber), radius: RemoteFloat(hostHalf)),
+  ])
+  func anArcReachesItsRadiusToEachSide(arc: ArcOfNumbers) throws {
+    let (start, end): (Float, Float) = (3.5, 8.5)
+    let (startOfLargerRadius, endOfLargerRadius): (Float, Float) = (2, 10)
+    let canvas = RemoteCanvas { context, _ in context.fill(arc.shape, with: .red) }
+    let session = try open(canvas.frame(width: 40, height: 40))
+
+    let playedFirst = try edges(ofTheArcIn: session)
+    try #require(session.setFloat(secondHalf, for: hostHalf.name))
+    let playedSecond = try edges(ofTheArcIn: session)
+
+    #expect(playedFirst == [start, start, end, end])
+    #expect(
+      playedSecond == [
+        startOfLargerRadius, startOfLargerRadius, endOfLargerRadius, endOfLargerRadius,
+      ])
+  }
+
+  /// The left, top, right and bottom edges of the drawn arc's oval, in points.
+  private func edges(ofTheArcIn session: NativeSwiftDocumentSession) throws -> [Float] {
+    let drawing = try #require(flatten(session.snapshot().root).flatMap(\.commands).first)
+    return drawing.values.prefix(4).map { $0 / pixelsPerPoint }
+  }
+
+  /// An arc around a point of 6 and 6 with a radius of 2.5.
+  struct ArcOfNumbers: Sendable, CustomTestStringConvertible {
+    let testDescription: String
+    let shape: RemoteDrawShape
+
+    init(_ testDescription: String, around middle: RemoteFloat, radius: RemoteFloat) {
+      self.testDescription = testDescription
+      shape = .arc(
+        center: RemotePoint(x: middle, y: middle), radius: radius, startAngle: 0, sweep: 90)
+    }
+  }
+
   /// A square whose start is 6 and whose side is 2.5.
   struct SquareOfNumbers: Sendable, CustomTestStringConvertible {
     let testDescription: String
