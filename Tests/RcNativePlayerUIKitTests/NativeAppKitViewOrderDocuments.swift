@@ -27,7 +27,7 @@
     }
 
     static func itemsOnceDrawn(boxAround item: WrapperItem) -> [WrapperItem] {
-      items(button: [.keepsTheView], box: [.draw(side: side)], around: item)
+      items(button: [], box: [.draw(side: side)], around: item)
     }
 
     private static func items(

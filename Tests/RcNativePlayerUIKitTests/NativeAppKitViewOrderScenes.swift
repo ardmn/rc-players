@@ -22,7 +22,7 @@
     private func item(at level: Int) -> WrapperItem {
       let inner = level + 1 < levels ? [item(at: level + 1)] : []
       return .node(
-        .box, componentID: boxID(level), [.keepsTheView],
+        .box, componentID: boxID(level), [],
         [.node(.text, componentID: textBeforeID(level))] + inner
           + [.node(.text, componentID: textAfterID(level))])
     }
@@ -52,8 +52,8 @@
     static func expected(_ item: WrapperItem) -> [String] {
       switch item {
       case .content(_, _, let items): return items.flatMap { expected($0) }
-      // A box that only aligns has no view: its children stand in the view around it.
-      case .node(_, let componentID, _, let items) where item.sizingBoxIDs.first == componentID:
+      // The box around the buttons only sizes its one child, so it has no view.
+      case .node(.cornerBox, _, _, let items) where items.count == 1:
         return items.flatMap { expected($0) }
       case .node(let kind, let componentID, let modifiers, let items):
         let drawing = modifiers.contains { if case .draw = $0 { true } else { false } }
