@@ -59,11 +59,17 @@
     private let bitmap: NSBitmapImageRep
 
     init(of drawnView: NSView?, density: CGFloat) throws {
+      try self.init(of: drawnView, pixelsPerPoint: CGSize(width: density, height: density))
+    }
+
+    /// Whole pixels leave a view of a fractional size not quite `pixelsPerPoint` along each side.
+    init(of drawnView: NSView?, pixelsPerPoint: CGSize) throws {
       let view = try #require(drawnView)
       let bitmap = try #require(
         NSBitmapImageRep(
-          bitmapDataPlanes: nil, pixelsWide: Int(view.bounds.width * density),
-          pixelsHigh: Int(view.bounds.height * density), bitsPerSample: 8, samplesPerPixel: 4,
+          bitmapDataPlanes: nil, pixelsWide: Int(view.bounds.width * pixelsPerPoint.width),
+          pixelsHigh: Int(view.bounds.height * pixelsPerPoint.height), bitsPerSample: 8,
+          samplesPerPixel: 4,
           hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0,
           bitsPerPixel: 0))
       bitmap.size = view.bounds.size
@@ -71,6 +77,17 @@
 
       pixels = try PlacementPixels(#require(bitmap.cgImage), edgeSmoothing: .none)
       self.bitmap = bitmap
+    }
+
+    /// The pixels that an edge of the picture crosses.
+    func partlyPaintedPixelCount() -> Int {
+      (0..<bitmap.pixelsHigh).reduce(0) { count, y in
+        count
+          + (0..<bitmap.pixelsWide).count { x in
+            let alpha = bitmap.colorAt(x: x, y: y)?.alphaComponent ?? 0
+            return alpha > 0 && alpha < 1
+          }
+      }
     }
 
     /// In pixels, each counted by its alpha.
