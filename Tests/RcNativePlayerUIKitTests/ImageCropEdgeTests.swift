@@ -32,12 +32,26 @@
 
     @Test(arguments: densities)
     func theEdgesFollowABoxOfAnotherSize(density: CGFloat) throws {
-      let boxes = PixelBox.ofManySizes
+      let differences = try Self.differences(of: PixelBox.ofManySizes, density: density)
+
+      #expect(differences == [])
+    }
+
+    @Test(arguments: densities)
+    func theEdgesFollowABoxOfTheSameSize(density: CGFloat) throws {
+      let differences = try Self.differences(of: PixelBox.ofOneSize, density: density)
+
+      withKnownIssue("A crop that only moves is not painted for its new part of a pixel") {
+        #expect(differences == [])
+      }
+    }
+
+    private static func differences(of boxes: [PixelBox], density: CGFloat) throws -> [String] {
       let first = try #require(boxes.first)
       let page = ImageCommandPage(
         try .ofFiveColours(.landscape), in: first.points(density: density))
 
-      let differences = try DensityWindow.showing(page.view, density: density) { screen in
+      return try DensityWindow.showing(page.view, density: density) { screen in
         try boxes.compactMap { box in
           page.show(in: box.points(density: density))
           let shown = try ImageDrawingOutput.layer.pixels(of: screen)
@@ -45,8 +59,6 @@
           return Self.difference(of: shown, from: expected).map { "\(box): \($0)" }
         }
       }
-
-      #expect(differences == [])
     }
 
     // MARK: - The comparison itself
@@ -155,6 +167,7 @@
       /// Each of these begins and ends between two pixels.
       static let ofWholeSizes = [quarter, threeQuarters, both]
       static let betweenPixels = ofWholeSizes + ofFractionalSizes
+      static let ofOneSize = [whole, quarter, threeQuarters, both, whole]
       static let ofManySizes = [
         whole, ofFractionalSizes[0], quarter, ofFractionalSizes[2], both, ofFractionalSizes[3],
         whole,

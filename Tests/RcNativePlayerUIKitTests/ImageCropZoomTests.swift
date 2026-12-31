@@ -7,7 +7,7 @@
   @testable import RcNativePlayerUIKit
 
   /// A crop in a parent that is zoomed: a step of the zoom shows the painted picture larger or
-  /// smaller, and does not paint it again. What is off by a painted pixel is off by as much more.
+  /// smaller, and does not paint it again.
   @MainActor @Suite(.serialized) struct ImageCropZoomTests {
     private typealias ZoomedParent = ImageDrawingDensityTests.ZoomedParent
 
@@ -36,47 +36,40 @@
 
     @Test(arguments: Scene.all)
     func aZoomedCropFillsItsBox(scene: Scene) throws {
-      let aPixel = 1 + PlacementPixels.colourRounding
+      let halfAPixel = 0.5 + PlacementPixels.colourRounding
       let page = ImageCommandPage(try .ofFiveColours(.landscape), in: scene.box)
 
-      let differences = try Self.showing(page, in: scene) { screen, zoom in
-        page.display()
-        return try Self.steps.compactMap { step in
-          zoom(step)
-          let box = Self.boxOnScreen(of: page, density: scene.density)
-          let painted = try Self.painted(on: screen)
-          return painted.farthestEdge(from: box) <= aPixel * max(step, 1)
-            ? nil : "zoomed to \(step): \(painted) is painted, not \(box)"
-        }
+      let faults = try Self.zoomFaults(of: page, in: scene) { painted, box in
+        painted.farthestEdge(from: box)
       }
 
-      #expect(differences == [])
+      withKnownIssue("A crop between two pixels keeps its painted edges when it is zoomed") {
+        #expect(faults.filter { $0.distance > halfAPixel } == [])
+      } when: {
+        scene.isBetweenPixels
+      }
+      #expect(faults.filter { $0.distance > halfAPixel * max($0.zoom, 1) + halfAPixel } == [])
     }
 
     /// The red middle of a white picture, which the box does not cut.
     @Test(arguments: Scene.all)
     func theMiddleOfAZoomedCropIsInItsPlace(scene: Scene) throws {
-      // The bounds count a pixel whole that the middle covers in part.
-      let halfASmoothedPixel = 0.5
       let aPixel = 1 + PlacementPixels.colourRounding
       let page = ImageCommandPage(try .withARedMiddle(.landscape), in: scene.box)
 
-      let differences = try Self.showing(page, in: scene) { screen, zoom in
-        page.display()
-        return try Self.steps.compactMap { step in
-          zoom(step)
-          let box = Self.boxOnScreen(of: page, density: scene.density)
-          let painted = try Self.painted(on: screen)
-          let isInPlace =
-            max(abs(painted.midX - box.midX), abs(painted.midY - box.midY))
-            <= aPixel * max(step, 1) + halfASmoothedPixel
-          return isInPlace
-            ? nil
-            : "zoomed to \(step): (\(painted.midX), \(painted.midY)), not (\(box.midX), \(box.midY))"
-        }
+      let faults = try Self.zoomFaults(of: page, in: scene) { painted, box in
+        // ImageScaling.java:200-209.
+        let picture = AndroidXImageScaling.picture(.landscape, in: box.size, .crop)
+          .offsetBy(dx: box.minX, dy: box.minY)
+        return max(abs(painted.midX - picture.midX), abs(painted.midY - picture.midY))
       }
 
-      #expect(differences == [])
+      withKnownIssue("A crop between two pixels keeps its painted place when it is zoomed") {
+        #expect(faults.filter { $0.distance > aPixel } == [])
+      } when: {
+        scene.isBetweenPixels && scene.density > 1
+      }
+      #expect(faults.filter { $0.distance > aPixel * max($0.zoom, 1) + aPixel } == [])
     }
 
     @Test(arguments: Scene.all)
@@ -140,6 +133,26 @@
 
     // MARK: - The window
 
+    private struct ZoomFault: Equatable {
+      let zoom: CGFloat
+      let distance: CGFloat
+    }
+
+    /// How far, in pixels of the screen, the crop is from its place at each step of the zoom.
+    private static func zoomFaults(
+      of page: ImageCommandPage, in scene: Scene,
+      distance: (_ painted: CGRect, _ box: CGRect) -> CGFloat
+    ) throws -> [ZoomFault] {
+      try showing(page, in: scene) { screen, zoom in
+        page.display()
+        return try steps.map { step in
+          zoom(step)
+          let box = boxOnScreen(of: page, density: scene.density)
+          return ZoomFault(zoom: step, distance: distance(try painted(on: screen), box))
+        }
+      }
+    }
+
     private static let closest: CGFloat = 2
 
     /// Runs `body` with the screen that shows `page` in the parent of `scene`, and with what zooms
@@ -188,6 +201,8 @@
           boxes.map { Scene(parent: parent, density: density, box: $0) }
         }
       }
+
+      var isBetweenPixels: Bool { box != box.integral }
 
       var smallerBox: CGRect {
         CGRect(x: box.minX, y: box.minY, width: box.width, height: box.height - 10)
