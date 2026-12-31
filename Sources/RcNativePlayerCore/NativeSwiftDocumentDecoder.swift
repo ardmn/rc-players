@@ -377,9 +377,6 @@ enum NativeSwiftDocumentDecoder {
         throw input.malformed("Nesting depth exceeds \(maximumNestingDepth)")
       }
       nodeCount += 1
-      if node.kind == .custom {
-        for outer in stack { outer.holdsCustomComponent = true }
-      }
       componentOpenDepths[ObjectIdentifier(node)] = (
         suspendedInputs.count, modifierContainers.count
       )
@@ -2922,6 +2919,9 @@ enum NativeSwiftDocumentDecoder {
           }
           guard !stack.isEmpty else { throw input.malformed("Unmatched container end") }
           let closed = stack.removeLast()
+          if closed.kind == .custom || closed.holdsCustomComponent {
+            stack.last?.holdsCustomComponent = true
+          }
           if closed.mayOnlyAlign { boxesThatMayOnlyAlign.append(closed) }
         }
       case NativeSwiftWireOpcode.modifierWidthIn:  // Minimum/maximum width
@@ -3517,19 +3517,29 @@ enum NativeSwiftDocumentDecoder {
     }
     let boundComponentIDs = Set(componentValues.map(\.componentID))
       .union(measuredScrolls.map(\.componentID))
+    func isWrapper(_ node: ParsedNode) -> Bool {
+      node.onlyHoldsChildren && !boundComponentIDs.contains(node.componentID)
+    }
+    // By the innermost wrapper, so that the boxes beside each other climb its chain once.
+    var placingWrappers: [ObjectIdentifier: Bool] = [:]
+    /// Whether the container of `parent`'s children, above wrappers without a view, places them.
+    func placesBoxes(_ parent: ParsedNode?) -> Bool {
+      guard let parent, isWrapper(parent) else { return parent?.placesAligningBoxes == true }
+      if let known = placingWrappers[ObjectIdentifier(parent)] { return known }
+
+      var container = parent
+      while isWrapper(container), let above = container.parent, above.children.count == 1 {
+        container = above
+      }
+      placingWrappers[ObjectIdentifier(parent)] = container.placesAligningBoxes
+      return container.placesAligningBoxes
+    }
     // Settled here, not in every frame.
     for box in boxesThatMayOnlyAlign where !boundComponentIDs.contains(box.componentID) {
-      func isWrapper(_ node: ParsedNode) -> Bool {
-        node.onlyHoldsChildren && !boundComponentIDs.contains(node.componentID)
-      }
       var inside = box.children
       while inside.count == 1, isWrapper(inside[0]) { inside = inside[0].children }
       guard inside.count <= 1 else { continue }  // Moving its view is cheaper than several.
-      var container = box.parent
-      while let wrapper = container, isWrapper(wrapper), wrapper.parent?.children.count == 1 {
-        container = wrapper.parent
-      }
-      box.onlyAligns = container?.placesAligningBoxes == true
+      box.onlyAligns = placesBoxes(box.parent)
     }
     return ParsedDocument(
       width: width, height: height, density: density, densityBehavior: densityBehavior,

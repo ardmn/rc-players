@@ -2,7 +2,23 @@
   import AppKit
   import Testing
 
+  @testable import RcNativePlayerCore
+
   private typealias Scene = BoxScene
+
+  /// The least CPU time of this thread in which the decoder reads `document`.
+  private func decodingNanoseconds(_ document: WrapperDocument) throws -> UInt64 {
+    let runs = 5
+    let data = document.wireData
+    var times: [UInt64] = []
+    for _ in 0..<runs {
+      let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+      let decoded = try NativeSwiftDocumentDecoder.decode(data)
+      times.append(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start)
+      withExtendedLifetime(decoded) {}
+    }
+    return times.min() ?? 0
+  }
 
   /// How often views were given a frame, an equal one included.
   @MainActor private final class FrameAssignments {
@@ -106,6 +122,24 @@
 
       #expect(withTheView > 0)
       #expect(changed <= withTheView)
+    }
+
+    /// Boxes that may go without a view beside each other, inside `depth` bare wrappers.
+    private func wrappedBoxes(depth: Int) -> WrapperDocument {
+      let (count, firstBoxID) = (4000, 1000)
+      let boxes = (0..<count).map { Scene.aligning(firstBoxID + $0, .center, [], []) }
+      return WrapperDocument(
+        items: [Scene.inContainer(.row, [], [WrapperScene.nested(depth: depth, boxes)])])
+    }
+
+    /// The wrappers are looked through once, not once for each box in them.
+    @Test func boxesInsideDeepWrappersDecodeAsFastAsInsideOne() throws {
+      let deepest = 250
+      let shallow = try decodingNanoseconds(wrappedBoxes(depth: 1))
+
+      let deep = try decodingNanoseconds(wrappedBoxes(depth: deepest))
+
+      #expect(deep < shallow + shallow / 4, "\(deep) ns against \(shallow) ns")
     }
 
     @Test func aNewSizeOfThePlayerPlacesNoChildOfAnUnchangedBox() throws {
