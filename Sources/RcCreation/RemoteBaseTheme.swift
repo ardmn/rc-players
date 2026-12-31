@@ -17,38 +17,38 @@ public struct RemoteBaseTheme: Sendable {
   public var dividerColor: RemoteColor
   /// The width of the line of a `RemoteDivider` that names none, and of a stepper's, in points.
   public var dividerThickness: RemoteFloat {
-    get { metrics.dividerThickness }
+    get { metricsOwner.metrics.dividerThickness }
     set { metrics.dividerThickness = newValue }
   }
   /// Between the views of a row that names no spacing, and the least a spacer takes, in points. The
   /// views of a `RemoteVStack` that names none touch. `encode()` refuses a negative one.
   public var stackSpacing: RemoteFloat {
-    get { metrics.stackSpacing }
+    get { metricsOwner.metrics.stackSpacing }
     set { metrics.stackSpacing = newValue }
   }
   /// What `padding()` adds without a length, in points.
   public var defaultPadding: RemoteFloat {
-    get { metrics.defaultPadding }
+    get { metricsOwner.metrics.defaultPadding }
     set { metrics.defaultPadding = newValue }
   }
   /// Between a label's symbol and its title, in points.
   public var labelIconSpacing: RemoteFloat {
-    get { metrics.labelIconSpacing }
+    get { metricsOwner.metrics.labelIconSpacing }
     set { metrics.labelIconSpacing = newValue }
   }
   /// The size of a label's symbol over its font's point size.
   public var labelIconScale: Double {
-    get { metrics.labelIconScale }
+    get { metricsOwner.metrics.labelIconScale }
     set { metrics.labelIconScale = newValue }
   }
   /// The size of an icon that names none, in points. `encode()` refuses a variable: the lines of a
   /// symbol are written at one size.
   public var iconSize: RemoteFloat {
-    get { metrics.iconSize }
+    get { metricsOwner.metrics.iconSize }
     set { metrics.iconSize = newValue }
   }
   /// `nil` for the system's own metrics, so that a theme of other colours is copied without them.
-  private var changedMetrics: ChangedMetrics?
+  private var changedMetrics: MetricsOwner?
 
   package init(
     label: RemoteColor = .label, accent: RemoteColor, dividerColor: RemoteColor = .separator
@@ -69,7 +69,7 @@ public struct RemoteBaseTheme: Sendable {
   /// }
   /// ```
   public subscript<Key: RemoteEnvironmentKey>(key: Key.Type) -> Key.Value {
-    get { metrics.ownValues[key] }
+    get { metricsOwner.metrics.ownValues[key] }
     set { metrics.ownValues[key] = newValue }
   }
 
@@ -84,8 +84,6 @@ public struct RemoteBaseTheme: Sendable {
 extension RemoteBaseTheme {
   /// The values that are no colours.
   private struct Metrics: Sendable {
-    static let system = Metrics()
-
     var dividerThickness: RemoteFloat = 0.5
     var stackSpacing: RemoteFloat = 8
     var defaultPadding: RemoteFloat = 16
@@ -96,22 +94,24 @@ extension RemoteBaseTheme {
   }
 
   /// Never changed itself, as copies of a theme share it.
-  private final class ChangedMetrics: Sendable {
+  private final class MetricsOwner: Sendable {
+    static let system = MetricsOwner(Metrics())
+
     let metrics: Metrics
 
     init(_ metrics: Metrics) { self.metrics = metrics }
   }
 
+  /// A value is read through it: one read of `metrics` would copy them all.
+  private var metricsOwner: MetricsOwner { changedMetrics ?? .system }
+
   private var metrics: Metrics {
-    // Lent, not copied.
-    _read {
-      if let changedMetrics { yield changedMetrics.metrics } else { yield Metrics.system }
-    }
+    get { metricsOwner.metrics }
     _modify {
       var metrics = self.metrics
       // Lets go of the values, which are copied at a change if they have two owners.
       changedMetrics = nil
-      defer { changedMetrics = ChangedMetrics(metrics) }
+      defer { changedMetrics = MetricsOwner(metrics) }
       yield &metrics
     }
   }
