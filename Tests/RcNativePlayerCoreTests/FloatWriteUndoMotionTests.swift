@@ -44,7 +44,11 @@ import Testing
   private struct Frame: Equatable {
     let shownWidths: [Float]
     let needsContinuousFrames: Bool
-    let held: FloatWriteUndoView?
+  }
+
+  private struct UndisturbedFrame {
+    let shown: Frame
+    let held: FloatWriteUndoView
   }
 
   private static let targetID = 50
@@ -73,26 +77,29 @@ import Testing
   }
 
   private static func frame(
-    _ index: Int, of session: NativeSwiftDocumentSession, readsState: Bool = true
+    _ index: Int, of session: NativeSwiftDocumentSession
   ) throws -> Frame {
     let snapshot = try session.snapshot(timeSeconds: Double(index) * frameSeconds)
     return Frame(
-      shownWidths: snapshot.drawnWidths, needsContinuousFrames: snapshot.needsContinuousFrames,
-      held: readsState ? FloatWriteUndoView(of: session) : nil)
+      shownWidths: snapshot.drawnWidths, needsContinuousFrames: snapshot.needsContinuousFrames)
   }
 
   /// The frames of a motion nobody disturbs, to a few after its rest.
   private static func undisturbedFrames(
     _ motion: Motion, from start: Float, to target: Float
-  ) throws -> [Frame] {
+  ) throws -> [UndisturbedFrame] {
     let twin = try session(motion, from: start, to: target)
-    var frames: [Frame] = []
-    while frames.last?.needsContinuousFrames ?? true {
-      try #require(frames.count < mostFrames, "the motion does not rest")
-      frames.append(try frame(frames.count, of: twin))
+    var frames: [UndisturbedFrame] = []
+    func addFrame() throws {
+      let shown = try frame(frames.count, of: twin)
+      frames.append(UndisturbedFrame(shown: shown, held: FloatWriteUndoView(of: twin)))
     }
-    try #require(Set(frames.flatMap(\.shownWidths)).count > framesAtRest, "nothing moved")
-    for _ in 0..<framesAtRest { frames.append(try frame(frames.count, of: twin)) }
+    while frames.last?.shown.needsContinuousFrames ?? true {
+      try #require(frames.count < mostFrames, "the motion does not rest")
+      try addFrame()
+    }
+    try #require(Set(frames.flatMap(\.shown.shownWidths)).count > framesAtRest, "nothing moved")
+    for _ in 0..<framesAtRest { try addFrame() }
     return frames
   }
 
@@ -116,7 +123,8 @@ import Testing
         let disturbed = try Self.session(motion, from: start, to: target)
         for index in expected.indices {
           let shown = try Self.frame(index, of: disturbed)
-          try #require(shown == expected[index], "frame \(index), \(start) to \(target), \(share)")
+          try #require(
+            shown == expected[index].shown, "frame \(index), \(start) to \(target), \(share)")
 
           try Self.refuse(
             refused.number(from: start, to: target), in: disturbed, afterFrame: index, share: share)
@@ -126,7 +134,7 @@ import Testing
           // An input is shown at the instant of the last frame.
           let shownAgain = try Self.frame(index, of: disturbed)
           try #require(
-            shownAgain == expected[index],
+            shownAgain == expected[index].shown,
             "the same instant after frame \(index), \(start) to \(target), \(share)")
         }
       }
@@ -143,12 +151,9 @@ import Testing
     for refusedFrame in expected.indices {
       let disturbed = try Self.session(motion, from: start, to: target)
       for index in expected.indices {
-        // The state is compared after each undo above; to read it in every frame here is slow.
-        let shown = try Self.frame(index, of: disturbed, readsState: false)
+        let shown = try Self.frame(index, of: disturbed)
         try #require(
-          shown.shownWidths == expected[index].shownWidths
-            && shown.needsContinuousFrames == expected[index].needsContinuousFrames,
-          "refused after \(refusedFrame), frame \(index)")
+          shown == expected[index].shown, "refused after \(refusedFrame), frame \(index)")
         if index == refusedFrame {
           try Self.refuse(
             refused.number(from: start, to: target), in: disturbed, afterFrame: index, share: 0.5)

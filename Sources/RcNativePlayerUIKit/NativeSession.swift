@@ -139,8 +139,6 @@
     /// The open document's state. Read through `changingSession()` by anything that may change
     /// it, so the latest frame's copy is taken first when its view may still need it.
     private let liveSession: NativeSwiftDocumentSession
-    /// What a host may write by name; immutable, so it is read without the actor.
-    nonisolated let declarations: NativeSwiftNamedVariableDeclarations
     /// The latest frame's copy of the session, until the session next changes.
     private var latestFrameCopy: NativeFrameSessionCopy?
     /// The scroll layout the live session last loaded, which its frames carry.
@@ -156,7 +154,6 @@
       workCount: NativeSessionWorkCount, firstFrameCopy: NativeFrameSessionCopy?
     ) {
       liveSession = session
-      declarations = session.namedVariableDeclarations
       lastInstant = instant
       self.workCount = workCount
       latestFrameCopy = firstFrameCopy
@@ -247,6 +244,11 @@
       } catch {
         throw RemoteComposeNativePlayerError.decode(error.localizedDescription)
       }
+    }
+
+    /// What a host may write by name; immutable, so it is read without the actor.
+    nonisolated var declarations: NativeSwiftNamedVariableDeclarations {
+      liveSession.namedVariableDeclarations
     }
 
     /// The named values a write set since this session opened — the host's or the document's own

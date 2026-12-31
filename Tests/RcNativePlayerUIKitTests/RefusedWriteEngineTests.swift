@@ -63,13 +63,16 @@ import Testing
   /// lays that frame out with its own values.
   @Test func anUndoOfAWriteThatIsKeptLeavesTheFrameItsCopy() async throws {
     let engine = try await Self.engineOfAScrolledRow()
-    _ = try await engine.apply(.setNamed(Self.maximumName, value: .float(1)))
+    let write = try await engine.apply(.setNamed(Self.maximumName, value: .float(1)))
+    let shown = try #require(write.frame)
     engine.keepNamedWrite()
-    let copiesBefore = engine.workCount.copies
 
     #expect(await !engine.undoNamedWrite())
     _ = try await engine.apply(.setNamed(Self.maximumName, value: .float(2)))
 
-    #expect(engine.workCount.copies == copiesBefore + 1)
+    let laidOutAgain = try #require(shown.sessionCopy).refinedSnapshot(
+      timeSeconds: 0, wallClock: nil, measuredComponents: [:])
+    #expect(firstScroll(in: shown.snapshot.root)?.scrollMaximum == 1)
+    #expect(firstScroll(in: laidOutAgain.root)?.scrollMaximum == 1)
   }
 }
