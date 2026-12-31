@@ -60,6 +60,7 @@
   /// `apply` of its AndroidX class at 81a15b38f0c7 does.
   enum BoxOperation {
     case fillWidth, fillHeight
+    case fillWidthShare(Float)
     case weightWidth, weightHeight
     case height(Float)
     case limits(minimum: Float, maximum: Float)
@@ -71,7 +72,8 @@
     /// Whether it only sizes or pads its box.
     var onlySizes: Bool {
       switch self {
-      case .fillWidth, .fillHeight, .weightWidth, .weightHeight, .height, .limits, .insets:
+      case .fillWidth, .fillHeight, .fillWidthShare, .weightWidth, .weightHeight, .height, .limits,
+        .insets:
         true
       case .border, .roundedClip, .opaqueLayer, .animationSpec, .touchDown, .touchUp,
         .touchCancel, .collapsiblePriority:
@@ -90,6 +92,8 @@
       let thin: Float = 2
       switch operation {
       case .fillWidth: dimension(Op.modifierWidth, NativeSwiftDimensionType.fill)
+      case .fillWidthShare(let share):
+        u8(Op.modifierWidth).int(NativeSwiftDimensionType.fill).float(share)
       case .fillHeight: dimension(Op.modifierHeight, NativeSwiftDimensionType.fill)
       case .weightWidth: dimension(Op.modifierWidth, NativeSwiftDimensionType.weight)
       case .weightHeight: dimension(Op.modifierHeight, NativeSwiftDimensionType.weight)

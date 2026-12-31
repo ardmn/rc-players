@@ -83,6 +83,33 @@
       #expect(childOrigin(in: twins.player) == CGPoint(x: 20, y: 35))
     }
 
+    /// The child takes half of the player's width (`CompositionalMeasurePolicy.java:803-810`)
+    /// and the box stays 100 wide, so its child is at (100 - 60) / 2, then (100 - 90) / 2.
+    @Test func aChildMeasuredForANewWidthMovesInABoxThatKeepsItsSize() throws {
+      let (leastSide, mostSide, childHeight): (Float, Float, Float) = (100, 1000, 20)
+      let half: Float = 0.5
+      let child = WrapperItem.node(
+        .box, componentID: Scene.child,
+        [.operation(.fillWidthShare(half)), .operation(.height(childHeight)), .background(.red)])
+      let box = Scene.aligning(
+        Scene.box, .center, [.operation(.limits(minimum: leastSide, maximum: mostSide))], [child])
+      let column = WrapperItem.node(
+        .column, componentID: Scene.container,
+        [.operation(.fillWidth), .operation(.fillHeight)], [box])
+      let player = try WrapperPlayer(WrapperDocument(items: [column]))
+      let narrow = CGRect(x: 20, y: 40, width: 60, height: 20)
+      let wide = CGRect(x: 5, y: 40, width: 90, height: 20)
+      let wider = CGSize(width: WrapperDocument.side * 3 / 2, height: WrapperDocument.side)
+
+      #expect(player.frame(of: Scene.child) == narrow)
+      player.resizeWithoutAFrame(wider)
+      #expect(player.frame(of: Scene.child) == wide)
+      #expect(try player.tree()[Scene.child]?.frame == wide)
+      player.resizeWithoutAFrame(CGSize(width: WrapperDocument.side, height: WrapperDocument.side))
+
+      #expect(player.frame(of: Scene.child) == narrow)
+    }
+
     /// The box keeps its size and moves: a column's end follows the player's width, and a weight
     /// above it the player's height.
     @Test(arguments: WrapperScene.measureVersions)

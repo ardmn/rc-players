@@ -2703,8 +2703,8 @@ extension NSView {
 /// The place of a box left out of the window, which only such a box has: its view has no frame.
 private final class NativeMacLeftOutPlace {
   var frame = CGRect.zero
-  /// Whether its children stand where its size and nodes put them: AppKit never lays it out.
-  var isArranged = false
+  /// What its children were measured for when it arranged them: AppKit never lays it out.
+  var arrangedFor: [NativeCompositionalKey?]?
 }
 
 /// `NativeLayoutItem` is nonisolated so the shared engine runs in tests without views. This view
@@ -2966,7 +2966,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// After a change of what its sizes and its children's places were worked out from.
   private func forgetLayout() {
     layoutCache.removeAll()
-    leftOut?.isArranged = false
+    leftOut?.arrangedFor = nil
   }
 
   /// Updates each child in its place: a session keeps the components of its document and their
@@ -3756,24 +3756,35 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   }
 
   /// Gives this component `frame`. A left out box also arranges its children, or only moves them
-  /// while its size stays.
+  /// while its size and what they are measured for stay.
   private func place(at frame: CGRect, in document: NativeMacDocumentView?) {
     guard let leftOut else {
       self.frame = frame
       return
     }
     let distance = CGPoint(x: frame.minX - leftOut.frame.minX, y: frame.minY - leftOut.frame.minY)
-    if leftOut.isArranged, leftOut.frame.size == frame.size {
+    let measuredFor = childConstraints(at: frame.size)
+    if leftOut.arrangedFor == measuredFor, leftOut.frame.size == frame.size {
       if distance != .zero { move(by: distance) }
       return
     }
-    leftOut.isArranged = true
+    leftOut.arrangedFor = measuredFor
     leftOut.frame = frame
     let arrangement = NativeLayoutEngine(context: layoutContext).arrange(
       self, in: CGRect(origin: .zero, size: frame.size))
     layoutContentFrame = arrangement.contentFrame
     prepareStructuralChildren()
     apply(arrangement, movedBy: distance, in: document)
+  }
+
+  /// What measure version 5 measures each child for at `size`: a new size of the player can change
+  /// it while this box keeps its own. Nothing before that version.
+  private func childConstraints(at size: CGSize) -> [NativeCompositionalKey?] {
+    let engine = NativeLayoutEngine(context: layoutContext)
+    guard engine.usesCompositionalMeasure(layoutNode) else { return [] }
+
+    let bounds = CGRect(origin: .zero, size: size)
+    return engine.committedMeasurement(of: self, in: bounds).children.map(\.key)
   }
 
   private func move(by distance: CGPoint) {
