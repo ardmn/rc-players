@@ -33,7 +33,7 @@ import Testing
   /// Each number is finite, but not the one that would be written.
   @Test(arguments: [
     (start: 3e38, side: 3e38, displayScale: 1.0), (start: 0, side: 3e38, displayScale: 2),
-    (start: -3e38, side: 0, displayScale: 2),
+    (start: -3e38, side: 3e38, displayScale: 2),
   ])
   func aLengthBeyondEveryFloatIsRefused(start: Double, side: Double, displayScale: Double) {
     #expect(throws: RemoteEncodingError.nonFiniteValue) {
