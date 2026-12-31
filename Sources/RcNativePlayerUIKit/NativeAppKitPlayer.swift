@@ -3192,9 +3192,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
 
   private func applyCornerRadius() {
     guard let layer else { return }
-    // An inset clip's radius is in document units, as its place is.
-    let requested =
-      CGFloat(node.cornerRadius) * (clipPlace == nil ? 1 : layoutContext.layoutUnitScale)
+    let requested = CGFloat(node.cornerRadius) * layoutContext.layoutUnitScale
     // Match the UIKit clip. The bounds can change independently of the document snapshot.
     let radius =
       requested > 0 ? min(requested, max(min(bounds.width, bounds.height) / 2, 0)) : requested

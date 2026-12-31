@@ -29,6 +29,28 @@
       }
     }
 
+    /// AndroidX multiplies the radius by the density wherever the clip stands
+    /// (`RoundedClipRectModifierOperation.java:106-119`).
+    @Test(arguments: [[], [WrapperModifier.padding(0)]])
+    func aClipOfTheWholeBoxInDpScalesItsRadius(before: [WrapperModifier]) throws {
+      let density: Float = 2
+      var document = WrapperDocument(items: [
+        .node(
+          .box, componentID: InsetClipContent.componentID,
+          before + [.roundedClip(radius: 6), .size(width: 40, height: 24), .background(.red)])
+      ])
+      document.dpDensity = density
+      let scaledClip = RoundedShape(CGRect(x: 0, y: 0, width: 80, height: 48), radius: 12)
+
+      let frame = try NativeAppKitWindowController.renderFrame(
+        data: document.wireData, executionLimits: .init(), density: CGFloat(density))
+      let pixels = try DrawnPixels(png: frame.png)
+      let misplaced = pixels.pointsThatDiffer(
+        from: scaledClip.scaled(by: CGFloat(pixels.width) / CGFloat(WrapperDocument.side)))
+
+      #expect(misplaced.isEmpty, "\(misplaced.count) px, first \(misplaced.first.debugDescription)")
+    }
+
     @Test(arguments: InsetClipScene.all.filter(\.content.isSolid))
     func everythingInsideTheClipIsPainted(scene: InsetClipScene) throws {
       let pixels = try DrawnPixels.rendering(scene.document(), density: scene.density)
