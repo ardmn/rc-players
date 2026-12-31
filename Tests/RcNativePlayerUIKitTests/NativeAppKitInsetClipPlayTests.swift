@@ -130,9 +130,15 @@
       let opened = try player.pixelsThatDiffer(from: clip)
       try player.press(component: WrapperScene.toggle)
       let outside = try player.pixelsThatDiffer(from: clip, isSolid: false)
+      let content = try player.picture().bounds(of: .red)
+      try player.press(component: WrapperScene.restore)
+      let restored = try player.pixelsThatDiffer(from: clip)
 
       #expect(opened.isEmpty, "opened: \(opened.count) px")
       #expect(outside.isEmpty, "content moved: \(outside.count) px outside the clip")
+      // Its left edge moved by the offset, and the clip cuts its right one.
+      #expect(content == CGRect(x: 12, y: 8, width: 36, height: 24))
+      #expect(restored.isEmpty, "restored: \(restored.count) px")
     }
 
     /// Where the click stands in the chain.

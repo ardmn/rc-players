@@ -64,6 +64,8 @@ final class NativeCompositionalMeasurement {
     /// `origin` is already right to left: a position computation ran on the mirrored alignment,
     /// so the arrangement places it as it is.
     var originIsMirrored = false
+    /// Its measurement's `chainFrames`.
+    var chainFrames: NativeSwiftChainFrames?
 
     var isGone: Bool { key == nil || isSelfHidden || isOverriddenGone }
   }
@@ -449,6 +451,7 @@ extension NativeLayoutEngine {
     state.isSelfHidden = measured.isSelfHidden
     state.contentWidth = measured.contentFrame.width
     state.contentHeight = measured.contentFrame.height
+    state.chainFrames = measured.chainFrames
   }
 
   /// A measure followed by the child's `LayoutComputeOperation`s of type measure, which re-measure
@@ -1382,7 +1385,10 @@ extension NativeLayoutEngine {
     if measurement.isSelfHidden { result.containerIsHidden = true }
     let items = Self.flattenedLayoutItems(of: item)
     for (child, state) in zip(items, measurement.children) {
-      if let key = state.key { child.layoutCache.committed = key }
+      if let key = state.key {
+        child.layoutCache.committed = key
+        child.layoutCache.committedChainFrames = state.chainFrames
+      }
       let hidden = state.isGone
       result.visibilityChanges.append(
         .init(
