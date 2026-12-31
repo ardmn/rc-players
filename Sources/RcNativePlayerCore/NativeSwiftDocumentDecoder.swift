@@ -3943,18 +3943,13 @@ final class ParsedNode {
     // The clip is a step itself, so a single step leaves no offset.
     guard isMoved || pressSteps.count > 1 else { return false }
 
-    let clips = pressSteps.indices.filter { pressSteps[$0].isClip }
-    guard clips.count == 1, let clip = clips.first,
+    guard let clip = pressSteps.firstIndex(where: \.isClip),
+      clip == pressSteps.lastIndex(where: \.isClip),
       isMoved || pressSteps[clip...].contains(where: \.isOffset),
       kind != .root, kind != .content, kind != .canvas, stateIndexID == nil,
-      borderARGB == nil, borderColorID == nil
+      borderARGB == nil, borderColorID == nil,
+      cornerRadiusWords.allSatisfy({ $0 == cornerRadiusWords[0] })
     else { return false }
-
-    let radius = cornerRadiusWords[0]
-    // Not `> 0`: the word of a variable reads as not a number.
-    guard !(Float(bitPattern: radius) <= 0), cornerRadiusWords.allSatisfy({ $0 == radius }) else {
-      return false
-    }
 
     // A background has no place of its own, so it is painted at the clip: right only where nothing
     // moves it from there.

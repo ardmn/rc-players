@@ -260,8 +260,8 @@ struct NativeLayoutArrangement<Item: AnyObject> {
   /// modifier chain left its content (padding, and the centring of a coerced size). Nil leaves it
   /// at the padded bounds.
   var contentFrame: CGRect? = nil
-  /// Where each element of the container's modifier chain sits, for its press regions, under
-  /// measure version 5 when it has any.
+  /// Where each element of the container's modifier chain sits, under measure version 5 for one
+  /// whose layout node `needsChainFrames`.
   var chainFrames: NativeSwiftChainFrames? = nil
 }
 

@@ -3184,8 +3184,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     guard let layer else { return }
     let requested = CGFloat(node.cornerRadius)
     // Match the UIKit clip. The bounds can change independently of the document snapshot.
-    let radius =
-      requested > 0 ? min(requested, max(min(bounds.width, bounds.height) / 2, 0)) : requested
+    let radius = max(min(requested, min(bounds.width, bounds.height) / 2), 0)
     if layer.cornerRadius != radius { layer.cornerRadius = radius }
   }
 

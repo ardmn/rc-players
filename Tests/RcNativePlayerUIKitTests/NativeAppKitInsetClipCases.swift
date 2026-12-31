@@ -66,6 +66,7 @@
     /// Counts as 0 (`PaddingModifierOperation.java:64-66`).
     case negativePadding
     case radiusOverHalfTheHeight
+    case radiusOfZero
 
     static let scrolledDistance: Float = 10
 
@@ -105,7 +106,7 @@
         [.padding(Self.inset), viewport, .draggedVerticalScroll(position: Self.scrolledDistance)]
           + clip
       case .negativePadding: [.padding(-5)] + clip
-      case .radiusOverHalfTheHeight: [.padding(Self.inset)] + clip
+      case .radiusOverHalfTheHeight, .radiusOfZero: [.padding(Self.inset)] + clip
       }
     }
 
@@ -113,6 +114,7 @@
       switch self {
       case .knobPadding: 13.5
       case .radiusOverHalfTheHeight: 100
+      case .radiusOfZero: 0
       default: Self.smallRadius
       }
     }
@@ -141,6 +143,7 @@
       // `AndroidPaintContext.java:1530-1552`: Skia shrinks radii that do not fit to half the side.
       case .radiusOverHalfTheHeight:
         RoundedShape(CGRect(x: 8, y: 8, width: 40, height: 24), radius: 12)
+      case .radiusOfZero: RoundedShape(CGRect(x: 8, y: 8, width: 40, height: 24))
       }
     }
 
@@ -163,6 +166,7 @@
       switch self {
       case .offsetAfterTheClip: [3]  // lint-ok: R13 bottom right: the content has left the others
       case .scroll: [0, 1]
+      case .radiusOfZero: []
       // The page cuts the left ones.
       case .requiredWidthWithoutPadding: [1, 3]  // lint-ok: R13 the right corners
       default: [0, 1, 2, 3]  // lint-ok: R13 every corner

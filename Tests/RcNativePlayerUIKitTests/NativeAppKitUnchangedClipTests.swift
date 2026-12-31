@@ -17,7 +17,7 @@
       case offsetBeforeABackground, offsetBeforeABackgroundWithALargerRadius
       case offsetDownAndRightBeforeABackground, offsetBeforeABackgroundAfterAPadding
       case offsetBeforeABackgroundByID, offsetAfterARequiredWidth, offsetDownAfterARequiredWidth
-      case roundTopLeft, roundTopRight, roundBottomLeft, roundBottomRight, noRadius
+      case roundTopLeft, roundTopRight, roundBottomLeft, roundBottomRight
       case requiredWidthAndAPaddingBeforeABackground, requiredHeightAndAPaddingBeforeABackground
       case paddingBetweenTheClipAndABackground
       case wholeBoxInDp, roundTopLeftInDp
@@ -97,7 +97,6 @@
           case .roundTopRight: [padding, .cornerClip(radii: [0, round, 0, 0]), sized, paint]
           case .roundBottomLeft: [padding, .cornerClip(radii: [0, 0, round, 0]), sized, paint]
           case .roundBottomRight: [padding, .cornerClip(radii: [0, 0, 0, round]), sized, paint]
-          case .noRadius: [padding, .cornerClip(radii: [0, 0, 0, 0]), sized, paint]
           case .requiredWidthAndAPaddingBeforeABackground:
             [
               sized, .requiredWidth(Self.requiredWidth), smallerClip,

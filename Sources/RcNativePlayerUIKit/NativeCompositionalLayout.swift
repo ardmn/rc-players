@@ -78,7 +78,7 @@ final class NativeCompositionalMeasurement {
   let children: [Child]
   /// The scroll the chain measured, if any.
   let scroll: (direction: NativeSwiftScrollDirection, host: CGFloat, content: CGFloat)?
-  /// Where each element of the chain sits, for a component with press handlers.
+  /// Where each element of the chain sits, for one whose layout node `needsChainFrames`.
   let chainFrames: NativeSwiftChainFrames?
 
   init(
