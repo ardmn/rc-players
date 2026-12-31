@@ -16,20 +16,39 @@ public struct RemoteBaseTheme: Sendable {
   /// A `RemoteDivider` that names no colour.
   public var dividerColor: RemoteColor
   /// The width of the line of a `RemoteDivider` that names none, and of a stepper's, in points.
-  public var dividerThickness: RemoteFloat = 0.5
+  public var dividerThickness: RemoteFloat {
+    get { metrics.dividerThickness }
+    set { metrics.dividerThickness = newValue }
+  }
   /// Between the views of a row that names no spacing, and the least a spacer takes, in points. The
   /// views of a `RemoteVStack` that names none touch. `encode()` refuses a negative one.
-  public var stackSpacing: RemoteFloat = 8
+  public var stackSpacing: RemoteFloat {
+    get { metrics.stackSpacing }
+    set { metrics.stackSpacing = newValue }
+  }
   /// What `padding()` adds without a length, in points.
-  public var defaultPadding: RemoteFloat = 16
+  public var defaultPadding: RemoteFloat {
+    get { metrics.defaultPadding }
+    set { metrics.defaultPadding = newValue }
+  }
   /// Between a label's symbol and its title, in points.
-  public var labelIconSpacing: RemoteFloat = 8
+  public var labelIconSpacing: RemoteFloat {
+    get { metrics.labelIconSpacing }
+    set { metrics.labelIconSpacing = newValue }
+  }
   /// The size of a label's symbol over its font's point size.
-  public var labelIconScale = 1.2
+  public var labelIconScale: Double {
+    get { metrics.labelIconScale }
+    set { metrics.labelIconScale = newValue }
+  }
   /// The size of an icon that names none, in points. `encode()` refuses a variable: the lines of a
   /// symbol are written at one size.
-  public var iconSize: RemoteFloat = 20
-  private var ownValues = RemoteEnvironmentValues()
+  public var iconSize: RemoteFloat {
+    get { metrics.iconSize }
+    set { metrics.iconSize = newValue }
+  }
+  /// `nil` for the system's own metrics, so that a theme of other colours is copied without them.
+  private var changedMetrics: ChangedMetrics?
 
   package init(
     label: RemoteColor = .label, accent: RemoteColor, dividerColor: RemoteColor = .separator
@@ -50,8 +69,8 @@ public struct RemoteBaseTheme: Sendable {
   /// }
   /// ```
   public subscript<Key: RemoteEnvironmentKey>(key: Key.Type) -> Key.Value {
-    get { ownValues[key] }
-    set { ownValues[key] = newValue }
+    get { metrics.ownValues[key] }
+    set { metrics.ownValues[key] = newValue }
   }
 
   /// iOS 18 and earlier.
@@ -60,6 +79,36 @@ public struct RemoteBaseTheme: Sendable {
   /// iOS 26 and 27.
   public static let iOS27 = RemoteBaseTheme(
     accent: .adaptive(light: .hex(0x0088FF), dark: .hex(0x0091FF)))
+}
+
+extension RemoteBaseTheme {
+  /// The values that are no colours.
+  private struct Metrics: Sendable {
+    static let system = Metrics()
+
+    var dividerThickness: RemoteFloat = 0.5
+    var stackSpacing: RemoteFloat = 8
+    var defaultPadding: RemoteFloat = 16
+    var labelIconSpacing: RemoteFloat = 8
+    var labelIconScale = 1.2
+    var iconSize: RemoteFloat = 20
+    var ownValues = RemoteEnvironmentValues()
+  }
+
+  /// Never changed itself, as copies of a theme share it.
+  private final class ChangedMetrics: Sendable {
+    let metrics: Metrics
+
+    init(_ metrics: Metrics) { self.metrics = metrics }
+  }
+
+  private var metrics: Metrics {
+    // Lent, not copied.
+    _read {
+      if let changedMetrics { yield changedMetrics.metrics } else { yield Metrics.system }
+    }
+    set { changedMetrics = ChangedMetrics(newValue) }
+  }
 }
 
 /// The nearest theme as the environment holds it: every view copies its environment, and few change a
