@@ -300,18 +300,21 @@ package final class RemoteWriter {
       try appendRPN(lhs, to: &words)
       let middle = words.count
       try appendRPN(rhs, to: &words)
-      let (lhsLength, rhsLength) = (middle - start, words.count - middle)
-      if lhsLength + rhsLength >= limit {
-        // The longer one goes; both do when the other one alone leaves no room.
-        let bothGo = min(lhsLength, rhsLength) > limit - 2
-        // The right one first: the left one's place stays the same.
-        if bothGo || rhsLength > lhsLength {
-          moveToOwnExpression(middle..<words.count, of: &words)
-        }
-        if bothGo || lhsLength >= rhsLength { moveToOwnExpression(start..<middle, of: &words) }
+      if words.count - start >= limit {
+        makeRoom(for: start..<middle, middle..<words.count, in: &words)
       }
       words.append(Self.operatorWord(operation))
     }
+  }
+
+  /// Moves the longer operand of an operator to an expression of its own; both when the other one
+  /// alone leaves no room. Not inlined: almost no value is that long, and all of them pass by.
+  @inline(never)
+  private func makeRoom(for lhs: Range<Int>, _ rhs: Range<Int>, in words: inout [Float]) {
+    let bothGo = min(lhs.count, rhs.count) > WireLimits.maxExpressionSize - 2
+    // The right one first: the left one's place stays the same.
+    if bothGo || rhs.count > lhs.count { moveToOwnExpression(rhs, of: &words) }
+    if bothGo || lhs.count >= rhs.count { moveToOwnExpression(lhs, of: &words) }
   }
 
   /// Leaves a reference to an expression with the words of `operand` in their place.
