@@ -11,6 +11,8 @@ public struct RemotePoint: Hashable, Sendable {
   }
 
   public static let zero = RemotePoint(x: 0, y: 0)
+
+  var readsCanvasSize: Bool { x.readsCanvasSize || y.readsCanvasSize }
 }
 
 /// A size, in points.
@@ -146,17 +148,17 @@ public struct RemoteGraphicsContext: Sendable {
     let style: Style
 
     var readsCanvasSize: Bool {
-      let values: [RemoteFloat]
       switch shape.kind {
       case .rect(let rect), .roundedRect(let rect, _), .ellipse(let rect):
-        values = [rect.origin.x, rect.origin.y, rect.size.width, rect.size.height]
-      case .circle(let center, let radius): values = [center.x, center.y, radius]
-      case .line(let start, let end): values = [start.x, start.y, end.x, end.y]
-      case .path: values = []
+        rect.origin.readsCanvasSize || rect.size.width.readsCanvasSize
+          || rect.size.height.readsCanvasSize
+      case .circle(let center, let radius): center.readsCanvasSize || radius.readsCanvasSize
+      case .line(let start, let end): start.readsCanvasSize || end.readsCanvasSize
+      case .path: false
       case .arc(let center, let radius, let startAngle, let sweep):
-        values = [center.x, center.y, radius, startAngle, sweep]
+        center.readsCanvasSize || radius.readsCanvasSize || startAngle.readsCanvasSize
+          || sweep.readsCanvasSize
       }
-      return values.contains { $0.readsCanvasSize }
     }
   }
 
