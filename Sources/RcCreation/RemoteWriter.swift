@@ -698,8 +698,8 @@ package final class RemoteWriter {
   private func open(
     _ kind: ParentKind, spacesAutomatically: Bool, rowGap: Double, isAlignedFrame: Bool
   ) throws(RemoteEncodingError) {
-    let spacing = spacesAutomatically ? try stackSpacing() : 0
-    let automaticGap = spacing.constant == 0 ? nil : spacing
+    var automaticGap = spacesAutomatically ? try stackSpacing() : nil
+    if automaticGap?.constant == 0 { automaticGap = nil }
     let isInAutomaticRow = automaticGap != nil || parents.last?.isInAutomaticRow == true
     parents.append(
       OpenComponent(
