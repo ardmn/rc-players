@@ -22,9 +22,7 @@ struct NativeSwiftFloatWriteUndo {
 
   /// From the write until its resolution ends.
   private(set) var isRecording = false
-  private var isEmpty = true
   private(set) var before: Before?
-  private var animationCount = 0
   /// Oldest first, so they are put back from the end.
   private(set) var numbers: [(id: Int, float: Float?, integer: Int?)] = []
   /// Those that the resolution before the write had worked out.
@@ -41,18 +39,17 @@ struct NativeSwiftFloatWriteUndo {
   private(set) var tracks: [(id: Int, track: NativeSwiftVisibilityTracker.Track?)] = []
   private(set) var claimedSystemIDs: [Int] = []
 
-  mutating func start(_ before: consuming Before, animationCount: Int) {
+  mutating func start(_ before: consuming Before) {
     forget()
     self.before = before
-    self.animationCount = animationCount
-    (isRecording, isEmpty) = (true, false)
+    isRecording = true
   }
 
   mutating func stopRecording() { isRecording = false }
 
   /// Frees the storage: a document that stands may show no next frame.
   mutating func forget() {
-    if !isEmpty { self = Self() }
+    if before != nil { self = Self() }
   }
 
   @inline(__always) mutating func replaced(number id: Int, float: Float?, integer: Int?) {
@@ -71,15 +68,17 @@ struct NativeSwiftFloatWriteUndo {
     if isRecording { colors.append((id, color)) }
   }
 
-  @inline(__always) mutating func willMove(_ runtime: NativeSwiftFloatAnimationRuntime) {
+  @inline(__always) mutating func willMove(
+    _ runtime: NativeSwiftFloatAnimationRuntime, of animationCount: @autoclosure () -> Int
+  ) {
     guard isRecording else { return }
 
-    if motions.isEmpty { reserveForAnimations() }
+    if motions.isEmpty { reserve(forAnimations: animationCount()) }
     motions.append((runtime, runtime.motion))
   }
 
   /// Animations move together, and each writes its number: growing by steps copies them all.
-  private mutating func reserveForAnimations() {
+  private mutating func reserve(forAnimations animationCount: Int) {
     motions.reserveCapacity(animationCount)
     numbers.reserveCapacity(numbers.count + animationCount)
   }
@@ -109,8 +108,7 @@ extension NativeSwiftDocumentSession {
         wallClock: frameWallClock, timeSeconds: frameTimeSeconds,
         measuredComponents: lastMeasuredComponents, firstPaintSeconds: firstPaintSeconds,
         scrollSettles: scrollSettles, resolvedFrameTime: resolvedFrameTime,
-        staticSnapshotCache: staticSnapshotCache),
-      animationCount: floatAnimationRuntimes.count)
+        staticSnapshotCache: staticSnapshotCache))
   }
 
   /// The host keeps the last undoable write: what it replaced is let go.

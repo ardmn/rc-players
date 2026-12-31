@@ -214,7 +214,7 @@ extension NativeSwiftDocumentSession {
       expression.words, values: floats, opcode: expression.opcode, offset: expression.offset)
     guard resolveAnimatedValues, expression.animationWords != nil else { return target }
     let runtime = try animationRuntime(for: expression)
-    writeUndo.willMove(runtime)
+    writeUndo.willMove(runtime, of: floatAnimationRuntimes.count)
     return runtime.evaluate(target: target, at: Float(frameTimeSeconds))
   }
 
