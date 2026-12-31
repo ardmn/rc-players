@@ -1821,7 +1821,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
           || (view.node.presentedVisibility == NativeSwiftVisibility.invisible
             && !view.ignoresOwnVisibility))
       if named {
-        let frame = view.frame
+        let frame = view.placedFrame
         var entry: [String: Any] = [
           "id": view.node.componentID,
           "kind": kind,
@@ -2695,6 +2695,13 @@ extension NSView {
   }
 }
 
+/// The place of a box left out of the window, which only such a box has: its view has no frame.
+private final class NativeMacLeftOutPlace {
+  var frame = CGRect.zero
+  /// Whether its children stand where its size and nodes put them: AppKit never lays it out.
+  var isArranged = false
+}
+
 /// `NativeLayoutItem` is nonisolated so the shared engine runs in tests without views. This view
 /// only hands itself to the engine from its own main-actor methods, which the `@preconcurrency`
 /// conformance checks at run time — as the UIKit renderer's component view does.
@@ -2716,12 +2723,9 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// modifier — a document switches alternatives with it — so the tree reports the box's choice
   /// rather than the modifier's, and the fit test sees the alternative's real size.
   var ignoresOwnVisibility = false
-  /// Whether this is a box that only aligns. It stays out of the window, without a layer, and its
-  /// children stand in the view around it.
-  private let isLeftOut: Bool
-  /// Whether the children of a left out box stand where its last size and nodes put them: AppKit
-  /// never lays it out.
-  private var isArranged = false
+  /// Set for a box that only aligns. It stays out of the window, without a layer, and its children
+  /// stand in the view around it.
+  private let leftOut: NativeMacLeftOutPlace?
   /// The horizontal offset a marquee draws its text at, placed by `layout()`. The tree reports it as
   /// `scroll_x`.
   private(set) var marqueeOffset: CGFloat = 0
@@ -2796,7 +2800,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     onGesture: @escaping (Int, NativeSwiftGestureKind, NativeSwiftPointerSample?) -> Void
   ) {
     self.node = node
-    self.isLeftOut = isLeftOut
+    leftOut = isLeftOut ? NativeMacLeftOutPlace() : nil
     layoutNode = NativeLayoutNode(snapshot: node)
     semanticNode = .reading(node)
     self.onGesture = onGesture
@@ -2854,8 +2858,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     if let canvas { addSubview(canvas) }
     labels.forEach(addSubview)
     imageViews.forEach(addSubview)
-    guard componentChildren.contains(where: \.isLeftOut) else { return componentChildren }
-    return componentChildren.flatMap { $0.isLeftOut ? $0.addOwnViews() : [$0] }
+    guard componentChildren.contains(where: { $0.leftOut != nil }) else { return componentChildren }
+    return componentChildren.flatMap { $0.leftOut == nil ? [$0] : $0.addOwnViews() }
   }
 
   /// Whether `next` can be applied to this view in place rather than by building a new one.
@@ -2957,7 +2961,10 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   }
 
   /// Where this component is in the view its children stand in: its own, or the one around it.
-  var area: CGRect { isLeftOut ? frame : bounds }
+  var area: CGRect { leftOut?.frame ?? bounds }
+
+  /// This component's frame in the view it stands in, which a left out box's view does not have.
+  var placedFrame: CGRect { leftOut?.frame ?? frame }
 
   /// Whether a press at `local` can reach the children: a dropped wrapper stops a press outside
   /// this view's bounds, as its own view would.
@@ -2968,7 +2975,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// After a change of what its sizes and its children's places were worked out from.
   private func forgetLayout() {
     layoutCache.removeAll()
-    isArranged = false
+    leftOut?.isArranged = false
   }
 
   /// Updates each child in its place: a session keeps the components of its document and their
@@ -3252,7 +3259,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     root: NSView? = nil, parentShift: CGFloat = 0
   ) {
     let root = root ?? self
-    let measurable = bounds.size == .zero ? inherited : bounds.size
+    let measurable = area.size == .zero ? inherited : area.size
     if wanted.contains(node.componentID), let measurable {
       let rootOrigin = convert(CGPoint.zero, to: root)
       result[node.componentID] = NativeSwiftMeasuredSize(
@@ -3743,14 +3750,14 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     }
     for placement in arrangement.placements {
       let item = placement.item
-      guard isLeftOut || item.isLeftOut else {
+      guard leftOut != nil || item.leftOut != nil else {
         item.frame = placement.frame
         continue
       }
       var place = placement.frame
       // What a structural child holds stands in that child, which covers this component.
-      if isLeftOut, (item.superview as? NativeMacComponentView)?.isStructural != true {
-        place = place.offsetBy(dx: frame.minX, dy: frame.minY)
+      if let leftOut, (item.superview as? NativeMacComponentView)?.isStructural != true {
+        place = place.offsetBy(dx: leftOut.frame.minX, dy: leftOut.frame.minY)
       }
       item.place(at: place, in: document)
     }
@@ -3759,17 +3766,17 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// Gives this component `frame`. A left out box also arranges its children, or only moves them
   /// while its size stays.
   private func place(at frame: CGRect, in document: NativeMacDocumentView?) {
-    guard isLeftOut else {
+    guard let leftOut else {
       self.frame = frame
       return
     }
-    let distance = CGPoint(x: frame.minX - self.frame.minX, y: frame.minY - self.frame.minY)
-    if isArranged, self.frame.size == frame.size {
+    let distance = CGPoint(x: frame.minX - leftOut.frame.minX, y: frame.minY - leftOut.frame.minY)
+    if leftOut.isArranged, leftOut.frame.size == frame.size {
       if distance != .zero { move(by: distance) }
       return
     }
-    isArranged = true
-    self.frame = frame
+    leftOut.isArranged = true
+    leftOut.frame = frame
     let arrangement = NativeLayoutEngine(context: layoutContext).arrange(
       self, in: CGRect(origin: .zero, size: frame.size))
     layoutContentFrame = arrangement.contentFrame
@@ -3778,8 +3785,12 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   }
 
   private func move(by distance: CGPoint) {
-    setFrameOrigin(CGPoint(x: frame.minX + distance.x, y: frame.minY + distance.y))
-    if isLeftOut { componentChildren.forEach { $0.move(by: distance) } }
+    guard let leftOut else {
+      setFrameOrigin(CGPoint(x: frame.minX + distance.x, y: frame.minY + distance.y))
+      return
+    }
+    leftOut.frame = leftOut.frame.offsetBy(dx: distance.x, dy: distance.y)
+    componentChildren.forEach { $0.move(by: distance) }
   }
 
   private var isStructural: Bool {
@@ -3803,8 +3814,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   var insets: MacInsets {
     if let content = layoutContentFrame {
       return MacInsets(
-        top: content.minY, left: content.minX, bottom: bounds.height - content.maxY,
-        right: bounds.width - content.maxX)
+        top: content.minY, left: content.minX, bottom: area.height - content.maxY,
+        right: area.width - content.maxX)
     }
     return MacInsets(
       top: CGFloat(node.paddingTop), left: CGFloat(node.paddingLeft),
