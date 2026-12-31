@@ -66,40 +66,32 @@ public struct NativeSwiftChainFrames: Sendable, Equatable {
   public init(steps: [Step], contentWidth: Float, contentHeight: Float) {
     var width = contentWidth
     var height = contentHeight
-    var sizes = [(width: Float, height: Float)](
-      repeating: (0, 0), count: steps.count + 1)
-    // Where element `j + 1` sits in element `j`.
-    var placements = [(x: Float, y: Float)](repeating: (0, 0), count: steps.count)
-    sizes[steps.count] = (width, height)
+    // One array: element `j + 1` holds its place in element `j` until the last loop adds them up.
+    var frames = [Rect](
+      repeating: Rect(x: 0, y: 0, width: width, height: height), count: steps.count + 1)
     for index in stride(from: steps.count - 1, through: 0, by: -1) {
       let step = steps[index]
       switch step.link {
       case .padding(let left, let top, let right, let bottom):
-        placements[index] = (left, top)
+        (frames[index + 1].x, frames[index + 1].y) = (left, top)
         width = Self.clampAxis(step.minWidth, step.maxWidth, width + left + right)
         height = Self.clampAxis(step.minHeight, step.maxHeight, height + top + bottom)
       case .dimension:
         let visibleWidth = Self.clampAxis(step.minWidth, step.maxWidth, width)
         let visibleHeight = Self.clampAxis(step.minHeight, step.maxHeight, height)
-        placements[index] = ((visibleWidth - width) * 0.5, (visibleHeight - height) * 0.5)
+        frames[index + 1].x = (visibleWidth - width) * 0.5
+        frames[index + 1].y = (visibleHeight - height) * 0.5
         width = visibleWidth
         height = visibleHeight
       case .scroll:
         width = Self.clampAxis(step.minWidth, step.maxWidth, width)
         height = Self.clampAxis(step.minHeight, step.maxHeight, height)
       }
-      sizes[index] = (width, height)
+      (frames[index].width, frames[index].height) = (width, height)
     }
-    var frames: [Rect] = []
-    frames.reserveCapacity(sizes.count)
-    var x: Float = 0
-    var y: Float = 0
-    for (index, size) in sizes.enumerated() {
-      frames.append(Rect(x: x, y: y, width: size.width, height: size.height))
-      if index < placements.count {
-        x += placements[index].x
-        y += placements[index].y
-      }
+    for index in frames.indices.dropFirst() {
+      frames[index].x += frames[index - 1].x
+      frames[index].y += frames[index - 1].y
     }
     self.frames = frames
     scrollPositions = steps.indices.filter { steps[$0].link == .scroll }

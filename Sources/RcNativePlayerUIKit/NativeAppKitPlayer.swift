@@ -2697,6 +2697,8 @@ extension NSView {
 private final class InsetClipPlace {
   /// The box the parent gave the component, in the parent's coordinates.
   var box: CGRect
+  /// The arrangement made when the parent gave the box, which the view's next layout takes over.
+  var arrangement: NativeLayoutArrangement<NativeMacComponentView>?
 
   init(box: CGRect) {
     self.box = box
@@ -2741,6 +2743,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   var layoutContext = NativeLayoutContext(honoursMeasureVersion: true) {
     didSet {
       guard layoutContext != oldValue else { return }
+      clipPlace?.arrangement = nil
       componentChildren.forEach { $0.layoutContext = layoutContext }
       layoutCache.removeAll()
       autosizedTexts.removeAll(keepingCapacity: true)
@@ -2895,6 +2898,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     node = next
     layoutNode = NativeLayoutNode(snapshot: next)
     if clipPlace != nil { layoutNode.needsChainFrames = true }
+    clipPlace?.arrangement = nil
     // `canUpdate` lets no component gain or lose its semantics.
     if semanticNode != nil { semanticNode = .reading(next) }
     // A FitBox parent sets this again during its layout, exactly as it does on a fresh view.
@@ -2957,11 +2961,28 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
         frame = newValue
         return
       }
-      // AppKit sees only the clip's size, which a box of another size does not change.
-      if clipPlace.box.size != newValue.size { needsLayout = true }
+      let isResized = clipPlace.box.size != newValue.size
       clipPlace.box = newValue
-      setFrameOrigin(CGPoint(x: newValue.minX + bounds.minX, y: newValue.minY + bounds.minY))
+      // AppKit pays more for a view that takes its size during its own layout, so a layout that is
+      // due is arranged here.
+      guard isResized || (needsLayout && clipPlace.arrangement == nil) else {
+        let origin = CGPoint(x: newValue.minX + bounds.minX, y: newValue.minY + bounds.minY)
+        if frame.origin != origin { setFrameOrigin(origin) }
+        return
+      }
+      needsLayout = true
+      clipPlace.arrangement = arrange()
     }
+  }
+
+  /// Arranges the component in its box and stands an inset one at its clip.
+  private func arrange() -> NativeLayoutArrangement<NativeMacComponentView>? {
+    let arrangement =
+      isStructural ? nil : NativeLayoutEngine(context: layoutContext).arrange(self, in: area)
+    layoutContentFrame = arrangement?.contentFrame
+    layoutChainFrames = arrangement?.chainFrames
+    standAtClip()
+    return arrangement
   }
 
   /// Moves the view to its inset clip, found in the box by the last layout's chain frames.
@@ -2977,8 +2998,9 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
         y: CGFloat(element.y) + CGFloat(node.insetClipOffset.y) * scale - placed.y,
         width: CGFloat(element.width), height: CGFloat(element.height))
     }
-    frame = clip.offsetBy(dx: box.minX, dy: box.minY)
-    setBoundsOrigin(clip.origin)
+    let placed = clip.offsetBy(dx: box.minX, dy: box.minY)
+    if frame != placed { frame = placed }
+    if bounds.origin != clip.origin { setBoundsOrigin(clip.origin) }
   }
 
   /// Whether a press at `local` can reach the children: a dropped wrapper stops a press outside
@@ -3574,13 +3596,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     // Rows, columns, flows, boxes, FitBoxes and the root: the shared engine decides, in document
     // units and left to right, and this view only writes the result onto its children. Arranged
     // first, because under measure version 5 it also says where this component's content box is.
-    let arrangement =
-      isStructural
-      ? nil
-      : NativeLayoutEngine(context: layoutContext).arrange(self, in: area)
-    layoutContentFrame = arrangement?.contentFrame
-    layoutChainFrames = arrangement?.chainFrames
-    standAtClip()
+    let arrangement = clipPlace?.arrangement ?? arrange()
+    clipPlace?.arrangement = nil
     // After the view stands at its clip, whose sides bound the radius.
     if node.cornerRadius > 0 { applyCornerRadius() }
     inputView?.frame = contentRect
