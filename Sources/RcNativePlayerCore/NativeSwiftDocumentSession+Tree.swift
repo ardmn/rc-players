@@ -406,8 +406,8 @@ extension NativeSwiftDocumentSession {
   }
 
   /// `NativeSwiftPressRegion`s and the box at each clip, from a component's press steps with the
-  /// frame's values. A value
-  /// that is not a finite number moves nothing, as a padding or offset that does not resolve.
+  /// frame's values. A value that is not a finite number moves nothing, as a padding or offset
+  /// that does not resolve.
   /// `chainIsAsWritten` is false when the snapshot's `layoutModifiers` drop some of the wire's, so
   /// a position counted on the wire names no element of the chain the host lays out.
   private func resolvedPressRegions(
@@ -436,6 +436,7 @@ extension NativeSwiftDocumentSession {
       case .handler(let gesture, let position):
         box.chainPosition = chainIsAsWritten ? position : nil
         regions.append(NativeSwiftPressRegion(gesture: gesture, box: box, clips: clips))
+      case .background: break
       }
     }
     return (regions, clips)

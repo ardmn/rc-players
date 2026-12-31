@@ -58,6 +58,27 @@
       #expect(picture.bounds(of: .blue) == CGRect(x: 0, y: 0, width: 40, height: 24))
     }
 
+    /// Nothing but the offset moves the content from the clip, which covers 0..<40
+    /// (`ComponentModifiers.java:646-668`).
+    @Test func anOffsetAloneMovesTheContentUnderTheClip() throws {
+      let (width, height) = (Float(40), Float(24))
+      let child = WrapperItem.node(
+        .box, componentID: WrapperScene.second,
+        [.size(width: width, height: height), .background(.blue)])
+
+      let picture = try WrapperPlayer(
+        WrapperDocument(items: [
+          .node(
+            .box, componentID: InsetClipContent.componentID,
+            [
+              .roundedClip(radius: 6), .offset(x: 5, y: 0), .size(width: width, height: height),
+            ], [WrapperScene.wrapped([child])])
+        ])
+      ).picture()
+
+      #expect(picture.bounds(of: .blue) == CGRect(x: 5, y: 0, width: 35, height: 24))
+    }
+
     /// The box of a field never changes by itself, so its containers are measured once.
     @Test func aClipAroundAFieldIsPlacedFromTheKeptMeasurement() throws {
       let field = WrapperItem.node(

@@ -1632,11 +1632,12 @@ enum NativeSwiftDocumentDecoder {
           try input.word(
             NativeSwiftWireField.cornerRadius)
         }
-        node.clipPlace = ParsedClipPlace(
-          position: node.layoutModifiers.count,
-          isBehindPaint: node.backgroundARGB != nil || node.backgroundColorID != nil
-            || node.scrollDirection != nil)
-        node.pressSteps.append(.clip(chainPosition: node.layoutModifiers.count))
+        let position = node.layoutModifiers.count
+        node.pressSteps.append(.clip(chainPosition: position))
+        // A layer can't cut inside the box behind a paint or a scroll.
+        let isFirstToPaint =
+          node.backgroundARGB == nil && node.backgroundColorID == nil && node.scrollDirection == nil
+        node.roundedClip = isFirstToPaint ? .inside(position: position) : .misplaced
       case NativeSwiftWireOpcode.modifierClick:  // Click modifier encloses its action operations.
         let node = try nodeTakingOperation(stack, input: input)
         node.isClickable = true
@@ -1752,7 +1753,9 @@ enum NativeSwiftDocumentDecoder {
         node.backgroundARGB =
           !usesColorID ? argb(red: red, green: green, blue: blue, alpha: alpha) : nil
         node.backgroundColorID = usesColorID ? colorID : nil
-        node.clipPlace?.background = (node.layoutModifiers.count, node.pressSteps.count)
+        if node.roundedClip != .none {
+          node.pressSteps.append(.background(chainPosition: node.layoutModifiers.count))
+        }
       case NativeSwiftWireOpcode.modifierPadding:  // Padding
         let node = try nodeTakingOperation(stack, input: input)
         node.paddingWords = ParsedInsetWords(
@@ -3786,6 +3789,8 @@ enum ParsedPressStep {
   /// `chainPosition` counts the layout modifiers written before it (`NativeSwiftChainFrames`).
   case clip(chainPosition: Int)
   case handler(NativeSwiftGestureKind, chainPosition: Int)
+  /// Written only after a rounded clip. It moves no handler.
+  case background(chainPosition: Int)
 
   fileprivate var isClip: Bool {
     if case .clip = self { true } else { false }
@@ -3794,16 +3799,6 @@ enum ParsedPressStep {
   fileprivate var isOffset: Bool {
     if case .offset = self { true } else { false }
   }
-}
-
-/// Where in its chain a component's last rounded clip was read.
-struct ParsedClipPlace {
-  /// How many layout modifiers precede it.
-  let position: Int
-  /// Whether a background or a scroll precedes it.
-  let isBehindPaint: Bool
-  /// How many layout modifiers and press steps precede the last background after it.
-  var background: (modifiers: Int, steps: Int)?
 }
 
 /// One component of a decoded document.
@@ -3914,7 +3909,6 @@ final class ParsedNode {
   fileprivate(set) var layoutComputes: [ParsedLayoutCompute] = []
   /// Paddings, offsets, clips and press handlers in wire order, for `NativeSwiftPressRegion`.
   fileprivate(set) var pressSteps: [ParsedPressStep] = []
-  fileprivate var clipPlace: ParsedClipPlace?
   /// What the rounded clip cuts; settled once the component is read to its end.
   fileprivate(set) var roundedClip = NativeSwiftRoundedClip.none
   /// Whether a modifier or an action was written on the component itself.
@@ -3932,35 +3926,39 @@ final class ParsedNode {
 
   /// Decides what the rounded clip cuts, once the component is read to its end.
   fileprivate func settleRoundedClip() {
-    guard let clipPlace else { return }
-
-    roundedClip = .misplaced
+    guard roundedClip != .none else { return }
     guard let step = pressSteps.firstIndex(where: \.isClip),
-      step == pressSteps.lastIndex(where: \.isClip)
-    else { return }
+      step == pressSteps.lastIndex(where: \.isClip),
+      case .clip(let position) = pressSteps[step]
+    else {
+      roundedClip = .misplaced
+      return
+    }
 
-    let isMoved = layoutModifiers.prefix(clipPlace.position).contains(where: \.movesWhatFollows)
+    let isMoved = layoutModifiers.prefix(position).contains(where: \.movesWhatFollows)
     // An offset after the clip moves the box off it; one before the clip moves both.
     if !isMoved, !pressSteps[step...].contains(where: \.isOffset) {
       roundedClip = .wholeBox
-    } else if canBeCutByOneLayer(at: clipPlace, step: step) {
-      roundedClip = .inside(position: clipPlace.position)
+    } else if !canBeCutByOneLayer(at: position, step: step) {
+      roundedClip = .misplaced
     }
   }
 
-  /// Whether nothing but the clip's own content has to be drawn beside or under it, and the clip
-  /// has four equal radii.
-  private func canBeCutByOneLayer(at place: ParsedClipPlace, step: Int) -> Bool {
-    guard !place.isBehindPaint, kind != .root, kind != .content, kind != .canvas,
-      stateIndexID == nil, borderARGB == nil, borderColorID == nil,
+  /// Whether the clip has four equal radii, and nothing of the component is drawn outside it or
+  /// away from it.
+  private func canBeCutByOneLayer(at position: Int, step: Int) -> Bool {
+    guard kind != .root, kind != .content, kind != .canvas, stateIndexID == nil,
+      borderARGB == nil, borderColorID == nil,
       cornerRadiusWords.allSatisfy({ $0 == cornerRadiusWords[0] })
     else { return false }
 
     // A background has no place of its own, so it is painted at the clip: right only where nothing
     // moves it from there.
-    guard let background = place.background else { return true }
-    return !layoutModifiers[place.position..<background.modifiers].contains(
-      where: \.movesWhatFollows)
-      && !pressSteps[step..<background.steps].contains(where: \.isOffset)
+    for (index, paint) in zip(pressSteps.indices, pressSteps).reversed() {
+      guard case .background(let end) = paint else { continue }
+      return !layoutModifiers[position..<end].contains(where: \.movesWhatFollows)
+        && !pressSteps[step..<index].contains(where: \.isOffset)
+    }
+    return true
   }
 }
