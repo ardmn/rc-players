@@ -88,6 +88,27 @@
       }
     }
 
+    /// Their common edge is at 14.50000003: the first is a little wider than the 10 pixels it is near.
+    @Test func picturesSideBySideLeaveNoGap() throws {
+      let left = CGRect(
+        x: CGFloat(Float(0.9)) * 5, y: 5, width: CGFloat(Float(0.1)) * 100, height: 40)
+      let right = CGRect(x: left.maxX, y: 5, width: 10, height: 40)
+      let pages = try [left, right].map {
+        try ImageViewPage(
+          .init(box: $0, bitmap: BitmapSize(width: 100, height: 100), scale: .crop))
+      }
+      pages[0].view.addSubview(pages[1].imageView)
+
+      let pixels = try PlacementWindow.showing(pages[0].view) {
+        try DensityDrawing(
+          of: pages[0].view, pixelsPerPoint: CGSize(width: 1, height: 1)
+        ).pixels
+      }
+
+      let columns = Int(left.minX.rounded())..<Int(right.maxX.rounded())
+      #expect(columns.filter { pixels.isPage(x: $0, y: Int(left.midY)) } == [])
+    }
+
     /// A quarter turn puts the columns of the picture on the rows of the bitmap.
     @Test(arguments: [CGFloat(90), -90])
     func aLineOfOneColumnStaysOneRowWhereItIsTurned(degrees: CGFloat) throws {
@@ -179,6 +200,14 @@
         CGRect(x: 20.5, y: 20.5, width: 64, height: 61),
         CGRect(x: 20, y: 20.6, width: 60, height: 65),
       ].map { ImageViewPage.Content(box: $0, bitmap: .landscape, scale: scale) }
+    }
+  }
+
+  extension PlacementPixels {
+    /// Whether nothing is painted at this pixel: the page is white.
+    fileprivate func isPage(x: Int, y: Int) -> Bool {
+      let offset = (y * width + x) * 4
+      return bytes[offset..<offset + 3].allSatisfy { $0 == 255 }
     }
   }
 #endif

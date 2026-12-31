@@ -213,7 +213,7 @@
     private static let pointAlongY = CGSize(width: 0, height: 1)
 
     /// The sine of quarter turns, which are a last digit away from whole numbers, is below it.
-    private static let leastTurn: CGFloat = 1e-6
+    nonisolated private static let leastTurn: CGFloat = 1e-6
 
     /// Whether `line` runs along a side of the pixels.
     private static func isLevel(_ line: CGSize) -> Bool {
@@ -258,12 +258,13 @@
         from start: CGFloat, to end: CGFloat, length: CGFloat
       ) -> (start: CGFloat, end: CGFloat) {
         let (first, whole) = (start.rounded(), length.rounded())
-        let isWhole = abs(length - whole) <= lostDigits
+        let isWhole = abs(length - whole) <= length * slantedLength
         return (first, isWhole ? first + (end < start ? -whole : whole) : end.rounded())
       }
 
-      /// Far more of a pixel than a multiplication loses, and far less than can be seen.
-      private static let lostDigits: CGFloat = 1e-6
+      /// At most this share is added to a length by a slant that still counts as level. A length
+      /// that is off by more is no whole one: the picture beside it starts at its real end.
+      private static let slantedLength = leastTurn * leastTurn
     }
 
     private static func length(_ line: CGSize) -> CGFloat { hypot(line.width, line.height) }
