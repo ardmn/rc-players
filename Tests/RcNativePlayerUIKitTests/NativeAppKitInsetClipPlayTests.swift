@@ -69,6 +69,35 @@
       #expect(player.newestTree.componentView(withID: WrapperScene.first) === openedView)
     }
 
+    /// AndroidX reads a radius given by a variable for each frame (`DrawBase4.java:76-80`).
+    @Test func theClipFollowsARadiusTheDocumentChanges() throws {
+      let radius = WrapperVariables.radius
+      let (large, small) = (Float(12), Float(6))
+      var document = WrapperScene.document(
+        [
+          .node(
+            .box, componentID: WrapperScene.first,
+            [
+              .padding(Self.inset), .boundRoundedClip(variable: radius), Self.sized,
+              .background(.red),
+            ])
+        ], write: .float(variable: radius, newValue: small),
+        back: .float(variable: radius, newValue: large))
+      document.floats[radius] = large
+      let player = try WrapperPlayer(document)
+      let origin = CGPoint(x: Int(Self.inset), y: Int(Self.inset))
+      let clip = CGRect(origin: origin, size: Self.contentSize)
+
+      let presses = [(nil, large), (WrapperScene.toggle, small), (WrapperScene.restore, large)]
+      for (component, radius) in presses {
+        if let component { try player.press(component: component) }
+        let misplaced = try player.pixelsThatDiffer(
+          from: RoundedShape(clip, radius: CGFloat(radius)))
+
+        #expect(misplaced.isEmpty, "radius \(radius): \(misplaced.count) px")
+      }
+    }
+
     /// The box and the clip keep their size, and only the place of the component changes.
     @Test func theClipMovesWithItsComponent() throws {
       let padding = WrapperVariables.padding

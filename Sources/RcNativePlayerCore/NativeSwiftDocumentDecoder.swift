@@ -1,4 +1,5 @@
 import Foundation
+
 #if canImport(RcNumerics)
   import RcNumerics
 #endif
@@ -3950,7 +3951,8 @@ final class ParsedNode {
     else { return false }
 
     let radius = cornerRadiusWords[0]
-    guard Float(bitPattern: radius) > 0, cornerRadiusWords.allSatisfy({ $0 == radius }) else {
+    // Not `> 0`: the word of a variable reads as not a number.
+    guard !(Float(bitPattern: radius) <= 0), cornerRadiusWords.allSatisfy({ $0 == radius }) else {
       return false
     }
 

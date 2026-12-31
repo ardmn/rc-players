@@ -16,6 +16,7 @@
     static let padding = 709
     /// Red.
     static let backgroundColor = 710
+    static let radius = 711
 
     /// 1 once the click of `componentID` has run.
     static func pressed(_ componentID: Int) -> Int { firstPressed + componentID }
@@ -84,12 +85,14 @@
     case layoutCompute
     case clipRect
     case horizontalScroll
-    /// Shows its content from the point `WrapperVariables.scrollPosition` on.
+    /// Names `WrapperVariables.scrollPosition`, but stands still: see `draggedVerticalScroll`.
     case verticalScroll
     /// A vertical scroll a drag moves, which stands at `position`: AndroidX scrolls no other kind
     /// (`ScrollModifierOperation.java:164-171`).
     case draggedVerticalScroll(position: Float)
     case roundedClip(radius: Float)
+    /// The same variable radius at every corner.
+    case boundRoundedClip(variable: Int)
     /// The radii in wire order: top left, top right, bottom left, bottom right.
     case cornerClip(radii: [Float])
     case unevenPadding(left: Float, top: Float, right: Float, bottom: Float)

@@ -229,15 +229,16 @@
         data: document.wireData, executionLimits: .init(), density: CGFloat(density))
       let pixels = try DrawnPixels(png: frame.png)
       let pixelsPerUnit = CGFloat(pixels.width) / CGFloat(WrapperDocument.side)
-      let outsideTheBox = pixels.pointsThatDiffer(
-        from: scaledClip(radius: 0).scaled(by: pixelsPerUnit), isSolid: false)
+      let radiusOnMain: CGFloat = 6
+      let uncutCorners = pixels.pointsThatDiffer(
+        from: scaledClip(radius: radiusOnMain).scaled(by: pixelsPerUnit), isSolid: false)
       let shape = scaledClip(radius: 12).scaled(by: pixelsPerUnit)
       let misplaced = pixels.pointsThatDiffer(from: shape)
       let blank = pixels.points(in: shape.frame) { pixel, centre in
         !pixel.isPainted && shape.distance(to: centre) < -DrawnPixels.smoothedWidth
       }
 
-      #expect(outsideTheBox.isEmpty, "\(outsideTheBox.count) px outside")
+      #expect(uncutCorners.isEmpty, "\(uncutCorners.count) px outside")
       #expect(blank.isEmpty, "\(blank.count) px blank")
       withKnownIssue("the Mac player does not scale the radius of a clip in dp") {
         #expect(misplaced.isEmpty, "\(misplaced.count) px")

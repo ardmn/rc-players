@@ -184,11 +184,15 @@ final class NativeLayoutSizeCache {
   private var sizes: [Key: CGSize] = [:]
   /// Measure version 5's measurements, keyed on their constraints and viewport.
   var compositional: [NativeCompositionalKey: NativeCompositionalMeasurement] = [:]
-  /// The constraints this component's parent last measured it with, which its own arrangement
-  /// reuses under measure version 5.
-  var committed: NativeCompositionalKey?
-  /// Where the elements of its modifier chain sat in that measure.
-  var committedChainFrames: NativeSwiftChainFrames?
+  /// The measure this component's parent last placed it with, under measure version 5.
+  var committed: Committed?
+
+  struct Committed {
+    /// The constraints, which the component's own arrangement reuses.
+    let key: NativeCompositionalKey
+    /// Where the elements of its modifier chain sat.
+    let chainFrames: NativeSwiftChainFrames?
+  }
 
   init() {}
 
@@ -204,7 +208,6 @@ final class NativeLayoutSizeCache {
     sizes.removeAll(keepingCapacity: true)
     compositional.removeAll(keepingCapacity: true)
     committed = nil
-    committedChainFrames = nil
   }
 }
 

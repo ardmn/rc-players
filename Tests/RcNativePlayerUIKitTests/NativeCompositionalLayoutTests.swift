@@ -275,7 +275,7 @@ import Testing
 
     _ = Self.engine.arrange(
       item(.root, id: 1, children: [clipped]), in: CGRect(x: 0, y: 0, width: 100, height: 100))
-    let afterThePadding = clipped.layoutCache.committedChainFrames?.frame(at: 1)
+    let afterThePadding = clipped.layoutCache.committed?.chainFrames?.frame(at: 1)
 
     #expect(afterThePadding == .init(x: 8, y: 4, width: 40, height: 24))
   }

@@ -2965,7 +2965,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     guard let box = clipPlace?.box else { return }
     var clip = CGRect(origin: .zero, size: box.size)
     if let position = node.insetClipPosition,
-      let element = layoutCache.committedChainFrames?.frame(at: position)
+      let element = layoutCache.committed?.chainFrames?.frame(at: position)
     {
       let (scale, placed) = (layoutContext.layoutUnitScale, placedOffset)
       clip = CGRect(

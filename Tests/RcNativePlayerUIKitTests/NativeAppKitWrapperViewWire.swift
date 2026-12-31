@@ -177,6 +177,9 @@
         u8(Op.modifierWidth).int(NativeSwiftDimensionType.fillParentMaxWidth).float(fraction)
       case .roundedClip(let radius):
         u8(Op.modifierRoundedClipRect).float(radius).float(radius).float(radius).float(radius)
+      case .boundRoundedClip(let variable):
+        let radius = Self.reference(variable)
+        u8(Op.modifierRoundedClipRect).int(radius).int(radius).int(radius).int(radius)
       case .cornerClip(let radii):
         u8(Op.modifierRoundedClipRect)
         for radius in radii { float(radius) }
