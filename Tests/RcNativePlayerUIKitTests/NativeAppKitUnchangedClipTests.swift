@@ -20,10 +20,15 @@
       case roundTopLeft, roundTopRight, roundBottomLeft, roundBottomRight, noRadius
 
       private static let upAndLeft = WrapperModifier.offset(x: -6, y: -4)
+      /// Past the 40 of the size before it, so the clip after it overhangs the box.
+      private static let widerThanTheSize: Float = 50
+      /// Half the height of the size: the roundest a corner can be.
+      private static let largerRadius: Float = 12
 
       var fixture: String { "unchanged-clips/\(rawValue).png" }
 
       var document: WrapperDocument {
+        let round = Self.largerRadius
         let padding = WrapperModifier.padding(8)
         let clip = WrapperModifier.roundedClip(radius: 12)
         let smallerClip = WrapperModifier.roundedClip(radius: 6)
@@ -56,13 +61,19 @@
               .backgroundByID(colorID: WrapperVariables.backgroundColor),
             ]
           case .offsetAfterARequiredWidth:
-            [sized, .requiredWidth(50), smallerClip, Self.upAndLeft, sized, paint]
+            [
+              sized, .requiredWidth(Self.widerThanTheSize), smallerClip, Self.upAndLeft, sized,
+              paint,
+            ]
           case .offsetDownAfterARequiredWidth:
-            [sized, .requiredWidth(50), smallerClip, .offset(x: 0, y: 20), sized, paint]
-          case .roundTopLeft: [padding, .cornerClip(radii: [12, 0, 0, 0]), sized, paint]
-          case .roundTopRight: [padding, .cornerClip(radii: [0, 12, 0, 0]), sized, paint]
-          case .roundBottomLeft: [padding, .cornerClip(radii: [0, 0, 12, 0]), sized, paint]
-          case .roundBottomRight: [padding, .cornerClip(radii: [0, 0, 0, 12]), sized, paint]
+            [
+              sized, .requiredWidth(Self.widerThanTheSize), smallerClip, .offset(x: 0, y: 20),
+              sized, paint,
+            ]
+          case .roundTopLeft: [padding, .cornerClip(radii: [round, 0, 0, 0]), sized, paint]
+          case .roundTopRight: [padding, .cornerClip(radii: [0, round, 0, 0]), sized, paint]
+          case .roundBottomLeft: [padding, .cornerClip(radii: [0, 0, round, 0]), sized, paint]
+          case .roundBottomRight: [padding, .cornerClip(radii: [0, 0, 0, round]), sized, paint]
           case .noRadius: [padding, .cornerClip(radii: [0, 0, 0, 0]), sized, paint]
           }
         let kind: WrapperKind =
