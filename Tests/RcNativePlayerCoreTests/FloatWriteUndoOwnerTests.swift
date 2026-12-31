@@ -48,4 +48,30 @@ import Testing
     #expect(snapshotBefore == nil)
     #expect(!player.undo())
   }
+
+  /// A document that stands shows no next frame, which could free it later.
+  @Test(arguments: FloatWriteUndoScenario.all, [true, false])
+  func anAnsweredWriteLeavesNoStorage(scenario: FloatWriteUndoScenario, isKept: Bool) throws {
+    let player = try FloatWriteUndoSession(scenario)
+    try player.write(scenario.refused)
+    try player.resolveWrite()
+    try #require(Self.storedElementRoom(of: player.session) > 0, "the write replaced nothing")
+
+    if isKept {
+      player.session.keepNamedFloatWrite()
+    } else {
+      try #require(player.undo())
+    }
+
+    #expect(Self.storedElementRoom(of: player.session) == 0)
+  }
+
+  /// The elements that the storage of an undo has room for.
+  private static func storedElementRoom(of session: NativeSwiftDocumentSession) -> Int {
+    let undo = session.writeUndo
+    return [
+      undo.numbers.capacity, undo.texts.capacity, undo.colors.capacity, undo.motions.capacity,
+      undo.startedAnimationIDs.capacity, undo.tracks.capacity, undo.claimedSystemIDs.capacity,
+    ].reduce(0, +)
+  }
 }
