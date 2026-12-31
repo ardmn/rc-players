@@ -123,6 +123,45 @@
       #expect(second.drawCount == 0)
     }
 
+    /// Its height in the box, 0.9 points, holds no pixel of a density of 1.
+    private static let tooThin = (
+      bitmap: BitmapSize(width: 1000, height: 10), box: CGRect(x: 0, y: 0, width: 90, height: 90)
+    )
+
+    @Test(arguments: [ImageScale.fit, .inside])
+    func anotherPictureWithoutAPixelDoesNotNeedItsBitmap(scale: ImageScale) throws {
+      let thin = CountedPicture(Self.tooThin.bitmap)
+      let view = NativeMacImageView(
+        image: try picture(.square), draw: drawCommand(scale), alpha: 1)
+      let window = OffscreenWindow(contentSize: Self.tooThin.box.size)
+      window.contentView?.addSubview(view)
+      view.place(in: Self.tooThin.box)
+      #expect(view.layer?.contents != nil)
+
+      view.update(image: thin.image, draw: drawCommand(scale), alpha: 1)
+
+      #expect(thin.drawCount == 0)
+      #expect(view.layer?.contents == nil)
+    }
+
+    @Test(arguments: [ImageScale.fit, .inside])
+    func aDrawingWithoutAPixelOfThePictureDoesNotNeedItsBitmap(scale: ImageScale) throws {
+      let thin = CountedPicture(Self.tooThin.bitmap)
+      let view = NativeMacImageView(image: thin.image, draw: drawCommand(scale), alpha: 1)
+      let window = OffscreenWindow(contentSize: Self.tooThin.box.size)
+      window.contentView?.addSubview(view)
+      view.place(in: Self.tooThin.box)
+
+      let coarse = try DensityDrawing(of: window.contentView, density: 1)
+      let countOfTheCoarse = thin.drawCount
+      let fine = try DensityDrawing(of: window.contentView, density: 2)
+
+      #expect(coarse.paintedArea() == 0)
+      #expect(countOfTheCoarse == 0)
+      #expect(fine.paintedArea() > 0)
+      #expect(thin.drawCount == 1)
+    }
+
     /// A crop is painted for its box, and the layer then shows all of what is painted.
     @Test func aCropIsDrawnForEachBox() throws {
       let wide = ImageViewPage.Content(

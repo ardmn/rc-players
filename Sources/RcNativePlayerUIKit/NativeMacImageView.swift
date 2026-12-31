@@ -50,7 +50,7 @@
     nonisolated override var isFlipped: Bool { true }
 
     override func draw(_ dirtyRect: NSRect) {
-      guard let context = NSGraphicsContext.current?.cgContext, let bitmap else { return }
+      guard let context = NSGraphicsContext.current?.cgContext else { return }
 
       let room = box.offsetBy(dx: -frame.minX, dy: -frame.minY)
       let toPixels = context.userSpaceToDeviceSpaceTransform
@@ -60,6 +60,8 @@
       let hasPixels = context.width > 0
       let place =
         hasPixels ? placeOfWholePicture(pixelsPerPoint: across) : placeWithoutPixels
+      guard !place.isEmpty, let bitmap else { return }
+
       // A layer is drawn again at another zoom without this method: its corner is rounded at none.
       let isUnzoomedLayer =
         NSGraphicsContext.current?.isDrawingToScreen == true
@@ -132,8 +134,9 @@
       if self.image !== image { self.image = image }
       drawCommand = draw
       describe(draw)
-      if isPaintedOtherwise { showPicture() }
       if isPaintedOtherwise || isAnotherSize { putInPlace() }
+      // Its new place tells whether the bitmap is needed.
+      if isPaintedOtherwise { showPicture() }
     }
 
     /// Puts the picture in `box` by its scale type, cut at its edges.
