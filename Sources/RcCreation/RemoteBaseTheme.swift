@@ -83,27 +83,27 @@ public struct RemoteBaseTheme: Sendable {
 
 extension RemoteBaseTheme {
   /// The values that are no colours.
-  private struct Metrics: Sendable {
+  package struct Metrics: Sendable {
     var dividerThickness: RemoteFloat = 0.5
-    var stackSpacing: RemoteFloat = 8
-    var defaultPadding: RemoteFloat = 16
+    package var stackSpacing: RemoteFloat = 8
+    package var defaultPadding: RemoteFloat = 16
     var labelIconSpacing: RemoteFloat = 8
     var labelIconScale = 1.2
-    var iconSize: RemoteFloat = 20
+    package var iconSize: RemoteFloat = 20
     var ownValues = RemoteEnvironmentValues()
   }
 
   /// Never changed itself, as copies of a theme share it.
-  private final class MetricsOwner: Sendable {
+  package final class MetricsOwner: Sendable {
     static let system = MetricsOwner(Metrics())
 
-    let metrics: Metrics
+    package let metrics: Metrics
 
-    init(_ metrics: Metrics) { self.metrics = metrics }
+    fileprivate init(_ metrics: Metrics) { self.metrics = metrics }
   }
 
   /// A value is read through it: one read of `metrics` would copy them all.
-  private var metricsOwner: MetricsOwner { changedMetrics ?? .system }
+  package var metricsOwner: MetricsOwner { changedMetrics ?? .system }
 
   private var metrics: Metrics {
     get { metricsOwner.metrics }
@@ -121,12 +121,10 @@ extension RemoteBaseTheme {
 /// theme. A design system's theme has values of its own on the base ones.
 package protocol NearestTheme: AnyObject, Sendable {
   var base: RemoteBaseTheme { get }
-  // Every text or icon reads one of these; `base` would copy all values for it.
+  // Every text, icon or padding reads one of these; `base` would copy all values for it.
   var label: RemoteColor { get }
   var accent: RemoteColor { get }
-  var iconSize: RemoteFloat { get }
-  var stackSpacing: RemoteFloat { get }
-  var defaultPadding: RemoteFloat { get }
+  var metricsOwner: RemoteBaseTheme.MetricsOwner { get }
 
   /// The same theme on other base values.
   func replacingBase(_ base: RemoteBaseTheme) -> any NearestTheme
@@ -140,9 +138,7 @@ private final class NearestBaseTheme: NearestTheme {
 
   var label: RemoteColor { base.label }
   var accent: RemoteColor { base.accent }
-  var iconSize: RemoteFloat { base.iconSize }
-  var stackSpacing: RemoteFloat { base.stackSpacing }
-  var defaultPadding: RemoteFloat { base.defaultPadding }
+  var metricsOwner: RemoteBaseTheme.MetricsOwner { base.metricsOwner }
 
   func replacingBase(_ base: RemoteBaseTheme) -> any NearestTheme { NearestBaseTheme(base) }
 }
@@ -154,18 +150,8 @@ extension RemoteEnvironmentValues {
     set { nearestTheme = nearestTheme?.replacingBase(newValue) ?? NearestBaseTheme(newValue) }
   }
 
-  /// `baseTheme.iconSize` without a copy of the other values.
-  package var nearestIconSize: RemoteFloat {
-    nearestTheme?.iconSize ?? RemoteBaseTheme.iOS18.iconSize
-  }
-
-  /// `baseTheme.stackSpacing` without a copy of the other values.
-  var nearestStackSpacing: RemoteFloat {
-    nearestTheme?.stackSpacing ?? RemoteBaseTheme.iOS18.stackSpacing
-  }
-
-  /// `baseTheme.defaultPadding` without a copy of the other values.
-  var nearestDefaultPadding: RemoteFloat {
-    nearestTheme?.defaultPadding ?? RemoteBaseTheme.iOS18.defaultPadding
+  /// The lengths of `baseTheme` without a copy of the theme.
+  package var nearestMetricsOwner: RemoteBaseTheme.MetricsOwner {
+    nearestTheme?.metricsOwner ?? .system
   }
 }

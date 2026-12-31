@@ -53,6 +53,54 @@ import Testing
     #expect(try Self.minimumWidth(in: session) == 0)
   }
 
+  /// The room of `Spacer(minLength:).padding(.horizontal, inner).padding(.horizontal, outer)` in a
+  /// row without room, recorded in SwiftUI (`ImageRenderer`, macOS 27.2).
+  struct PaddingInAPadding {
+    let minLength: Double
+    let inner: Double
+    let outer: Double
+    let room: Float
+  }
+
+  @Test(arguments: [
+    PaddingInAPadding(minLength: 8, inner: -20, outer: 10, room: 20),
+    PaddingInAPadding(minLength: 8, inner: -10, outer: 10, room: 20),
+    PaddingInAPadding(minLength: 0, inner: -10, outer: 10, room: 20),
+    PaddingInAPadding(minLength: 8, inner: -20, outer: 15, room: 30),
+    PaddingInAPadding(minLength: 8, inner: 10, outer: -20, room: 0),
+  ])
+  func aNegativePaddingTakesNothingFromThePaddingAroundIt(scene: PaddingInAPadding) throws {
+    func spacer(_ inner: RemoteFloat) -> some RemoteView {
+      RemoteSpacer(minLength: scene.minLength).padding(.horizontal, inner)
+        .padding(.horizontal, RemoteFloat(scene.outer))
+    }
+    let session = try NativeSwiftDocumentSession.open(
+      data: Self.document(spacer(Self.hostPadding), displayScale: 1).encodedData())
+
+    #expect(session.setFloat(Float(scene.inner), for: Self.paddingName))
+
+    #expect(try Self.minimumWidth(in: session) == scene.room)
+    #expect(try Self.minimumWidth(of: spacer(RemoteFloat(scene.inner))) == scene.room)
+  }
+
+  /// SwiftUI: 34 points for two squares of 10, the gap of 7 on each side and no spacer.
+  @Test func aNegativePaddingLeavesTheGapOfTheRow() throws {
+    let gap: Double = 7
+    let document = RemoteDocument(width: 100, height: 100) {
+      RemoteHStack(spacing: gap) {
+        RemoteColor.red.frame(width: 10, height: 10)
+        RemoteSpacer(minLength: Self.swiftUIMinLength).padding(.leading, Self.hostPadding)
+        RemoteColor.red.frame(width: 10, height: 10)
+      }
+    }
+    let session = try NativeSwiftDocumentSession.open(data: document.encodedData())
+
+    #expect(session.setFloat(-20, for: Self.paddingName))
+
+    let row = try #require(Self.shownChildren(of: try session.snapshot().root).first)
+    #expect(Self.shownChildren(of: row)[1].minimumWidth == Float(gap))
+  }
+
   /// The gap of a row stands inside the spacer's box: SwiftUI keeps it beside a spacer that has
   /// shrunk to nothing.
   @Test func aSpacerWithoutALeastLengthKeepsTheGapOfItsRow() throws {
