@@ -1125,10 +1125,11 @@ package final class RemoteWriter {
     nearestStackAxisIsWidth: Bool?, flexibleMembersInStack: Int,
     exactFrame: (width: Bool, height: Bool), length boxMinimum: @autoclosure () -> RemoteFloat?
   ) -> (width: RemoteFloat?, height: RemoteFloat?) {
-    guard flexibleMembersInStack <= 1, let length = boxMinimum() else { return (nil, nil) }
-
     let holdsOnWidth = nearestStackAxisIsWidth != false && !exactFrame.width
     let holdsOnHeight = nearestStackAxisIsWidth != true && !exactFrame.height
+    guard flexibleMembersInStack <= 1, holdsOnWidth || holdsOnHeight, let length = boxMinimum()
+    else { return (nil, nil) }
+
     return (width: holdsOnWidth ? length : nil, height: holdsOnHeight ? length : nil)
   }
 
@@ -1139,28 +1140,33 @@ package final class RemoteWriter {
   /// the sum of its outer paddings down to any of them.
   private func spacerBoxMinimum(_ minLength: SpacerMinLength, axisIsWidth: Bool?) -> RemoteFloat? {
     guard let axisIsWidth else { return minLength.withoutPadding }
-    guard case .points(let spacer) = minLength else {
-      return changingSpacerBoxMinimum(minLength, axisIsWidth: axisIsWidth)
+
+    var fromOutside = pendingRowGap.map { Double($0 / displayScale) } ?? 0
+    var least = fromOutside
+    var inside = pendingModifiers[...]
+    while let modifier = inside.first {
+      if case .padding(let insets) = modifier {
+        let sides = insets.sides(alongWidth: axisIsWidth)
+        guard let start = sides.start.constant, let end = sides.end.constant else { break }
+        fromOutside = fromOutside + Double(start) + Double(end)
+        least = max(least, fromOutside)
+      }
+      inside = inside.dropFirst()
+    }
+    if inside.isEmpty, case .points(let spacer) = minLength {
+      let length = max(least, fromOutside + spacer)
+      return spacer == 0 && length == 0 ? nil : RemoteFloat(length)
     }
 
-    var fromOutside = rowGapInPoints
-    var least = fromOutside
-    for case .padding(let insets) in pendingModifiers {
-      let (start, end) = insets.sides(alongWidth: axisIsWidth)
-      guard let start = start.constant, let end = end.constant else {
-        return changingSpacerBoxMinimum(minLength, axisIsWidth: axisIsWidth)
-      }
-      fromOutside = fromOutside + Double(start) + Double(end)
-      least = max(least, fromOutside)
-    }
-    let length = max(least, fromOutside + spacer)
-    return spacer == 0 && length == 0 ? nil : RemoteFloat(length)
+    let length = changingMinimum(minLength, in: inside, axisIsWidth: axisIsWidth)
+      .adding(points: fromOutside)
+    return least == fromOutside ? length : .max(RemoteFloat(least), length)
   }
 
-  /// ``spacerBoxMinimum(_:axisIsWidth:)`` where the host may change a length: from the inside out,
-  /// which writes each of them once. Numbers are added in `Double` and rounded once.
-  private func changingSpacerBoxMinimum(
-    _ minLength: SpacerMinLength, axisIsWidth: Bool
+  /// The least length of a spacer with the paddings in `modifiers` where the host may change one of
+  /// them: from the inside out, which writes each once. Numbers are added in `Double`.
+  private func changingMinimum(
+    _ minLength: SpacerMinLength, in modifiers: ArraySlice<RemoteModifierElement>, axisIsWidth: Bool
   ) -> RemoteFloat {
     var points = 0.0
     var changing: RemoteFloat?
@@ -1168,30 +1174,23 @@ package final class RemoteWriter {
     case .points(let length): points = length
     case .variable(let length): changing = .max(0, length)
     }
-    for case .padding(let insets) in pendingModifiers.reversed() {
+    for case .padding(let insets) in modifiers.reversed() {
       let sides = insets.sides(alongWidth: axisIsWidth)
-      var isAtLeastZero = true
+      var hasChanged = false
       for side in [sides.start, sides.end] {
         if let number = side.constant {
           points += Double(number)
-          isAtLeastZero = isAtLeastZero && number >= 0
         } else {
           changing = changing.map { $0 + side } ?? side
-          isAtLeastZero = false
+          hasChanged = true
         }
       }
-      guard !isAtLeastZero else { continue }
-      if let length = changing {
-        changing = .max(0, length.adding(points: points))
-        points = 0
-      } else {
-        points = max(0, points)
-      }
+      guard hasChanged || points < 0 else { continue }
+      changing = changing.map { .max(0, $0.adding(points: points)) }
+      points = changing == nil ? max(0, points) : 0
     }
-    return (changing ?? 0).adding(points: points + rowGapInPoints)
+    return (changing ?? 0).adding(points: points)
   }
-
-  private var rowGapInPoints: Double { pendingRowGap.map { Double($0 / displayScale) } ?? 0 }
 
   /// Whether a stack of `kind` runs along the width: `nil` for anything but a row or column.
   private static func stackAxisIsWidth(_ kind: ParentKind?) -> Bool? {

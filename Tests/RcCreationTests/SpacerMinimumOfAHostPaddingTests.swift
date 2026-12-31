@@ -83,6 +83,19 @@ import Testing
     #expect(try Self.minimumWidth(of: spacer(RemoteFloat(scene.inner))) == scene.room)
   }
 
+  /// Its sides cancel each other, so there is nothing to limit at 0.
+  @Test func aPaddingThatAddsNothingWritesNothingMore() throws {
+    func expressions(in spacer: some RemoteView) throws -> Int {
+      try WireDocument.load(from: Self.document(spacer, displayScale: 1).encode()).operations
+        .filter { if case .floatExpression = $0 { true } else { false } }.count
+    }
+    let spacer = RemoteSpacer().environment(\.baseTheme.stackSpacing, Self.hostPadding)
+    let moved = RemoteSpacer().padding(RemoteEdgeInsets(leading: -1, trailing: 1))
+      .environment(\.baseTheme.stackSpacing, Self.hostPadding)
+
+    #expect(try expressions(in: moved) == expressions(in: spacer))
+  }
+
   /// SwiftUI: 34 points for two squares of 10, the gap of 7 on each side and no spacer.
   @Test func aNegativePaddingLeavesTheGapOfTheRow() throws {
     let gap: Double = 7
