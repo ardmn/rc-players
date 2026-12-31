@@ -22,6 +22,19 @@ import Testing
     try expectMinimum(of: spacer, displayScale: displayScale) { minLength + 2 * $0 }
   }
 
+  /// SwiftUI keeps 20 empty points for a `Spacer(minLength: 0)` with a padding of 10 on both sides
+  /// in a row without room (`ImageRenderer`, macOS 27.2).
+  @Test func aSpacerWithoutALeastLengthIsAtLeastItsPadding() throws {
+    let padding: Double = 10
+    let padded = RemoteSpacer(minLength: 0).padding(.horizontal, RemoteFloat(padding))
+    let paddedInTheme = RemoteSpacer().padding(.horizontal, RemoteFloat(padding))
+      .environment(\.baseTheme.stackSpacing, 0)
+
+    #expect(try Self.minimumWidth(of: padded) == Float(2 * padding))
+    #expect(try Self.minimumWidth(of: paddedInTheme) == Float(2 * padding))
+    #expect(try Self.minimumWidth(of: RemoteSpacer(minLength: 0)) == 0)
+  }
+
   /// One padding fits the 32 words of an expression (`Limits.java:66`), both sides do not.
   @Test(arguments: scales)
   func theMinimumFollowsAPaddingThatIsALongExpression(displayScale: Double) throws {
@@ -105,13 +118,22 @@ import Testing
 
     for padding in [Self.startPadding, 2 * Self.startPadding] {
       #expect(session.setFloat(Float(padding), for: Self.paddingName))
-      let row = try #require(Self.shownChildren(of: try session.snapshot().root).first)
-      let played = try #require(Self.shownChildren(of: row).first)
 
       #expect(
-        played.minimumWidth == Float(points(padding) * displayScale),
+        try Self.minimumWidth(in: session) == Float(points(padding) * displayScale),
         "a padding of \(padding)", sourceLocation: sourceLocation)
     }
+  }
+
+  private static func minimumWidth(of spacer: some RemoteView) throws -> Float {
+    try minimumWidth(
+      in: NativeSwiftDocumentSession.open(
+        data: document(spacer, displayScale: 1).encodedData()))
+  }
+
+  private static func minimumWidth(in session: NativeSwiftDocumentSession) throws -> Float {
+    let row = try #require(shownChildren(of: try session.snapshot().root).first)
+    return try #require(shownChildren(of: row).first).minimumWidth
   }
 
   /// The children of `node`, past the player's own `content` node.
