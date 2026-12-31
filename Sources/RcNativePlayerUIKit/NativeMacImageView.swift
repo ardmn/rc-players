@@ -69,9 +69,10 @@
       if hasPixels || isUnzoomedLayer, let grid = PixelGrid(toPixels, viewOrigin: frame.origin) {
         let pixels = grid.nearest(to: room)
         if !pixels.isEmpty {
-          if hasPixels, place.width >= 1 / across, place.height >= 1 / down {
+          let ownPixels = grid.nearest(to: picture)
+          if hasPixels, place.width >= 1 / across, place.height >= 1 / down, !ownPixels.isEmpty {
             // By the rule of `cut`, so that they end together. Between two pixels Quartz takes longer.
-            picture = context.convertToUserSpace(grid.nearest(to: picture).rect)
+            picture = context.convertToUserSpace(ownPixels.rect)
           } else {
             let start = context.convertToUserSpace(pixels.start)
             picture = place.offsetBy(dx: start.x, dy: start.y)

@@ -215,6 +215,18 @@
       }
     }
 
+    /// Its left edge goes back a pixel by the last digits, and its right edge stays: no pixel is left.
+    @Test(arguments: [ImageScale.fit, .none, .inside, .fixedScale])
+    func aLineOfOneColumnIsNotLostWhereItsEdgesRoundToOnePixel(scale: ImageScale) throws {
+      let box = CGRect(x: 30.5 - 1e-9, y: 20, width: 3, height: 40)
+
+      let painted = try Self.paintedBounds(
+        of: .init(box: box, bitmap: BitmapSize(width: 1, height: 40), scale: scale),
+        nudge: Nudge(), pixelsWide: 160, pixelsHigh: 160)
+
+      #expect(painted.size == CGSize(width: 1, height: 40))
+    }
+
     private static func paintedBounds(
       of scene: ImageViewPage.Content, nudge: Nudge, pixelsWide: Int, pixelsHigh: Int
     ) throws -> CGRect {
