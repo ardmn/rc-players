@@ -72,7 +72,12 @@
         start = context.convertToUserSpace(CGPoint(x: corner.x.rounded(), y: corner.y.rounded()))
         if hasPixels { cut = context.convertToUserSpace(pixels) }
       }
-      let picture = place.offsetBy(dx: start.x, dy: start.y)
+      var picture = place.offsetBy(dx: start.x, dy: start.y)
+      if hasPixels, Self.isLevel(alongX), Self.isLevel(alongY) {
+        // `place` counts in the pixels along x; a bitmap can have another number of them along y.
+        let whole = Self.nearestPixels(to: context.convertToDeviceSpace(picture))
+        if !whole.isEmpty { picture = context.convertToUserSpace(whole) }
+      }
       if !cut.contains(picture) { cut.clip() }
       // Quartz draws a bitmap with its first row at the largest y.
       context.translateBy(x: picture.minX, y: picture.maxY)
