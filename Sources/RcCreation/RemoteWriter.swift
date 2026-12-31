@@ -1619,7 +1619,7 @@ package final class RemoteWriter {
       try Self.refuseParts(of: node)
       let word = Self.reference(try floatID(node))
       let id = newDataID()
-      declare(.floatExpression(FloatExpression(id: id, expression: words)))
+      declare(.floatExpression(FloatExpression(id: id, expression: [word])))
       floatReferenceExpressionIDs[node] = id
       return id
     }
@@ -1661,7 +1661,8 @@ package final class RemoteWriter {
 
   private static func wordCount(of node: RemoteFloat.Node) throws(RemoteEncodingError) -> Int {
     switch node {
-    case .constant, .variable, .declared, .measured, .state: return 1
+    case .constant, .variable, .system, .declared, .canvasSize, .canvasPixels, .scroll, .state:
+      return 1
     case .integerView(let integer):
       try refuseParts(of: integer)
       return 1
