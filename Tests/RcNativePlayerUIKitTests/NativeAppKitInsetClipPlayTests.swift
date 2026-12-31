@@ -1,5 +1,6 @@
 #if canImport(AppKit) && !targetEnvironment(macCatalyst)
   import AppKit
+  import ObjectiveC
   import RcNativePlayerTestDocuments
   import Testing
 
@@ -9,11 +10,23 @@
   /// An inset clip while the document plays: a new padding, presses, the order of its children and
   /// what VoiceOver finds.
   @MainActor @Suite(.serialized, RemovesWrapperPlayers()) struct NativeAppKitInsetClipPlayTests {
+    /// The block malloc hands out for a component view; past it every component costs the next.
+    private static let componentViewBlock = 2048
     private static let inset: Float = 8
     private static let clipRadius: Float = 12
     private static let contentSize = CGSize(width: 40, height: 24)
     private static let sized = WrapperModifier.size(
       width: Float(contentSize.width), height: Float(contentSize.height))
+
+    @Test func aComponentViewStaysInItsBlockOfMemory() throws {
+      let player = try WrapperPlayer(ClickPlace.onTheChild.document)
+
+      let component = try #require(
+        player.newestTree.componentView(withID: WrapperScene.first))
+      let size = class_getInstanceSize(type(of: component))
+
+      #expect(size <= Self.componentViewBlock, "\(size) bytes")
+    }
 
     /// AndroidX reads the padding again before it paints (`ComponentModifiers.java:642-645`).
     @Test func theClipFollowsAPaddingTheDocumentChanges() throws {

@@ -36,7 +36,7 @@ struct NativeLayoutInsets: Equatable {
 struct NativeLayoutNode: Equatable {
   typealias Kind = NativeSwiftNodeSnapshot.Kind
 
-  var kind: Kind
+  // Ordered by size: each optional's spare bytes hold flags, so the fields add no padding.
   var componentID: Int = 0
   /// The AndroidX class name — `BoxLayout`, `FitBoxLayout`, … — empty for a structural wrapper.
   var componentKind: String = ""
@@ -45,22 +45,23 @@ struct NativeLayoutNode: Equatable {
   var heightType: Int = NativeSwiftDimensionType.wrap
   var heightValue: CGFloat = 0
   var minimumWidth: CGFloat = 0
-  var maximumWidth: CGFloat? = nil
   var minimumHeight: CGFloat = 0
-  var maximumHeight: CGFloat? = nil
   var padding: NativeLayoutInsets = .zero
   var horizontalPositioning: Int = NativeSwiftPositioning.start
   var verticalPositioning: Int = NativeSwiftPositioning.top
   var spacing: CGFloat = 0
-  /// Set on `FlowLayout` only.
-  var flowMaximumItems: Int? = nil
-  var flowMaximumLines: Int? = nil
-  var isCollapsible: Bool = false
-  var collapsiblePriority: Float? = nil
-  var collapsiblePriorityOrientation: Int? = nil
   var offset: CGPoint = .zero
   var zIndex: CGFloat = 0
   var visibility: Int = NativeSwiftVisibility.visible
+  /// The component's `LayoutComputeOperation` modifiers, which a box parent runs over its box.
+  var layoutComputes: [NativeSwiftLayoutComputeSnapshot] = []
+  /// The document's measure version; a node built by hand lays out as version 4 did.
+  var measureVersion: Int = NativeSwiftMeasureVersion.enforceConstraints
+  /// The size-affecting modifiers in declaration order, which measure version 5 evaluates.
+  var layoutModifiers: [NativeSwiftLayoutModifier] = []
+  var maximumWidth: CGFloat? = nil
+  var kind: Kind
+  var isCollapsible: Bool = false
   var scrollDirection: NativeSwiftScrollDirection? = nil
   /// Whether the scroll modifier holds a touch expression, which caps its travel at the last child.
   var scrollHasTouchExpression: Bool = false
@@ -71,6 +72,7 @@ struct NativeLayoutNode: Equatable {
   var contentAxis: NativeSwiftScrollDirection? {
     scrollDirection ?? (marquee ? .horizontal : nil)
   }
+  var maximumHeight: CGFloat? = nil
   /// Whether the component paints anything itself: draw commands or text.
   var drawsContent: Bool = false
   /// Whether the component is a host custom component.
@@ -79,21 +81,20 @@ struct NativeLayoutNode: Equatable {
   /// Whether the component takes pointer actions of its own — the UIKit renderer's
   /// `NativeAccessibilityNode.semanticBehavior?.acceptsPointerAction`.
   var acceptsPointerAction: Bool = false
-  /// The component's `LayoutComputeOperation` modifiers, which a box parent runs over its box.
-  var layoutComputes: [NativeSwiftLayoutComputeSnapshot] = []
+  /// Set on `FlowLayout` only.
+  var flowMaximumItems: Int? = nil
   /// Whether a canvas holds a `CanvasContent`, directly or inside its content wrapper — the
   /// reference's `mHasCanvasLayoutContent`, which makes `CanvasLayout` fill every child to its
   /// content size instead of laying them out as a `BoxLayout`.
   var hasCanvasContent: Bool = false
-  /// The document's measure version; a node built by hand lays out as version 4 did.
-  var measureVersion: Int = NativeSwiftMeasureVersion.enforceConstraints
-  /// The size-affecting modifiers in declaration order, which measure version 5 evaluates.
-  var layoutModifiers: [NativeSwiftLayoutModifier] = []
   /// Whether a press handler answers on this component, so its layout keeps where each element of
   /// its modifier chain sits (`NativeSwiftChainFrames`).
   var hasPressRegions: Bool = false
+  var flowMaximumLines: Int? = nil
+  var collapsiblePriorityOrientation: Int? = nil
   /// The line an align-by modifier lines this component up by in a row or column.
   var alignBy: CGFloat? = nil
+  var collapsiblePriority: Float? = nil
 }
 
 extension NativeLayoutNode {
