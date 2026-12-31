@@ -46,7 +46,9 @@ import Testing
       .themed(.stackSpacing, LiveLengthSession.variable())
     }
     let startGap = LiveLengthSession.startLength
-    let (writtenPadding, writtenGap) = (7.0, 20.0)
+    // Other than the starting values and each other, so that a swap of the two shows.
+    let writtenPadding = ThemedStyle.startPadding + 1
+    let writtenGap = startGap + writtenPadding
 
     let atStart = try session.lengths().empty
     #expect(session.write(writtenPadding, for: ThemedStyle.paddingName))
