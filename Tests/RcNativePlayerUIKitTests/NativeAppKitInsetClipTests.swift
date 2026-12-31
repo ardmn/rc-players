@@ -72,10 +72,8 @@
       let scrolled = try shownContent(at: InsetClipChain.scrolledDistance)
 
       #expect(atTheStart?.origin == CGPoint(x: 8, y: 28))
-      // The viewport ends 4 below where the second child starts.
-      withKnownIssue("a clip after a scroll cuts the whole box") {
-        #expect(atTheStart?.height == 4)
-      }
+      // No `clipRect` is written, so AndroidX cuts nothing at the viewport.
+      #expect(atTheStart?.height == 10)
       // Another task than the clip's.
       withKnownIssue("the Mac player does not draw where a scroll stands") {
         #expect(scrolled == CGRect(x: 8, y: 18, width: 20, height: 10))
