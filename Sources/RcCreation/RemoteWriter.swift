@@ -225,6 +225,16 @@ package final class RemoteWriter {
     return try pixelWord(points + length)
   }
 
+  /// `points - length` in pixels, as a wire word.
+  private func pixelWord(_ points: RemoteFloat, minus length: RemoteFloat)
+    throws(RemoteEncodingError) -> Float
+  {
+    if let start = points.constant, let length = length.constant {
+      return try Self.finite((start - length) * displayScale)
+    }
+    return try pixelWord(points - length)
+  }
+
   /// The id of a float holding `node`, for a field that takes an id rather than a word.
   func floatID(_ node: RemoteFloat.Node) throws(RemoteEncodingError) -> Int32 {
     // A canvas size is this canvas's: resolved before the cache, so another canvas's expression
@@ -1189,23 +1199,29 @@ package final class RemoteWriter {
           drawingSize(ComponentValue.height, of: drawingID)
         )
       }
-      defer { canvasSize = nil }
-
-      var paint: [Int32]? = nil
-      for command in commands {
-        let words = try paintWords(command)
-        if words != paint {
-          emit(.paintData(PaintData(words: words)))
-          paint = words
-        }
-        emit(try drawOperation(command))
-      }
+      try writeDrawing(of: commands)
       emit(.containerEnd(ContainerEnd()))
       emit(.containerEnd(ContainerEnd()))
       emit(.containerEnd(ContainerEnd()))
       try addChild(
         edges: .spacingEdges(of: .leaf, childEdges: [], modifiedBy: childModifiers(saved)),
         startingAt: bodyIndex)
+    }
+  }
+
+  /// Writes the commands of one canvas, the only ones that may read its size.
+  private func writeDrawing(of commands: [RemoteGraphicsContext.Command])
+    throws(RemoteEncodingError)
+  {
+    defer { canvasSize = nil }
+    var paint: [Int32]? = nil
+    for command in commands {
+      let words = try paintWords(command)
+      if words != paint {
+        emit(.paintData(PaintData(words: words)))
+        paint = words
+      }
+      emit(try drawOperation(command))
     }
   }
 
@@ -1302,8 +1318,10 @@ package final class RemoteWriter {
     case .arc(let center, let radius, let startAngle, let sweep):
       return .drawArc(
         DrawArc(
-          left: try pixelWord(center.x - radius), top: try pixelWord(center.y - radius),
-          right: try pixelWord(center.x + radius), bottom: try pixelWord(center.y + radius),
+          left: try pixelWord(center.x, minus: radius),
+          top: try pixelWord(center.y, minus: radius),
+          right: try pixelWord(center.x, plus: radius),
+          bottom: try pixelWord(center.y, plus: radius),
           startAngle: try floatWord(startAngle), sweepAngle: try floatWord(sweep)))
     }
   }

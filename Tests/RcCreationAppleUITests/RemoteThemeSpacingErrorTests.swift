@@ -59,4 +59,34 @@ import Testing
 
     #expect(try SpacingDocument.bytes(row) == SpacingDocument.bytes(SpacingReader.row.view))
   }
+
+  /// The size of a canvas is known to its own drawing only. A row reads its spacing after each
+  /// child, so also right after a canvas that has drawn with its size.
+  @Test(arguments: [true, false])
+  func theSizeOfACanvasIsNoSpacing(theCanvasIsFirst: Bool) throws {
+    let width = try #require(try Self.widthReadInACanvas())
+    let canvas = RemoteCanvas { context, size in
+      context.fill(.circle(center: size.center, radius: 5), with: .red)
+    }
+    .frame(width: 47, height: 20)
+    let row = RemoteHStack {
+      if theCanvasIsFirst { canvas }
+      SpacingReader.square()
+      if !theCanvasIsFirst { canvas }
+    }
+
+    #expect(throws: RemoteEncodingError.canvasSizeOutsideCanvas) {
+      try SpacingDocument.bytes(row.environment(\.baseTheme.stackSpacing, width))
+    }
+  }
+
+  private static func widthReadInACanvas() throws -> RemoteFloat? {
+    var width: RemoteFloat?
+    _ = try SpacingDocument.bytes(
+      RemoteCanvas { context, size in
+        width = size.width
+        context.fill(.circle(center: size.center, radius: 5), with: .red)
+      })
+    return width
+  }
 }
