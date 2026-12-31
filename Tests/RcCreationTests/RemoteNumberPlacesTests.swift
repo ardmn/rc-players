@@ -32,19 +32,27 @@ private let secondHalf: Float = 4
     #expect(playedSecond == (kind == .constant ? firstValue : secondValue))
   }
 
-  /// A canvas's size exists only inside its drawing.
-  @Test func aCanvasSizeIsPlayedInAShape() throws {
+  /// A canvas's size exists only inside its drawing. The square's right edge is the size plus 4.
+  @Test func aCanvasSizeIsPlayedInBothEdgesOfAShape() throws {
+    let rightEdges: [Float] = [10, 13]
     let canvas = RemoteCanvas { context, size in
       context.fill(NumberPlace.square(x: size.width), with: .red)
     }
     let session = try open(
       RemoteVStack { canvas.frame(width: RemoteFloat(hostNumber), height: 10) })
 
-    let playedFirst = try played(in: session, at: .shape)
+    let playedFirst = try sides(ofTheDrawingIn: session)
     try change(.variable, in: session)
-    let playedSecond = try played(in: session, at: .shape)
+    let playedSecond = try sides(ofTheDrawingIn: session)
 
-    #expect([playedFirst, playedSecond] == [firstValue, secondValue])
+    #expect(playedFirst == [firstValue, rightEdges[0]])
+    #expect(playedSecond == [secondValue, rightEdges[1]])
+  }
+
+  /// The left and the right edge of the drawn rectangle, in points.
+  private func sides(ofTheDrawingIn session: NativeSwiftDocumentSession) throws -> [Float] {
+    let drawing = try #require(flatten(session.snapshot().root).flatMap(\.commands).first)
+    return [drawing.values[0], drawing.values[2]].map { $0 / pixelsPerPoint }
   }
 
   /// An edge is a sum, and each of its parts may be a constant or live.
