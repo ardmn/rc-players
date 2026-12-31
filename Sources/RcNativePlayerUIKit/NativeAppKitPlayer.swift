@@ -2723,11 +2723,13 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// modifier — a document switches alternatives with it — so the tree reports the box's choice
   /// rather than the modifier's, and the fit test sees the alternative's real size.
   var ignoresOwnVisibility = false
+  /// Whether the marquee can sweep and its content overflows, so it moves and needs frames.
+  private var marqueeMoves = false
+  /// Whether a child is left out, so that this component places its children itself.
+  private let holdsLeftOut: Bool
   /// Set for a box that only aligns. It stays out of the window, without a layer, and its children
   /// stand in the view around it.
   private let leftOut: NativeMacLeftOutPlace?
-  /// Whether a child is left out, so that this component places its children itself.
-  private let holdsLeftOut: Bool
   /// The horizontal offset a marquee draws its text at, placed by `layout()`. The tree reports it as
   /// `scroll_x`.
   private(set) var marqueeOffset: CGFloat = 0
@@ -2735,8 +2737,6 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// constraint it was measured under gave — as Compose chooses it — so layout reuses it rather than
   /// searching again inside the box it produced, where "strictly shorter" would pick a smaller one.
   private var autosizedTexts: [MacAvailableSpace: MacAutosizedText] = [:]
-  /// Whether the marquee can sweep and its content overflows, so it moves and needs frames.
-  private var marqueeMoves = false
   private(set) var componentChildren: [NativeMacComponentView]
   /// The scales this component lays out with, handed down the tree by the document view: document
   /// units, left to right, at the document view's `layoutDensity`.
