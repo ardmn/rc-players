@@ -1106,26 +1106,45 @@ package final class RemoteWriter {
 
     /// Nil for no minimum at all. Numbers are added in `Double` and rounded once.
     func adding(_ padding: BoxPadding) -> RemoteFloat? {
-      switch (self, padding.variable) {
-      case (.points(0), nil) where padding.points <= 0: nil
-      case (.points(let length), nil): RemoteFloat(length + padding.points)
-      case (.points(let length), let variable?):
-        Self.sum(variable, points: length + padding.points)
-      case (.variable(let length), let variable):
-        Self.sum(variable.map { length + $0 } ?? length, points: padding.points)
+      var points = 0.0
+      var variable: RemoteFloat?
+      switch self {
+      case .points(let length): points = length
+      case .variable(let length): variable = .max(0, length)
       }
+      // As in SwiftUI a negative padding takes no more than what it is around.
+      for inset in padding.insetsFromInside {
+        points += inset.points
+        if let changing = inset.variable {
+          variable = .max(0, Self.sum(variable.map { $0 + changing } ?? changing, points))
+          points = 0
+        } else if let length = variable {
+          guard inset.points < 0 else { continue }
+          variable = .max(0, Self.sum(length, points))
+          points = 0
+        } else {
+          points = max(0, points)
+        }
+      }
+      points += padding.rowGap
+      return variable.map { Self.sum($0, points) } ?? (points == 0 ? nil : RemoteFloat(points))
     }
 
-    /// The host may give a negative padding; a least length is never below 0.
-    private static func sum(_ length: RemoteFloat, points: Double) -> RemoteFloat {
-      .max(0, points == 0 ? length : length + RemoteFloat(points))
+    private static func sum(_ length: RemoteFloat, _ points: Double) -> RemoteFloat {
+      points == 0 ? length : length + RemoteFloat(points)
     }
   }
 
-  /// The padding inside a box along one axis: its numbers, and what the host may change.
+  /// What stands beside a spacer inside its box, along one axis.
   struct BoxPadding {
-    var points = 0.0
-    var variable: RemoteFloat?
+    /// Both sides of one padding: its numbers, and what the host may change.
+    struct Inset {
+      var points = 0.0
+      var variable: RemoteFloat?
+    }
+
+    var insetsFromInside: [Inset] = []
+    var rowGap = 0.0
   }
 
   /// A flexible spacer's minimum per axis, in points (`nil`: none). Only a stack's sole flexible
@@ -1154,15 +1173,17 @@ package final class RemoteWriter {
   /// The padding that a spacer weighted along a row (`axisIsWidth`) or a column has inside its box
   /// on that axis: the caller's padding and the row's gap.
   private func weightedSpacerBoxPadding(axisIsWidth: Bool) -> BoxPadding {
-    var padding = BoxPadding(points: pendingRowGap.map { Double($0 / displayScale) } ?? 0)
-    for case .padding(let insets) in pendingModifiers {
+    var padding = BoxPadding(rowGap: pendingRowGap.map { Double($0 / displayScale) } ?? 0)
+    for case .padding(let insets) in pendingModifiers.reversed() {
+      var inset = BoxPadding.Inset()
       for edge in axisIsWidth ? [insets.leading, insets.trailing] : [insets.top, insets.bottom] {
         if let points = edge.constant {
-          padding.points += Double(points)
+          inset.points += Double(points)
         } else {
-          padding.variable = padding.variable.map { $0 + edge } ?? edge
+          inset.variable = inset.variable.map { $0 + edge } ?? edge
         }
       }
+      padding.insetsFromInside.append(inset)
     }
     return padding
   }
