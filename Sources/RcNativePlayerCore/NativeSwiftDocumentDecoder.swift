@@ -2938,10 +2938,12 @@ enum NativeSwiftDocumentDecoder {
               }
             }
             let isLeftByTheContent = node.pressSteps.drop { !isClip($0) }.contains(where: isOffset)
+            // A background has no place of its own yet, so an offset would move it with the clip.
+            let hasBackground = node.backgroundARGB != nil || node.backgroundColorID != nil
             if node.kind == .root || node.kind == .content || node.kind == .canvas
               || node.stateIndexID != nil || node.borderARGB != nil || node.borderColorID != nil
               || node.pressSteps.filter(isClip).count != 1
-              || !(isNarrowed || isLeftByTheContent)
+              || !(isLeftByTheContent ? !hasBackground : isNarrowed)
             {
               node.insetClipPosition = nil
             }

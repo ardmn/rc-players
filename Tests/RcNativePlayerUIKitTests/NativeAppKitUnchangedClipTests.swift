@@ -14,6 +14,11 @@
       case measureVersion4
       case afterARectangularClip, beforeARectangularClip, afterABorder, beforeABorder
       case afterABackgroundByID, onAContentWrapper, onTheRoot
+      case offsetBeforeABackground, offsetBeforeABackgroundWithALargerRadius
+      case offsetDownAndRightBeforeABackground, offsetBeforeABackgroundAfterAPadding
+      case offsetBeforeABackgroundByID, offsetAfterARequiredWidth, offsetDownAfterARequiredWidth
+
+      private static let upAndLeft = WrapperModifier.offset(x: -6, y: -4)
 
       var fixture: String { "unchanged-clips/\(rawValue).png" }
 
@@ -38,6 +43,21 @@
           case .afterABackgroundByID:
             [padding, .backgroundByID(colorID: WrapperVariables.backgroundColor), clip, sized]
           case .onAContentWrapper, .onTheRoot: [sized, paint]
+          case .offsetBeforeABackground: [smallerClip, Self.upAndLeft, sized, paint]
+          case .offsetBeforeABackgroundWithALargerRadius: [clip, Self.upAndLeft, sized, paint]
+          case .offsetDownAndRightBeforeABackground:
+            [smallerClip, .offset(x: 5, y: 7), sized, paint]
+          case .offsetBeforeABackgroundAfterAPadding:
+            [padding, smallerClip, Self.upAndLeft, sized, paint]
+          case .offsetBeforeABackgroundByID:
+            [
+              smallerClip, Self.upAndLeft, sized,
+              .backgroundByID(colorID: WrapperVariables.backgroundColor),
+            ]
+          case .offsetAfterARequiredWidth:
+            [sized, .requiredWidth(50), smallerClip, Self.upAndLeft, sized, paint]
+          case .offsetDownAfterARequiredWidth:
+            [sized, .requiredWidth(50), smallerClip, .offset(x: 0, y: 20), sized, paint]
           }
         let kind: WrapperKind =
           switch self {
