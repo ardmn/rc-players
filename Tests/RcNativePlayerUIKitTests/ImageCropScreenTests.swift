@@ -105,6 +105,26 @@
       #expect(shown.pixelsOfPart(of: place, pixelsPerPoint: 1, tolerance: 0).wrong == 0)
     }
 
+    /// The zoom of one axis says nothing about the other. The box is no whole number of pixels long
+    /// along the smaller one.
+    @Test(arguments: [CGSize(width: 1, height: 0.25), CGSize(width: 0.25, height: 1)])
+    func aCropFirstShownSmallerAlongOneAxisFillsItsPixelsAtFullSize(zoomed: CGSize) throws {
+      let box = CGRect(x: 10, y: 10, width: 41, height: 43)
+      let page = ImageCommandPage(try .ofFiveColours(.landscape), in: box)
+      let root = ZoomedParent.boundsOfAView.root(around: page.view)
+      let size = root.frame.size
+      root.setBoundsSize(
+        CGSize(width: size.width / zoomed.width, height: size.height / zoomed.height))
+
+      let shown = try DensityWindow.showing(root, density: 1) { screen in
+        page.display()
+        root.setBoundsSize(size)
+        return try ImageDrawingOutput.layer.pixels(of: screen)
+      }
+
+      #expect(shown.paintedBounds(pixelsPerPoint: 1) == box)
+    }
+
     typealias ZoomedParent = ImageDrawingDensityTests.ZoomedParent
     private nonisolated static let zooms: [CGFloat] = [0.25, 0.5, 1.5, 2]
     /// In the page also where it is twice as large.

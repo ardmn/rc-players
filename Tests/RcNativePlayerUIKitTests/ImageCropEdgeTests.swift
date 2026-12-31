@@ -44,9 +44,16 @@
       withKnownIssue("A crop that only moves is not painted for its new part of a pixel") {
         #expect(differences == [])
       }
+      // An edge of `share` smoothed twice shows `share * share`, which is a quarter less at most.
+      let smoothedTwice = 0.25 + PlacementPixels.colourRounding
+      #expect(
+        try Self.differences(of: PixelBox.ofOneSize, density: density, allowing: smoothedTwice)
+          == [])
     }
 
-    private static func differences(of boxes: [PixelBox], density: CGFloat) throws -> [String] {
+    private static func differences(
+      of boxes: [PixelBox], density: CGFloat, allowing: CGFloat = PlacementPixels.colourRounding
+    ) throws -> [String] {
       let first = try #require(boxes.first)
       let page = ImageCommandPage(
         try .ofFiveColours(.landscape), in: first.points(density: density))
@@ -56,7 +63,8 @@
           page.show(in: box.points(density: density))
           let shown = try ImageDrawingOutput.layer.pixels(of: screen)
           let expected = box.cropOnWholePixels(of: .landscape)
-          return Self.difference(of: shown, from: expected).map { "\(box): \($0)" }
+          return Self.difference(of: shown, from: expected, allowing: allowing)
+            .map { "\(box): \($0)" }
         }
       }
     }
@@ -112,9 +120,11 @@
       }
     }
 
-    private static func difference(of page: PlacementPixels, from box: CGRect) -> String? {
+    private static func difference(
+      of page: PlacementPixels, from box: CGRect, allowing: CGFloat = PlacementPixels.colourRounding
+    ) -> String? {
       guard let painted = page.paintedBounds(pixelsPerPoint: 1) else { return "nothing is painted" }
-      guard painted.farthestEdge(from: box) > PlacementPixels.colourRounding else { return nil }
+      guard painted.farthestEdge(from: box) > allowing else { return nil }
       return "\(painted.edges) is painted, not \(box.edges)"
     }
   }

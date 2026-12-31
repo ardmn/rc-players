@@ -62,7 +62,8 @@
       let pixels = Self.nearestPixels(to: context.convertToDeviceSpace(room))
       // A layer is drawn again at another zoom without this method: its corner is rounded at none.
       let isUnzoomedLayer =
-        NSGraphicsContext.current?.isDrawingToScreen == true && Self.length(alongX) == windowDensity
+        NSGraphicsContext.current?.isDrawingToScreen == true
+        && [alongX, alongY].allSatisfy { Self.length($0) == windowDensity }
       if hasPixels || isUnzoomedLayer, Self.isLevel(alongX), Self.isLevel(alongY), !pixels.isEmpty {
         // Quartz takes longer for a picture that ends between two pixels.
         let corner = context.convertToDeviceSpace(start)
