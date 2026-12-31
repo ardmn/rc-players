@@ -178,9 +178,9 @@ extension RemoteWriter {
   private func enterStyle<Configuration: RemoteStyleConfiguration>(
     of configuration: Configuration
   ) throws(RemoteEncodingError) -> StyledControl {
-    // Only a style's body can draw a button in another environment than the button read.
-    if !stylesBeingDrawn.isEmpty, !environment.isEnabled,
-      let button = configuration as? RemoteButtonStyleConfiguration, button.isEnabled
+    // The button has written its tap already, in the environment around its styles.
+    if !environment.isEnabled, let button = configuration as? RemoteButtonStyleConfiguration,
+      button.isEnabled
     {
       throw .buttonDisabledInStyle
     }

@@ -53,25 +53,53 @@ import Testing
     }
   }
 
-  @Test(arguments: [false, true])
-  func aStyleThatDisablesItsButtonIsRefused(isInStyleAround: Bool) throws {
-    let button = RemoteButton("Go", action: ControlKind.action).buttonStyle(DisablingStyle())
+  /// Where another style of the button stands. Its stack takes the button's tap.
+  enum StyleBeside: CaseIterable { case none, aroundTheDisablingOne, insideTheDisablingOne }
+
+  @Test(arguments: StyleBeside.allCases)
+  func aStyleThatDisablesItsButtonIsRefused(beside: StyleBeside) throws {
+    let button = RemoteButton("Go", action: ControlKind.action)
+    let state = EnabledStateStyle(title: "State")
     let document = RemoteDocument.stateTestScreen {
-      if isInStyleAround {
-        button.buttonStyle(EnabledStateStyle(title: "Far"))
-      } else {
-        button
+      switch beside {
+      case .none: button.buttonStyle(DisablingStyle())
+      case .aroundTheDisablingOne: button.buttonStyle(DisablingStyle()).buttonStyle(state)
+      case .insideTheDisablingOne: button.buttonStyle(state).buttonStyle(DisablingStyle())
       }
     }
 
     #expect(throws: RemoteEncodingError.buttonDisabledInStyle) { try document.encode() }
-    // SwiftUI's next style reads `isEnabled == false` after `Button(configuration).disabled(true)`,
-    // recorded; https://developer.apple.com/documentation/swiftui/view/disabled(_:) for the tap.
+    // https://developer.apple.com/documentation/swiftui/view/disabled(_:): no tap.
     withKnownIssue("a button's tap is written outside its styles") {
-      let probe = try ControlSessionProbe(document)
-      #expect(try probe.texts() == (isInStyleAround ? ["Go", "Far disabled"] : ["Go"]))
-      #expect(try probe.controls().isEmpty)
+      let controls = try ControlSessionProbe(document).controls()
+      #expect(controls.isEmpty)
     }
+  }
+
+  /// Hands the button to its own label, where the style that draws it is in force again.
+  private struct DisabledInItsLabelStyle: RemoteButtonStyle {
+    func makeBody(configuration: Configuration) -> some RemoteView {
+      configuration.label.environment(
+        \.viewForTheLabel,
+        AnyRemoteView(RemoteStyledView(configuration).buttonStyle(.plain).disabled()))
+    }
+  }
+
+  @Test func aButtonThatIsDisabledInItsOwnLabelIsRefused() {
+    let document = RemoteDocument.stateTestScreen {
+      RemoteButton(action: ControlKind.action) {
+        RemoteEnvironmentReader { environment in
+          if environment.isEnabled, let view = environment.viewForTheLabel {
+            view
+          } else {
+            RemoteText("Unavailable")
+          }
+        }
+      }
+      .buttonStyle(DisabledInItsLabelStyle())
+    }
+
+    #expect(throws: RemoteEncodingError.buttonDisabledInStyle) { try document.encode() }
   }
 
   @Test func aStyleMayDisableAButtonThatIsDisabledAroundIt() throws {
@@ -106,5 +134,16 @@ import Testing
 
     #expect(try changedInAStyle.encode() == changedAround.encode())
     #expect(try changedInAStyle.encode() != unchanged.encode())
+  }
+}
+
+private struct ViewForTheLabelKey: RemoteEnvironmentKey {
+  static var defaultValue: AnyRemoteView? { nil }
+}
+
+extension RemoteEnvironmentValues {
+  fileprivate var viewForTheLabel: AnyRemoteView? {
+    get { self[ViewForTheLabelKey.self] }
+    set { self[ViewForTheLabelKey.self] = newValue }
   }
 }
