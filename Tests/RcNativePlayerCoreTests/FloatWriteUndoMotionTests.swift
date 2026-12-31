@@ -123,6 +123,11 @@ import Testing
           try #require(
             FloatWriteUndoView(of: disturbed) == expected[index].held,
             "after the undo at frame \(index), \(start) to \(target), \(share)")
+          // An input is shown at the instant of the last frame.
+          let shownAgain = try Self.frame(index, of: disturbed)
+          try #require(
+            shownAgain == expected[index],
+            "the same instant after frame \(index), \(start) to \(target), \(share)")
         }
       }
     }
