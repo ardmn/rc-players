@@ -63,11 +63,11 @@
     }
 
     private func viewCount(
-      of componentID: Int = Scene.box, in items: [WrapperItem],
+      in items: [WrapperItem],
       measureVersion: Int = NativeSwiftMeasureVersion.compositional
     ) throws -> Int {
       let document = WrapperDocument(items: items, measureVersion: measureVersion)
-      return try WrapperPlayer(document).viewCount(of: componentID)
+      return try WrapperPlayer(document).viewCount(of: Scene.box)
     }
 
     @Test(arguments: Sizing.allCases, WrapperScene.measureVersions)

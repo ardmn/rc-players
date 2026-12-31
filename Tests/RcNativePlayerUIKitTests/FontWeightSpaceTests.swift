@@ -222,9 +222,8 @@
       @Test(arguments: FontWeightTextStyle.all)
       func aBoxHugsItsTextAsWideAsApplesFontOfThatWeight(style: FontWeightTextStyle) throws {
         // The box only aligns, so it has no view: the tree tells how wide it is.
-        let tree = try NativeAppKitWindowController.renderFrame(
-          data: WeightDocument.data(weights: testedWeights, style: style), executionLimits: .init()
-        ).tree
+        let view = try player(WeightDocument.data(weights: testedWeights, style: style))
+        let tree = NativeAppKitWindowController.layoutTree(of: view)
 
         for (index, weight) in testedWeights.enumerated() {
           let upright = NSFont.systemFont(

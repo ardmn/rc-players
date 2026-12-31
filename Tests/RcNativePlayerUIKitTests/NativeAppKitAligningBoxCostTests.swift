@@ -58,14 +58,16 @@
 
     private var childIDs: [Int] { (0..<Self.boxCount).map { Self.firstChild + $0 } }
 
-    /// A column of boxes of a fixed size.
+    /// A column as wide as the player, of boxes of a fixed size.
     private var document: WrapperDocument {
       let boxes = childIDs.enumerated().map { index, childID in
         Scene.aligning(
           Scene.firstNestedBox + index, .center, [Scene.size(Scene.boxSize)],
           [Scene.painted(childID)])
       }
-      return WrapperDocument(items: [.node(.column, componentID: Scene.container, [], boxes)])
+      let column = WrapperItem.node(
+        .column, componentID: Scene.container, [.operation(.fillWidth)], boxes)
+      return WrapperDocument(items: [column])
     }
 
     /// The tests below count nothing if AppKit does not report an equal frame.
@@ -146,8 +148,12 @@
       #expect(deep < shallow * mostTimesSlower, "\(deep) ns against \(shallow) ns")
     }
 
-    @Test func aNewSizeOfThePlayerPlacesNoChildOfAnUnchangedBox() throws {
+    @Test(arguments: WrapperScene.measureVersions)
+    func aWiderPlayerWritesNoFrameOfAChildThatKeepsIt(measureVersion: Int) throws {
+      var document = document
+      document.measureVersion = measureVersion
       let player = try WrapperPlayer(document)
+      let column = try #require(player.views(of: [Scene.container])[Scene.container])
       let children = player.views(of: childIDs)
       try #require(children.count == Self.boxCount)
       let assignments = FrameAssignments(of: Array(children.values))
@@ -155,6 +161,7 @@
 
       player.resizeWithoutAFrame(wider)
 
+      #expect(column.frame.width == wider.width)
       #expect(assignments.count == 0)
     }
   }

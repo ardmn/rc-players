@@ -108,8 +108,6 @@
       wire.u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact)
         .int(NativeTestWire.reference(HiddenLabelIDs.witnessWidth))
       wire.u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(HiddenLabelSides.witness)
-      // Moves nothing, but the box keeps the view that `showsTheNextFrame` reads.
-      wire.u8(Op.modifierOffset).float(0).float(0)
       beginContent(HiddenLabelIDs.witness)
       wire.end(2)
     }
