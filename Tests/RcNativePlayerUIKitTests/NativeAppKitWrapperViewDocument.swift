@@ -86,6 +86,9 @@
     case horizontalScroll
     /// Shows its content from the point `WrapperVariables.scrollPosition` on.
     case verticalScroll
+    /// A vertical scroll a drag moves, which stands at `position`: AndroidX scrolls no other kind
+    /// (`ScrollModifierOperation.java:164-171`).
+    case draggedVerticalScroll(position: Float)
     case roundedClip(radius: Float)
     /// The radii in wire order: top left, top right, bottom left, bottom right.
     case cornerClip(radii: [Float])

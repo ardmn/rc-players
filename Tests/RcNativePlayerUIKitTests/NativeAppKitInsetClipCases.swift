@@ -101,7 +101,9 @@
       case .requiredWidth:
         [.padding(Self.roomForRequiredWidth), viewport, .requiredWidth(Self.widthRequired)] + clip
       case .requiredWidthWithoutPadding: [viewport, .requiredWidth(Self.widthRequired)] + clip
-      case .scroll: [.padding(Self.inset), viewport, .verticalScroll] + clip
+      case .scroll:
+        [.padding(Self.inset), viewport, .draggedVerticalScroll(position: Self.scrolledDistance)]
+          + clip
       case .negativePadding: [.padding(-5)] + clip
       case .radiusOverHalfTheHeight: [.padding(Self.inset)] + clip
       }

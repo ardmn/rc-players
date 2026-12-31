@@ -143,24 +143,32 @@
 
     /// AndroidX paints children by `zIndex` (`LayoutComponent.java:845-862`).
     @Test func aChildWithNegativeZIsDrawnBehindItsSiblingInTheClip() throws {
-      func child(_ componentID: Int, _ color: WrapperColor, z: Float) -> WrapperItem {
+      // Each child reaches past the other, so both are seen whichever is drawn over.
+      func child(_ componentID: Int, _ color: WrapperColor, x: Float, z: Float) -> WrapperItem {
         .node(
-          .box, componentID: componentID, [.zIndex(z), Self.sized, .background(color)])
+          .box, componentID: componentID,
+          [
+            .zIndex(z), .offset(x: x, y: 0),
+            .size(width: 30, height: Float(Self.contentSize.height)), .background(color),
+          ])
       }
       let clipped = WrapperItem.node(
         .box, componentID: WrapperScene.first,
         [.padding(Self.inset), .roundedClip(radius: Self.clipRadius), Self.sized],
         [
           WrapperScene.wrapped([
-            child(WrapperScene.second, .red, z: 0), child(WrapperScene.third, .blue, z: -1),
+            child(WrapperScene.second, .red, x: 0, z: 0),
+            child(WrapperScene.third, .blue, x: 10, z: -1),
           ])
         ])
 
       let picture = try WrapperPlayer(WrapperDocument(items: [clipped])).picture()
 
+      #expect(picture.bounds(of: .red) != nil)
+      #expect(picture.bounds(of: .blue) != nil)
       withKnownIssue("the Mac player draws siblings in the order of the document") {
-        #expect(picture.bounds(of: .red) == CGRect(x: 8, y: 8, width: 40, height: 24))
-        #expect(picture.bounds(of: .blue) == nil)
+        #expect(picture.bounds(of: .red) == CGRect(x: 8, y: 8, width: 30, height: 24))
+        #expect(picture.bounds(of: .blue) == CGRect(x: 38, y: 8, width: 10, height: 24))
       }
     }
 

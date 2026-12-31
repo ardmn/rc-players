@@ -97,8 +97,10 @@ public struct DrawnPixels: Sendable {
     let shown = area.intersection(CGRect(x: 0, y: 0, width: width, height: height))
     guard !shown.isEmpty else { return [] }
 
-    let columns = Int(shown.minX.rounded(.up))..<Int(shown.maxX.rounded(.down))
-    let rows = Int(shown.minY.rounded(.up))..<Int(shown.maxY.rounded(.down))
+    // Pixel `n` has its centre at `n + 0.5`.
+    func index(from edge: CGFloat) -> Int { Int((edge - 0.5).rounded(.up)) }
+    let columns = index(from: shown.minX)..<index(from: shown.maxX)
+    let rows = index(from: shown.minY)..<index(from: shown.maxY)
     return rows.flatMap { y in
       columns.compactMap { x in
         let centre = CGPoint(x: CGFloat(x) + 0.5, y: CGFloat(y) + 0.5)

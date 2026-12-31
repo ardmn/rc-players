@@ -118,14 +118,14 @@
 
     /// The expression that moves the scroll with a drag, as AndroidX writes it
     /// (`RemoteComposeWriter.java:4297-4309`).
-    private func dragScroll() {
-      let (start, minimum, velocity, touchEffects) = (Float(0), Float(0), Float(0), 3)
+    private func dragScroll(of axis: Int = NativeSwiftSystemVariables.touchX, start: Float = 0) {
+      let (minimum, velocity, touchEffects) = (Float(0), Float(0), 3)
       let (expressionWords, noStops, noEasing) = (3, 0, 0)
       let multiply = NativeSwiftFloatExpression.operatorWord(NativeSwiftFloatOperator.mul)
       let stopModeShift = 16
       u8(Op.touchExpression).int(WrapperVariables.scrollPosition).float(start).float(minimum)
         .int(Self.reference(WrapperVariables.scrollMaximum)).float(velocity).int(touchEffects)
-        .int(expressionWords).int(Self.reference(NativeSwiftSystemVariables.touchX)).float(-1)
+        .int(expressionWords).int(Self.reference(axis)).float(-1)
         .int(Int(Int32(bitPattern: multiply)))
         .int(NativeSwiftTouchStopMode.gently << stopModeShift | noStops).int(noEasing)
     }
@@ -248,6 +248,10 @@
         end()
       case .verticalScroll:
         beginScroll(.vertical)
+        end()
+      case .draggedVerticalScroll(let position):
+        beginScroll(.vertical)
+        dragScroll(of: NativeSwiftSystemVariables.touchY, start: position)
         end()
       }
     }

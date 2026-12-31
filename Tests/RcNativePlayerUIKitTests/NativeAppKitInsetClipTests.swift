@@ -29,6 +29,59 @@
       }
     }
 
+    /// A scene that shows nothing passes the test above.
+    @Test(arguments: InsetClipScene.all)
+    func theContentIsPaintedInsideTheClip(scene: InsetClipScene) throws {
+      let pixels = try DrawnPixels.rendering(scene.document(), density: scene.density)
+
+      let inside = pixels.points(in: scene.judged) { pixel, centre in
+        pixel.isPainted && scene.distance(to: centre) < -DrawnPixels.smoothedWidth
+      }
+
+      #expect(!inside.isEmpty)
+    }
+
+    /// AndroidX translates what a scroll holds (`LayoutComponent.java:825-839`), at the position of
+    /// its touch expression.
+    @Test func theContentOfAScrollMovesUnderItsClip() throws {
+      func shownContent(at position: Float) throws -> CGRect? {
+        func child(_ componentID: Int, _ color: WrapperColor?) -> WrapperItem {
+          .node(
+            .box, componentID: componentID,
+            [.size(width: 20, height: componentID == WrapperScene.second ? 20 : 10)]
+              + (color.map { [.background($0)] } ?? []))
+        }
+        let scrolled = WrapperItem.node(
+          .column, componentID: WrapperScene.first,
+          [
+            .padding(8), .size(width: 40, height: 24),
+            .draggedVerticalScroll(position: position), .roundedClip(radius: 6),
+            .size(width: 40, height: 60),
+          ],
+          [
+            WrapperScene.wrapped([
+              child(WrapperScene.second, nil), child(WrapperScene.third, .blue),
+            ])
+          ])
+        var document = WrapperDocument(items: [scrolled])
+        document.floats[WrapperVariables.scrollPosition] = position
+        return try WrapperPlayer(document).picture().bounds(of: .blue)
+      }
+
+      let atTheStart = try shownContent(at: 0)
+      let scrolled = try shownContent(at: InsetClipChain.scrolledDistance)
+
+      #expect(atTheStart?.origin == CGPoint(x: 8, y: 28))
+      // The viewport ends 4 below where the second child starts.
+      withKnownIssue("a clip after a scroll cuts the whole box") {
+        #expect(atTheStart?.height == 4)
+      }
+      // Another task than the clip's.
+      withKnownIssue("the Mac player does not draw where a scroll stands") {
+        #expect(scrolled == CGRect(x: 8, y: 18, width: 20, height: 10))
+      }
+    }
+
     /// AndroidX multiplies the radius by the density wherever the clip stands
     /// (`RoundedClipRectModifierOperation.java:106-119`).
     @Test(arguments: [[], [WrapperModifier.padding(0)]])
