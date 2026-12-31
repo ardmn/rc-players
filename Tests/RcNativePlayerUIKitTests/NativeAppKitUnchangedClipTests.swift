@@ -20,6 +20,7 @@
       case roundTopLeft, roundTopRight, roundBottomLeft, roundBottomRight, noRadius
       case requiredWidthAndAPaddingBeforeABackground, requiredHeightAndAPaddingBeforeABackground
       case paddingBetweenTheClipAndABackground
+      case wholeBoxInDp, roundTopLeftInDp
 
       private static let upAndLeft = WrapperModifier.offset(x: -6, y: -4)
       /// Past the 40 of the size before it, so the clip after it overhangs the box.
@@ -32,6 +33,22 @@
       private static let requiredHeight: Float = 40
 
       var fixture: String { "unchanged-clips/\(rawValue).png" }
+
+      /// The density of a document in dp; 1 for one in pixels.
+      var density: Int {
+        switch self {
+        case .wholeBoxInDp, .roundTopLeftInDp: 2
+        default: 1
+        }
+      }
+
+      /// A frame at the density: a capture into a pixel box lays a document in dp out at 1.
+      @MainActor func renderedPNG() throws -> Data {
+        guard density != 1 else { return try document.renderedPNG() }
+        return try NativeAppKitWindowController.renderFrame(
+          data: document.wireData, executionLimits: .init(), density: CGFloat(density)
+        ).png
+      }
 
       var document: WrapperDocument {
         let round = Self.largerRadius
@@ -93,6 +110,8 @@
             ]
           case .paddingBetweenTheClipAndABackground:
             [padding, smallerClip, .padding(2), sized, paint]
+          case .wholeBoxInDp: [smallerClip, sized, paint]
+          case .roundTopLeftInDp: [.cornerClip(radii: [6, 0, 0, 0]), sized, paint]
           }
         let kind: WrapperKind =
           switch self {
@@ -108,11 +127,13 @@
           ? WrapperScene.parentNode([
             WrapperScene.wrapped([component], [padding, .verticalScroll, clip])
           ]) : component
-        return WrapperDocument(
+        var document = WrapperDocument(
           items: [item], rootModifiers: self == .onTheRoot ? [padding, clip] : [],
           measureVersion: self == .measureVersion4
             ? NativeSwiftMeasureVersion.enforceConstraints : NativeSwiftMeasureVersion.compositional
         )
+        if density != 1 { document.dpDensity = Float(density) }
+        return document
       }
     }
 
@@ -126,7 +147,7 @@
       let page = CGRect(x: 0, y: 0, width: recorded.width, height: recorded.height)
       try #require(!recorded.points(in: page) { pixel, _ in pixel.isPainted }.isEmpty)
 
-      let drawn = try DrawnPixels.rendering(clip.document)
+      let drawn = try autoreleasepool { try DrawnPixels(png: clip.renderedPNG()) }
 
       try #require(drawn.width == recorded.width && drawn.height == recorded.height)
       let changed = drawn.points(in: page) { pixel, centre in
@@ -143,7 +164,7 @@
       let directory = try #require(
         ProcessInfo.processInfo.environment[Self.picturesDirectoryVariable])
 
-      let png = try clip.document.renderedPNG()
+      let png = try clip.renderedPNG()
 
       try png.write(
         to: URL(fileURLWithPath: directory).appendingPathComponent("\(clip.rawValue).png"))

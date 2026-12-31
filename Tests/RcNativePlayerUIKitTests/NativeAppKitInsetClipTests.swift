@@ -83,9 +83,12 @@
     }
 
     /// AndroidX multiplies the radius by the density wherever the clip stands
-    /// (`RoundedClipRectModifierOperation.java:106-119`).
-    @Test(arguments: [[], [WrapperModifier.padding(0)]])
-    func aClipOfTheWholeBoxInDpScalesItsRadius(before: [WrapperModifier]) throws {
+    /// (`RoundedClipRectModifierOperation.java:106-119`). Only an inset clip does so here: a clip of
+    /// the whole box keeps the one radius of four, as written.
+    @Test(arguments: zip([[], [WrapperModifier.padding(0)]], [6, 12]))
+    func aClipInDpTakesTheDensityOnceItIsInset(
+      before: [WrapperModifier], radius: CGFloat
+    ) throws {
       let density: Float = 2
       var document = WrapperDocument(items: [
         .node(
@@ -93,7 +96,7 @@
           before + [.roundedClip(radius: 6), .size(width: 40, height: 24), .background(.red)])
       ])
       document.dpDensity = density
-      let scaledClip = RoundedShape(CGRect(x: 0, y: 0, width: 80, height: 48), radius: 12)
+      let scaledClip = RoundedShape(CGRect(x: 0, y: 0, width: 80, height: 48), radius: radius)
 
       let frame = try NativeAppKitWindowController.renderFrame(
         data: document.wireData, executionLimits: .init(), density: CGFloat(density))

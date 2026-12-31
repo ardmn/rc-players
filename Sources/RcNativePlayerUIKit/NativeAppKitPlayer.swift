@@ -3206,7 +3206,10 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
 
   private func applyCornerRadius() {
     guard let layer else { return }
-    let requested = CGFloat(node.cornerRadius) * layoutContext.layoutUnitScale
+    // An inset clip has four equal radii, so it follows the density. A clip of the whole box keeps
+    // the largest of its four, which the density would make worse where they differ.
+    let requested =
+      CGFloat(node.cornerRadius) * (clipPlace == nil ? 1 : layoutContext.layoutUnitScale)
     // Match the UIKit clip. The bounds can change independently of the document snapshot.
     let radius =
       requested > 0 ? min(requested, max(min(bounds.width, bounds.height) / 2, 0)) : requested
