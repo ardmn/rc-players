@@ -261,33 +261,12 @@ import Testing
     #expect(tree.frame(ofComponent: 3)?.isHidden == false)
   }
 
-  /// Until it is measured again, a component keeps the room its parent measured it in.
-  @Test(arguments: [(forgets: false, childSide: 60.0), (forgets: true, childSide: 30.0)])
-  func aBoxThatForgetsItsSizesIsArrangedInItsOwnRoom(forgets: Bool, childSide: Double) {
-    let half = [true, false].map {
-      NativeSwiftLayoutModifier.dimension(
-        horizontal: $0, type: NativeSwiftDimensionType.fill, value: 0.5)
-    }
-    let child = item(.box, id: 3) { $0.layoutModifiers = half }
-    let wrapping = item(.box, id: 2, children: [child])
-    let root = item(.root, id: 1, children: [wrapping])
-    let roomOfTheRoot = CGRect(x: 0, y: 0, width: 120, height: 120)
-    let roomOfTheBox = CGRect(x: 0, y: 0, width: 60, height: 60)
-    _ = Self.engine.arrange(root, in: roomOfTheRoot)
-
-    if forgets { wrapping.forgetSizes() }
-    let arrangement = Self.engine.arrange(wrapping, in: roomOfTheBox)
-
-    #expect(arrangement.placements.map(\.frame.width) == [CGFloat(childSide)])
-  }
-
   // MARK: - Fixtures
 
   private final class Item: NativeLayoutItem {
     var layoutNode: NativeLayoutNode
     var layoutChildren: [Item]
     let layoutCache = NativeLayoutSizeCache()
-    var committedKey: NativeCompositionalKey?
 
     init(_ node: NativeLayoutNode, children: [Item]) {
       layoutNode = node

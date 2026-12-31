@@ -2693,14 +2693,6 @@ extension NSView {
   }
 }
 
-/// A component's layout node and the sizes measured from it, kept until an update replaces the
-/// node. An object of their own, so that it and the view take smaller memory blocks.
-final class NativeMacLayoutPart: NativeLayoutSizeCache {
-  fileprivate(set) var layoutNode: NativeLayoutNode
-
-  init(layoutNode: NativeLayoutNode) { self.layoutNode = layoutNode }
-}
-
 /// `NativeLayoutItem` is nonisolated so the shared engine runs in tests without views. This view
 /// only hands itself to the engine from its own main-actor methods, which the `@preconcurrency`
 /// conformance checks at run time — as the UIKit renderer's component view does.
@@ -2713,11 +2705,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// Replaced in place when the document view reconciles a newer snapshot onto this view (see
   /// `canUpdate(with:images:)`), so gesture handlers always dispatch against the current node.
   private(set) var node: NativeMacNode
-  /// What the shared layout engine reads of `node`, kept in step with it, and its measurements.
-  private let part: NativeMacLayoutPart
-  var layoutNode: NativeLayoutNode { part.layoutNode }
-  var layoutCache: NativeLayoutSizeCache { part }
-  var committedKey: NativeCompositionalKey?
+  /// What the shared layout engine reads of `node`, kept in step with it.
+  private(set) var layoutNode: NativeLayoutNode
   /// What the accessibility policy reads of `node`, kept in step with it.
   private var semanticNode: NativeMacSemanticNode?
 
@@ -2741,7 +2730,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     didSet {
       guard layoutContext != oldValue else { return }
       componentChildren.forEach { $0.layoutContext = layoutContext }
-      forgetSizes()
+      layoutCache.removeAll()
       autosizedTexts.removeAll(keepingCapacity: true)
       // A dp-typed literal font size scales with the density as padding does; the labels were
       // configured before this view knew its context.
@@ -2760,7 +2749,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// document units before that. Published positions take it back out.
   var placedOffset: CGPoint {
     let scale =
-      layoutContext.isCompositional(measureVersion: node.measureVersion)
+      NativeLayoutEngine(context: layoutContext).usesCompositionalMeasure(layoutNode)
       ? layoutContext.layoutUnitScale : layoutContext.documentScale
     return CGPoint(x: CGFloat(node.offsetX) * scale, y: CGFloat(node.offsetY) * scale)
   }
@@ -2777,6 +2766,13 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private let offscreenTargets: NativeOffscreenTargets
   private weak var tapRecognizer: NSClickGestureRecognizer?
   private weak var doubleClickRecognizer: NSClickGestureRecognizer?
+  /// Rows, columns, flows and collapsible containers ask a child for its size several times per
+  /// layout pass with the same constraint, and each ask recurses through the child's subtree. A
+  /// measurement depends only on this subtree's nodes and the constraint, so it is kept until the
+  /// next update replaces a node. Keyed on identical constraints only; a weighted child's final
+  /// allocation is a separate entry.
+  let layoutCache = NativeLayoutSizeCache()
+
   nonisolated override var isFlipped: Bool { true }
 
   /// Takes over the semantic elements of the view it replaces, if there is one, so an element
@@ -2791,11 +2787,11 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     onGesture: @escaping (Int, NativeSwiftGestureKind, NativeSwiftPointerSample?) -> Void
   ) {
     self.node = node
-    part = NativeMacLayoutPart(layoutNode: NativeLayoutNode(snapshot: node))
+    layoutNode = NativeLayoutNode(snapshot: node)
     semanticNode = .reading(node)
     self.onGesture = onGesture
     self.offscreenTargets = offscreenTargets
-    let viewed = Self.viewedChildren(of: node, laidOutAs: part.layoutNode)
+    let viewed = Self.viewedChildren(of: node, laidOutAs: layoutNode)
     componentChildren = viewed.enumerated().map { place, child in
       // A new frame has the same children in the same places: only their visibility changes.
       NativeMacComponentView(
@@ -2882,12 +2878,12 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     conformanceFontName: String?
   ) {
     node = next
-    part.layoutNode = NativeLayoutNode(snapshot: next)
+    layoutNode = NativeLayoutNode(snapshot: next)
     // `canUpdate` lets no component gain or lose its semantics.
     if semanticNode != nil { semanticNode = .reading(next) }
     // A FitBox parent sets this again during its layout, exactly as it does on a fresh view.
     ignoresOwnVisibility = false
-    forgetSizes()
+    layoutCache.removeAll()
     autosizedTexts.removeAll(keepingCapacity: true)
     inputView?.update(next.custom)
     canvas?.update(commands: Self.canvasCommands(for: next))
@@ -3463,7 +3459,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     guard !supported.isEmpty else { return false }
     let offset = placedOffset
     let scale =
-      layoutContext.isCompositional(measureVersion: node.measureVersion)
+      NativeLayoutEngine(context: layoutContext).usesCompositionalMeasure(layoutNode)
       ? layoutContext.layoutUnitScale : layoutContext.documentScale
     let x = Float(local.x + offset.x)
     let y = Float(local.y + offset.y)

@@ -36,6 +36,7 @@ struct NativeLayoutInsets: Equatable {
 struct NativeLayoutNode: Equatable {
   typealias Kind = NativeSwiftNodeSnapshot.Kind
 
+  var kind: Kind
   var componentID: Int = 0
   /// The AndroidX class name — `BoxLayout`, `FitBoxLayout`, … — empty for a structural wrapper.
   var componentKind: String = ""
@@ -44,37 +45,32 @@ struct NativeLayoutNode: Equatable {
   var heightType: Int = NativeSwiftDimensionType.wrap
   var heightValue: CGFloat = 0
   var minimumWidth: CGFloat = 0
+  var maximumWidth: CGFloat? = nil
   var minimumHeight: CGFloat = 0
+  var maximumHeight: CGFloat? = nil
   var padding: NativeLayoutInsets = .zero
   var horizontalPositioning: Int = NativeSwiftPositioning.start
   var verticalPositioning: Int = NativeSwiftPositioning.top
   var spacing: CGFloat = 0
+  /// Set on `FlowLayout` only.
+  var flowMaximumItems: Int? = nil
+  var flowMaximumLines: Int? = nil
+  var isCollapsible: Bool = false
+  var collapsiblePriority: Float? = nil
+  var collapsiblePriorityOrientation: Int? = nil
   var offset: CGPoint = .zero
   var zIndex: CGFloat = 0
   var visibility: Int = NativeSwiftVisibility.visible
-  /// The axis this container's content is measured unbounded along: its scroll's, or x under a
-  /// marquee, which lays its content out at its natural width and slides it into view.
-  var contentAxis: NativeSwiftScrollDirection? {
-    scrollDirection ?? (marquee ? .horizontal : nil)
-  }
-  /// The component's `LayoutComputeOperation` modifiers, which a box parent runs over its box.
-  var layoutComputes: [NativeSwiftLayoutComputeSnapshot] = []
-  /// The document's measure version; a node built by hand lays out as version 4 did.
-  var measureVersion: Int = NativeSwiftMeasureVersion.enforceConstraints
-  /// The size-affecting modifiers in declaration order, which measure version 5 evaluates.
-  var layoutModifiers: [NativeSwiftLayoutModifier] = []
-
-  // An optional number leaves seven bytes unused behind it, so the flags stand between them: a
-  // renderer keeps a node for every component.
-  var maximumWidth: CGFloat? = nil
-  var isCollapsible: Bool = false
   var scrollDirection: NativeSwiftScrollDirection? = nil
   /// Whether the scroll modifier holds a touch expression, which caps its travel at the last child.
   var scrollHasTouchExpression: Bool = false
   /// Whether the component carries a marquee, which lets its content run past the box along x.
   var marquee: Bool = false
-  var maximumHeight: CGFloat? = nil
-  var kind: Kind
+  /// The axis this container's content is measured unbounded along: its scroll's, or x under a
+  /// marquee, which lays its content out at its natural width and slides it into view.
+  var contentAxis: NativeSwiftScrollDirection? {
+    scrollDirection ?? (marquee ? .horizontal : nil)
+  }
   /// Whether the component paints anything itself: draw commands or text.
   var drawsContent: Bool = false
   /// Whether the component is a host custom component.
@@ -83,20 +79,21 @@ struct NativeLayoutNode: Equatable {
   /// Whether the component takes pointer actions of its own — the UIKit renderer's
   /// `NativeAccessibilityNode.semanticBehavior?.acceptsPointerAction`.
   var acceptsPointerAction: Bool = false
+  /// The component's `LayoutComputeOperation` modifiers, which a box parent runs over its box.
+  var layoutComputes: [NativeSwiftLayoutComputeSnapshot] = []
   /// Whether a canvas holds a `CanvasContent`, directly or inside its content wrapper — the
   /// reference's `mHasCanvasLayoutContent`, which makes `CanvasLayout` fill every child to its
   /// content size instead of laying them out as a `BoxLayout`.
   var hasCanvasContent: Bool = false
+  /// The document's measure version; a node built by hand lays out as version 4 did.
+  var measureVersion: Int = NativeSwiftMeasureVersion.enforceConstraints
+  /// The size-affecting modifiers in declaration order, which measure version 5 evaluates.
+  var layoutModifiers: [NativeSwiftLayoutModifier] = []
   /// Whether a press handler answers on this component, so its layout keeps where each element of
   /// its modifier chain sits (`NativeSwiftChainFrames`).
   var hasPressRegions: Bool = false
-  /// Set on `FlowLayout` only.
-  var flowMaximumItems: Int? = nil
-  var flowMaximumLines: Int? = nil
-  var collapsiblePriorityOrientation: Int? = nil
   /// The line an align-by modifier lines this component up by in a row or column.
   var alignBy: CGFloat? = nil
-  var collapsiblePriority: Float? = nil
 }
 
 extension NativeLayoutNode {
@@ -169,11 +166,6 @@ struct NativeLayoutContext: Equatable {
   /// measure version 4 did; on, a version 5 document (the default) measures its modifier chains
   /// compositionally — see `NativeCompositionalLayout.swift`.
   var honoursMeasureVersion: Bool = false
-
-  /// Whether a node of `measureVersion` lays out with measure version 5 in this pass.
-  func isCompositional(measureVersion: Int) -> Bool {
-    honoursMeasureVersion && measureVersion >= NativeSwiftMeasureVersion.compositional
-  }
 }
 
 /// Measurements a component has already answered, keyed on the exact constraint.
@@ -182,7 +174,7 @@ struct NativeLayoutContext: Equatable {
 /// same constraint. A measurement depends only on the subtree's nodes, the context and the
 /// constraint, so the owner keeps it until it invalidates the cache (on a node update, a scale or
 /// direction change, or a trait change). A weighted child's final allocation is a separate entry.
-class NativeLayoutSizeCache {
+final class NativeLayoutSizeCache {
   private struct Key: Hashable {
     let width: CGFloat
     let height: CGFloat
@@ -191,21 +183,24 @@ class NativeLayoutSizeCache {
   private var sizes: [Key: CGSize] = [:]
   /// Measure version 5's measurements, keyed on their constraints and viewport.
   var compositional: [NativeCompositionalKey: NativeCompositionalMeasurement] = [:]
+  /// The constraints this component's parent last measured it with, which its own arrangement
+  /// reuses under measure version 5.
+  var committed: NativeCompositionalKey?
 
   init() {}
 
-  final func size(for available: CGSize) -> CGSize? {
+  func size(for available: CGSize) -> CGSize? {
     sizes[Key(width: available.width, height: available.height)]
   }
 
-  final func store(_ size: CGSize, for available: CGSize) {
+  func store(_ size: CGSize, for available: CGSize) {
     sizes[Key(width: available.width, height: available.height)] = size
   }
 
-  /// Not for other files: `forgetSizes()` drops the parent's constraints as well.
-  fileprivate final func removeAll() {
+  func removeAll() {
     sizes.removeAll(keepingCapacity: true)
     compositional.removeAll(keepingCapacity: true)
+    committed = nil
   }
 }
 
@@ -217,20 +212,9 @@ protocol NativeLayoutItem: AnyObject {
   var layoutChildren: [Self] { get }
   /// Where this component's measurements are kept.
   var layoutCache: NativeLayoutSizeCache { get }
-  /// The constraints this component's parent last measured it with, which its own arrangement
-  /// reuses under measure version 5.
-  var committedKey: NativeCompositionalKey? { get set }
   /// The size of what a text, image or custom component draws itself, within the content box
   /// `available`. Only asked of those three kinds; `.zero` when there is nothing to draw.
   func layoutContentSize(fitting available: CGSize) -> CGSize
-}
-
-extension NativeLayoutItem {
-  /// Drops what was measured of this component, so that the next layout measures it again.
-  func forgetSizes() {
-    layoutCache.removeAll()
-    committedKey = nil
-  }
 }
 
 /// What a container gives the components it lays out, for the renderer to write onto its views.
@@ -1252,7 +1236,6 @@ final class NativeLayoutSnapshotItem: NativeLayoutItem {
   let layoutNode: NativeLayoutNode
   let layoutChildren: [NativeLayoutSnapshotItem]
   let layoutCache = NativeLayoutSizeCache()
-  var committedKey: NativeCompositionalKey?
   private let measurer: any NativeLayoutContentMeasuring
 
   init(snapshot: NativeSwiftNodeSnapshot, measurer: any NativeLayoutContentMeasuring) {

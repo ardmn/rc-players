@@ -662,7 +662,7 @@ import Testing
     #expect(text.measurements == 1)
     _ = engine.preferredSize(of: text, in: CGSize(width: 50, height: 100))
     #expect(text.measurements == 2)
-    text.forgetSizes()
+    text.layoutCache.removeAll()
     _ = engine.preferredSize(of: text, in: CGSize(width: 100, height: 100))
     #expect(text.measurements == 3)
   }
@@ -870,7 +870,6 @@ import Testing
     var layoutNode: NativeLayoutNode
     var layoutChildren: [Item]
     let layoutCache = NativeLayoutSizeCache()
-    var committedKey: NativeCompositionalKey?
     let text: String?
     private(set) var measurements = 0
 

@@ -969,12 +969,11 @@
     // natural sizes and then place siblings. The cache deliberately keys only identical
     // constraints; a weighted child's final width remains a separate measurement.
     let layoutCache = NativeLayoutSizeCache()
-    var committedKey: NativeCompositionalKey?
     private let onGesture: (Int, NativeSwiftGestureKind, NativeSwiftPointerSample?) -> Void
     var documentScale: CGFloat = 1 {
       didSet {
         guard documentScale != oldValue else { return }
-        forgetSizes()
+        invalidatePreferredSizes()
         canvasView?.documentScale = documentScale
         componentChildren.forEach { $0.documentScale = documentScale }
         setNeedsLayout()
@@ -983,7 +982,7 @@
     var layoutDensityScale: CGFloat = 1 {
       didSet {
         guard layoutDensityScale != oldValue else { return }
-        forgetSizes()
+        invalidatePreferredSizes()
         componentChildren.forEach { $0.layoutDensityScale = layoutDensityScale }
         setNeedsLayout()
       }
@@ -991,7 +990,7 @@
     var layoutDirection: NativeLayoutDirection = .leftToRight {
       didSet {
         guard layoutDirection != oldValue else { return }
-        forgetSizes()
+        invalidatePreferredSizes()
         componentChildren.forEach { $0.layoutDirection = layoutDirection }
         setNeedsLayout()
       }
@@ -999,7 +998,7 @@
     var fontCompatibility: RemoteComposeAppleFontCompatibility = .standard {
       didSet {
         guard fontCompatibility != oldValue else { return }
-        forgetSizes()
+        invalidatePreferredSizes()
         canvasView?.fontCompatibility = fontCompatibility
         textLabels.forEach { $0.fontCompatibility = fontCompatibility }
         componentChildren.forEach { $0.fontCompatibility = fontCompatibility }
@@ -1249,7 +1248,7 @@
       self.fontNames = fontNames
       // A FitBox parent sets this again during its layout, exactly as it does on a fresh view.
       ignoresOwnVisibility = false
-      forgetSizes()
+      invalidatePreferredSizes()
       canvasView?.update(commands: local.drawing, images: images, fontNames: fontNames)
       zip(textLabels, local.text).forEach { label, command in
         label.update(command: command, fontNames: fontNames)
@@ -1531,11 +1530,11 @@
       // be kept in its place.
       let compositional = layoutEngine.usesCompositionalMeasure(node.layout)
       let items = [self] + flattenedLayoutItems + exits
-      let committed = items.map(\.committedKey)
+      let committed = items.map(\.layoutCache.committed)
       func forgetCompositionalMeasurements() {
         guard compositional else { return }
-        forgetSizes()
-        for exit in exits { exit.forgetSizes() }
+        layoutCache.removeAll()
+        for exit in exits { exit.layoutCache.removeAll() }
       }
       forgetCompositionalMeasurements()
       for child in exits { child.arrangesAsVisible = true }
@@ -1543,7 +1542,7 @@
         for child in exits { child.arrangesAsVisible = false }
         forgetCompositionalMeasurements()
         if compositional {
-          for (item, key) in zip(items, committed) { item.committedKey = key }
+          for (item, key) in zip(items, committed) { item.layoutCache.committed = key }
         }
       }
       let visible = layoutEngine.arrange(self, in: bounds)
@@ -1823,8 +1822,12 @@
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
       super.traitCollectionDidChange(previousTraitCollection)
       guard traitCollection != previousTraitCollection else { return }
-      forgetSizes()
+      invalidatePreferredSizes()
       setNeedsLayout()
+    }
+
+    private func invalidatePreferredSizes() {
+      layoutCache.removeAll()
     }
 
     private var isStructural: Bool {
