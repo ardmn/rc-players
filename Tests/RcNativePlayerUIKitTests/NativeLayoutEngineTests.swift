@@ -662,7 +662,7 @@ import Testing
     #expect(text.measurements == 1)
     _ = engine.preferredSize(of: text, in: CGSize(width: 50, height: 100))
     #expect(text.measurements == 2)
-    text.layoutCache.removeAll()
+    text.forgetSizes()
     _ = engine.preferredSize(of: text, in: CGSize(width: 100, height: 100))
     #expect(text.measurements == 3)
   }

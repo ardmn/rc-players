@@ -7,12 +7,11 @@
   /// A component arranges its children in the room its parent measured it in, not in its own size.
   @MainActor @Suite(RemovesWrapperPlayers()) struct NativeAppKitMeasuredRoomTests {
     @Test func aChildThatFillsAShareOfAWrappingBoxFillsThatShareOfTheDocument() throws {
-      let (top, box, child, half): (Int, Int, Int, Float) = (1, 2, 3, 0.5)
+      let (box, child, half): (Int, Int, Float) = (2, 3, 0.5)
       let halfOfTheDocument = WrapperDocument.side / 2
-      // The top box takes the whole document; the one in it wraps its child.
       let wrapping = WrapperItem.node(
         .box, componentID: box, [], [.node(.box, componentID: child, [.share(half)])])
-      let document = WrapperDocument(items: [.node(.box, componentID: top, [], [wrapping])])
+      let document = WrapperDocument(items: [wrapping])
 
       let player = try WrapperPlayer(document)
 

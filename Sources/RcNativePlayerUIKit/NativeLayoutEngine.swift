@@ -202,7 +202,8 @@ class NativeLayoutSizeCache {
     sizes[Key(width: available.width, height: available.height)] = size
   }
 
-  final func removeAll() {
+  /// Not for other files: `forgetSizes()` drops the parent's constraints as well.
+  fileprivate final func removeAll() {
     sizes.removeAll(keepingCapacity: true)
     compositional.removeAll(keepingCapacity: true)
   }

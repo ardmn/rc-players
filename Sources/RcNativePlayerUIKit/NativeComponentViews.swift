@@ -974,7 +974,7 @@
     var documentScale: CGFloat = 1 {
       didSet {
         guard documentScale != oldValue else { return }
-        invalidatePreferredSizes()
+        forgetSizes()
         canvasView?.documentScale = documentScale
         componentChildren.forEach { $0.documentScale = documentScale }
         setNeedsLayout()
@@ -983,7 +983,7 @@
     var layoutDensityScale: CGFloat = 1 {
       didSet {
         guard layoutDensityScale != oldValue else { return }
-        invalidatePreferredSizes()
+        forgetSizes()
         componentChildren.forEach { $0.layoutDensityScale = layoutDensityScale }
         setNeedsLayout()
       }
@@ -991,7 +991,7 @@
     var layoutDirection: NativeLayoutDirection = .leftToRight {
       didSet {
         guard layoutDirection != oldValue else { return }
-        invalidatePreferredSizes()
+        forgetSizes()
         componentChildren.forEach { $0.layoutDirection = layoutDirection }
         setNeedsLayout()
       }
@@ -999,7 +999,7 @@
     var fontCompatibility: RemoteComposeAppleFontCompatibility = .standard {
       didSet {
         guard fontCompatibility != oldValue else { return }
-        invalidatePreferredSizes()
+        forgetSizes()
         canvasView?.fontCompatibility = fontCompatibility
         textLabels.forEach { $0.fontCompatibility = fontCompatibility }
         componentChildren.forEach { $0.fontCompatibility = fontCompatibility }
@@ -1249,7 +1249,7 @@
       self.fontNames = fontNames
       // A FitBox parent sets this again during its layout, exactly as it does on a fresh view.
       ignoresOwnVisibility = false
-      invalidatePreferredSizes()
+      forgetSizes()
       canvasView?.update(commands: local.drawing, images: images, fontNames: fontNames)
       zip(textLabels, local.text).forEach { label, command in
         label.update(command: command, fontNames: fontNames)
@@ -1823,12 +1823,8 @@
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
       super.traitCollectionDidChange(previousTraitCollection)
       guard traitCollection != previousTraitCollection else { return }
-      invalidatePreferredSizes()
-      setNeedsLayout()
-    }
-
-    private func invalidatePreferredSizes() {
       forgetSizes()
+      setNeedsLayout()
     }
 
     private var isStructural: Bool {
