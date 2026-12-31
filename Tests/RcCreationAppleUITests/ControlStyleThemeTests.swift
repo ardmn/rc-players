@@ -11,15 +11,24 @@ import Testing
     static let paddingName = "stylesPadding"
     static let startPadding = 5.0
 
-    func makeBody(configuration: DialConfiguration) -> some RemoteView {
+    static func body(label: some RemoteView) -> some RemoteView {
       RemoteHStack {
-        configuration.label.padding()
+        label.padding()
         SpacingReader.square()
       }
       .themed(.stackSpacing, RemoteFloat(styleGap))
       .themed(
-        .defaultPadding,
-        RemoteFloat(RemoteVariable(Self.paddingName, default: Self.startPadding)))
+        .defaultPadding, RemoteFloat(RemoteVariable(paddingName, default: startPadding)))
+    }
+
+    func makeBody(configuration: DialConfiguration) -> some RemoteView {
+      Self.body(label: configuration.label)
+    }
+  }
+
+  private struct ThemedButtonStyle: RemoteButtonStyle {
+    func makeBody(configuration: Configuration) -> some RemoteView {
+      ThemedStyle.body(label: configuration.label)
     }
   }
 
@@ -51,21 +60,43 @@ import Testing
     #expect(afterBoth == Self.emptyLengths(padding: writtenPadding, outerGap: writtenGap))
   }
 
+  private static let spacersLeastLength = 7.0
+
+  @Test func aSpacerInTheLabelOfAControlKeepsItsLeastLengthInsideTheStylesPadding() throws {
+    try expectTheLeastLengthInsideThePadding {
+      Dial { RemoteSpacer(minLength: Self.spacersLeastLength) }.controlStyle(ThemedStyle())
+    }
+  }
+
+  @Test func aSpacerInTheLabelOfAButtonKeepsItsLeastLengthInsideTheStylesPadding() throws {
+    try expectTheLeastLengthInsideThePadding {
+      RemoteButton(action: ControlKind.action) {
+        RemoteSpacer(minLength: Self.spacersLeastLength)
+      }
+      .buttonStyle(ThemedButtonStyle())
+    }
+  }
+
   /// A spacer as the label is at least its own length and the paddings on both of its sides. SwiftUI
   /// has no gap beside a spacer (`HStackAutomaticSpacingSpacerTests`).
-  @Test func aSpacerInTheLabelKeepsItsLeastLengthInsideTheStylesPadding() throws {
-    let spacersLeastLength = 7.0
-    let session = try LiveLengthSession {
-      Dial { RemoteSpacer(minLength: spacersLeastLength) }.controlStyle(ThemedStyle())
-    }
+  private func expectTheLeastLengthInsideThePadding(
+    sourceLocation: SourceLocation = #_sourceLocation,
+    @RemoteViewBuilder of control: () -> some RemoteView
+  ) throws {
+    let session = try LiveLengthSession(content: control)
     let writtenPadding = 7.0
 
     let atStart = try session.lengths().empty
-    #expect(session.write(writtenPadding, for: ThemedStyle.paddingName))
+    #expect(
+      session.write(writtenPadding, for: ThemedStyle.paddingName), sourceLocation: sourceLocation)
     let afterThePadding = try session.lengths().empty
 
     let (sides, atTheEnd) = (2.0, 0.0)
-    #expect(atStart == [spacersLeastLength + sides * ThemedStyle.startPadding, atTheEnd])
-    #expect(afterThePadding == [spacersLeastLength + sides * writtenPadding, atTheEnd])
+    #expect(
+      atStart == [Self.spacersLeastLength + sides * ThemedStyle.startPadding, atTheEnd],
+      sourceLocation: sourceLocation)
+    #expect(
+      afterThePadding == [Self.spacersLeastLength + sides * writtenPadding, atTheEnd],
+      sourceLocation: sourceLocation)
   }
 }
