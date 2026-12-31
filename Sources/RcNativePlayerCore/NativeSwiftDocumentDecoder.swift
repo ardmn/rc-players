@@ -3908,11 +3908,7 @@ final class ParsedNode {
   fileprivate var isAligningBox: Bool {
     componentKind == NativeSwiftComponentKind.box && ownOperationCount == layoutModifiers.count
       && scrollDirection == nil && accessibility == nil && layoutComputes.isEmpty
-      && animationSpec == nil && !holdsCustomComponent && !hasChildWithZIndex
-  }
-  /// A z index counts only among the children of its own box.
-  private var hasChildWithZIndex: Bool {
-    children.contains { $0.zIndexWord != nil || ($0.onlyHoldsChildren && $0.hasChildWithZIndex) }
+      && animationSpec == nil && !holdsCustomComponent
   }
 
   init(kind: NativeSwiftNodeSnapshot.Kind, componentID: Int) {

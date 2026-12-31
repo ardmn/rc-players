@@ -116,6 +116,15 @@
       #expect(try viewCount(in: [Scene.inContainer([Scene.aligning(around: items)])]) == 1)
     }
 
+    /// One child has no sibling for its z index to be compared with.
+    @Test func aBoxAroundOneChildWithAZIndexHasNoView() throws {
+      let raised = Scene.painted(Scene.child, .red, size: Scene.childSize, [.zIndex(1)])
+      let box = Scene.aligning(around: [raised])
+
+      #expect(try viewCount(in: [Scene.inContainer([box])]) == 0)
+      try BoxTwins(WrapperDocument(items: [Scene.inContainer([box])])).expectSame("opened")
+    }
+
     @Test func aBoxAroundOneChildInABareWrapperHasNoView() throws {
       let items = [WrapperScene.wrapped([Scene.painted()])]
 

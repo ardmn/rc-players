@@ -87,8 +87,8 @@
       #expect(try boxViews(in: document) == 1)
     }
 
-    /// A z index counts only among the children of its own box.
-    @Test func aBoxWhoseChildHasAZIndexKeepsItsView() throws {
+    /// Two children, so the view stays whatever their z indices.
+    @Test func aBoxAroundARaisedChildAndASiblingKeepsItsView() throws {
       let raised = Scene.painted(Scene.child, .red, size: Scene.childSize, [.zIndex(1)])
       let box = Scene.aligning(around: [raised, Scene.painted(Scene.sibling, .blue)])
 
