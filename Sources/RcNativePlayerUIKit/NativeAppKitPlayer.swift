@@ -2942,9 +2942,12 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   }
 
   /// Whether `box` is left out of `container`. One that chooses what it shows, or slides it, needs
-  /// a view to hide or to slide.
+  /// a view to hide or to slide; one around several keeps it, as moving it is cheaper than them.
   private static func leavesOut(_ box: NativeMacNode, in container: NativeMacNode) -> Bool {
     guard box.onlyAligns, container.marquee == nil else { return false }
+    var standing = box.children
+    while standing.count == 1, standing[0].onlyHoldsChildren { standing = standing[0].children }
+    guard standing.count <= 1 else { return false }
     return switch container.componentKind {
     case NativeSwiftComponentKind.root, NativeSwiftComponentKind.box,
       NativeSwiftComponentKind.row, NativeSwiftComponentKind.column:

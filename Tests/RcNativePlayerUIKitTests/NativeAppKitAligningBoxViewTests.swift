@@ -98,8 +98,28 @@
     }
 
     @Test(arguments: Children.allCases)
-    func aBoxHasNoViewWhateverItAligns(children: Children) throws {
-      #expect(try viewCount(in: [Scene.inContainer([Scene.aligning(around: children.items)])]) == 0)
+    func aBoxWithAtMostOneChildHasNoViewWhateverItIs(children: Children) throws {
+      let expected = children == .several ? 1 : 0
+
+      #expect(
+        try viewCount(in: [Scene.inContainer([Scene.aligning(around: children.items)])])
+          == expected)
+    }
+
+    /// Moving its one view is cheaper than moving each child, also through bare wrappers.
+    @Test(arguments: [0, 1, 2])
+    func aBoxAroundSeveralChildrenKeepsItsView(wrappers: Int) throws {
+      let children = Children.several.items
+      let items =
+        wrappers == 0 ? children : [WrapperScene.nested(depth: wrappers, children)]
+
+      #expect(try viewCount(in: [Scene.inContainer([Scene.aligning(around: items)])]) == 1)
+    }
+
+    @Test func aBoxAroundOneChildInABareWrapperHasNoView() throws {
+      let items = [WrapperScene.wrapped([Scene.painted()])]
+
+      #expect(try viewCount(in: [Scene.inContainer([Scene.aligning(around: items)])]) == 0)
     }
 
     @Test(arguments: BoxPlaces.depths)

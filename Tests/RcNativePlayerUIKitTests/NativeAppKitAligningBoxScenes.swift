@@ -99,6 +99,24 @@
   }
 
   extension WrapperItem {
+    /// How many of the items stand in a box: a sole bare wrapper stands for its own items.
+    fileprivate static func countStanding(_ items: [WrapperItem]) -> Int {
+      guard items.count == 1, case .content(_, let modifiers, let inner) = items[0],
+        modifiers.isEmpty
+      else { return items.count }
+      return countStanding(inner)
+    }
+
+    /// The boxes that only size and have at most one child to move: these have no view.
+    var leftOutBoxIDs: [Int] {
+      switch self {
+      case .content(_, _, let items): items.flatMap(\.leftOutBoxIDs)
+      case .node(let kind, let componentID, let modifiers, let items):
+        (kind.isBox && modifiers.allSatisfy(\.onlySizes) && Self.countStanding(items) <= 1
+          ? [componentID] : []) + items.flatMap(\.leftOutBoxIDs)
+      }
+    }
+
     /// The boxes whose every operation is a size or a padding.
     var sizingBoxIDs: [Int] {
       switch self {
@@ -141,5 +159,6 @@
     }
 
     var sizingBoxIDs: Set<Int> { Set(items.flatMap(\.sizingBoxIDs)) }
+    var leftOutBoxIDs: Set<Int> { Set(items.flatMap(\.leftOutBoxIDs)) }
   }
 #endif

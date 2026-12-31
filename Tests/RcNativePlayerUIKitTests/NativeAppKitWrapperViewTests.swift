@@ -70,7 +70,7 @@
       let wrappers = document.wrapperIDs.map { player.viewCount(of: $0) }
 
       // A box that only aligns has no view either: `NativeAppKitAligningBoxViewTests`.
-      let expected = document.componentIDs.map { document.sizingBoxIDs.contains($0) ? 0 : 1 }
+      let expected = document.componentIDs.map { document.leftOutBoxIDs.contains($0) ? 0 : 1 }
       #expect(components == expected, sourceLocation: sourceLocation)
       #expect(wrappers == wrappers.map { _ in 0 }, sourceLocation: sourceLocation)
     }

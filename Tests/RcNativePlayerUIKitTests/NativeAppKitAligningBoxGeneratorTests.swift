@@ -7,7 +7,8 @@
 
   private struct RandomBoxDocument {
     private static let deepestLevel = 3
-    private static let mostChildren = 3
+    /// One child is the common case: only such a box has no view.
+    private static let childCounts = [1, 1, 2, 3]
     // Each modifier is drawn as one chance in this many.
     private static let commonOdds = 3
     private static let rareOdds = 10
@@ -59,7 +60,7 @@
         modifiers.append(.semantics(mode: NativeSwiftAccessibilityMode.set))
       }
       if chance(Self.rareOdds) { modifiers.append(.clipRect) }
-      let count = Int.random(in: 1...Self.mostChildren, using: &random)
+      let count = one(of: Self.childCounts)
       return .node(
         kind, componentID: componentID, modifiers, (0..<count).map { _ in item(level: level + 1) })
     }
@@ -121,13 +122,13 @@
     }
 
     /// The comparison above says something only about documents with such boxes.
-    @Test func mostRandomDocumentsHaveABoxThatOnlySizes() {
+    @Test func mostRandomDocumentsHaveABoxWithoutAView() {
       let documentCount = Self.documentsPerBatch * UInt64(Self.batchCount)
 
       let withBoxes = (0..<documentCount).filter { seed in
         var random = RandomBoxDocument(seed: seed)
         // The box around the buttons is one too.
-        return random.document().sizingBoxIDs.count > 1
+        return random.document().leftOutBoxIDs.count > 1
       }
 
       #expect(withBoxes.count > Int(documentCount) / 2)

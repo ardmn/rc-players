@@ -70,9 +70,10 @@
       let seen = try player.observe()
       let expected = try twin.observe()
       #expect(seen.picture == expected.picture, moment, sourceLocation: sourceLocation)
-      let sizingBoxIDs = player.document.sizingBoxIDs
+      // A kept wrapper counts as one child, so the two need not leave out the same boxes.
+      let leftOutBoxIDs = player.document.leftOutBoxIDs.union(twin.document.leftOutBoxIDs)
       let hasAView = { (component: (key: Int, value: CGRect)) in
-        !sizingBoxIDs.contains(component.key)
+        !leftOutBoxIDs.contains(component.key)
       }
       #expect(
         seen.frames.filter(hasAView) == expected.frames.filter(hasAView), moment,
