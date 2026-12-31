@@ -172,6 +172,55 @@
   }
 
   extension NativeAppKitInsetClipTests {
+    /// The box stays 40 wide while the clip is half the window, centred on it
+    /// (`CompositionalMeasurePolicy.java:656-676`); its radius is half its width.
+    @Test func aClipFollowsAWindowThatLeavesItsBoxAsItWas() throws {
+      let (half, writtenRadius) = (Float(0.5), Float(100))
+      let player = try WrapperPlayer(
+        WrapperDocument(items: [
+          .node(
+            .box, componentID: InsetClipContent.componentID,
+            [
+              .size(width: 40, height: 40), .requiredWidthIn(minimum: 0, maximum: 120),
+              .fillParentWidth(half), .roundedClip(radius: writtenRadius), .background(.red),
+            ])
+        ]))
+      let narrowClip = CGRect(x: 5, y: 0, width: 30, height: 40)
+      let wideClip = CGRect(x: 0, y: 0, width: 40, height: 40)
+      let narrow = (side: 60, clip: RoundedShape(narrowClip, radius: 15))
+      let wide = (side: 80, clip: RoundedShape(wideClip, radius: 20))
+
+      for window in [narrow, wide, narrow] {
+        player.resize(window.side)
+        let misplaced = try player.pixelsThatDiffer(from: window.clip)
+
+        #expect(misplaced.isEmpty, "window \(window.side): \(misplaced.count) px")
+      }
+    }
+
+    /// The box fills the window and the clip stays 40 by 40, centred in it
+    /// (`CompositionalMeasurePolicy.java:656-676`): the children move with it.
+    @Test func theChildrenFollowAClipThatKeepsItsSize() throws {
+      let child = WrapperItem.node(
+        .box, componentID: WrapperScene.second, [.fill, .background(.blue)])
+      let player = try WrapperPlayer(
+        WrapperDocument(items: [
+          .node(
+            .box, componentID: InsetClipContent.componentID,
+            [.fill, .requiredWidth(40), .requiredHeight(40), .roundedClip(radius: 6)],
+            [WrapperScene.wrapped([child])])
+        ]))
+
+      for side in [60, 80, 60] {
+        player.resize(side)
+        let centred = (side - 40) / 2
+        let clipped = CGRect(x: centred, y: centred, width: 40, height: 40)
+        let misplaced = try player.pixelsThatDiffer(from: RoundedShape(clipped, radius: 6))
+
+        #expect(misplaced.isEmpty, "window \(side): \(misplaced.count) px")
+      }
+    }
+
     /// AndroidX multiplies an offset and a radius by the density
     /// (`OffsetModifierOperation.java:109-123`, `RoundedClipRectModifierOperation.java:106-119`).
     @Test func aClipInADocumentInDpScalesItsPlaceAndRadius() throws {

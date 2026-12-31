@@ -2696,13 +2696,7 @@ extension NSView {
 /// The box of a component whose view stands at its inset clip.
 private final class InsetClipPlace {
   /// The box the parent gave the component, in the parent's coordinates.
-  var box: CGRect
-  /// The arrangement made when the parent gave the box, which the view's next layout takes over.
-  var arrangement: NativeLayoutArrangement<NativeMacComponentView>?
-
-  init(box: CGRect) {
-    self.box = box
-  }
+  var box = CGRect.zero
 }
 
 /// `NativeLayoutItem` is nonisolated so the shared engine runs in tests without views. This view
@@ -2743,7 +2737,6 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   var layoutContext = NativeLayoutContext(honoursMeasureVersion: true) {
     didSet {
       guard layoutContext != oldValue else { return }
-      clipPlace?.arrangement = nil
       componentChildren.forEach { $0.layoutContext = layoutContext }
       layoutCache.removeAll()
       autosizedTexts.removeAll(keepingCapacity: true)
@@ -2803,7 +2796,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   ) {
     self.node = node
     layoutNode = NativeLayoutNode(snapshot: node)
-    clipPlace = node.insetClipPosition == nil ? nil : InsetClipPlace(box: .zero)
+    clipPlace = node.insetClipPosition == nil ? nil : InsetClipPlace()
     if clipPlace != nil { layoutNode.needsChainFrames = true }
     semanticNode = .reading(node)
     self.onGesture = onGesture
@@ -2898,7 +2891,6 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     node = next
     layoutNode = NativeLayoutNode(snapshot: next)
     if clipPlace != nil { layoutNode.needsChainFrames = true }
-    clipPlace?.arrangement = nil
     // `canUpdate` lets no component gain or lose its semantics.
     if semanticNode != nil { semanticNode = .reading(next) }
     // A FitBox parent sets this again during its layout, exactly as it does on a fresh view.
@@ -2961,36 +2953,20 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
         frame = newValue
         return
       }
-      let isResized = clipPlace.box.size != newValue.size
+      // The frame is the clip, so AppKit can't see the box change its size.
+      if clipPlace.box.size != newValue.size { needsLayout = true }
       clipPlace.box = newValue
-      // AppKit pays more for a view that takes its size during its own layout, so a layout that is
-      // due is arranged here.
-      guard isResized || (needsLayout && clipPlace.arrangement == nil) else {
-        let origin = CGPoint(x: newValue.minX + bounds.minX, y: newValue.minY + bounds.minY)
-        if frame.origin != origin { setFrameOrigin(origin) }
-        return
-      }
-      needsLayout = true
-      clipPlace.arrangement = arrange()
+      standAtClip()
     }
   }
 
-  /// Arranges the component in its box and stands an inset one at its clip.
-  private func arrange() -> NativeLayoutArrangement<NativeMacComponentView>? {
-    let arrangement =
-      isStructural ? nil : NativeLayoutEngine(context: layoutContext).arrange(self, in: area)
-    layoutContentFrame = arrangement?.contentFrame
-    layoutChainFrames = arrangement?.chainFrames
-    standAtClip()
-    return arrangement
-  }
-
-  /// Moves the view to its inset clip, found in the box by the last layout's chain frames.
+  /// Stands an inset view at its clip, found in the measurement its parent committed for the box.
   private func standAtClip() {
     guard let box = clipPlace?.box else { return }
     var clip = CGRect(origin: .zero, size: box.size)
     if let position = node.insetClipPosition,
-      let element = layoutChainFrames?.frame(at: position)
+      let element = NativeLayoutEngine(context: layoutContext)
+        .committedMeasurement(of: self, in: clip).chainFrames?.frame(at: position)
     {
       let (scale, placed) = (layoutContext.layoutUnitScale, placedOffset)
       clip = CGRect(
@@ -3596,13 +3572,16 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
 
   override func layout() {
     super.layout()
+    if node.cornerRadius > 0 { applyCornerRadius() }
     // Rows, columns, flows, boxes, FitBoxes and the root: the shared engine decides, in document
     // units and left to right, and this view only writes the result onto its children. Arranged
     // first, because under measure version 5 it also says where this component's content box is.
-    let arrangement = clipPlace?.arrangement ?? arrange()
-    clipPlace?.arrangement = nil
-    // After the view stands at its clip, whose sides bound the radius.
-    if node.cornerRadius > 0 { applyCornerRadius() }
+    let arrangement =
+      isStructural
+      ? nil
+      : NativeLayoutEngine(context: layoutContext).arrange(self, in: area)
+    layoutContentFrame = arrangement?.contentFrame
+    layoutChainFrames = arrangement?.chainFrames
     inputView?.frame = contentRect
     inputView?.refresh()
     canvas?.frame = area

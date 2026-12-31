@@ -69,6 +69,42 @@
       #expect(player.newestTree.componentView(withID: WrapperScene.first) === openedView)
     }
 
+    /// The box and the clip keep their size, and only the place of the component changes.
+    @Test func theClipMovesWithItsComponent() throws {
+      let padding = WrapperVariables.padding
+      let clipped = WrapperItem.node(
+        .box, componentID: WrapperScene.first,
+        [
+          .padding(Self.inset), .roundedClip(radius: Self.clipRadius), Self.sized,
+          .background(.red),
+        ])
+      var document = WrapperScene.document(
+        [
+          .node(
+            .box, componentID: WrapperScene.parent, [.boundPadding(variable: padding)],
+            [WrapperScene.wrapped([clipped])])
+        ], write: .float(variable: padding, newValue: Self.inset),
+        back: .float(variable: padding, newValue: 0))
+      document.floats[padding] = 0
+      let player = try WrapperPlayer(document)
+      func clip(at offset: CGFloat) -> RoundedShape {
+        RoundedShape(
+          CGRect(origin: CGPoint(x: offset, y: offset), size: Self.contentSize),
+          radius: CGFloat(Self.clipRadius))
+      }
+      let own = CGFloat(Self.inset)
+
+      let opened = try player.pixelsThatDiffer(from: clip(at: own))
+      try player.press(component: WrapperScene.toggle)
+      let moved = try player.pixelsThatDiffer(from: clip(at: own + own))
+      try player.press(component: WrapperScene.restore)
+      let back = try player.pixelsThatDiffer(from: clip(at: own))
+
+      #expect(opened.isEmpty, "opened: \(opened.count) px")
+      #expect(moved.isEmpty, "moved: \(moved.count) px")
+      #expect(back.isEmpty, "back: \(back.count) px")
+    }
+
     /// Where the click stands in the chain.
     enum ClickPlace: CaseIterable {
       case beforeThePadding, beforeTheClip, afterTheClip, onTheChild

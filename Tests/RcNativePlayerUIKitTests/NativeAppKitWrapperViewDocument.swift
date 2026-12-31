@@ -97,6 +97,9 @@
     case boundPadding(variable: Int)
     case requiredWidth(Float)
     case requiredHeight(Float)
+    case requiredWidthIn(minimum: Float, maximum: Float)
+    /// A fraction of the width of the window.
+    case fillParentWidth(Float)
     /// As large as the parent lets it be.
     case fill
     /// The color variable `colorID`.
