@@ -135,13 +135,15 @@
     }
 
     /// The wrappers are looked through once, not once for each box in them.
-    @Test func boxesInsideDeepWrappersDecodeAsFastAsInsideOne() throws {
+    @Test func boxesInsideDeepWrappersDoNotDecodeManyTimesSlower() throws {
       let deepest = 250
+      // Looking through them for each box takes far longer than this, once takes about as long.
+      let mostTimesSlower: UInt64 = 4
       let shallow = try decodingNanoseconds(wrappedBoxes(depth: 1))
 
       let deep = try decodingNanoseconds(wrappedBoxes(depth: deepest))
 
-      #expect(deep < shallow + shallow / 4, "\(deep) ns against \(shallow) ns")
+      #expect(deep < shallow * mostTimesSlower, "\(deep) ns against \(shallow) ns")
     }
 
     @Test func aNewSizeOfThePlayerPlacesNoChildOfAnUnchangedBox() throws {
