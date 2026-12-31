@@ -50,4 +50,22 @@ import Testing
     #expect(afterThePadding == Self.emptyLengths(padding: writtenPadding, outerGap: startGap))
     #expect(afterBoth == Self.emptyLengths(padding: writtenPadding, outerGap: writtenGap))
   }
+
+  /// A spacer as the label is at least its own length and the paddings on both of its sides. SwiftUI
+  /// has no gap beside a spacer (`HStackAutomaticSpacingSpacerTests`).
+  @Test func aSpacerInTheLabelKeepsItsLeastLengthInsideTheStylesPadding() throws {
+    let spacersLeastLength = 7.0
+    let session = try LiveLengthSession {
+      Dial { RemoteSpacer(minLength: spacersLeastLength) }.controlStyle(ThemedStyle())
+    }
+    let writtenPadding = 7.0
+
+    let atStart = try session.lengths().empty
+    #expect(session.write(writtenPadding, for: ThemedStyle.paddingName))
+    let afterThePadding = try session.lengths().empty
+
+    let (sides, atTheEnd) = (2.0, 0.0)
+    #expect(atStart == [spacersLeastLength + sides * ThemedStyle.startPadding, atTheEnd])
+    #expect(afterThePadding == [spacersLeastLength + sides * writtenPadding, atTheEnd])
+  }
 }
