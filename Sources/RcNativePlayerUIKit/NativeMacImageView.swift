@@ -66,7 +66,7 @@
         NSGraphicsContext.current?.isDrawingToScreen == true
         && across == windowDensity && down == windowDensity
       var (picture, cut) = (place.offsetBy(dx: room.minX, dy: room.minY), room)
-      if hasPixels || isUnzoomedLayer, let grid = PixelGrid(toPixels) {
+      if hasPixels || isUnzoomedLayer, let grid = PixelGrid(toPixels, viewOrigin: frame.origin) {
         let pixels = grid.nearest(to: room)
         if !pixels.isEmpty {
           // Quartz takes longer for a picture that ends between two pixels.
@@ -213,24 +213,39 @@
 
     /// The pixels of a drawing whose sides run along those of the view.
     private struct PixelGrid {
+      /// Counted from the parent's corner, as the views beside this one count.
       private let toPixels: CGAffineTransform
+      private let viewOrigin: CGPoint
 
       /// Nil where a side of the view runs across the pixels.
-      init?(_ toPixels: CGAffineTransform) {
-        let (a, b, c, d) = (toPixels.a, toPixels.b, toPixels.c, toPixels.d)
-        // What is left of a slant moves each picture by its own share. Measured from the first
-        // pixel, which all pictures have in common, it leaves a shared edge in one place.
+      init?(_ toPixels: CGAffineTransform, viewOrigin: CGPoint) {
+        var (a, b, c, d) = (toPixels.a, toPixels.b, toPixels.c, toPixels.d)
+        var (tx, ty) = (toPixels.tx, toPixels.ty)
+        // What is left of a slant moves each picture by its own share.
         if abs(b) < Self.lostTurn * abs(a), abs(c) < Self.lostTurn * abs(d) {
-          self.toPixels = CGAffineTransform(
-            a: a, b: 0, c: 0, d: d, tx: toPixels.tx - c / d * toPixels.ty,
-            ty: toPixels.ty - b / a * toPixels.tx)
+          (tx, ty) = (tx - c / d * ty, ty - b / a * tx)
+          (b, c) = (0, 0)
         } else if abs(a) < Self.lostTurn * abs(b), abs(d) < Self.lostTurn * abs(c) {
-          self.toPixels = CGAffineTransform(
-            a: 0, b: b, c: c, d: 0, tx: toPixels.tx - a / b * toPixels.ty,
-            ty: toPixels.ty - d / c * toPixels.tx)
+          (tx, ty) = (tx - a / b * ty, ty - d / c * tx)
+          (a, d) = (0, 0)
         } else {
           return nil
         }
+        // A full turn of the page also leaves digits in a scale and in the parent's place, which
+        // were whole.
+        (a, b) = (Self.whole(a, within: Self.lostTurn), Self.whole(b, within: Self.lostTurn))
+        (c, d) = (Self.whole(c, within: Self.lostTurn), Self.whole(d, within: Self.lostTurn))
+        self.toPixels = CGAffineTransform(
+          a: a, b: b, c: c, d: d,
+          tx: Self.whole(tx - a * viewOrigin.x - c * viewOrigin.y, within: Self.lostDigits),
+          ty: Self.whole(ty - b * viewOrigin.x - d * viewOrigin.y, within: Self.lostDigits))
+        self.viewOrigin = viewOrigin
+      }
+
+      /// The whole number that `number` is but for its last digits, or `number`.
+      private static func whole(_ number: CGFloat, within lostDigits: CGFloat) -> CGFloat {
+        let whole = number.rounded()
+        return abs(number - whole) < lostDigits ? whole : number
       }
 
       /// Two opposite corners in whole pixels, the first of them where the view's rectangle starts.
@@ -254,7 +269,8 @@
       }
 
       private func nearestCorner(to point: CGPoint) -> CGPoint {
-        let corner = point.applying(toPixels)
+        let corner = CGPoint(x: viewOrigin.x + point.x, y: viewOrigin.y + point.y)
+          .applying(toPixels)
         return CGPoint(x: Self.nearestEdge(to: corner.x), y: Self.nearestEdge(to: corner.y))
       }
 

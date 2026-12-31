@@ -124,8 +124,7 @@
         pages[0].view.addSubview(pages[1].imageView)
 
         let pixels = try Self.pixels(
-          of: pages[0], nudge: Nudge(degrees: degrees), pixelsWide: Int(Self.side),
-          pixelsHigh: Int(Self.side))
+          of: pages[0], nudge: Nudge(degrees: degrees), on: Self.squarePage)
 
         let painted = try #require(pixels.paintedBounds(pixelsPerPoint: 1))
         let isAside = painted.height < painted.width
@@ -150,44 +149,57 @@
     func picturesThatShareAnEdgeLeaveNoGap(
       places: (start: CGPoint, nextTop: CGFloat), degrees: CGFloat
     ) throws {
-      #expect(
-        try Self.unpaintedColumns(
-          between: places.start, andTheNextAt: places.nextTop, nudge: Nudge(degrees: degrees)) == []
-      )
+      let pixels = try Self.pixelsOfNeighbours(
+        from: places.start, nextTop: places.nextTop, nudge: Nudge(degrees: degrees),
+        on: Self.squarePage)
+
+      let height = Self.sizeOfNeighbours.height
+      let rowOfBoth = Int((places.start.y + places.nextTop + height) / 2)
+      let middle = Int(places.start.x + Self.sizeOfNeighbours.width / 2)
+      let columns = middle..<(middle + Int(Self.sizeOfNeighbours.width))
+      #expect(columns.filter { pixels.isPage(x: $0, y: rowOfBoth) } == [])
     }
 
     /// Just before half a pixel an edge goes to the greater pixel. Around the place where that
-    /// begins, the last digits choose, and they are others after a full turn.
-    @Test(arguments: [CGFloat(0), 360, -360])
-    func picturesLeaveNoGapWhereTheLastDigitsChooseThePixel(degrees: CGFloat) throws {
+    /// begins, the last digits choose. A full turn changes them, by another amount on each page.
+    @Test(arguments: [CGFloat(360), -360], pageHeights)
+    func aFullTurnMovesNoPictureWhereTheLastDigitsChooseThePixel(
+      degrees: CGFloat, pageHeight: CGFloat
+    ) throws {
+      let page = CGSize(width: 211, height: pageHeight)
       let (beginning, lastDigit) = (10.5 - 1e-9, CGFloat(10.5).ulp)
-      let starts = (-8...8).map { beginning + CGFloat($0) * lastDigit }
+      for digits in stride(from: -32, through: 32, by: 3) {
+        let start = CGPoint(x: beginning + CGFloat(digits) * lastDigit, y: 75)
 
-      let gaps = try starts.flatMap {
-        try Self.unpaintedColumns(
-          between: CGPoint(x: $0, y: 75), andTheNextAt: 75, nudge: Nudge(degrees: degrees))
+        let (straight, turned) = (
+          try Self.pixelsOfNeighbours(from: start, nextTop: start.y, nudge: Nudge(), on: page),
+          try Self.pixelsOfNeighbours(
+            from: start, nextTop: start.y, nudge: Nudge(degrees: degrees), on: page)
+        )
+
+        let place = try #require(straight.paintedBounds(pixelsPerPoint: 1))
+        #expect(turned.paintedBounds(pixelsPerPoint: 1) == place, "\(digits) digits")
+        let columns = Int(place.minX)..<Int(place.maxX)
+        #expect(
+          columns.allSatisfy { !turned.isPage(x: $0, y: Int(place.midY)) }, "\(digits) digits")
       }
-
-      #expect(gaps == [])
     }
 
-    /// The columns without a picture between the middles of one at `start` and the next at its right.
-    private static func unpaintedColumns(
-      between start: CGPoint, andTheNextAt nextTop: CGFloat, nudge: Nudge
-    ) throws -> [Int] {
-      let size = CGSize(width: 10, height: 40)
-      let left = CGRect(origin: start, size: size)
-      let right = CGRect(origin: CGPoint(x: left.maxX, y: nextTop), size: size)
+    /// On the two long pages a turn loses digits that move a picture, or part it from the next.
+    nonisolated private static let pageHeights: [CGFloat] = [160, 1960, 2160]
+    private static let sizeOfNeighbours = CGSize(width: 10, height: 40)
+
+    /// A picture at `start`, and one beside its right edge whose top is at `nextTop`.
+    private static func pixelsOfNeighbours(
+      from start: CGPoint, nextTop: CGFloat, nudge: Nudge, on page: CGSize
+    ) throws -> PlacementPixels {
+      let left = CGRect(origin: start, size: sizeOfNeighbours)
+      let right = CGRect(origin: CGPoint(x: left.maxX, y: nextTop), size: sizeOfNeighbours)
       let pages = try [left, right].map {
         try ImageViewPage(.init(box: $0, bitmap: BitmapSize(width: 10, height: 40), scale: .crop))
       }
       pages[0].view.addSubview(pages[1].imageView)
-
-      let pixels = try pixels(
-        of: pages[0], nudge: nudge, pixelsWide: Int(side), pixelsHigh: Int(side))
-
-      let rowOfBoth = Int((left.minY + right.maxY) / 2)
-      return (Int(left.midX)..<Int(right.midX)).filter { pixels.isPage(x: $0, y: rowOfBoth) }
+      return try pixels(of: pages[0], nudge: nudge, on: page)
     }
 
     /// A quarter turn puts the columns of the picture on the rows of the bitmap.
@@ -206,27 +218,36 @@
       of scene: ImageViewPage.Content, nudge: Nudge, pixelsWide: Int, pixelsHigh: Int
     ) throws -> CGRect {
       let pixels = try pixels(
-        of: ImageViewPage(scene), nudge: nudge, pixelsWide: pixelsWide, pixelsHigh: pixelsHigh)
+        of: ImageViewPage(scene), nudge: nudge, on: squarePage,
+        pixelsWide: pixelsWide, pixelsHigh: pixelsHigh)
 
       return try #require(
         pixels.paintedBounds(pixelsPerPoint: 1), "\(scene.box) has no picture")
     }
 
     private static func pixels(
-      of page: ImageViewPage, nudge: Nudge, pixelsWide: Int, pixelsHigh: Int
+      of page: ImageViewPage, nudge: Nudge, on size: CGSize, pixelsWide: Int? = nil,
+      pixelsHigh: Int? = nil
     ) throws -> PlacementPixels {
-      let root = NSView(frame: CGRect(x: 0, y: 0, width: side, height: side))
+      let root = NSView(frame: CGRect(origin: .zero, size: size))
       page.view.frame = root.frame
       root.addSubview(page.view)
       page.view.frameCenterRotation = nudge.degrees
       root.setBoundsOrigin(CGPoint(x: nudge.origin, y: nudge.origin))
 
-      return try PlacementWindow.showing(root) {
-        try DensityDrawing(of: root, pixelsWide: pixelsWide, pixelsHigh: pixelsHigh).pixels
+      // The window gives its size to the view in it: the page has another one.
+      let content = NSView()
+      content.addSubview(root)
+      return try PlacementWindow.showing(content) {
+        try DensityDrawing(
+          of: root, pixelsWide: pixelsWide ?? Int(size.width),
+          pixelsHigh: pixelsHigh ?? Int(size.height)
+        ).pixels
       }
     }
 
     private static let side: CGFloat = 160
+    private static let squarePage = CGSize(width: side, height: side)
     /// Up to the 42 points where a full turn lost the line.
     private static let placesOfTheLine = 90
     /// The nearest pixel is no farther; the rest is for the last digits.
