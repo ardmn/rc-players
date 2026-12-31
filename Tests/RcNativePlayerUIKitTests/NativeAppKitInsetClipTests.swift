@@ -73,7 +73,7 @@
 
       #expect(atTheStart?.origin == CGPoint(x: 8, y: 28))
       // No `clipRect` is written, so AndroidX cuts nothing at the viewport.
-      #expect(atTheStart?.height == 10)
+      #expect(atTheStart?.height == 10)  // lint-ok: R13 the whole of the third child
       // Another task than the clip's.
       withKnownIssue("the Mac player does not draw where a scroll stands") {
         #expect(scrolled == CGRect(x: 8, y: 18, width: 20, height: 10))
@@ -173,7 +173,7 @@
     /// The box stays 40 wide while the clip is half the window, centred on it
     /// (`CompositionalMeasurePolicy.java:656-676`); its radius is half its width.
     @Test func aClipFollowsAWindowThatLeavesItsBoxAsItWas() throws {
-      let (half, writtenRadius) = (Float(0.5), Float(100))
+      let (half, writtenRadius) = (Float(0.5), Float(100))  // lint-ok: R13 over half the clip
       let player = try WrapperPlayer(
         WrapperDocument(items: [
           .node(
@@ -199,20 +199,25 @@
     /// The box fills the window and the clip stays 40 by 40, centred in it
     /// (`CompositionalMeasurePolicy.java:656-676`): the children move with it.
     @Test func theChildrenFollowAClipThatKeepsItsSize() throws {
+      let clipSide = 40
       let child = WrapperItem.node(
         .box, componentID: WrapperScene.second, [.fill, .background(.blue)])
       let player = try WrapperPlayer(
         WrapperDocument(items: [
           .node(
             .box, componentID: InsetClipContent.componentID,
-            [.fill, .requiredWidth(40), .requiredHeight(40), .roundedClip(radius: 6)],
+            [
+              .fill, .requiredWidth(Float(clipSide)), .requiredHeight(Float(clipSide)),
+              .roundedClip(radius: 6),
+            ],
             [WrapperScene.wrapped([child])])
         ]))
 
-      for side in [60, 80, 60] {
+      let (narrow, wide) = (60, 80)  // lint-ok: R13 two windows wider than the clip
+      for side in [narrow, wide, narrow] {
         player.resize(side)
-        let centred = (side - 40) / 2
-        let clipped = CGRect(x: centred, y: centred, width: 40, height: 40)
+        let centred = (side - clipSide) / 2
+        let clipped = CGRect(x: centred, y: centred, width: clipSide, height: clipSide)
         let misplaced = try player.pixelsThatDiffer(from: RoundedShape(clipped, radius: 6))
 
         #expect(misplaced.isEmpty, "window \(side): \(misplaced.count) px")
