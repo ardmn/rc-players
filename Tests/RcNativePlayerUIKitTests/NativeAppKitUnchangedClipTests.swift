@@ -1,0 +1,97 @@
+#if canImport(AppKit) && !targetEnvironment(macCatalyst)
+  import AppKit
+  import RcNativePlayerTestDocuments
+  import Testing
+
+  @testable import RcNativePlayerCore
+  @testable import RcNativePlayerUIKit
+
+  /// Clips that are not one inset clip before every paint are drawn as before. The pictures in
+  /// `Fixtures/unchanged-clips` are the player's at c7c4978c4, written by `recordsThePictures`.
+  @MainActor @Suite(.serialized, RemovesWrapperPlayers()) struct NativeAppKitUnchangedClipTests {
+    enum UnchangedClip: String, CaseIterable {
+      case wholeBox, beforeThePadding, twoClips, afterABackground, onACanvas, onAStateLayout
+      case measureVersion4
+      case afterARectangularClip, beforeARectangularClip, afterABorder, beforeABorder
+      case afterABackgroundByID, onAContentWrapper, onTheRoot
+
+      var fixture: String { "unchanged-clips/\(rawValue).png" }
+
+      var document: WrapperDocument {
+        let padding = WrapperModifier.padding(8)
+        let clip = WrapperModifier.roundedClip(radius: 12)
+        let smallerClip = WrapperModifier.roundedClip(radius: 6)
+        let sized = WrapperModifier.size(width: 40, height: 24)
+        let paint = WrapperModifier.background(.red)
+        let border = WrapperModifier.border(width: 3)
+        let chain: [WrapperModifier] =
+          switch self {
+          case .wholeBox: [clip, sized, paint]
+          case .beforeThePadding: [clip, padding, sized, paint]
+          case .twoClips: [padding, clip, smallerClip, sized, paint]
+          case .afterABackground: [padding, paint, clip, sized]
+          case .onACanvas, .onAStateLayout, .measureVersion4: [padding, clip, sized, paint]
+          case .afterARectangularClip: [padding, .clipRect, clip, sized, paint]
+          case .beforeARectangularClip: [padding, clip, .clipRect, sized, paint]
+          case .afterABorder: [padding, border, clip, sized, paint]
+          case .beforeABorder: [padding, clip, border, sized, paint]
+          case .afterABackgroundByID:
+            [padding, .backgroundByID(colorID: WrapperVariables.backgroundColor), clip, sized]
+          case .onAContentWrapper, .onTheRoot: [sized, paint]
+          }
+        let kind: WrapperKind =
+          switch self {
+          case .onACanvas: .canvas(draws: true)
+          case .onAStateLayout: .state
+          default: .box
+          }
+        let child = WrapperScene.box(WrapperScene.second, .blue, side: WrapperScene.buttonSide)
+        let component = WrapperItem.node(
+          kind, componentID: WrapperScene.first, chain, self == .onACanvas ? [] : [child])
+        let item =
+          self == .onAContentWrapper
+          ? WrapperScene.parentNode([
+            WrapperScene.wrapped([component], [padding, .verticalScroll, clip])
+          ]) : component
+        return WrapperDocument(
+          items: [item], rootModifiers: self == .onTheRoot ? [padding, clip] : [],
+          measureVersion: self == .measureVersion4
+            ? NativeSwiftMeasureVersion.enforceConstraints : NativeSwiftMeasureVersion.compositional
+        )
+      }
+    }
+
+    /// A tenth of a channel: another macOS may smooth an edge otherwise.
+    private static let channelTolerance = 26
+    private nonisolated static let picturesDirectoryVariable = "RC_RECORD_UNCHANGED_CLIPS"
+
+    @Test(arguments: UnchangedClip.allCases)
+    func theClipIsDrawnAsBefore(clip: UnchangedClip) throws {
+      let recorded = try DrawnPixels(png: NativeTestFixtures.data(clip.fixture))
+      let page = CGRect(x: 0, y: 0, width: recorded.width, height: recorded.height)
+      try #require(!recorded.points(in: page) { pixel, _ in pixel.isPainted }.isEmpty)
+
+      let drawn = try DrawnPixels.rendering(clip.document)
+
+      try #require(drawn.width == recorded.width && drawn.height == recorded.height)
+      let changed = drawn.points(in: page) { pixel, centre in
+        pixel.difference(from: recorded[Int(centre.x), Int(centre.y)]) > Self.channelTolerance
+      }
+      #expect(changed.isEmpty, "\(changed.count) px, first \(changed.first.debugDescription)")
+    }
+
+    /// Writes the pictures into the directory the variable names; run it on the base only.
+    @Test(
+      .enabled(if: ProcessInfo.processInfo.environment[picturesDirectoryVariable] != nil),
+      arguments: UnchangedClip.allCases)
+    func recordsThePictures(clip: UnchangedClip) throws {
+      let directory = try #require(
+        ProcessInfo.processInfo.environment[Self.picturesDirectoryVariable])
+
+      let png = try clip.document.renderedPNG()
+
+      try png.write(
+        to: URL(fileURLWithPath: directory).appendingPathComponent("\(clip.rawValue).png"))
+    }
+  }
+#endif

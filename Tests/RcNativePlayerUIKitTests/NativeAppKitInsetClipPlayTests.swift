@@ -1,0 +1,159 @@
+#if canImport(AppKit) && !targetEnvironment(macCatalyst)
+  import AppKit
+  import RcNativePlayerTestDocuments
+  import Testing
+
+  @testable import RcNativePlayerCore
+  @testable import RcNativePlayerUIKit
+
+  /// An inset clip while the document plays: a new padding, presses, the order of its children and
+  /// what VoiceOver finds.
+  @MainActor @Suite(.serialized, RemovesWrapperPlayers()) struct NativeAppKitInsetClipPlayTests {
+    private static let inset: Float = 8
+    private static let clipRadius: Float = 12
+    private static let contentSize = CGSize(width: 40, height: 24)
+    private static let sized = WrapperModifier.size(
+      width: Float(contentSize.width), height: Float(contentSize.height))
+
+    /// AndroidX reads the padding again before it paints (`ComponentModifiers.java:642-645`).
+    @Test func theClipFollowsAPaddingTheDocumentChanges() throws {
+      let padding = WrapperVariables.padding
+      var document = WrapperScene.document(
+        [
+          .node(
+            .box, componentID: WrapperScene.first,
+            [
+              .boundPadding(variable: padding), .roundedClip(radius: Self.clipRadius), Self.sized,
+              .background(.red),
+            ])
+        ], write: .float(variable: padding, newValue: 0),
+        back: .float(variable: padding, newValue: Self.inset))
+      document.floats[padding] = Self.inset
+      let player = try WrapperPlayer(document)
+      let openedView = player.newestTree.componentView(withID: WrapperScene.first)
+      func clip(insetBy inset: Float) -> RoundedShape {
+        let origin = CGPoint(x: Int(inset), y: Int(inset))
+        return RoundedShape(
+          CGRect(origin: origin, size: Self.contentSize), radius: CGFloat(Self.clipRadius))
+      }
+
+      let opened = try player.pixelsThatDiffer(from: clip(insetBy: Self.inset))
+      try player.press(component: WrapperScene.toggle)
+      let withoutPadding = try player.pixelsThatDiffer(from: clip(insetBy: 0))
+      try player.press(component: WrapperScene.restore)
+      let paddedAgain = try player.pixelsThatDiffer(from: clip(insetBy: Self.inset))
+
+      #expect(opened.isEmpty, "opened: \(opened.count) px")
+      #expect(withoutPadding.isEmpty, "padding 0: \(withoutPadding.count) px")
+      #expect(paddedAgain.isEmpty, "padding 8 again: \(paddedAgain.count) px")
+      #expect(openedView != nil)
+      #expect(player.newestTree.componentView(withID: WrapperScene.first) === openedView)
+    }
+
+    /// Where the click stands in the chain.
+    enum ClickPlace: CaseIterable {
+      case beforeThePadding, beforeTheClip, afterTheClip, onTheChild
+
+      private static let wholeBox = CGRect(x: 0, y: 0, width: 56, height: 40)
+      private static let insideThePadding = CGRect(x: 8, y: 8, width: 40, height: 24)
+
+      /// What a press answers in: a click's own frame, and no clip (`Component.java:1610-1669`).
+      var pressed: CGRect { self == .beforeThePadding ? Self.wholeBox : Self.insideThePadding }
+
+      var receiver: Int { self == .onTheChild ? WrapperScene.second : WrapperScene.first }
+
+      @MainActor var document: WrapperDocument {
+        let click = WrapperModifier.click(action: receiver)
+        let padding = WrapperModifier.padding(NativeAppKitInsetClipPlayTests.inset)
+        let clip = WrapperModifier.roundedClip(radius: NativeAppKitInsetClipPlayTests.clipRadius)
+        let sized = NativeAppKitInsetClipPlayTests.sized
+        let chain: [WrapperModifier] =
+          switch self {
+          case .beforeThePadding: [click, padding, clip, sized]
+          case .beforeTheClip: [padding, click, clip, sized]
+          case .afterTheClip: [padding, clip, click, sized]
+          case .onTheChild: [padding, clip, sized]
+          }
+        let child = WrapperItem.node(
+          .box, componentID: WrapperScene.second,
+          [sized, .background(.blue)] + (self == .onTheChild ? [click] : []))
+        return WrapperDocument(
+          items: [
+            .node(.box, componentID: WrapperScene.first, chain, [WrapperScene.wrapped([child])])
+          ])
+      }
+    }
+
+    /// Every fifth point, none on an edge, to beyond the box on both axes.
+    private static let grid = stride(from: 4, to: 64, by: 5).flatMap { y in
+      stride(from: 4, to: 64, by: 5).map { x in CGPoint(x: x, y: y) }
+    }
+
+    @Test(arguments: ClickPlace.allCases)
+    func aPressAnswersInTheFrameOfItsClick(click: ClickPlace) throws {
+      let player = try WrapperPlayer(click.document)
+
+      for point in Self.grid {
+        let events = try player.press(at: point)
+
+        #expect(
+          events == (click.pressed.contains(point) ? [action(click.receiver)] : []), "\(point)")
+      }
+    }
+
+    /// AndroidX paints children by `zIndex` (`LayoutComponent.java:845-862`).
+    @Test func aChildWithNegativeZIsDrawnBehindItsSiblingInTheClip() throws {
+      func child(_ componentID: Int, _ color: WrapperColor, z: Float) -> WrapperItem {
+        .node(
+          .box, componentID: componentID, [.zIndex(z), Self.sized, .background(color)])
+      }
+      let clipped = WrapperItem.node(
+        .box, componentID: WrapperScene.first,
+        [.padding(Self.inset), .roundedClip(radius: Self.clipRadius), Self.sized],
+        [
+          WrapperScene.wrapped([
+            child(WrapperScene.second, .red, z: 0), child(WrapperScene.third, .blue, z: -1),
+          ])
+        ])
+
+      let picture = try WrapperPlayer(WrapperDocument(items: [clipped])).picture()
+
+      withKnownIssue("the Mac player draws siblings in the order of the document") {
+        #expect(picture.bounds(of: .red) == CGRect(x: 8, y: 8, width: 40, height: 24))
+        #expect(picture.bounds(of: .blue) == nil)
+      }
+    }
+
+    @Test func voiceOverFindsNothingInAClipUnderAHiddenParent() throws {
+      let button = WrapperScene.box(
+        WrapperScene.second,
+        [.semantics(mode: NativeSwiftAccessibilityMode.set, clickable: true)])
+      let clipped = WrapperItem.node(
+        .box, componentID: WrapperScene.first,
+        [.padding(Self.inset), .roundedClip(radius: Self.clipRadius), Self.sized],
+        [WrapperScene.wrapped([button])])
+      let (hide, show) = WrapperScene.hiding
+      let player = try WrapperPlayer(
+        WrapperScene.document(
+          [
+            WrapperScene.parentNode(
+              .box, [.visibility(variable: WrapperVariables.firstVisibility)],
+              [WrapperScene.wrapped([clipped])])
+          ], write: hide, back: show))
+
+      let shown = player.spokenTexts
+      try player.press(component: WrapperScene.toggle)
+      let hidden = player.spokenTexts
+
+      #expect(shown == [WrapperTexts.label])
+      #expect(hidden == [])
+    }
+  }
+
+  extension WrapperPlayer {
+    /// The document's label wherever VoiceOver finds it.
+    fileprivate var spokenTexts: [String] {
+      elements().compactMap { $0.accessibilityLabel() }.filter { $0 == WrapperTexts.label }
+    }
+  }
+#endif

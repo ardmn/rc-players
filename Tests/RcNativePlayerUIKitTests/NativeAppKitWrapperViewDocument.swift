@@ -13,6 +13,9 @@
     static let width = 707
     static let measureBounds = NativeSwiftIDRegion.array + 1
     static let measuredValue = 708
+    static let padding = 709
+    /// Red.
+    static let backgroundColor = 710
 
     /// 1 once the click of `componentID` has run.
     static func pressed(_ componentID: Int) -> Int { firstPressed + componentID }
@@ -81,6 +84,19 @@
     case layoutCompute
     case clipRect
     case horizontalScroll
+    /// Shows its content from the point `WrapperVariables.scrollPosition` on.
+    case verticalScroll
+    case roundedClip(radius: Float)
+    case unevenPadding(left: Float, top: Float, right: Float, bottom: Float)
+    /// The same variable padding on every edge.
+    case boundPadding(variable: Int)
+    case requiredWidth(Float)
+    /// As large as the parent lets it be.
+    case fill
+    /// The color variable `colorID`.
+    case backgroundByID(colorID: Int)
+    /// A green rectangle.
+    case border(width: Float)
   }
 
   enum WrapperKind {
@@ -132,6 +148,7 @@
     private static let initialBoundWidth: Float = 40
 
     var items: [WrapperItem]
+    var rootModifiers: [WrapperModifier] = []
     var measureVersion = NativeSwiftMeasureVersion.compositional
     var integers = [
       WrapperVariables.firstVisibility: NativeSwiftVisibility.visible,
@@ -142,6 +159,10 @@
     ]
     /// A component whose measured width the document reads.
     var measuredID: Int?
+    /// What the text components show.
+    var label = WrapperTexts.label
+    /// The density a document in dp is written at; nil for one in pixels.
+    var dpDensity: Float?
 
     var withEveryWrapperKept: WrapperDocument {
       var document = self
