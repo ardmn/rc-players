@@ -110,6 +110,19 @@
         view.layer?.contentsRect == CGRect(x: 0.25, y: 0.25, width: 0.5, height: 0.5))
     }
 
+    /// A document lays its hidden pictures out too: they stay as cheap as an empty view.
+    @Test(arguments: [ImageScale.fit, .crop])
+    func aPictureThatIsNotShownDoesNotNeedItsBitmap(scale: ImageScale) throws {
+      let (first, second) = (CountedPicture(.landscape), CountedPicture(.square))
+
+      let view = NativeMacImageView(image: first.image, draw: drawCommand(scale), alpha: 1)
+      view.update(image: second.image, draw: drawCommand(scale), alpha: 1)
+      view.place(in: .zero)
+
+      #expect(first.drawCount == 0)
+      #expect(second.drawCount == 0)
+    }
+
     /// A crop is painted for its box, and the layer then shows all of what is painted.
     @Test func aCropIsDrawnForEachBox() throws {
       let wide = ImageViewPage.Content(

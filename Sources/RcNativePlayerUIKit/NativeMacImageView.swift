@@ -9,9 +9,9 @@
   /// In a window its layer cuts the bitmap; a bitmap drawing, a PDF and a print paint it. A crop is
   /// always painted: a small box then does not keep all of a large picture in memory.
   final class NativeMacImageView: NSView {
-    private(set) var image: NSImage { didSet { bitmap = Self.bitmap(of: image) } }
-    /// The bitmap of `image`: finding it anew takes longer than drawing it.
-    private var bitmap: CGImage?
+    private(set) var image: NSImage { didSet { foundBitmap = nil } }
+    /// The bitmap of `image` once it was shown: finding it anew takes longer than drawing it.
+    private var foundBitmap: CGImage?
     private var drawCommand: NativeSwiftImageDrawSnapshot
     /// The room of the picture, in the parent.
     private var box = CGRect.zero
@@ -24,7 +24,6 @@
 
     init(image: NSImage, draw: NativeSwiftImageDrawSnapshot, alpha: Float) {
       self.image = image
-      bitmap = Self.bitmap(of: image)
       drawCommand = draw
       super.init(frame: .zero)
       wantsLayer = true
@@ -99,8 +98,12 @@
 
     override func updateLayer() { layer?.contents = isOnScreen ? bitmap : nil }
 
-    private static func bitmap(of image: NSImage) -> CGImage? {
-      image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+    /// Found only when it is shown: a document can hold many hidden pictures.
+    private var bitmap: CGImage? {
+      if foundBitmap == nil {
+        foundBitmap = image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+      }
+      return foundBitmap
     }
 
     /// The layer's bitmap is set here and not on demand: a drawing into a bitmap would answer the
