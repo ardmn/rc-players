@@ -215,7 +215,7 @@
       }
     }
 
-    /// Its left edge goes back a pixel by the last digits, and its right edge stays: no pixel is left.
+    /// By their last digits both its edges round to one place between two pixels: none is left to it.
     @Test(arguments: [ImageScale.fit, .none, .inside, .fixedScale])
     func aLineOfOneColumnIsNotLostWhereItsEdgesRoundToOnePixel(scale: ImageScale) throws {
       let box = CGRect(x: 30.5 - 1e-9, y: 20, width: 3, height: 40)
