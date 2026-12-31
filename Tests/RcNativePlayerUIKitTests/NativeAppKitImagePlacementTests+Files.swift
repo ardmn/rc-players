@@ -58,20 +58,27 @@
     }
 
     /// 90 pixels across it is 0.9 high, which is cut to nothing; 180 across it is 1.8, one row.
+    /// A page has no pixels: a printer that has smaller ones shows the 0.9 points, in the middle of
+    /// the box, which starts at (20, 20).
     @Test func aPictureTooThinForOneDensityIsSeenAtALargerOne() throws {
       let player = try player(of: Self.thinnest, side: 90, .fit)
 
       let (sparse, dense) = try PlacementWindow.showing(player) {
         (
-          try ImageDrawingOutput.ofOneDensity.map {
+          try [ImageDrawingOutput.layer, .bitmap].map {
             try $0.pixels(of: player).paintedBounds(pixelsPerPoint: 1)
           },
           try ImageDrawingOutput.denseBitmap.pixels(of: player).paintedBounds(pixelsPerPoint: 1)
         )
       }
+      let page = player.dataWithPDF(inside: player.bounds) as CFData
+      let onPage = try #require(try Self.paintedBounds(ofPDF: page, side: player.bounds.width))
 
-      #expect(sparse == [nil, nil, nil])
+      #expect(sparse == [nil, nil])
       #expect(dense == CGRect(x: 40, y: 129, width: 180, height: 1))
+      #expect(onPage.width == 90)
+      #expect(abs(onPage.height - 0.9) <= Self.pixelOfReadPage)
+      #expect(abs(onPage.midY - (20 + 90 / 2)) <= Self.pixelOfReadPage)
     }
 
     /// At three quarters of its size the box starts between two points of the paper.
@@ -124,9 +131,14 @@
       }
     }
 
+    /// A page is read with so many pixels a point.
+    private static let pixelsPerPointOfReadPage = 8
+    /// In points.
+    private static let pixelOfReadPage = 1 / CGFloat(pixelsPerPointOfReadPage)
+
     /// In points of the first page of `file`, whose sides are `side` long.
     private static func paintedBounds(ofPDF file: CFData, side: CGFloat) throws -> CGRect? {
-      let pixelsPerPoint = 8
+      let pixelsPerPoint = pixelsPerPointOfReadPage
       let sheet = try #require(
         CGDataProvider(data: file).flatMap { CGPDFDocument($0) }?.page(at: 1))
       let sideInPixels = Int(side) * pixelsPerPoint

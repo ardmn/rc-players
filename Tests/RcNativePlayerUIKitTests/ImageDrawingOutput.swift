@@ -106,13 +106,16 @@
       CATransaction.flush()
     }
 
-    /// The first page of `file`, one pixel a point.
-    private static func pixels(ofPDF file: Data) throws -> PlacementPixels {
+    /// The first page of `file`, as a printer with so many pixels a point has it.
+    static func pixels(ofPDF file: Data, pixelsPerPoint: Int = 1) throws -> PlacementPixels {
       let document = try #require(
         CGDataProvider(data: file as CFData).flatMap { CGPDFDocument($0) })
       let page = try #require(document.page(at: 1))
       let size = page.getBoxRect(.mediaBox).size
-      return try PlacementPixels(width: Int(size.width), height: Int(size.height)) {
+      return try PlacementPixels(
+        width: Int(size.width) * pixelsPerPoint, height: Int(size.height) * pixelsPerPoint
+      ) {
+        $0.scaleBy(x: CGFloat(pixelsPerPoint), y: CGFloat(pixelsPerPoint))
         $0.drawPDFPage(page)
       }
     }

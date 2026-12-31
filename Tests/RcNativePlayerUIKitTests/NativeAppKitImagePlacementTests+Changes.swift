@@ -132,6 +132,24 @@
       #expect(page.imageView.layer?.contentsRect == CGRect(x: 0, y: 0, width: 1, height: 1))
     }
 
+    /// The box is lower than the picture and as wide: some scale types cut it and some make it small.
+    @Test(arguments: ImageScale.allCases)
+    func aMovedBoxTakesItsPictureAlong(scale: ImageScale) throws {
+      var content = ImageViewPage.Content(
+        box: CGRect(x: 0, y: 0, width: 60, height: 20), bitmap: .landscape, scale: scale)
+      let page = try ImageViewPage(content)
+
+      try PlacementWindow.showing(page.view) {
+        for corner in [CGPoint(x: 30, y: 50), CGPoint(x: 5, y: 0)] {
+          content.box.origin = corner
+          try page.show(content)
+          let shown = try ImageDrawingOutput.layer.pixels(of: page.view)
+
+          #expect(shown.difference(from: [content.place(pixelsPerPoint: 1)]) == nil, "\(corner)")
+        }
+      }
+    }
+
     @Test(arguments: ImageScale.allCases)
     func aNewAlphaLeavesThePictureInItsPlace(scale: ImageScale) throws {
       let places = try placesOnPixels(

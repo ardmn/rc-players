@@ -15,10 +15,14 @@
     private var drawCommand: NativeSwiftImageDrawSnapshot
     /// The room of the picture, in the parent.
     private var box = CGRect.zero
+    /// The whole picture on the screen, from the corner of `box`: a box that moves takes it along.
+    private var placeInBox = CGRect.zero
     /// Whether the picture covers a pixel of the screen.
     private var isOnScreen = false
     /// Pixels a point of the window, whatever the zoom: a crop is painted for them.
     private var windowDensity: CGFloat = 1
+    /// Whether the layer's filter is `.trilinear`.
+    private var isFilteredTrilinearly = false
 
     init(image: NSImage, draw: NativeSwiftImageDrawSnapshot, alpha: Float) {
       self.image = image
@@ -56,8 +60,8 @@
       let alongY = context.convertToDeviceSpace(Self.pointAlongY)
       // A bitmap has pixels of its own. A layer records the drawing for its window's pixels.
       let hasPixels = context.width > 0
-      let place = placeOfWholePicture(
-        pixelsPerPoint: hasPixels ? Self.length(alongX) : pixelsPerPointWithoutBitmap)
+      let place =
+        hasPixels ? placeOfWholePicture(pixelsPerPoint: Self.length(alongX)) : placeWithoutPixels
       var (start, cut) = (room.origin, room)
       let pixels = Self.nearestPixels(to: context.convertToDeviceSpace(room))
       // A layer is drawn again at another zoom without this method: its corner is rounded at none.
@@ -78,10 +82,14 @@
       context.draw(bitmap, in: CGRect(origin: .zero, size: picture.size))
     }
 
-    /// The density of a drawing that has no pixels itself: the window's, or 1 on a page of a PDF.
-    private var pixelsPerPointWithoutBitmap: CGFloat {
-      let isForLayer = NSGraphicsContext.current?.isDrawingToScreen == true
-      return isForLayer ? windowDensity : 1
+    /// The place in a drawing that has no pixels itself: on a layer's in those of its window, on a
+    /// page of a PDF in whole points. A page has no pixel that a thinner picture could be less than.
+    private var placeWithoutPixels: CGRect {
+      if NSGraphicsContext.current?.isDrawingToScreen == true {
+        return placeOfWholePicture(pixelsPerPoint: windowDensity)
+      }
+      let place = placeOfWholePicture(unitsPerPoint: 1)
+      return place.isEmpty ? placeOfWholePicture(unitsPerPoint: Self.partsOfPointOnPage) : place
     }
 
     override func updateLayer() { layer?.contents = isOnScreen ? bitmap : nil }
@@ -124,37 +132,52 @@
     func place(in box: CGRect) {
       guard box != self.box else { return }
 
-      if isPainted, box.size != self.box.size { needsDisplay = true }
+      let isOnlyMoved = box.size == self.box.size
       self.box = box
-      putInPlace()
+      if isOnlyMoved {
+        frame = shownPart(of: placeInBox.offsetBy(dx: box.minX, dy: box.minY)) ?? box
+      } else {
+        if isPainted { needsDisplay = true }
+        putInPlace()
+      }
     }
 
     private func putInPlace() {
       let pixelsPerPoint = Self.length(convertToBacking(Self.pointAlongX))
       // A crop fills its box, and finds its place there when it is painted.
-      let whole =
+      placeInBox =
         isPainted
-        ? box
-        : placeOfWholePicture(pixelsPerPoint: pixelsPerPoint).offsetBy(dx: box.minX, dy: box.minY)
-      let shown = whole.intersection(box)
+        ? CGRect(origin: .zero, size: box.size)
+        : placeOfWholePicture(pixelsPerPoint: pixelsPerPoint)
+      let whole = placeInBox.offsetBy(dx: box.minX, dy: box.minY)
+      let shown = shownPart(of: whole)
       let wasOnScreen = isOnScreen
-      isOnScreen = !shown.isEmpty
+      isOnScreen = shown != nil
       // What is less than a pixel here may be more in a drawing: the view stays.
-      frame = isOnScreen ? shown : box
+      frame = shown ?? box
       if isOnScreen != wasOnScreen, !isPainted { updateLayer() }
-      let part = isOnScreen ? NativeImageGeometry.part(of: whole, in: shown) : Self.wholePart
+      let part = shown.map { NativeImageGeometry.part(of: whole, in: $0) } ?? Self.wholePart
       if layer?.contentsRect != part { layer?.contentsRect = part }
-      chooseFilter(for: whole.size)
+      chooseFilter(for: whole.size, pixelsAlongX: pixelsPerPoint)
+    }
+
+    /// What the box leaves of the picture at `place`; nil for a picture without a pixel of the screen.
+    private func shownPart(of place: CGRect) -> CGRect? {
+      let shown = place.intersection(box)
+      return shown.isEmpty ? nil : shown
     }
 
     /// As an `NSImageView`: without `.trilinear` a layer skips pixels of a picture that it makes more
     /// than twice smaller, and with it a picture that is reduced less is blurred.
-    private func chooseFilter(for size: CGSize) {
-      let width = Self.length(convertToBacking(CGSize(width: size.width, height: 0)))
-      let height = Self.length(convertToBacking(CGSize(width: 0, height: size.height)))
+    private func chooseFilter(for size: CGSize, pixelsAlongX: CGFloat) {
+      let width = size.width * pixelsAlongX
+      let height = size.height * Self.length(convertToBacking(Self.pointAlongY))
       // The last digits of a turned length are off; `Float` rounds them away.
       let reduction = Float(max(image.size.width / width, image.size.height / height))
       let skipsPixels = !isPainted && reduction > Self.reductionThatSkipsPixels
+      guard skipsPixels != isFilteredTrilinearly else { return }
+
+      isFilteredTrilinearly = skipsPixels
       layer?.minificationFilter = skipsPixels ? .trilinear : .linear
     }
 
@@ -197,6 +220,9 @@
     }
 
     private static func length(_ line: CGSize) -> CGFloat { hypot(line.width, line.height) }
+
+    /// The unit of a picture on a page that is thinner than a point.
+    private static let partsOfPointOnPage: CGFloat = 8
 
     /// Linear smoothing mixes two pixels of the picture along each axis.
     private static let reductionThatSkipsPixels: Float = 2

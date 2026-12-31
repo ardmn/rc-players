@@ -14,14 +14,32 @@
         data: ImagePlacementDocument.data(scene.image))
 
       let differences = try PlacementWindow.showing(player) {
-        try outputs.compactMap { output in
+        try outputs.compactMap { output -> String? in
           let place = scene.place(pixelsPerPoint: output.pixelsPerPoint)
+          if output == .pdf, place.visiblePicture == nil { return nil }
           return try Self.difference(of: output.pixels(of: player), from: place)
             .map { "\(output.testDescription): \($0)" }
         }
       }
 
       #expect(differences == [])
+    }
+
+    /// A page has no pixel that a picture could be less than: a fine printer shows it.
+    @Test(arguments: Scene.thinnerThanAPoint)
+    func aPageHasAPictureThatIsThinnerThanAPoint(scene: Scene) throws {
+      let player = try NativeAppKitWindowController.makeView(
+        data: ImagePlacementDocument.data(scene.image))
+
+      let page = try PlacementWindow.showing(player) {
+        try ImageDrawingOutput.pixels(
+          ofPDF: player.dataWithPDF(inside: player.bounds),
+          pixelsPerPoint: Self.pixelsPerPointOfFinePrinter)
+      }
+
+      let place = scene.place(pixelsPerPoint: Self.pixelsPerPointOfFinePrinter)
+      #expect(place.visiblePicture != nil)
+      #expect(Self.difference(of: page, from: place) == nil)
     }
 
     /// The comparison itself: a picture drawn at its place is accepted, one a pixel lower is not.
@@ -84,6 +102,8 @@
       rectangle == rectangle.integral
     }
 
+    private static let pixelsPerPointOfFinePrinter = 8
+
     /// The part of a pixel that four of a channel's 255 steps stand for.
     private static let channelRounding: CGFloat = 4 / 255
     /// An edge is measured by the channel that a colour lacks. Where a pixel mixes the colours of a
@@ -104,6 +124,10 @@
         Picture.allCases.flatMap { picture in
           Box.allCases.map { Scene(scale: scale, picture: picture, box: $0) }
         }
+      }
+
+      static let thinnerThanAPoint = all.filter {
+        $0.place(pixelsPerPoint: 1).visiblePicture == nil
       }
 
       var testDescription: String { "\(scale), \(picture) picture, box \(box)" }
