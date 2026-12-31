@@ -204,8 +204,8 @@ public struct RemoteCanvas: RemoteView, RemotePrimitive {
     draw(
       &context,
       RemoteCanvasSize(
-        width: RemoteFloat(node: .measured(.canvasSize(.width))),
-        height: RemoteFloat(node: .measured(.canvasSize(.height)))))
+        width: RemoteFloat(node: .canvasSize(.width)),
+        height: RemoteFloat(node: .canvasSize(.height))))
     commands = context.commands
   }
 

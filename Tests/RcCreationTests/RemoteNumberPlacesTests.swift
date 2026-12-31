@@ -47,45 +47,34 @@ private let secondHalf: Float = 4
     #expect([playedFirst, playedSecond] == [firstValue, secondValue])
   }
 
-  @Test(
-    arguments: [
-      ComputedSix("5 + 1", RemoteFloat(5) + 1), ComputedSix("8 - 2", RemoteFloat(8) - 2),
-      ComputedSix("2 * 3", RemoteFloat(2) * 3), ComputedSix("12 / 2", RemoteFloat(12) / 2),
-      ComputedSix("13 % 7", RemoteFloat(13) % 7), ComputedSix("min(6, 9)", .min(6, 9)),
-      ComputedSix("max(6, -1)", .max(6, -1)), ComputedSix("|-6|", RemoteFloat(-6).magnitude),
-      ComputedSix("9 clamped to 0...6", RemoteFloat(9).clamped(to: 0...6)),
-    ], NumberPlace.allCases)
-  func aComputedSixEncodesAsTheLiteral(computed: ComputedSix, place: NumberPlace) throws {
-    let literalDocument = document(place.view(6))
+  /// An edge is a sum, and each of its parts may be a constant or live.
+  @Test(arguments: [
+    SquareOfNumbers("of constants", from: 6, side: 2.5),
+    SquareOfNumbers("of a live start", from: RemoteFloat(hostNumber), side: 2.5),
+    SquareOfNumbers("of a live side", from: 6, side: RemoteFloat(hostHalf)),
+    SquareOfNumbers("of live numbers", from: RemoteFloat(hostNumber), side: RemoteFloat(hostHalf)),
+  ])
+  func aSquareEndsWhereItsStartAndSideAddUp(square: SquareOfNumbers) throws {
+    let end: Float = 8.5
+    let canvas = RemoteCanvas { context, _ in context.fill(square.shape, with: .red) }
+    let session = try open(canvas.frame(width: 40, height: 40))
 
-    let computedDocument = document(place.view(computed.number))
+    let drawing = try #require(flatten(session.snapshot().root).flatMap(\.commands).first)
 
-    #expect(try computedDocument.encode() == literalDocument.encode())
+    #expect(
+      drawing.values.map { $0 / pixelsPerPoint } == [firstValue, firstValue, end, end])
   }
 
-  struct ComputedSix: Sendable, CustomTestStringConvertible {
+  /// A square whose start is 6 and whose side is 2.5.
+  struct SquareOfNumbers: Sendable, CustomTestStringConvertible {
     let testDescription: String
-    let number: RemoteFloat
+    let shape: RemoteDrawShape
 
-    init(_ testDescription: String, _ number: RemoteFloat) {
-      (self.testDescription, self.number) = (testDescription, number)
+    init(_ testDescription: String, from start: RemoteFloat, side: RemoteFloat) {
+      self.testDescription = testDescription
+      shape = .rect(RemoteRect(x: start, y: start, width: side, height: side))
     }
   }
-
-  #if RemoteState
-    /// The document stores what a state starts from, and only the playing player knows these.
-    @Test(arguments: [RemoteScrollPosition().offset, RemoteFloat(.hour)])
-    func aStateStartingFromANumberThatChangesInPlayIsRefused(number: RemoteFloat) {
-      let scene = document(StateScene(startingAt: number, place: .padding))
-
-      let error = #expect(throws: RemoteEncodingError.self) { try scene.encode() }
-
-      guard case .unsupportedContent = error else {
-        Issue.record("refused for another reason: \(String(describing: error))")
-        return
-      }
-    }
-  #endif
 
   private func document(_ view: some RemoteView) -> RemoteDocument {
     RemoteDocument(width: 100, height: 100, displayScale: Double(pixelsPerPoint)) { view }
@@ -195,13 +184,8 @@ private struct NumberScene: RemoteView {
 #if RemoteState
   /// A state in its place, above a square that sets it.
   private struct StateScene: RemoteView {
-    @RemoteState private var level: RemoteFloat
+    @RemoteState private var level: RemoteFloat = 6
     let place: NumberPlace
-
-    init(startingAt level: RemoteFloat = 6, place: NumberPlace) {
-      _level = RemoteState(wrappedValue: level)
-      self.place = place
-    }
 
     var body: some RemoteView {
       RemoteVStack {

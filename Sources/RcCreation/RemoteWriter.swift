@@ -155,6 +155,17 @@ package final class RemoteWriter {
     return value
   }
 
+  /// `points` in pixels: a constant is scaled here, anything computed by the document.
+  func pixels(_ points: RemoteFloat) -> RemoteFloat {
+    // A canvas's size is pixels to begin with.
+    if case .canvasSize(let axis) = points.node { return RemoteFloat(node: .canvasPixels(axis)) }
+    if displayScale == 1 { return points }
+    return points * scaleFactor
+  }
+
+  /// `displayScale` as a factor of live numbers, made once.
+  private lazy var scaleFactor = RemoteFloat(displayScale)
+
   // MARK: - Declarations
 
   /// The NaN word that refers to the value with `id`.
@@ -194,43 +205,39 @@ package final class RemoteWriter {
     return Self.reference(try floatID(value.node))
   }
 
-  /// `points` in pixels, as a wire word: a constant is scaled here, anything computed by the
-  /// document.
+  /// `points` in pixels, as a wire word.
   func pixelWord(_ points: RemoteFloat) throws(RemoteEncodingError) -> Float {
-    // A canvas's size is pixels to begin with.
-    if case .measured(.canvasSize(let axis)) = points.node {
-      return Self.reference(try canvasSizeID(axis))
-    }
-    return try floatWord(displayScale == 1 ? points : points * RemoteFloat(displayScale))
+    if let constant = points.constant { return try Self.finite(constant * displayScale) }
+    return try floatWord(pixels(points))
   }
 
-  /// The id of one axis of the size of the canvas being drawn, in pixels.
-  private func canvasSizeID(_ axis: RemoteCanvasAxis) throws(RemoteEncodingError) -> Int32 {
-    guard let canvasSize else { throw RemoteEncodingError.canvasSizeOutsideCanvas }
-    return axis == .width ? canvasSize.width : canvasSize.height
+  /// `points + length` in pixels, as a wire word.
+  private func pixelWord(_ points: RemoteFloat, plus length: RemoteFloat)
+    throws(RemoteEncodingError) -> Float
+  {
+    if let start = points.constant, let length = length.constant {
+      return try Self.finite((start + length) * displayScale)
+    }
+    return try pixelWord(points + length)
   }
 
   /// The id of a float holding `node`, for a field that takes an id rather than a word.
   func floatID(_ node: RemoteFloat.Node) throws(RemoteEncodingError) -> Int32 {
     // A canvas size is this canvas's: resolved before the cache, so another canvas's expression
     // is never reused for it.
-    try resolvedFloatID(node.readsCanvasSize ? try resolvingCanvasSize(node) : node)
-  }
-
-  /// The id of a float holding `node`, which reads no canvas size; nor does anything inside it.
-  private func resolvedFloatID(_ node: RemoteFloat.Node) throws(RemoteEncodingError) -> Int32 {
+    let node = node.readsCanvasSize ? try resolvingCanvasSize(node) : node
     if let id = floatIDs[node] { return id }
     let id: Int32
     switch node {
-    case .declared(let declared):
+    case .declared(let declared), .system(let declared):
       return declared
     case .state(let slot):
       return try stateID(slot)
-    case .measured(.canvasSize):
+    case .canvasSize, .canvasPixels:
       throw RemoteEncodingError.canvasSizeOutsideCanvas
-    case .measured(.scroll(let position, let value)):
+    case .scroll(let position, let value):
       let pixels = RemoteFloat.Node.declared(scrollIDs(position).id(value))
-      id = try resolvedFloatID(
+      id = try floatID(
         displayScale == 1
           ? pixels : .binary(.divide, pixels, .constant(BitExactFloat(displayScale))))
     case .integerView(let integer):
@@ -238,9 +245,9 @@ package final class RemoteWriter {
       // integer shares the float's id, so it is copied by an `IntegerExpression` first, whose
       // output holds the truncated value.
       if case .floatView = integer {
-        id = try resolvedIntID(.binary(.add, integer, .constant(0)))
+        id = try intID(.binary(.add, integer, .constant(0)))
       } else {
-        id = try resolvedIntID(integer)
+        id = try intID(integer)
       }
     case .constant(let literal):
       id = newDataID()
@@ -272,8 +279,8 @@ package final class RemoteWriter {
   {
     switch node {
     case .constant(let literal): words.append(try Self.finite(literal.number))
-    case .variable, .declared, .measured, .integerView, .state:
-      words.append(Self.reference(try resolvedFloatID(node)))
+    case .variable, .declared, .system, .canvasSize, .canvasPixels, .scroll, .integerView, .state:
+      words.append(Self.reference(try floatID(node)))
     case .unary(let operation, let operand):
       try appendRPN(operand, to: &words)
       words.append(Self.operatorWord(operation))
@@ -289,11 +296,15 @@ package final class RemoteWriter {
   private func resolvingCanvasSize(_ node: RemoteFloat.Node) throws(RemoteEncodingError)
     -> RemoteFloat.Node
   {
+    func axisID(_ axis: RemoteCanvasAxis) throws(RemoteEncodingError) -> Int32 {
+      guard let canvasSize else { throw RemoteEncodingError.canvasSizeOutsideCanvas }
+      return axis == .width ? canvasSize.width : canvasSize.height
+    }
     switch node {
-    case .measured(.canvasSize(let axis)):
-      return .binary(
-        .divide, .declared(try canvasSizeID(axis)), .constant(BitExactFloat(displayScale)))
-    case .constant, .variable, .declared, .measured(.scroll), .state: return node
+    case .canvasPixels(let axis): return .declared(try axisID(axis))
+    case .canvasSize(let axis):
+      return .binary(.divide, .declared(try axisID(axis)), .constant(BitExactFloat(displayScale)))
+    case .constant, .variable, .system, .declared, .scroll, .state: return node
     case .integerView(let integer): return .integerView(try resolvingCanvasSize(integer))
     case .unary(let operation, let operand):
       return .unary(operation, try resolvingCanvasSize(operand))
@@ -371,12 +382,9 @@ package final class RemoteWriter {
 
   /// The id of an integer holding `node`: a constant, a variable, or an `IntegerExpression`.
   func intID(_ node: RemoteInt.Node) throws(RemoteEncodingError) -> Int32 {
-    try resolvedIntID(node.readsCanvasSize ? try resolvingCanvasSize(node) : node)
-  }
-
-  /// The id of an integer holding `node`, which reads no canvas size; nor does anything inside it.
-  private func resolvedIntID(_ node: RemoteInt.Node) throws(RemoteEncodingError) -> Int32 {
     if case .constant(let value) = node { return intID(try Self.int32(value)) }
+    // A canvas size is this canvas's: resolved before the cache, as `floatID` resolves it.
+    let node = node.readsCanvasSize ? try resolvingCanvasSize(node) : node
     if let id = intNodeIDs[node] { return id }
     let id: Int32
     switch node {
@@ -391,15 +399,15 @@ package final class RemoteWriter {
       return try stateID(slot)
     case .floatView(let float):
       // An integer reader reads a float's id through its integer view.
-      id = try resolvedFloatID(float)
+      id = try floatID(float)
     case .unary(let operation, let operand):
       id = try declareIntegerExpression(node) { () throws(RemoteEncodingError) in
-        [(try resolvedIntID(operand), true), (operation.code, true)]
+        [(try intID(operand), true), (operation.code, true)]
       }
     case .binary(let operation, let lhs, let rhs):
       id = try declareIntegerExpression(node) { () throws(RemoteEncodingError) in
         [
-          (try resolvedIntID(lhs), true), (try resolvedIntID(rhs), true),
+          (try intID(lhs), true), (try intID(rhs), true),
           (operation.code, true),
         ]
       }
@@ -439,7 +447,7 @@ package final class RemoteWriter {
   ) throws(RemoteEncodingError) {
     switch node {
     case .constant(let value): words.append((try Self.int32(value), false))
-    case .variable, .floatView, .state: words.append((try resolvedIntID(node), true))
+    case .variable, .floatView, .state: words.append((try intID(node), true))
     case .unary(let operation, let operand):
       try appendIntegerRPN(operand, to: &words)
       words.append((operation.code, true))
@@ -552,7 +560,7 @@ package final class RemoteWriter {
   func withModifier(
     _ modifier: RemoteModifierElement, _ body: () throws(RemoteEncodingError) -> Void
   ) throws(RemoteEncodingError) {
-    // Not through an array of one, which would be allocated for each modifier of a document.
+    // Not through an array of one, which would be made for each modifier of a document.
     pendingModifiers.append(modifier)
     defer { pendingModifiers.removeLast() }
     try body()
@@ -1165,8 +1173,8 @@ package final class RemoteWriter {
     func box(_ rect: RemoteRect) throws(RemoteEncodingError) -> (Float, Float, Float, Float) {
       (
         try pixelWord(rect.origin.x), try pixelWord(rect.origin.y),
-        try pixelWord(rect.origin.x + rect.size.width),
-        try pixelWord(rect.origin.y + rect.size.height)
+        try pixelWord(rect.origin.x, plus: rect.size.width),
+        try pixelWord(rect.origin.y, plus: rect.size.height)
       )
     }
     switch command.shape.kind {
@@ -1507,9 +1515,10 @@ package final class RemoteWriter {
     case .unary, .binary: return try floatID(node)
     default:
       if let id = floatReferenceExpressionIDs[node] { return id }
-      let word = Self.reference(try floatID(node))
+      var words: [Float] = []
+      try appendRPN(node, to: &words)
       let id = newDataID()
-      declare(.floatExpression(FloatExpression(id: id, expression: [word])))
+      declare(.floatExpression(FloatExpression(id: id, expression: words)))
       floatReferenceExpressionIDs[node] = id
       return id
     }
@@ -1524,7 +1533,9 @@ package final class RemoteWriter {
     case .unary, .binary: return try intID(node)
     default:
       if let id = intReferenceExpressionIDs[node] { return id }
-      let id = declareIntegerWords([(try intID(node), true)])
+      var words: [(value: Int32, isReference: Bool)] = []
+      try appendIntegerRPN(node, to: &words)
+      let id = declareIntegerWords(words)
       intReferenceExpressionIDs[node] = id
       return id
     }

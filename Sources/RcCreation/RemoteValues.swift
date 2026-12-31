@@ -69,40 +69,25 @@ public struct RemoteVariable<Value: RemoteVariableValue>: Hashable, Sendable {
 public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
   ExpressibleByIntegerLiteral
 {
-  /// A constant is held in place, as most lengths are one; every other node is behind a reference.
-  /// On arm64 eight cases leave a number one spare bit, which keeps ``RemoteDrawShape`` at its
-  /// size; more leave none.
-  enum Node: Hashable, Sendable {
+  indirect enum Node: Hashable, Sendable {
     case constant(BitExactFloat)
-    indirect case variable(name: String, defaultValue: Float)
-    /// A float the player finds by its id: a system value (`RemoteContextIds`) or one the writer
-    /// has declared.
-    indirect case declared(Int32)
-    indirect case measured(Measurement)
-    /// An integer read through its float view: the players keep each integer as a float as well.
-    indirect case integerView(RemoteInt.Node)
-    /// The value an installed ``RemoteState``'s storage holds.
-    indirect case state(RemoteStateSlot)
-    indirect case unary(Operator, Node)
-    indirect case binary(Operator, Node, Node)
-  }
-
-  /// A length the player measures.
-  enum Measurement: Hashable, Sendable {
+    case variable(name: String, defaultValue: Float)
+    /// A value the player supplies, by its system id (`RemoteContextIds`).
+    case system(Int32)
+    /// A float the writer has already declared, by id.
+    case declared(Int32)
     /// One axis of the size of the canvas being drawn, in points.
     case canvasSize(RemoteCanvasAxis)
+    /// The same, in pixels: what the writer scales a size to.
+    case canvasPixels(RemoteCanvasAxis)
     /// A scroll view's offset or how far it can scroll, in points.
     case scroll(RemoteScrollPosition, RemoteScrollPosition.Value)
-
-    /// Without the case: an axis and a scroll already differ by what they hash.
-    func hash(into hasher: inout Hasher) {
-      switch self {
-      case .canvasSize(let axis): hasher.combine(axis)
-      case .scroll(let position, let value):
-        hasher.combine(position)
-        hasher.combine(value)
-      }
-    }
+    /// An integer read through its float view: the players keep each integer as a float as well.
+    case integerView(RemoteInt.Node)
+    /// The value an installed ``RemoteState``'s storage holds.
+    case state(RemoteStateSlot)
+    case unary(Operator, Node)
+    case binary(Operator, Node, Node)
   }
 
   /// The `FloatExpression` operators this API writes.
@@ -217,9 +202,9 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
 extension RemoteFloat.Node {
   var readsCanvasSize: Bool {
     switch self {
-    case .measured(.canvasSize): true
+    case .canvasSize, .canvasPixels: true
     // A state reads its storage, a constant declared before the body.
-    case .constant, .variable, .declared, .measured(.scroll), .state: false
+    case .constant, .variable, .system, .declared, .scroll, .state: false
     case .integerView(let integer): integer.readsCanvasSize
     case .unary(_, let operand): operand.readsCanvasSize
     case .binary(_, let lhs, let rhs): lhs.readsCanvasSize || rhs.readsCanvasSize

@@ -190,7 +190,9 @@ extension RemoteWriter {
       _ = try stateID(slot)
       return .float(slot.initial.float)
     case .float(.integerView): return .float(operands[0].integer.map(Float.init))
-    case .float(.declared), .float(.measured): return .float(nil)
+    case .float(.system), .float(.declared), .float(.canvasSize), .float(.canvasPixels),
+      .float(.scroll):
+      return .float(nil)
     case .float(.unary(let operation, _)):
       return .float(operands[0].float.map { operation.valueAtLoad($0, 0) })
     case .float(.binary(let operation, _, _)):

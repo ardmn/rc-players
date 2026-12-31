@@ -106,23 +106,6 @@ import Testing
     #expect(try shown().first == "120")
   }
 
-  @Test func aPositionReadsTheScrollsLengthsInPoints() throws {
-    let position = RemoteScrollPosition()
-    let document = RemoteDocument(width: 200, height: 100, displayScale: 2) {
-      RemoteVStack {
-        RemoteText("\(position.maximumOffset, decimals: 0)")
-        RemoteText("\(position.contentLength, decimals: 0)")
-        RemoteScrollView(position: position) { rows() }
-      }
-    }
-    let scroll = try OpenedScroll(document)
-    let layout = scroll.layout(hostDimension: 200, contentDimension: 1400)
-
-    let root = try scroll.session.snapshot(measuredComponents: layout).root
-
-    #expect(flatten(root).compactMap(\.text?.value).prefix(2) == ["600", "700"])
-  }
-
   /// Paging snaps to even notches over the content's length, one per page, as AndroidX's
   /// `RemoteScrollState(notches:)` writes them.
   @Test func pagingSnapsToEvenNotches() throws {

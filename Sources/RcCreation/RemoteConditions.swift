@@ -110,7 +110,7 @@ public struct RemoteInt: Hashable, Sendable, ExpressibleByIntegerLiteral {
 
   /// A value the player supplies, as an integer: `RemoteInt(.hour)`, `RemoteInt(.weekday)`.
   public init(_ value: RemoteSystemValue) {
-    node = .floatView(.declared(value.id))
+    node = .floatView(.system(value.id))
   }
 
   /// `value` truncated toward zero, as `Int(_:)` truncates: a float expression's result as an
@@ -312,7 +312,7 @@ public enum RemoteSystemValue: Hashable, Sendable {
 
 extension RemoteFloat {
   /// A value the player supplies, live: `RemoteFloat(.hour)`.
-  public init(_ value: RemoteSystemValue) { self.init(node: .declared(value.id)) }
+  public init(_ value: RemoteSystemValue) { self.init(node: .system(value.id)) }
 
   /// `value` as a float, live: to format an integer, or use it in float arithmetic. The players
   /// keep every integer as a float as well, so this reads that float rather than converting. A
