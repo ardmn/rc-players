@@ -106,11 +106,16 @@
     }
 
     /// The zoom of one axis says nothing about the other. The box is no whole number of pixels long
-    /// along the smaller one.
-    @Test(arguments: [CGSize(width: 1, height: 0.25), CGSize(width: 0.25, height: 1)])
-    func aCropFirstShownSmallerAlongOneAxisFillsItsPixelsAtFullSize(zoomed: CGSize) throws {
+    /// along the smaller one, and there the picture is no longer than the box.
+    @Test(arguments: [
+      (CGSize(width: 1, height: 0.25), BitmapSize.landscape),
+      (CGSize(width: 0.25, height: 1), .portrait),
+    ])
+    func aCropFirstShownSmallerAlongOneAxisFillsItsPixelsAtFullSize(
+      zoomed: CGSize, bitmap: BitmapSize
+    ) throws {
       let box = CGRect(x: 10, y: 10, width: 41, height: 43)
-      let page = ImageCommandPage(try .ofFiveColours(.landscape), in: box)
+      let page = ImageCommandPage(try .ofFiveColours(bitmap), in: box)
       let root = ZoomedParent.boundsOfAView.root(around: page.view)
       let size = root.frame.size
       root.setBoundsSize(
