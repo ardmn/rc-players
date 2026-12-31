@@ -1116,8 +1116,9 @@ package final class RemoteWriter {
       }
     }
 
+    /// The host may give a negative padding; a least length is never below 0.
     private static func sum(_ length: RemoteFloat, points: Double) -> RemoteFloat {
-      points == 0 ? length : length + RemoteFloat(points)
+      .max(0, points == 0 ? length : length + RemoteFloat(points))
     }
   }
 
