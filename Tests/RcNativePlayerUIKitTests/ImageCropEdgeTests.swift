@@ -13,7 +13,9 @@
     func anEdgeIsAsStrongAsTheShareOfThePixelItsBoxCovers(
       box: PixelBox, density: CGFloat
     ) throws {
-      #expect(try Self.differencesOfNewCrops(in: box, density: density) == [])
+      let differences = try Self.differencesOfNewCrops(in: box, density: density)
+
+      #expect(differences == [])
     }
 
     /// `ImageScaling` makes the side that a crop does not cut a whole number of pixels
@@ -22,7 +24,9 @@
     func anEdgeOfABoxOfAFractionalSizeIsAsStrongAsItsShare(
       box: PixelBox, density: CGFloat
     ) throws {
-      #expect(try Self.differencesOfNewCrops(in: box, density: density) == [])
+      let differences = try Self.differencesOfNewCrops(in: box, density: density)
+
+      #expect(differences == [])
     }
 
     private static func differencesOfNewCrops(
