@@ -88,8 +88,8 @@
       _ document: WrapperDocument, childCount: Int
     ) throws -> Int {
       let player = try WrapperPlayer(document)
-      let ids = [Scene.box] + (0..<childCount).map { Self.firstChild + $0 }
-      let changes = FrameChanges(of: Array(player.views(of: ids).values))
+      let componentIDs = [Scene.box] + (0..<childCount).map { Self.firstChild + $0 }
+      let changes = FrameChanges(of: Array(player.views(of: componentIDs).values))
       let taller = CGSize(width: WrapperDocument.side, height: WrapperDocument.side * 2)
 
       player.resizeWithoutAFrame(taller)

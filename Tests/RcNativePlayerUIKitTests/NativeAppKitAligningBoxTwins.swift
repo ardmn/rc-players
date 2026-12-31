@@ -47,16 +47,18 @@
     func tabOrder() -> [Int] {
       view.window?.recalculateKeyViewLoop()
       let components = document.componentIDs.compactMap { componentID in
-        newestTree.componentView(withID: componentID).map { (componentID, $0) }
+        newestTree.componentView(withID: componentID).map {
+          (componentID: componentID, view: $0)
+        }
       }
       var visited: Set<ObjectIdentifier> = []
       var order: [Int] = []
       var next: NSView? = view
       while let current = next, visited.insert(ObjectIdentifier(current)).inserted {
         if (current as? NSTextField)?.isEditable == true,
-          let owner = components.last(where: { current.isDescendant(of: $0.1) })
+          let owner = components.last(where: { current.isDescendant(of: $0.view) })
         {
-          order.append(owner.0)
+          order.append(owner.componentID)
         }
         next = current.nextKeyView
       }

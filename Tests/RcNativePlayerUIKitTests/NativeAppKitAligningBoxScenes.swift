@@ -19,6 +19,9 @@
     static let boxSize = CGSize(width: 64, height: 50)
     static let childSize = CGSize(width: 30, height: 20)
     static let siblingWidth: Float = 20
+    /// Where a box of `boxSize` puts its child in the middle: `(self - child) / 2`.
+    static let centredChildOrigin = CGPoint(
+      x: (boxSize.width - childSize.width) / 2, y: (boxSize.height - childSize.height) / 2)
     static let insets = BoxInsets(left: 4, top: 6, right: 8, bottom: 10)
 
     static func size(_ size: CGSize) -> WrapperModifier {

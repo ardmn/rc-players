@@ -21,7 +21,7 @@
 
     /// Points on both sides of every edge of the box and of the child at both places.
     private static let points: [CGPoint] = {
-      let (childX, childY) = (CGFloat(17), CGFloat(15))
+      let (childX, childY) = (Scene.centredChildOrigin.x, Scene.centredChildOrigin.y)
       let moved = childX + ChildPlace.outward
       let edgesX = [
         0, childX, childX + Scene.childSize.width, moved, moved + Scene.childSize.width,

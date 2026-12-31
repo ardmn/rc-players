@@ -95,9 +95,11 @@
         [above, Scene.aligning(around: [Scene.painted()])])
       let twins = try BoxTwins(
         WrapperDocument(items: [column], measureVersion: measureVersion))
-      /// The box is the lowest 50 points; its child is 15 points down and 17 across in it.
+      /// The box is the lowest part of the player, with its child in the middle of it.
       func expectedOrigin(_ size: CGSize) -> CGPoint {
-        CGPoint(x: 17, y: size.height - Scene.boxSize.height + 15)
+        CGPoint(
+          x: Scene.centredChildOrigin.x,
+          y: size.height - Scene.boxSize.height + Scene.centredChildOrigin.y)
       }
 
       for size in [Self.large, Self.small, Self.large] {
@@ -227,7 +229,7 @@
         let child = try #require(host.subviews.last?.componentView(withID: Scene.child))
         return child.convert(child.bounds, to: host.subviews.last)
       }
-      let place = CGRect(origin: CGPoint(x: 17, y: 15), size: Scene.childSize)
+      let place = CGRect(origin: Scene.centredChildOrigin, size: Scene.childSize)
 
       #expect(try childFrame(afterLoading: plain) == place)
       #expect(try childFrame(afterLoading: filled) == place)

@@ -15,35 +15,39 @@
     /// How many boxes stand one inside another.
     static let depths = [1, 3, 20]  // lint-ok: R13 none, a few and many between the views
 
-    /// The child's place for start, center and end.
-    private var places: (x: [CGFloat], y: [CGFloat]) {
-      switch self {
+    /// Where the box puts its child's frame, from its place in the container and its padding.
+    private var content: CGRect {
+      let (boxSize, insets) = (BoxScene.boxSize, BoxScene.insets)
+      let (left, top) = (CGFloat(insets.left), CGFloat(insets.top))
+      let side = CGFloat(BoxScene.containerSide)
+      let sibling = CGFloat(BoxScene.siblingWidth)
+      return switch self {
       // The box is as large as the child.
-      case .noSize: ([0, 0, 0], [0, 0, 0])
-      // 64×50.
-      case .fixed: ([0, 17, 34], [0, 15, 30])
-      // 80×80, as the container.
-      case .fill: ([0, 25, 50], [0, 30, 60])
-      // 60 wide beside a sibling of 20, and 50 high.
-      case .weight: ([20, 35, 50], [0, 15, 30])
-      // 64×50 less 4 and 8 across, 6 and 10 down: 52×34 from (4, 6).
-      case .padded: ([4, 15, 26], [6, 13, 20])
-      case .paddedWithoutASize: ([4, 4, 4], [6, 6, 6])
+      case .noSize: CGRect(origin: .zero, size: BoxScene.childSize)
+      case .fixed: CGRect(origin: .zero, size: boxSize)
+      case .fill: CGRect(x: 0, y: 0, width: side, height: side)
+      case .weight: CGRect(x: sibling, y: 0, width: side - sibling, height: boxSize.height)
+      case .padded:
+        CGRect(
+          x: left, y: top, width: boxSize.width - left - CGFloat(insets.right),
+          height: boxSize.height - top - CGFloat(insets.bottom))
+      case .paddedWithoutASize: CGRect(origin: CGPoint(x: left, y: top), size: BoxScene.childSize)
       }
     }
 
     func childFrame(_ alignment: BoxAlignment) -> CGRect {
-      func place(_ side: BoxAlignment.Side, in places: [CGFloat]) -> CGFloat {
+      func place(_ side: BoxAlignment.Side, spare: CGFloat) -> CGFloat {
         switch side {
-        case .start: places[0]
-        case .center: places[1]
-        case .end: places[2]
+        case .start: 0
+        case .center: spare / 2
+        case .end: spare
         }
       }
+      let (area, child) = (content, BoxScene.childSize)
       let origin = CGPoint(
-        x: place(alignment.horizontal.side, in: places.x),
-        y: place(alignment.vertical.side, in: places.y))
-      return CGRect(origin: origin, size: BoxScene.childSize)
+        x: area.minX + place(alignment.horizontal.side, spare: area.width - child.width),
+        y: area.minY + place(alignment.vertical.side, spare: area.height - child.height))
+      return CGRect(origin: origin, size: child)
     }
 
     private var modifiers: [WrapperModifier] {
