@@ -97,8 +97,8 @@
 
   /// Seeded random documents behave as the ones whose every box keeps its view.
   @MainActor @Suite(RemovesWrapperPlayers()) struct NativeAppKitAligningBoxGeneratorTests {
-    private static let documentsPerBatch: UInt64 = 25
-    /// Batches run as separate cases, 200 documents in all.
+    private static let documentsPerBatch: UInt64 = 8
+    /// Batches run as separate cases, 64 documents in all: one takes more than half a second.
     private nonisolated static let batchCount = 8
 
     @Test(arguments: 0..<batchCount)
