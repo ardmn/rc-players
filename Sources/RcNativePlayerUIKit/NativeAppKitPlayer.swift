@@ -2794,7 +2794,6 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   init(
     replacing replaced: NativeMacComponentView?,
     node: NativeMacNode,
-    isLeftOut: Bool = false,
     images: [Int: NSImage],
     fontNames: [Int: String],
     conformanceFontName: String?,
@@ -2802,7 +2801,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     onGesture: @escaping (Int, NativeSwiftGestureKind, NativeSwiftPointerSample?) -> Void
   ) {
     self.node = node
-    leftOut = isLeftOut ? NativeMacLeftOutPlace() : nil
+    leftOut = node.onlyAligns ? NativeMacLeftOutPlace() : nil
     layoutNode = NativeLayoutNode(snapshot: node)
     semanticNode = .reading(node)
     self.onGesture = onGesture
@@ -2811,10 +2810,9 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     componentChildren = viewed.enumerated().map { place, child in
       // A new frame has the same children in the same places: only their visibility changes.
       NativeMacComponentView(
-        replacing: replaced?.componentChildren.dropFirst(place).first, node: child,
-        isLeftOut: Self.leavesOut(child, in: node), images: images, fontNames: fontNames,
-        conformanceFontName: conformanceFontName, offscreenTargets: offscreenTargets,
-        onGesture: onGesture)
+        replacing: replaced?.componentChildren.dropFirst(place).first, node: child, images: images,
+        fontNames: fontNames, conformanceFontName: conformanceFontName,
+        offscreenTargets: offscreenTargets, onGesture: onGesture)
     }
     holdsLeftOut = componentChildren.contains { $0.leftOut != nil }
     let drawCommands = Self.canvasCommands(for: node)
@@ -2831,7 +2829,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       NativeMacImageView(image: $0.image, draw: $0.draw, alpha: $0.alpha)
     }
     super.init(frame: .zero)
-    if isLeftOut { return }
+    if leftOut != nil { return }
     if semanticNode != nil {
       semanticElement = replaced?.semanticElement ?? NativeMacSemanticElement()
       semanticElement?.owner = self
@@ -2946,21 +2944,6 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     var children = node.children[0].children
     while children.count == 1, children[0].onlyHoldsChildren { children = children[0].children }
     return children
-  }
-
-  /// Whether `box` is left out of `container`. One that chooses what it shows, or slides it, needs
-  /// a view to hide or to slide; one around several keeps it, as moving it is cheaper than them.
-  private static func leavesOut(_ box: NativeMacNode, in container: NativeMacNode) -> Bool {
-    guard box.onlyAligns, container.marquee == nil else { return false }
-    var standing = box.children
-    while standing.count == 1, standing[0].onlyHoldsChildren { standing = standing[0].children }
-    guard standing.count <= 1 else { return false }
-    return switch container.componentKind {
-    case NativeSwiftComponentKind.root, NativeSwiftComponentKind.box,
-      NativeSwiftComponentKind.row, NativeSwiftComponentKind.column:
-      true
-    default: false
-    }
   }
 
   /// Where this component is in the view its children stand in: its own, or the one around it.
@@ -3791,8 +3774,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
 
   private func move(by distance: CGPoint) {
     guard let leftOut else {
-      setFrameOrigin(CGPoint(x: frame.minX + distance.x, y: frame.minY + distance.y))
-      return
+      return setFrameOrigin(CGPoint(x: frame.minX + distance.x, y: frame.minY + distance.y))
     }
     leftOut.frame = leftOut.frame.offsetBy(dx: distance.x, dy: distance.y)
     componentChildren.forEach { $0.move(by: distance) }

@@ -242,8 +242,8 @@ public struct NativeSwiftNodeSnapshot: Sendable {
   /// Whether this is a content wrapper with nothing of its own, whose size no value reads. The same
   /// in every frame of a document. One with siblings may still be a StateLayout's branch.
   @_spi(RemoteComposeController) public internal(set) var onlyHoldsChildren = false
-  /// Whether this is a box that only sizes and aligns its children, whose size no value reads. The
-  /// same in every frame of a document.
+  /// Whether this is a box that only sizes and aligns at most one child, in a container that can
+  /// place that child itself. No value reads its size. The same in every frame of a document.
   @_spi(RemoteComposeController) public internal(set) var onlyAligns = false
   public let componentID: Int
   public let children: [NativeSwiftNodeSnapshot]

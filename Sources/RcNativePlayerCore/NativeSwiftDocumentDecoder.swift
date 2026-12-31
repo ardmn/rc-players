@@ -280,6 +280,7 @@ enum NativeSwiftDocumentDecoder {
     /// Every component begun, a repeated id included: what `maximumNodes` bounds.
     var nodeCount = 0
     var stack: [ParsedNode] = []
+    var boxes: [ParsedNode] = []
     var root: ParsedNode?
     var implicitCanvasRoot: ParsedNode?
     var operationCount = 0
@@ -2368,6 +2369,7 @@ enum NativeSwiftDocumentDecoder {
         node.horizontalPositioning = try input.int("box horizontal positioning")
         node.verticalPositioning = try input.int("box vertical positioning")
         try begin(node)
+        boxes.append(node)
       case NativeSwiftWireOpcode.layoutTextInput:
         // AndroidX's input is a BoxLayout at START/TOP (the node's default). Nothing here edits
         // the text, so the data id an editor would write is read and dropped.
@@ -3514,11 +3516,20 @@ enum NativeSwiftDocumentDecoder {
     }
     let boundComponentIDs = Set(componentValues.map(\.componentID))
       .union(measuredScrolls.map(\.componentID))
-    // Fixed by now as well, and asked for each component in every frame.
-    var undecided = [root]
-    while let node = undecided.popLast() {
-      node.onlyAligns = node.isAligningBox && !boundComponentIDs.contains(node.componentID)
-      undecided.append(contentsOf: node.children)
+    // Settled here, not in every frame; only for boxes, as a walk over all components is dear.
+    for box in boxes
+    where box.hasOnlySizesAndPaddings && !boundComponentIDs.contains(box.componentID) {
+      func isWrapper(_ node: ParsedNode) -> Bool {
+        node.onlyHoldsChildren && !boundComponentIDs.contains(node.componentID)
+      }
+      var inside = box.children
+      while inside.count == 1, isWrapper(inside[0]) { inside = inside[0].children }
+      guard inside.count <= 1 else { continue }  // Moving its view is cheaper than several.
+      var container = box.parent
+      while let wrapper = container, wrapper.children.count == 1, isWrapper(wrapper) {
+        container = wrapper.parent
+      }
+      box.onlyAligns = container?.placesAligningBoxes == true
     }
     return ParsedDocument(
       width: width, height: height, density: density, densityBehavior: densityBehavior,
@@ -3903,12 +3914,19 @@ final class ParsedNode {
   }
   /// As `NativeSwiftNodeSnapshot.onlyAligns`.
   fileprivate(set) var onlyAligns = false
-  /// A `BoxLayout` whose every operation is a size or a padding: it is neither seen nor touched.
-  /// Not one around an input, whose view decides where Tab goes next.
-  fileprivate var isAligningBox: Bool {
-    componentKind == NativeSwiftComponentKind.box && ownOperationCount == layoutModifiers.count
-      && scrollDirection == nil && accessibility == nil && layoutComputes.isEmpty
-      && animationSpec == nil && !holdsCustomComponent
+  /// Whether every operation of this box is a size or a padding: it is neither seen nor touched.
+  /// Not of one around an input, whose view decides where Tab goes next.
+  fileprivate var hasOnlySizesAndPaddings: Bool {
+    ownOperationCount == layoutModifiers.count && scrollDirection == nil && accessibility == nil
+      && layoutComputes.isEmpty && animationSpec == nil && !holdsCustomComponent
+  }
+  /// Whether a box in it needs no view: one that is chosen or slid is hidden or slides by its view.
+  fileprivate var placesAligningBoxes: Bool {
+    let kinds = [
+      NativeSwiftComponentKind.root, NativeSwiftComponentKind.box, NativeSwiftComponentKind.row,
+      NativeSwiftComponentKind.column,
+    ]
+    return marqueeVelocityWord == nil && kinds.contains(componentKind)
   }
 
   init(kind: NativeSwiftNodeSnapshot.Kind, componentID: Int) {
