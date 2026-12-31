@@ -213,21 +213,17 @@
 
     /// The pixels of a drawing whose sides run along those of the view.
     private struct PixelGrid {
-      private var toPixels: CGAffineTransform
+      private let toPixels: CGAffineTransform
 
       /// Nil where a side of the view runs across the pixels.
       init?(_ toPixels: CGAffineTransform) {
-        self.toPixels = toPixels
         let (a, b) = (abs(toPixels.a), abs(toPixels.b))
         let (c, d) = (abs(toPixels.c), abs(toPixels.d))
-        // The slant is left out: an edge lies at one place along its whole length.
-        if b <= Self.leastTurn * a, c <= Self.leastTurn * d {
-          (self.toPixels.b, self.toPixels.c) = (0, 0)
-        } else if a <= Self.leastTurn * b, d <= Self.leastTurn * c {
-          (self.toPixels.a, self.toPixels.d) = (0, 0)
-        } else {
-          return nil
-        }
+        let isUpright = b <= Self.lostTurn * a && c <= Self.lostTurn * d
+        let isAside = a <= Self.lostTurn * b && d <= Self.lostTurn * c
+        guard isUpright || isAside else { return nil }
+
+        self.toPixels = toPixels
       }
 
       /// Two opposite corners in whole pixels, the first of them where the view's rectangle starts.
@@ -258,16 +254,16 @@
       /// Half a pixel goes to the greater edge on both sides of 0, also where its last digits are
       /// lost: pictures that share an edge, or are whole pixels long, keep that.
       private static func nearestEdge(to position: CGFloat) -> CGFloat {
-        let steps = (position * stepsInAPixel).rounded()
-        return (steps / stepsInAPixel + 0.5).rounded(.down)
+        (position + 0.5 + lostDigits).rounded(.down)
       }
 
-      /// The sine of quarter turns, which are a last digit away from whole numbers, is below it.
-      private static let leastTurn: CGFloat = 1e-6
+      /// More than a conversion loses in the pixels of a screen, and less than the way from half a
+      /// pixel to the `Float` before it, 1 / 2^25, which goes back.
+      private static let lostDigits: CGFloat = 1 / CGFloat(1 << 31)
 
-      /// Half a step is more than a conversion loses in the pixels of a screen, and less than the way
-      /// from half a pixel to the `Float` before it, 1 / 2^25, which goes back.
-      private static let stepsInAPixel = CGFloat(1 << 30)
+      /// The sine of a quarter turn is off by less, and over the pixels of a screen it adds up to
+      /// less than `lostDigits`. A page that is turned by more is drawn as a slanted one.
+      private static let lostTurn: CGFloat = 1e-14
     }
 
     private static func length(_ line: CGSize) -> CGFloat { hypot(line.width, line.height) }

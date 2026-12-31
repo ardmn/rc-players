@@ -29,16 +29,9 @@
       var degrees: CGFloat = 0
       var origin: CGFloat = 0
 
-      private var isLevel: Bool { degrees.truncatingRemainder(dividingBy: 90) == 0 }
-      /// Quartz smooths a picture on a page that is not quite level: up to a quarter of a pixel at
-      /// each end of a line, and one step of 255 beside it.
-      var smoothedEnds: CGFloat { isLevel ? 0 : 0.51 }
-      var smoothedThickness: CGFloat { isLevel ? 0 : 1.0 / 255 + 1e-9 }
-
       static let all = [
         Nudge(), Nudge(degrees: 360), Nudge(degrees: -360),
-        Nudge(degrees: CGFloat(Float(360).nextDown)), Nudge(origin: 0.0000008),
-        Nudge(origin: -0.0000008),
+        Nudge(origin: 0.0000008), Nudge(origin: -0.0000008),
       ]
     }
 
@@ -68,8 +61,7 @@
         let painted = try Self.paintedBounds(
           of: .init(box: box, bitmap: BitmapSize(width: 80, height: 1), scale: .fit), nudge: nudge,
           pixelsWide: 400, pixelsHigh: 200)
-        #expect(abs(painted.height - 1) <= nudge.smoothedThickness, "\(box)")
-        #expect(abs(painted.width - 192) <= nudge.smoothedEnds, "\(box)")
+        #expect(painted.size == CGSize(width: 192, height: 1), "\(box)")
       }
     }
 
@@ -89,16 +81,23 @@
     }
 
     /// The first is a little wider than the 10 pixels it is near and ends at 14.50000003, or it
-    /// starts half a pixel before the page.
-    @Test(arguments: [
-      (CGFloat(Float(0.9)) * 5, CGFloat(Float(0.1)) * 100), (-0.5, 10),
-    ])
-    func picturesSideBySideLeaveNoGap(start: CGFloat, width: CGFloat) throws {
+    /// starts half a pixel before the page, exactly or by 1 / 2^31 more. Where
+    /// the box has whole pixels the picture is no larger, which would hide a gap.
+    @Test(
+      arguments: [
+        (CGFloat(Float(0.9)) * 5, CGFloat(Float(0.1)) * 100, BitmapSize(width: 100, height: 100)),
+        (-0.5, 10, BitmapSize(width: 10, height: 40)),
+        (
+          -(CGFloat(Float(0.001)) * 60 + CGFloat(Float(0.44))), 10,
+          BitmapSize(width: 10, height: 40)
+        ),
+      ] as [(CGFloat, CGFloat, BitmapSize)])
+    func picturesSideBySideLeaveNoGap(start: CGFloat, width: CGFloat, bitmap: BitmapSize) throws {
       let left = CGRect(x: start, y: 5, width: width, height: 40)
       let right = CGRect(x: left.maxX, y: 5, width: 10, height: 40)
       let pages = try [left, right].map {
         try ImageViewPage(
-          .init(box: $0, bitmap: BitmapSize(width: 100, height: 100), scale: .crop))
+          .init(box: $0, bitmap: bitmap, scale: .crop))
       }
       pages[0].view.addSubview(pages[1].imageView)
 
@@ -113,7 +112,7 @@
     }
 
     /// Two pictures whose common edge is at half a pixel, on a page that is turned, moved or both.
-    @Test(arguments: [CGFloat(0), 90, 180, 270, 360, -90, CGFloat(Float(360).nextDown)])
+    @Test(arguments: [CGFloat(0), 90, 180, 270, 360, -90])
     func picturesSideBySideLeaveNoGapOnATurnedPage(degrees: CGFloat) throws {
       let size = CGSize(width: 10, height: 40)
       for halfPoints in 80..<140 {
@@ -139,6 +138,26 @@
         }
         #expect(gaps == [], "\(left)")
       }
+    }
+
+    /// The slant is less than can be seen, and one picture stands higher than the other.
+    @Test(arguments: [CGFloat(0), 360, CGFloat(Float(360).nextDown)])
+    func picturesAtTwoHeightsLeaveNoGap(degrees: CGFloat) throws {
+      let size = CGSize(width: 10, height: 40)
+      let left = CGRect(origin: CGPoint(x: 60.5, y: 90), size: size)
+      let right = CGRect(origin: CGPoint(x: left.maxX, y: 60), size: size)
+      let pages = try [left, right].map {
+        try ImageViewPage(.init(box: $0, bitmap: BitmapSize(width: 100, height: 100), scale: .crop))
+      }
+      pages[0].view.addSubview(pages[1].imageView)
+
+      let pixels = try Self.pixels(
+        of: pages[0], nudge: Nudge(degrees: degrees), pixelsWide: Int(Self.side),
+        pixelsHigh: Int(Self.side))
+
+      let rowOfBoth = Int((left.minY + right.maxY) / 2)
+      let columns = Int(left.midX)..<Int(right.midX)
+      #expect(columns.filter { pixels.isPage(x: $0, y: rowOfBoth) } == [])
     }
 
     /// A quarter turn puts the columns of the picture on the rows of the bitmap.
