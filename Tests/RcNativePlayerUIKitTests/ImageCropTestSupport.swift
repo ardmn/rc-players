@@ -54,30 +54,40 @@
     }
   }
 
-  /// Counts how often one view is asked to paint. The class of the view is final, so the view gets a
-  /// class of its own at run time, as key-value observing does; no other view is touched.
+  /// Counts how often one image view is asked to paint. The class of the view is final, so the view
+  /// gets a subclass at run time, as key-value observing does; no other view is touched.
   @MainActor private final class PaintCounter {
     private(set) var count = 0
 
-    init(of view: NSView) {
+    private static let key = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
+    private static let countingClass: AnyClass? = {
       let paint = #selector(NSView.draw(_:))
-      guard let ownClass: AnyClass = object_getClass(view),
-        let ownPaint = class_getInstanceMethod(ownClass, paint),
-        let countingClass = objc_allocateClassPair(ownClass, "Counted\(UUID().uuidString)", 0)
-      else {
-        Issue.record("no class that counts")
-        return
-      }
+      guard let ownPaint = class_getInstanceMethod(NativeMacImageView.self, paint),
+        let subclass = objc_allocateClassPair(NativeMacImageView.self, "CountedMacImageView", 0)
+      else { return nil }
+
       typealias Paint = @convention(c) (NSView, Selector, NSRect) -> Void
       let paintUncounted = unsafeBitCast(method_getImplementation(ownPaint), to: Paint.self)
-      let countAndPaint: @convention(block) (NSView, NSRect) -> Void = { [weak self] view, area in
-        MainActor.assumeIsolated { self?.count += 1 }
+      let countAndPaint: @convention(block) (NSView, NSRect) -> Void = { view, area in
+        MainActor.assumeIsolated {
+          (objc_getAssociatedObject(view, key) as? PaintCounter)?.count += 1
+        }
         paintUncounted(view, paint, area)
       }
       class_addMethod(
-        countingClass, paint, imp_implementationWithBlock(countAndPaint),
+        subclass, paint, imp_implementationWithBlock(countAndPaint),
         method_getTypeEncoding(ownPaint))
-      objc_registerClassPair(countingClass)
+      objc_registerClassPair(subclass)
+      return subclass
+    }()
+
+    init(of view: NativeMacImageView) {
+      guard let countingClass = Self.countingClass else {
+        Issue.record("no class that counts")
+        return
+      }
+
+      objc_setAssociatedObject(view, Self.key, self, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
       object_setClass(view, countingClass)
     }
   }

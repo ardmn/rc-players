@@ -36,15 +36,17 @@
       scale: ImageScale, bitmap: BitmapSize, placeInBox: CGRect
     ) throws {
       let box = CGRect(x: 20, y: 20, width: 10, height: 20)
+      let boxWithRoomAround = box.insetBy(dx: -1, dy: -1)
       let page = try ImageViewPage(.init(box: box, bitmap: bitmap, scale: scale))
 
       let painted = try PlacementWindow.showing(page.view) {
         try ImageDrawingOutput.pixels(
-          ofPDF: page.view.dataWithPDF(inside: page.view.bounds),
+          ofPDF: page.view.dataWithPDF(inside: boxWithRoomAround),
           pixelsPerPoint: Self.pixelsPerPointOfFinePrinter)
       }.paintedBounds(pixelsPerPoint: CGFloat(Self.pixelsPerPointOfFinePrinter))
 
-      let expected = placeInBox.offsetBy(dx: box.minX, dy: box.minY)
+      let expected = placeInBox.offsetBy(
+        dx: box.minX - boxWithRoomAround.minX, dy: box.minY - boxWithRoomAround.minY)
       let farthestEdge = try #require(painted).farthestEdge(from: expected)
       #expect(farthestEdge <= Self.pixelOfFinePrinter, "\(farthestEdge)")
     }
