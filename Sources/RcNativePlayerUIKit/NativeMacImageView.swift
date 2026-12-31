@@ -65,23 +65,21 @@
       let isUnzoomedLayer =
         NSGraphicsContext.current?.isDrawingToScreen == true
         && across == windowDensity && down == windowDensity
-      let pixels = Self.nearestPixels(to: context.convertToDeviceSpace(room))
       var (picture, cut) = (place.offsetBy(dx: room.minX, dy: room.minY), room)
-      if hasPixels || isUnzoomedLayer, Self.isLevel(alongX), Self.isLevel(alongY), !pixels.isEmpty {
-        // Quartz takes longer for a picture that ends between two pixels.
-        if hasPixels, across != down, place.width >= 1 / across, place.height >= 1 / down {
-          // `place` counts in the pixels along x: its rows can end anywhere.
-          let whole = Self.nearestPixels(
-            to: context.convertToDeviceSpace(picture),
-            keeping: context.convertToDeviceSpace(place.size))
-          picture = context.convertToUserSpace(whole)
-        } else {
-          let corner = context.convertToDeviceSpace(room.origin)
-          let start = context.convertToUserSpace(
-            CGPoint(x: corner.x.rounded(), y: corner.y.rounded()))
-          picture = place.offsetBy(dx: start.x, dy: start.y)
+      if hasPixels || isUnzoomedLayer, Self.isLevel(alongX), Self.isLevel(alongY) {
+        let grid = PixelGrid(context: context, across: across, down: down, alongX: alongX)
+        let pixels = grid.nearest(to: room)
+        if !pixels.isEmpty {
+          // Quartz takes longer for a picture that ends between two pixels.
+          if hasPixels, across != down, place.width >= 1 / across, place.height >= 1 / down {
+            // `place` counts in the pixels along x: its rows can end anywhere.
+            picture = context.convertToUserSpace(grid.nearest(to: picture).rect)
+          } else {
+            let start = context.convertToUserSpace(pixels.start)
+            picture = place.offsetBy(dx: start.x, dy: start.y)
+          }
+          if hasPixels { cut = context.convertToUserSpace(pixels.rect) }
         }
-        if hasPixels { cut = context.convertToUserSpace(pixels) }
       }
       if !cut.contains(picture) { cut.clip() }
       // Quartz draws a bitmap with its first row at the largest y.
@@ -222,28 +220,51 @@
       min(abs(line.width), abs(line.height)) <= leastTurn * length(line)
     }
 
-    private static func nearestPixels(to rect: CGRect) -> CGRect {
-      let (minX, minY) = (rect.minX.rounded(), rect.minY.rounded())
-      return CGRect(
-        x: minX, y: minY, width: rect.maxX.rounded() - minX, height: rect.maxY.rounded() - minY)
-    }
+    /// The pixels of a drawing whose sides run along those of the view.
+    private struct PixelGrid {
+      let context: CGContext
+      /// Pixels a point of the view along its x and its y.
+      let across: CGFloat
+      let down: CGFloat
+      /// A point along the view's x, in pixels: a quarter turn puts it on the drawing's y.
+      let alongX: CGSize
 
-    /// The same, but a side of `size` that has a whole number of pixels keeps it wherever `rect`
-    /// stands: two edges at half a pixel can each lose a last digit and fall on one pixel.
-    private static func nearestPixels(to rect: CGRect, keeping size: CGSize) -> CGRect {
-      var pixels = nearestPixels(to: rect)
-      let (columns, rows) = (abs(size.width), abs(size.height))
-      if isWhole(columns) { pixels.size.width = columns.rounded() }
-      if isWhole(rows) { pixels.size.height = rows.rounded() }
-      return pixels
-    }
+      /// Two opposite corners in whole pixels, the first of them where the view's rectangle starts.
+      struct Pixels {
+        let start: CGPoint
+        let end: CGPoint
 
-    private static func isWhole(_ length: CGFloat) -> Bool {
-      abs(length - length.rounded()) <= lostDigits
-    }
+        var isEmpty: Bool { start.x == end.x || start.y == end.y }
+        var rect: CGRect {
+          CGRect(
+            x: min(start.x, end.x), y: min(start.y, end.y), width: abs(end.x - start.x),
+            height: abs(end.y - start.y))
+        }
+      }
 
-    /// Far more of a pixel than a conversion loses, and far less than can be seen.
-    private static let lostDigits: CGFloat = 1e-6
+      /// The pixels nearest to the corners of `rect`. A side with a whole number of pixels keeps it
+      /// wherever it stands: two corners at half a pixel lose their last digits apart.
+      func nearest(to rect: CGRect) -> Pixels {
+        let start = context.convertToDeviceSpace(rect.origin)
+        let end = context.convertToDeviceSpace(CGPoint(x: rect.maxX, y: rect.maxY))
+        let (width, height) = (rect.width * across, rect.height * down)
+        let isAside = abs(alongX.width) < abs(alongX.height)
+        let x = Self.nearest(from: start.x, to: end.x, length: isAside ? height : width)
+        let y = Self.nearest(from: start.y, to: end.y, length: isAside ? width : height)
+        return Pixels(start: CGPoint(x: x.start, y: y.start), end: CGPoint(x: x.end, y: y.end))
+      }
+
+      private static func nearest(
+        from start: CGFloat, to end: CGFloat, length: CGFloat
+      ) -> (start: CGFloat, end: CGFloat) {
+        let (first, whole) = (start.rounded(), length.rounded())
+        let isWhole = abs(length - whole) <= lostDigits
+        return (first, isWhole ? first + (end < start ? -whole : whole) : end.rounded())
+      }
+
+      /// Far more of a pixel than a multiplication loses, and far less than can be seen.
+      private static let lostDigits: CGFloat = 1e-6
+    }
 
     private static func length(_ line: CGSize) -> CGFloat { hypot(line.width, line.height) }
 

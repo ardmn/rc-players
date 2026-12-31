@@ -29,8 +29,15 @@
       var degrees: CGFloat = 0
       var origin: CGFloat = 0
 
+      private var isLevel: Bool { degrees.truncatingRemainder(dividingBy: 90) == 0 }
+      /// Quartz smooths a picture on a page that is not quite level: up to a quarter of a pixel at
+      /// each end of a line, and one step of 255 beside it.
+      var smoothedEnds: CGFloat { isLevel ? 0 : 0.51 }
+      var smoothedThickness: CGFloat { isLevel ? 0 : 1.0 / 255 + 1e-9 }
+
       static let all = [
-        Nudge(), Nudge(degrees: 360), Nudge(degrees: -360), Nudge(origin: 0.0000008),
+        Nudge(), Nudge(degrees: 360), Nudge(degrees: -360),
+        Nudge(degrees: CGFloat(Float(360).nextDown)), Nudge(origin: 0.0000008),
         Nudge(origin: -0.0000008),
       ]
     }
@@ -61,7 +68,23 @@
         let painted = try Self.paintedBounds(
           of: .init(box: box, bitmap: BitmapSize(width: 80, height: 1), scale: .fit), nudge: nudge,
           pixelsWide: 400, pixelsHigh: 200)
-        #expect(painted.size == CGSize(width: 192, height: 1), "\(box)")
+        #expect(abs(painted.height - 1) <= nudge.smoothedThickness, "\(box)")
+        #expect(abs(painted.width - 192) <= nudge.smoothedEnds, "\(box)")
+      }
+    }
+
+    /// The picture is larger than its box, whose edges cut it.
+    @Test(arguments: [160, 200], Nudge.all)
+    func aBoxOfWholePixelsKeepsThemWhereverItStands(pixelsWide: Int, nudge: Nudge) throws {
+      let size = CGSize(width: 48, height: 64)
+      let across = CGFloat(pixelsWide) / Self.side
+
+      for halfPoints in 0..<Self.placesOfTheLine {
+        let box = CGRect(origin: CGPoint(x: CGFloat(halfPoints) / 2, y: 5.5), size: size)
+        let painted = try Self.paintedBounds(
+          of: .init(box: box, bitmap: BitmapSize(width: 100, height: 100), scale: .crop),
+          nudge: nudge, pixelsWide: pixelsWide, pixelsHigh: Int(Self.side))
+        #expect(painted.size == CGSize(width: size.width * across, height: size.height), "\(box)")
       }
     }
 
