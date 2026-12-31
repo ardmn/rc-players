@@ -131,6 +131,14 @@
       #expect(try viewCount(in: [Scene.inContainer([Scene.aligning(around: items)])]) == 0)
     }
 
+    /// The bare wrapper around both is the container's only child, so it has no view either.
+    @Test func aBoxBesideAnotherChildInABareWrapperHasNoView() throws {
+      let box = Scene.aligning(around: [Scene.painted()])
+      let wrapper = WrapperScene.wrapped([box, Scene.painted(Scene.sibling, .blue)])
+
+      #expect(try viewCount(in: [Scene.inContainer([wrapper])]) == 0)
+    }
+
     @Test(arguments: BoxPlaces.depths)
     func boxesInsideBoxesHaveNoViews(depth: Int) throws {
       let boxes = Scene.nested(depth: depth, .center, [.padding(1)], [Scene.painted()])

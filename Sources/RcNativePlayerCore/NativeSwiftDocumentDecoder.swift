@@ -3526,7 +3526,7 @@ enum NativeSwiftDocumentDecoder {
       while inside.count == 1, isWrapper(inside[0]) { inside = inside[0].children }
       guard inside.count <= 1 else { continue }  // Moving its view is cheaper than several.
       var container = box.parent
-      while let wrapper = container, wrapper.children.count == 1, isWrapper(wrapper) {
+      while let wrapper = container, isWrapper(wrapper), wrapper.parent?.children.count == 1 {
         container = wrapper.parent
       }
       box.onlyAligns = container?.placesAligningBoxes == true
