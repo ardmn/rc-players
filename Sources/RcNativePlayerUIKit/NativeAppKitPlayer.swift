@@ -2934,8 +2934,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     bounds.contains(local) || !Self.dropsWrapper(of: node, laidOutAs: layoutNode)
   }
 
-  /// Keeps every child whose component survives (matched by component ID, in document order) and
-  /// can take its new node, and builds a new view only for the rest.
+  /// Updates each child in its place: a session keeps the components of its document and their
+  /// order. A child that can't take its new node gives its place to a new view.
   private func reconcileChildren(
     _ nextNodes: [NativeMacNode],
     images: [Int: NSImage],
@@ -2943,56 +2943,25 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     conformanceFontName: String?
   ) {
     let previous = componentChildren
-    var candidates = Dictionary(grouping: previous) { $0.node.componentID }
-    var next: [NativeMacComponentView] = []
-    next.reserveCapacity(nextNodes.count)
-    for childNode in nextNodes {
-      var replaced: NativeMacComponentView?
-      if var matches = candidates[childNode.componentID], !matches.isEmpty {
-        let candidate = matches.removeFirst()
-        candidates[childNode.componentID] = matches
-        if candidate.canUpdate(with: childNode, images: images) {
-          candidate.update(
-            node: childNode, images: images, fontNames: fontNames,
-            conformanceFontName: conformanceFontName)
-          next.append(candidate)
-          continue
-        }
-        replaced = candidate
+    componentChildren = zip(previous, nextNodes).map { current, childNode in
+      if current.canUpdate(with: childNode, images: images) {
+        current.update(
+          node: childNode, images: images, fontNames: fontNames,
+          conformanceFontName: conformanceFontName)
+        return current
       }
       let child = NativeMacComponentView(
-        replacing: replaced, node: childNode, images: images, fontNames: fontNames,
+        replacing: current, node: childNode, images: images, fontNames: fontNames,
         conformanceFontName: conformanceFontName, offscreenTargets: offscreenTargets,
         onGesture: onGesture)
       child.addSubviewsFromTheTopDown()
       child.layoutContext = layoutContext
-      next.append(child)
+      return child
     }
-    componentChildren = next
-    if next.count == previous.count, zip(next, previous).allSatisfy({ $0 === $1 }) { return }
-    let previousIDs = Set(previous.map { ObjectIdentifier($0) })
-    let keptIDs = Set(next.map { ObjectIdentifier($0) })
-    // The common case of a changed child: the same slot, a new view. Swap it where AppKit already
-    // has the old one so no surviving sibling is detached, even briefly.
-    let positional =
-      next.count == previous.count
-      && zip(next, previous).allSatisfy { incoming, outgoing in
-        incoming === outgoing
-          || (!previousIDs.contains(ObjectIdentifier(incoming))
-            && !keptIDs.contains(ObjectIdentifier(outgoing)))
-      }
-    if positional {
-      for (incoming, outgoing) in zip(next, previous) where incoming !== outgoing {
-        replaceSubview(outgoing, with: incoming)
-      }
-      return
+    // Last: a text field that leaves the window ends its editing, which can update this view again.
+    for (current, child) in zip(previous, componentChildren) where current !== child {
+      replaceSubview(current, with: child)
     }
-    for child in previous where !keptIDs.contains(ObjectIdentifier(child)) {
-      child.removeFromSuperview()
-    }
-    // Children paint above the canvas, labels and images; re-adding an existing subview only
-    // moves it, so this restores document order.
-    for child in next { addSubview(child) }
   }
 
   /// The document view this component is installed in, for the document-wide clock.
