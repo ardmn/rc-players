@@ -1115,7 +1115,7 @@ package final class RemoteWriter {
     /// Nil for no minimum at all. Numbers are added in `Double` and rounded once.
     func adding(_ padding: BoxPadding) -> RemoteFloat? {
       switch (self, padding.variable) {
-      case (.points(0), nil): nil
+      case (.points(let length), nil) where length + padding.points == 0: nil
       case (.points(let length), nil): RemoteFloat(length + padding.points)
       case (.points(let length), let variable?):
         Self.sum(variable, points: length + padding.points)
