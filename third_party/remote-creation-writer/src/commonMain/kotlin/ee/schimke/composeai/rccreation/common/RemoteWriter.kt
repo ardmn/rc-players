@@ -298,6 +298,12 @@ public interface RemoteWriter {
   public fun impulseEnd()
 
   /**
+   * LOCAL PATCH (rc-players): writes a `RunAction` (opcode 236) of [actions], which a player runs
+   * each time it paints it. A player doesn't run host actions from one.
+   */
+  public fun runAction(actions: List<RemoteActionData>)
+
+  /**
    * LOCAL PATCH (rc-players): defines a particle system, as `RemoteComposeWriter.createParticles`:
    * [variables] is filled with the NaN ids of each particle's variables, and the system's NaN id is
    * returned, for [particlesLoop] and [particlesComparison]. Each of [initialExpressions] (RPN, at

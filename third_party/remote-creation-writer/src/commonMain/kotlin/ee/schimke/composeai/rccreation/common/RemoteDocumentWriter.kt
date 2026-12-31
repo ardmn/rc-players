@@ -1280,6 +1280,12 @@ private constructor(
     paintResetPending = true
   }
 
+  override fun runAction(actions: List<RemoteActionData>) {
+    operation(RunAction)
+    actions.forEach(::writeAction)
+    containerEnd()
+  }
+
   /**
    * Retires what the impulse pass that ends declared, as a body's end does: the initial pass runs
    * on the window's first frame only and the process on the frames of the window, so a value either
@@ -3209,6 +3215,7 @@ private constructor(
     private const val ParticlesCreate = 161
     private const val ParticlesLoop = 163
     private const val ImpulseStart = 164
+    private const val RunAction = 236
     private const val ImpulseProcess = 165
     private const val ParticlesCompare = 194
     /** `ParticlesCreate.MAX_EQU_LENGTH`, and what rc-players' players read of each equation. */

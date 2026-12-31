@@ -24,6 +24,8 @@ package ee.schimke.composeai.rccreation.compose.layout
 import androidx.annotation.RestrictTo
 import ee.schimke.composeai.rccreation.common.AnimatedFloatExpression
 import ee.schimke.composeai.rccreation.common.Utils
+import ee.schimke.composeai.rccreation.compose.action.RemoteAction
+import ee.schimke.composeai.rccreation.compose.action.resolveAction
 import ee.schimke.composeai.rccreation.compose.capture.CanvasOp
 import ee.schimke.composeai.rccreation.compose.capture.RemoteComposeCaptureState
 import ee.schimke.composeai.rccreation.compose.capture.writer
@@ -130,6 +132,12 @@ public fun RemoteCanvas.createParticles(
             List(values.size) { MutableRemoteFloat.createReserved() },
             values,
         )
+    defineParticles(system)
+    return system
+}
+
+/** Writes the `ParticlesCreate` of [system]. */
+internal fun RemoteCanvas.defineParticles(system: RemoteParticleSystem) {
     val state = creationState
     buffer.recordRenderingOp(
         CanvasOp.Draw { _ ->
@@ -140,11 +148,10 @@ public fun RemoteCanvas.createParticles(
                 state.getId(system.handle),
                 IntArray(system.variableHandles.size) { state.getId(system.variableHandles[it]) },
                 arrays.toTypedArray(),
-                count,
+                system.count,
             )
         },
     )
-    return system
 }
 
 /**
@@ -176,7 +183,8 @@ public fun RemoteCanvas.particlesLoop(
     buffer.recordRenderingOp(
         CanvasOp.Draw { _ ->
             val variables = system.variableIds(state)
-            val lowering = particleLowering(state, variables, readsIndex = false)
+            val lowering =
+                particleLowering(state, variables, readsIndex = false, system.boundKeys())
             val restartArray = restart?.let { particleEquation(it, lowering, "A restart") }
             val updateArrays = update.map { particleEquation(it, lowering, "An update") }
             state.writer.particlesLoop(
@@ -216,7 +224,8 @@ public fun RemoteCanvas.particlesComparison(
     buffer.recordRenderingOp(
         CanvasOp.Draw { _ ->
             val variables = system.variableIds(state)
-            val lowering = particleLowering(state, variables, readsIndex = false)
+            val lowering =
+                particleLowering(state, variables, readsIndex = false, system.boundKeys())
             val conditionArray = particleEquation(condition, lowering, "A condition", MaxCompare)
             val thenArrays = then.map { particleEquation(it, lowering, "A result", MaxCompare) }
             state.writer.particlesComparison(
@@ -279,6 +288,14 @@ public fun RemoteCanvas.impulse(
     buffer.addRoots(op, duration, start)
 }
 
+/** Runs [action] each time the player paints this, which it does not do for a host action. */
+internal fun RemoteCanvas.runAction(action: RemoteAction) {
+    val state = creationState
+    buffer.recordRenderingOp(
+        CanvasOp.Draw { _ -> state.writer.runAction(state.resolveAction(action)) },
+    )
+}
+
 /** [RemoteCanvas.createParticles] in a draw scope. */
 public fun RemoteDrawScope.createParticles(
     count: Int,
@@ -335,6 +352,7 @@ private fun particleLowering(
     state: RemoteComposeCaptureState,
     variables: Set<Int>,
     readsIndex: Boolean,
+    boundKeys: Set<RemoteStateCacheKey> = emptySet(),
 ): MeshExpressionLowering {
     val index = Utils.idFromNan(AnimatedFloatExpression.VAR1)
     val random =
@@ -342,7 +360,7 @@ private fun particleLowering(
             AnimatedFloatExpression.RAND.toRawBits(),
             AnimatedFloatExpression.RAND_IN_RANGE.toRawBits(),
         )
-    return MeshExpressionLowering(state) { array ->
+    return MeshExpressionLowering(state, boundKeys) { array ->
         array.any { word ->
             word.isNaN() &&
                 (word.toRawBits() in random ||

@@ -339,10 +339,17 @@ public class RemoteCanvas(
         action: () -> Unit,
     ): CanvasOperationBuffer.SpanOp {
         val paintSnapshot = snapshotPaint(paint)
-        return recordRenderingOp {
+        val op = recordRenderingOp {
             usePaintInternal(paintSnapshot)
             action()
         }
+        // LOCAL PATCH (rc-players): a color two conditionals share is worked out before them, as
+        // their other values are, not in the first, which the player may skip.
+        val color = paintSnapshot?.color
+        if (buffer.insertPoint.parent != null && color?.constantValueOrNull == null) {
+            buffer.addRoots(op, color)
+        }
+        return op
     }
 
     // KMP (rc-players): a writer call the fork keeps as a `WriterOp` value (a mesh), recorded with

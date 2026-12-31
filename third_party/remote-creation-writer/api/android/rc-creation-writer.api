@@ -74,6 +74,7 @@ public final class ee/schimke/composeai/rccreation/common/AnimatedFloatExpressio
 	public final fun getMIN ()F
 	public final fun getMOD ()F
 	public final fun getMUL ()F
+	public final fun getNOISE_FROM ()F
 	public final fun getNOP ()F
 	public final fun getPINGPONG ()F
 	public final fun getPOW ()F
@@ -1187,6 +1188,7 @@ public final class ee/schimke/composeai/rccreation/common/RemoteDocumentWriter :
 	public final fun root (Lkotlin/jvm/functions/Function1;)V
 	public fun rotate (F)V
 	public fun rotate (FFF)V
+	public fun runAction (Ljava/util/List;)V
 	public fun save ()V
 	public fun scale (FF)V
 	public fun scale (FFFF)V
@@ -1895,6 +1897,7 @@ public abstract interface class ee/schimke/composeai/rccreation/common/RemoteWri
 	public abstract fun restore ()V
 	public fun rotate (F)V
 	public abstract fun rotate (FFF)V
+	public abstract fun runAction (Ljava/util/List;)V
 	public abstract fun save ()V
 	public fun scale (FF)V
 	public abstract fun scale (FFFF)V

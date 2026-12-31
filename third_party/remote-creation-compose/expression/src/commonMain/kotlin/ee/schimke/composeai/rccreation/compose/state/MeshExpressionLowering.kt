@@ -42,17 +42,20 @@ import ee.schimke.composeai.rccreation.compose.capture.RemoteComposeCreationStat
  * A particle system's equations are lowered the same way, with [keepsInline] saying what has to
  * stay in them: whatever reads the particle's index or variables, which only exist while the player
  * evaluates the equation for one particle, and whatever draws a random number, which a float of its
- * own would draw once for every particle (`RemoteParticles.kt`).
+ * own would draw once for every particle (`RemoteParticles.kt`). [boundKeys] are those variables'
+ * cache keys: a value that reads one but would become a reference all the same (an integer or a
+ * text works it out) is refused, as every particle would be given the same one.
  */
 @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
 public class MeshExpressionLowering(
     public val base: RemoteComposeCreationState,
+    private val boundKeys: Set<RemoteStateCacheKey> = emptySet(),
     private val keepsInline: (FloatArray) -> Boolean,
 ) {
     /** A mesh channel's lowering: what reads `u` / `v` stays inline. */
     public constructor(
         base: RemoteComposeCreationState,
-    ) : this(base, { array -> array.readsMeshVariables() })
+    ) : this(base, keepsInline = { array -> array.readsMeshVariables() })
 
     /** Runs [block] with this as the creation state's mesh lowering, or with none for null. */
     private inline fun <T> RemoteComposeCreationState.lowering(
@@ -73,7 +76,12 @@ public class MeshExpressionLowering(
             return floatArrayOf(it)
         }
         val array = base.lowering(this) { value.arrayForCreationState(base) }
-        if (array.size == 1 || keepsInline(array)) return array
+        if (keepsInline(array) || (array.size == 1 && !array[0].isNaN())) return array
+        require(boundKeys.isEmpty() || !value.cacheKey.readsAny(boundKeys, mutableSetOf())) {
+            "This can't be worked out for each particle, which only float arithmetic, comparisons " +
+                "and their and, or and not can: ${value.cacheKey.toDebugString()}"
+        }
+        if (array.size == 1) return array
         return floatArrayOf(base.lowering(null) { base.getFloatId(value) })
     }
 
@@ -100,4 +108,36 @@ private val meshVariableIds =
 /** Whether this RPN reads one of the mesh's domain variables. */
 internal fun FloatArray.readsMeshVariables(): Boolean = any {
     it.isNaN() && Utils.idFromNan(it) in meshVariableIds
+}
+
+private fun RemoteStateCacheKey.readsAny(
+    keys: Set<RemoteStateCacheKey>,
+    visited: MutableSet<RemoteStateCacheKey>,
+): Boolean {
+    if (this in keys) return true
+    return this is RemoteOperationCacheKey &&
+        visited.add(this) &&
+        args.any { it.readsAny(keys, visited) }
+}
+
+/**
+ * This as `1f` or `0f` in float arithmetic alone. A condition made of others is an integer
+ * expression otherwise, which is a value of its own in the document.
+ */
+internal fun RemoteBoolean.toFloatArithmetic(): RemoteFloat {
+    floatComparison?.let {
+        return select(1f.rf, 0f.rf)
+    }
+    val key = cacheKey as? RemoteOperationCacheKey
+    val args = key?.args.orEmpty().map { (it as? BaseRemoteStateCacheKey)?.getState() }
+    fun side(index: Int) = (args[index] as RemoteBoolean).toFloatArithmetic()
+    return when (key?.op.takeIf { args.isNotEmpty() && args.all { it is RemoteBoolean } }) {
+        BooleanOperationKey.And -> side(0) * side(1)
+        BooleanOperationKey.Or -> max(side(0), side(1))
+        BooleanOperationKey.Xor,
+        BooleanOperationKey.NotEqual -> abs(side(0) - side(1))
+        BooleanOperationKey.Equal -> 1f.rf - abs(side(0) - side(1))
+        BooleanOperationKey.Not -> 1f.rf - side(0)
+        else -> toRemoteInt().toRemoteFloat()
+    }
 }
