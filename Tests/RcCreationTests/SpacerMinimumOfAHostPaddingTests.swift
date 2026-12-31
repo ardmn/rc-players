@@ -42,6 +42,17 @@ import Testing
     #expect(try Self.minimumWidth(of: spacer) == 0)
   }
 
+  @Test(arguments: [0, swiftUIMinLength], scales)
+  func theHostCannotTakeTheLeastLengthBelowZero(minLength: Double, displayScale: Double) throws {
+    let spacer = RemoteSpacer(minLength: minLength).padding(.horizontal, Self.hostPadding)
+    let session = try NativeSwiftDocumentSession.open(
+      data: Self.document(spacer, displayScale: displayScale).encodedData())
+
+    #expect(session.setFloat(-10, for: Self.paddingName))
+
+    #expect(try Self.minimumWidth(in: session) == 0)
+  }
+
   /// The gap of a row stands inside the spacer's box: SwiftUI keeps it beside a spacer that has
   /// shrunk to nothing.
   @Test func aSpacerWithoutALeastLengthKeepsTheGapOfItsRow() throws {
