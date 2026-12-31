@@ -36,53 +36,66 @@
     }
 
     @Test(arguments: [160, 200, 161], Nudge.all)
-    func aLineOfOnePixelStaysOnePixelWhereverItStands(pixelsWide: Int, nudge: Nudge) throws {
-      let side: CGFloat = 160
-      let across = CGFloat(pixelsWide) / side
+    func aLineOfOneColumnStaysOneColumnWhereverItStands(pixelsWide: Int, nudge: Nudge) throws {
+      let across = CGFloat(pixelsWide) / Self.side
       let line = BitmapSize(width: 1, height: 80)
       // It is made 1.2 times larger: reduced it would be less than a pixel, and is not drawn.
       let boxHeight = 96.25 / across
 
       for halfPoints in 0..<Self.placesOfTheLine {
         let box = CGRect(x: CGFloat(halfPoints) / 2, y: 5, width: 67, height: boxHeight)
-        let page = try ImageViewPage(.init(box: box, bitmap: line, scale: .fit))
-        let root = NSView(frame: CGRect(x: 0, y: 0, width: side, height: side))
-        page.view.frame = root.frame
-        root.addSubview(page.view)
-        page.view.frameCenterRotation = nudge.degrees
-        root.setBoundsOrigin(CGPoint(x: nudge.origin, y: 0))
-        let drawing = try PlacementWindow.showing(root) {
-          try DensityDrawing(of: root, pixelsWide: pixelsWide, pixelsHigh: Int(side))
-        }
-
-        let painted = try #require(
-          drawing.pixels.paintedBounds(pixelsPerPoint: 1), "\(box) has no picture")
+        let painted = try Self.paintedBounds(
+          of: .init(box: box, bitmap: line, scale: .fit), nudge: nudge, pixelsWide: pixelsWide,
+          pixelsHigh: Int(Self.side))
         let exact = ImagePlace(line, in: box, .fit, density: across).picture
         #expect(painted.width == 1, "\(box)")
         #expect(abs(painted.minX - exact.minX) <= Self.halfAPixel, "\(box)")
       }
     }
 
-    /// A quarter turn puts the columns of the picture on the rows of the bitmap.
-    @Test(arguments: [CGFloat(90), -90, 180])
-    func aLineOfOnePixelStaysOnePixelWhereItIsTurned(degrees: CGFloat) throws {
-      let page = try ImageViewPage(
-        .init(
-          box: CGRect(x: 42, y: 5, width: 67, height: 96.25),
-          bitmap: BitmapSize(width: 1, height: 80), scale: .fit))
-      let root = NSView(frame: CGRect(x: 0, y: 0, width: 160, height: 160))
-      page.view.frame = root.frame
-      root.addSubview(page.view)
-      page.view.frameCenterRotation = degrees
-
-      let drawing = try PlacementWindow.showing(root) {
-        try DensityDrawing(of: root, pixelsWide: 200, pixelsHigh: 160)
+    /// 2.5 pixels a point across and 1.25 down: the two pixels that `ImageScaling` counts are a row.
+    @Test(arguments: Nudge.all)
+    func aLineOfOneRowStaysOneRowWhereverItStands(nudge: Nudge) throws {
+      for halfPoints in 0..<Self.placesOfTheLine {
+        let box = CGRect(x: 5, y: CGFloat(halfPoints) / 2, width: 77, height: 67)
+        let painted = try Self.paintedBounds(
+          of: .init(box: box, bitmap: BitmapSize(width: 80, height: 1), scale: .fit), nudge: nudge,
+          pixelsWide: 400, pixelsHigh: 200)
+        #expect(painted.size == CGSize(width: 192, height: 1), "\(box)")
       }
-
-      let painted = try #require(drawing.pixels.paintedBounds(pixelsPerPoint: 1))
-      #expect(min(painted.width, painted.height) == 1)
     }
 
+    /// A quarter turn puts the columns of the picture on the rows of the bitmap.
+    @Test(arguments: [CGFloat(90), -90])
+    func aLineOfOneColumnStaysOneRowWhereItIsTurned(degrees: CGFloat) throws {
+      for halfPoints in 0..<Self.placesOfTheLine {
+        let box = CGRect(x: CGFloat(halfPoints) / 2, y: 5, width: 67, height: 77)
+        let painted = try Self.paintedBounds(
+          of: .init(box: box, bitmap: BitmapSize(width: 1, height: 80), scale: .fit),
+          nudge: Nudge(degrees: degrees), pixelsWide: 160, pixelsHigh: 200)
+        #expect(painted.size == CGSize(width: 77, height: 1), "\(box)")
+      }
+    }
+
+    private static func paintedBounds(
+      of scene: ImageViewPage.Content, nudge: Nudge, pixelsWide: Int, pixelsHigh: Int
+    ) throws -> CGRect {
+      let page = try ImageViewPage(scene)
+      let root = NSView(frame: CGRect(x: 0, y: 0, width: side, height: side))
+      page.view.frame = root.frame
+      root.addSubview(page.view)
+      page.view.frameCenterRotation = nudge.degrees
+      root.setBoundsOrigin(CGPoint(x: nudge.origin, y: nudge.origin))
+
+      let drawing = try PlacementWindow.showing(root) {
+        try DensityDrawing(of: root, pixelsWide: pixelsWide, pixelsHigh: pixelsHigh)
+      }
+
+      return try #require(
+        drawing.pixels.paintedBounds(pixelsPerPoint: 1), "\(scene.box) has no picture")
+    }
+
+    private static let side: CGFloat = 160
     /// Up to the 42 points where a full turn lost the line.
     private static let placesOfTheLine = 90
     /// The nearest pixel is no farther; the rest is for the last digits.

@@ -70,11 +70,10 @@
       if hasPixels || isUnzoomedLayer, Self.isLevel(alongX), Self.isLevel(alongY), !pixels.isEmpty {
         // Quartz takes longer for a picture that ends between two pixels.
         if hasPixels, across != down, place.width >= 1 / across, place.height >= 1 / down {
-          // `place` counts in the pixels along x: only its rows can end anywhere.
-          var whole = Self.nearestPixels(to: context.convertToDeviceSpace(picture))
-          let columns = (place.width * across).rounded()
-          let isTurnedAside = abs(alongX.height) > abs(alongX.width)
-          if isTurnedAside { whole.size.height = columns } else { whole.size.width = columns }
+          // `place` counts in the pixels along x: its rows can end anywhere.
+          let whole = Self.nearestPixels(
+            to: context.convertToDeviceSpace(picture),
+            keeping: context.convertToDeviceSpace(place.size))
           picture = context.convertToUserSpace(whole)
         } else {
           let corner = context.convertToDeviceSpace(room.origin)
@@ -228,6 +227,23 @@
       return CGRect(
         x: minX, y: minY, width: rect.maxX.rounded() - minX, height: rect.maxY.rounded() - minY)
     }
+
+    /// The same, but a side of `size` that has a whole number of pixels keeps it wherever `rect`
+    /// stands: two edges at half a pixel can each lose a last digit and fall on one pixel.
+    private static func nearestPixels(to rect: CGRect, keeping size: CGSize) -> CGRect {
+      var pixels = nearestPixels(to: rect)
+      let (columns, rows) = (abs(size.width), abs(size.height))
+      if isWhole(columns) { pixels.size.width = columns.rounded() }
+      if isWhole(rows) { pixels.size.height = rows.rounded() }
+      return pixels
+    }
+
+    private static func isWhole(_ length: CGFloat) -> Bool {
+      abs(length - length.rounded()) <= lostDigits
+    }
+
+    /// Far more of a pixel than a conversion loses, and far less than can be seen.
+    private static let lostDigits: CGFloat = 1e-6
 
     private static func length(_ line: CGSize) -> CGFloat { hypot(line.width, line.height) }
 
