@@ -622,7 +622,7 @@ package final class RemoteWriter {
   private func appendPending(_ modifier: RemoteModifierElement) {
     guard case .themePadding(let edges) = modifier else { return pendingModifiers.append(modifier) }
     pendingModifiers.append(
-      .padding(RemoteEdgeInsets(edges, environment.nearestDefaultPadding)))
+      .padding(RemoteEdgeInsets(edges, environment.nearestMetricsOwner.metrics.defaultPadding)))
   }
 
   /// The root: every view of the document, under `RootLayout`.
@@ -1046,7 +1046,7 @@ package final class RemoteWriter {
 
   /// The theme's `stackSpacing`, refused where it is a number that no gap can have.
   func stackSpacing() throws(RemoteEncodingError) -> RemoteFloat {
-    let spacing = environment.nearestStackSpacing
+    let spacing = environment.nearestMetricsOwner.metrics.stackSpacing
     if let points = spacing.constant, points < 0 || !points.isFinite {
       throw .invalidStackSpacing(Double(points))
     }

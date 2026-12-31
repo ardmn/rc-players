@@ -167,7 +167,9 @@ private struct LabelTitle: RemoteView, RemotePrimitive {
 
 extension RemoteEnvironmentValues {
   /// Not finite, which `encode()` refuses, for a variable.
-  fileprivate var themesIconSize: Double { nearestIconSize.constant.map(Double.init) ?? .infinity }
+  fileprivate var themesIconSize: Double {
+    nearestMetricsOwner.metrics.iconSize.constant.map(Double.init) ?? .infinity
+  }
 }
 
 private struct IconStyleKey: RemoteEnvironmentKey {
