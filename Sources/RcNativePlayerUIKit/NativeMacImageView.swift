@@ -98,7 +98,15 @@
       return place.isEmpty ? placeOfWholePicture(unitsPerPoint: 1, inWholeUnits: false) : place
     }
 
-    override func updateLayer() { layer?.contents = isOnScreen ? bitmap : nil }
+    override func updateLayer() { layer?.contents = isOnScreen && canBeSeen ? bitmap : nil }
+
+    /// A layer that nobody can see stays empty: finding its bitmap costs.
+    private var canBeSeen: Bool { window != nil && !isHiddenOrHasHiddenAncestor }
+
+    override func viewDidUnhide() {
+      super.viewDidUnhide()
+      if !isPainted { updateLayer() }
+    }
 
     /// Found only when it is shown: a document can hold many hidden pictures.
     private var bitmap: CGImage? {
@@ -122,6 +130,7 @@
       if isPainted, density != windowDensity { needsDisplay = true }
       windowDensity = density
       putInPlace()
+      if !isPainted { updateLayer() }
     }
 
     /// Shows another picture or command; the component's next layout puts it in its place.
