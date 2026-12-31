@@ -18,7 +18,7 @@ enum FloatWriteUndoStep: Sendable {
   case releaseScroll(from: Float, at: Double)
 }
 
-/// Everything a host sees of a session after one resolution.
+/// Everything a host sees of a session after one resolution, or what the session holds without one.
 struct FloatWriteUndoView: Equatable {
   /// The stored fields of the snapshot, by their paths.
   let snapshot: [String: String]
@@ -27,6 +27,16 @@ struct FloatWriteUndoView: Equatable {
   let texts: [Int: String]
   let colors: [Int: UInt32]
   let written: [String: NativeSwiftNamedValue]
+
+  /// What `session` holds, without resolving it, and the `snapshot` it has just given.
+  init(of session: NativeSwiftDocumentSession, snapshot: NativeSwiftDocumentSnapshot? = nil) {
+    let held = session.currentValues()
+    self.snapshot = snapshot.map(storedFields(of:)) ?? [:]
+    floatBits = held.floats.mapValues(\.bitPattern)
+    (integers, texts, colors) = (held.integers, held.texts, held.colors)
+    written = Dictionary(
+      uniqueKeysWithValues: session.writtenNamedValues().map { ($0.name, $0.value) })
+  }
 }
 
 /// A session of a scenario's document and what is done to it.
@@ -47,9 +57,24 @@ struct FloatWriteUndoSession {
     try play(scenario.history)
   }
 
+  /// The wall clock `seconds` after the start, as `clock` tells it.
+  static func wallClock(
+    at seconds: Double, _ clock: FloatWriteUndoScenario.ClockOfWrite = .right
+  ) -> NativeSwiftWallClock? {
+    let secondsAhead: Double
+    switch clock {
+    case .right: secondsAhead = 0
+    case .ahead: secondsAhead = 4000
+    case .missing: return nil
+    }
+    let millis = Int64((seconds + secondsAhead) * millisPerSecond)
+    return NativeSwiftWallClock(epochMillis: startMillis + millis)
+  }
+
   @discardableResult
   func snapshot(
-    at seconds: Double, measuredWidth: Float? = nil, isFrame: Bool = true
+    at seconds: Double, measuredWidth: Float? = nil, isFrame: Bool = true,
+    clock: FloatWriteUndoScenario.ClockOfWrite = .right
   ) throws -> NativeSwiftDocumentSnapshot {
     let measured = measuredWidth.map {
       [
@@ -60,9 +85,8 @@ struct FloatWriteUndoSession {
           scroll: FloatWriteUndoDocument.scrollMeasurement(contentWidth: $0)),
       ]
     }
-    let millis = Self.startMillis + Int64(seconds * Self.millisPerSecond)
     return try session.snapshot(
-      timeSeconds: seconds, wallClock: NativeSwiftWallClock(epochMillis: millis),
+      timeSeconds: seconds, wallClock: Self.wallClock(at: seconds, clock),
       measuredComponents: measured ?? [:], isFrame: isFrame)
   }
 
@@ -75,7 +99,8 @@ struct FloatWriteUndoSession {
   /// Resolves the document for the written value, as the player does before it refuses it.
   func resolveWrite() throws {
     try snapshot(
-      at: scenario.writeSeconds, measuredWidth: scenario.measuredWidthOfWrite, isFrame: false)
+      at: scenario.writeSeconds, measuredWidth: scenario.measuredWidthOfWrite, isFrame: false,
+      clock: scenario.clockOfWrite)
   }
 
   func undo() -> Bool { session.undoNamedFloatWrite() }
@@ -83,7 +108,9 @@ struct FloatWriteUndoSession {
   /// Does `steps` and returns what the host sees after each that resolves the document.
   @discardableResult
   func play(_ steps: [FloatWriteUndoStep]) throws -> [FloatWriteUndoView] {
-    try steps.compactMap { step in try play(step).map(view) }
+    try steps.compactMap { step in
+      try play(step).map { FloatWriteUndoView(of: session, snapshot: $0) }
+    }
   }
 
   /// What the host sees in the frames after the write.
@@ -123,17 +150,8 @@ struct FloatWriteUndoSession {
     try #require(settles)
   }
 
-  private func view(of snapshot: NativeSwiftDocumentSnapshot) -> FloatWriteUndoView {
-    let values = session.currentValues()
-    return FloatWriteUndoView(
-      snapshot: storedFields(of: snapshot), floatBits: values.floats.mapValues(\.bitPattern),
-      integers: values.integers, texts: values.texts, colors: values.colors, written: written)
-  }
-
-  /// What the session reports as written by the host.
-  var written: [String: NativeSwiftNamedValue] {
-    Dictionary(uniqueKeysWithValues: session.writtenNamedValues().map { ($0.name, $0.value) })
-  }
+  /// What the session holds now, without resolving it.
+  var held: FloatWriteUndoView { FloatWriteUndoView(of: session) }
 }
 
 /// `views` are those of `expected`, frame by frame.

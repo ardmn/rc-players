@@ -32,6 +32,7 @@ import Testing
     try undone.write(Self.held)
     try undone.resolveWrite()
     _ = undone.undo()
+    expectSameViews([undone.held], as: [try FloatWriteUndoSession(scenario).held])
 
     expectSameViews(try undone.viewsAfterTheWrite(), as: expected)
   }
@@ -52,6 +53,7 @@ import Testing
 
     try clear(undone)
     #expect(undone.undo())
+    expectSameViews([undone.held], as: [try FloatWriteUndoSession(scenario).held])
 
     expectSameViews(try undone.viewsAfterTheWrite(), as: expected)
   }
@@ -68,6 +70,7 @@ import Testing
     try undone.write(scenario.refused)
     try undone.resolveWrite()
     #expect(undone.undo())
+    expectSameViews([undone.held], as: [twin.held])
 
     expectSameViews(try undone.viewsAfterTheWrite(), as: try twin.viewsAfterTheWrite())
   }
@@ -81,6 +84,7 @@ import Testing
     try #require(undone.undo())
 
     #expect(!undone.undo())
+    expectSameViews([undone.held], as: [try FloatWriteUndoSession(scenario).held])
 
     expectSameViews(try undone.viewsAfterTheWrite(), as: expected)
   }
@@ -97,7 +101,9 @@ import Testing
     let expected = try writeAndShowAFrame().viewsAfterTheWrite()
     let kept = try writeAndShowAFrame()
 
+    let before = kept.held
     #expect(!kept.undo())
+    expectSameViews([kept.held], as: [before])
 
     expectSameViews(try kept.viewsAfterTheWrite(), as: expected)
   }
@@ -136,7 +142,9 @@ import Testing
     let expected = try writeTwice().viewsAfterTheWrite()
     let kept = try writeTwice()
 
+    let before = kept.held
     #expect(!kept.undo())
+    expectSameViews([kept.held], as: [before])
 
     expectSameViews(try kept.viewsAfterTheWrite(), as: expected)
   }
@@ -146,7 +154,9 @@ import Testing
     let expected = try FloatWriteUndoSession(scenario).viewsAfterTheWrite()
     let untouched = try FloatWriteUndoSession(scenario)
 
+    let before = untouched.held
     #expect(!untouched.undo())
+    expectSameViews([untouched.held], as: [before])
 
     expectSameViews(try untouched.viewsAfterTheWrite(), as: expected)
   }

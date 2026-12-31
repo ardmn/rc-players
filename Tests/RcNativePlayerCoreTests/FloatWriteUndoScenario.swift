@@ -10,6 +10,11 @@ struct FloatWriteUndoScenario: Sendable, CustomTestStringConvertible {
     case none, beforeTheReaders, afterTheReaders
   }
 
+  /// The wall clock that the player has when it resolves the refused write.
+  enum ClockOfWrite: Sendable {
+    case right, ahead, missing
+  }
+
   private static let frameSeconds = 1.0 / 60
   /// From the instant of the write to long after every animation here has ended.
   private static let laterOffsets =
@@ -30,6 +35,7 @@ struct FloatWriteUndoScenario: Sendable, CustomTestStringConvertible {
   var isMoving = false
   /// Whether a frame may come at the instant of the write.
   var hasAFrameAtTheWrite = true
+  var clockOfWrite = ClockOfWrite.right
   /// What the host does once the frames after the write are over.
   var afterwards: [FloatWriteUndoStep] = []
 
@@ -78,6 +84,13 @@ extension FloatWriteUndoScenario {
     .init(
       testDescription: "a system id", reader: .systemClock, refused: 40, accepted: 70,
       isMoving: true),
+    .init(testDescription: "a float written twice", reader: .writtenTwice(.float)),
+    .init(testDescription: "an integer written twice", reader: .writtenTwice(.integer)),
+    .init(testDescription: "a text written twice", reader: .writtenTwice(.text)),
+    .init(
+      testDescription: "a colour written twice", reader: .writtenTwice(.color), refused: 0.5,
+      accepted: 0.75),
+    .init(testDescription: "a text found only for the refused value", reader: .foundText),
     .init(testDescription: "a time attribute", reader: .timeAttribute, isMoving: true),
   ]
 
@@ -101,6 +114,12 @@ extension FloatWriteUndoScenario {
     .init(
       testDescription: "a visibility with a custom animation", reader: .visibility(.custom),
       refused: gone, accepted: invisible),
+    .init(
+      testDescription: "a visibility with a fade of no time", reader: .visibility(.instantFade),
+      refused: invisible, accepted: gone),
+    .init(
+      testDescription: "a visibility with a custom animation of no time",
+      reader: .visibility(.instantCustom), refused: gone, accepted: invisible),
     .init(
       testDescription: "a visibility transition in flight", reader: .visibility(.custom),
       history: [.frame(0), .write(gone, at: 1), .frame(1.1)], writeSeconds: 1.15,
@@ -133,5 +152,16 @@ extension FloatWriteUndoScenario {
       isMoving: true, hasAFrameAtTheWrite: false),
   ]
 
-  static let all = values + animations + visibilities + layouts
+  /// The document itself writes a clock, which something before it reads.
+  static let claimedClocks: [FloatWriteUndoScenario] =
+    [
+      ("seconds", NativeSwiftSystemVariables.continuousSeconds),
+      ("animation time", NativeSwiftSystemVariables.animationTime),
+      ("wall seconds", NativeSwiftSystemVariables.timeInSeconds),
+    ].map { name, clockID in
+      .init(
+        testDescription: "the document's own \(name)", reader: .claimedClock(clockID), history: [])
+    }
+
+  static let all = values + animations + visibilities + layouts + claimedClocks
 }

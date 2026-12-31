@@ -27,14 +27,13 @@ import Testing
   @Test(arguments: Scenario.all)
   func anUndoAfterASnapshotLeavesNoTrace(scenario: Scenario) throws {
     let expected = try Self.viewsOfTheTwin(scenario)
-    let writtenBefore = try FloatWriteUndoSession(scenario).written
     let undone = try FloatWriteUndoSession(scenario)
 
     try undone.write(scenario.refused)
     try undone.resolveWrite()
     #expect(undone.undo())
+    expectSameViews([undone.held], as: [try FloatWriteUndoSession(scenario).held])
 
-    #expect(undone.written == writtenBefore)
     expectSameViews(try undone.viewsAfterTheWrite(), as: expected)
   }
 
@@ -48,6 +47,7 @@ import Testing
     try undone.write(scenario.refused)
     #expect(throws: NativeSwiftCoreError.self) { try undone.resolveWrite() }
     #expect(undone.undo())
+    expectSameViews([undone.held], as: [try FloatWriteUndoSession(scenario, limit: limit).held])
 
     expectSameViews(try undone.viewsAfterTheWrite(), as: expected)
   }
@@ -59,6 +59,7 @@ import Testing
 
     try undone.write(scenario.refused)
     #expect(undone.undo())
+    expectSameViews([undone.held], as: [try FloatWriteUndoSession(scenario).held])
 
     expectSameViews(try undone.viewsAfterTheWrite(), as: expected)
   }
@@ -72,6 +73,7 @@ import Testing
     try undone.write(scenario.refused)
     try undone.resolveWrite()
     try #require(undone.undo())
+    expectSameViews([undone.held], as: [try FloatWriteUndoSession(scenario).held])
     let acceptedAtOnce = FloatWriteUndoStep.write(scenario.accepted, at: scenario.writeSeconds)
 
     let steps =
@@ -90,6 +92,7 @@ import Testing
       try undone.write(refused)
       try undone.resolveWrite()
       #expect(undone.undo())
+      expectSameViews([undone.held], as: [try FloatWriteUndoSession(scenario).held])
     }
 
     expectSameViews(try undone.viewsAfterTheWrite(), as: expected)
