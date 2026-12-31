@@ -280,7 +280,8 @@ enum NativeSwiftDocumentDecoder {
     /// Every component begun, a repeated id included: what `maximumNodes` bounds.
     var nodeCount = 0
     var stack: [ParsedNode] = []
-    var boxes: [ParsedNode] = []
+    /// Closed boxes that need no view of their own if no value reads their size.
+    var boxesThatMayOnlyAlign: [ParsedNode] = []
     var root: ParsedNode?
     var implicitCanvasRoot: ParsedNode?
     var operationCount = 0
@@ -1713,7 +1714,7 @@ enum NativeSwiftDocumentDecoder {
         target?.commands.append(
           ParsedDrawCommand(kind: NativeSwiftDrawKind.drawContent, words: [], paint: paint))
       case NativeSwiftWireOpcode.modifierWidth:  // Width
-        let node = try nodeTakingOperation(stack, input: input)
+        let node = try nodeTakingSize(stack, input: input)
         let widthType = try input.dimensionType("width type")
         let widthWord = try input.word(NativeSwiftWireField.width)
         // First one wins, because these are a Compose modifier *chain*, not a property. AndroidX
@@ -1753,7 +1754,7 @@ enum NativeSwiftDocumentDecoder {
           !usesColorID ? argb(red: red, green: green, blue: blue, alpha: alpha) : nil
         node.backgroundColorID = usesColorID ? colorID : nil
       case NativeSwiftWireOpcode.modifierPadding:  // Padding
-        let node = try nodeTakingOperation(stack, input: input)
+        let node = try nodeTakingSize(stack, input: input)
         node.paddingWords = ParsedInsetWords(
           left: try input.word(NativeSwiftWireField.paddingLeft),
           top: try input.word(NativeSwiftWireField.paddingTop),
@@ -1762,7 +1763,7 @@ enum NativeSwiftDocumentDecoder {
         node.layoutModifiers.append(.padding(node.paddingWords))
         node.pressSteps.append(.padding(node.paddingWords))
       case NativeSwiftWireOpcode.modifierHeight:  // Height
-        let node = try nodeTakingOperation(stack, input: input)
+        let node = try nodeTakingSize(stack, input: input)
         let heightType = try input.dimensionType("height type")
         let heightWord = try input.word(NativeSwiftWireField.height)
         // See `modifierWidth`: the outer modifier of a chain decides, and `WRAP` is not a modifier.
@@ -2369,7 +2370,6 @@ enum NativeSwiftDocumentDecoder {
         node.horizontalPositioning = try input.int("box horizontal positioning")
         node.verticalPositioning = try input.int("box vertical positioning")
         try begin(node)
-        boxes.append(node)
       case NativeSwiftWireOpcode.layoutTextInput:
         // AndroidX's input is a BoxLayout at START/TOP (the node's default). Nothing here edits
         // the text, so the data id an editor would write is read and dropped.
@@ -2921,10 +2921,11 @@ enum NativeSwiftDocumentDecoder {
             break
           }
           guard !stack.isEmpty else { throw input.malformed("Unmatched container end") }
-          stack.removeLast()
+          let closed = stack.removeLast()
+          if closed.mayOnlyAlign { boxesThatMayOnlyAlign.append(closed) }
         }
       case NativeSwiftWireOpcode.modifierWidthIn:  // Minimum/maximum width
-        let node = try nodeTakingOperation(stack, input: input)
+        let node = try nodeTakingSize(stack, input: input)
         node.minimumWidthWord = try input.word(NativeSwiftWireField.minimumWidth)
         node.maximumWidthWord = try input.word(NativeSwiftWireField.maximumWidth)
         node.layoutModifiers.append(
@@ -2932,7 +2933,7 @@ enum NativeSwiftDocumentDecoder {
             horizontal: true, required: false, minimumWord: node.minimumWidthWord,
             maximumWord: node.maximumWidthWord))
       case NativeSwiftWireOpcode.modifierHeightIn:  // Minimum/maximum height
-        let node = try nodeTakingOperation(stack, input: input)
+        let node = try nodeTakingSize(stack, input: input)
         node.minimumHeightWord = try input.word(NativeSwiftWireField.minimumHeight)
         node.maximumHeightWord = try input.word(NativeSwiftWireField.maximumHeight)
         node.layoutModifiers.append(
@@ -2944,7 +2945,7 @@ enum NativeSwiftDocumentDecoder {
         // types constrain a component outside the compositional measure: AndroidX's
         // `applyWidthConstraint` and `applyHeightConstraint` clamp for those alone, and the plain
         // horizontal and vertical ones only take part in measure version 5's modifier chain.
-        let node = try nodeTakingOperation(stack, input: input)
+        let node = try nodeTakingSize(stack, input: input)
         let type = try input.u8("dimension constraints type")
         typealias ConstraintType = NativeSwiftDimensionConstraintType
         guard (ConstraintType.horizontal...ConstraintType.requiredVertical).contains(type) else {
@@ -3516,9 +3517,8 @@ enum NativeSwiftDocumentDecoder {
     }
     let boundComponentIDs = Set(componentValues.map(\.componentID))
       .union(measuredScrolls.map(\.componentID))
-    // Settled here, not in every frame; only for boxes, as a walk over all components is dear.
-    for box in boxes
-    where box.hasOnlySizesAndPaddings && !boundComponentIDs.contains(box.componentID) {
+    // Settled here, not in every frame.
+    for box in boxesThatMayOnlyAlign where !boundComponentIDs.contains(box.componentID) {
       func isWrapper(_ node: ParsedNode) -> Bool {
         node.onlyHoldsChildren && !boundComponentIDs.contains(node.componentID)
       }
@@ -3757,12 +3757,21 @@ enum NativeSwiftDocumentDecoder {
     }
   }
 
-  /// The open component, which counts the operation as its own.
+  /// The open component, marked as having an operation of its own.
   private static func nodeTakingOperation(
     _ stack: [ParsedNode], input: WireReader
   ) throws -> ParsedNode {
+    let node = try nodeTakingSize(stack, input: input)
+    node.hasOnlySizesAndPaddings = false
+    return node
+  }
+
+  /// As `nodeTakingOperation`, for one that only gives the component a size or a padding.
+  private static func nodeTakingSize(
+    _ stack: [ParsedNode], input: WireReader
+  ) throws -> ParsedNode {
     guard let node = stack.last else { throw input.malformed("Modifier has no component") }
-    node.ownOperationCount += 1
+    node.hasOwnOperations = true
     return node
   }
 
@@ -3903,30 +3912,37 @@ final class ParsedNode {
   fileprivate(set) var layoutComputes: [ParsedLayoutCompute] = []
   /// Paddings, offsets, clips and press handlers in wire order, for `NativeSwiftPressRegion`.
   fileprivate(set) var pressSteps: [ParsedPressStep] = []
-  /// How many modifiers and actions were written on the component itself.
-  fileprivate(set) var ownOperationCount = 0
+  /// Whether a modifier or an action was written on the component itself.
+  fileprivate(set) var hasOwnOperations = false
+  /// Whether each of them is a size or a padding, which are neither seen nor touched.
+  fileprivate(set) var hasOnlySizesAndPaddings = true
   /// Whether a host component, such as a text input, stands anywhere below this one.
   fileprivate(set) var holdsCustomComponent = false
   /// A `LayoutContent` with no operation of its own.
   var onlyHoldsChildren: Bool {
-    kind == .content && !isCanvasContent && ownOperationCount == 0 && accessibility == nil
+    kind == .content && !isCanvasContent && !hasOwnOperations && accessibility == nil
       && layoutComputes.isEmpty
   }
   /// As `NativeSwiftNodeSnapshot.onlyAligns`.
   fileprivate(set) var onlyAligns = false
-  /// Whether every operation of this box is a size or a padding: it is neither seen nor touched.
-  /// Not of one around an input, whose view decides where Tab goes next.
-  fileprivate var hasOnlySizesAndPaddings: Bool {
-    ownOperationCount == layoutModifiers.count && scrollDirection == nil && accessibility == nil
+  /// Whether this box needs no view of its own if no value reads its size. One around an input
+  /// does: its view decides where Tab goes next.
+  fileprivate var mayOnlyAlign: Bool {
+    kind == .box && hasOnlySizesAndPaddings && children.count <= 1
+      && componentKind == NativeSwiftComponentKind.box && accessibility == nil
       && layoutComputes.isEmpty && animationSpec == nil && !holdsCustomComponent
   }
   /// Whether a box in it needs no view: one that is chosen or slid is hidden or slides by its view.
   fileprivate var placesAligningBoxes: Bool {
-    let kinds = [
-      NativeSwiftComponentKind.root, NativeSwiftComponentKind.box, NativeSwiftComponentKind.row,
-      NativeSwiftComponentKind.column,
-    ]
-    return marqueeVelocityWord == nil && kinds.contains(componentKind)
+    guard marqueeVelocityWord == nil else { return false }
+
+    switch componentKind {
+    case NativeSwiftComponentKind.root, NativeSwiftComponentKind.box, NativeSwiftComponentKind.row,
+      NativeSwiftComponentKind.column:
+      return true
+    default:
+      return false
+    }
   }
 
   init(kind: NativeSwiftNodeSnapshot.Kind, componentID: Int) {
