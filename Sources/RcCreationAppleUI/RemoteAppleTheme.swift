@@ -90,7 +90,7 @@ public struct RemoteAppleTheme: Sendable {
   }()
 }
 
-private final class NearestAppleTheme: NearestTheme {
+final class NearestAppleTheme: NearestTheme {
   static let iOS18 = NearestAppleTheme(.iOS18)
 
   /// Changed only by the one who made the object, before the environment holds it.
@@ -98,18 +98,16 @@ private final class NearestAppleTheme: NearestTheme {
 
   init(_ theme: RemoteAppleTheme) { self.theme = theme }
 
-  /// The Apple theme of a view under `nearest`. Not inlined, or every change of a theme reserves
-  /// room for one more.
+  /// The nearest theme if it is Apple's, else the theme of iOS 18 on the nearest base values. Not
+  /// inlined, or every change of a theme reserves room for one more.
   @inline(never)
-  init(under nearest: (any NearestTheme)?) { theme = Self.appleTheme(of: nearest) }
-
-  /// The nearest theme if it is Apple's, else the theme of iOS 18 on the nearest base values.
-  static func appleTheme(of nearest: (any NearestTheme)?) -> RemoteAppleTheme {
-    guard let nearest else { return .iOS18 }
-    if let nearest = nearest as? NearestAppleTheme { return nearest.theme }
-    var theme = RemoteAppleTheme.iOS18
-    theme.base = nearest.base
-    return theme
+  init(under nearest: (any NearestTheme)?) {
+    if let nearest = nearest as? NearestAppleTheme {
+      theme = nearest.theme
+    } else {
+      theme = .iOS18
+      if let nearest { theme.base = nearest.base }
+    }
   }
 
   var base: RemoteBaseTheme { theme.base }
@@ -127,8 +125,7 @@ extension RemoteEnvironmentValues {
   /// The theme the Apple controls in this view draw with. Its `base` is the environment's
   /// `baseTheme`, whichever of the two set it last.
   public var appleTheme: RemoteAppleTheme {
-    // Lent by its owner, not copied.
-    _read { yield nearestAppleTheme.theme }
+    get { nearestAppleTheme.theme }
     set { nearestTheme = NearestAppleTheme(newValue) }
     _modify {
       // Changed before the environment holds it, so nobody else sees the change.
@@ -138,8 +135,9 @@ extension RemoteEnvironmentValues {
     }
   }
 
-  /// Not inlined, or every reader of the theme reserves room for one made here.
-  private var nearestAppleTheme: NearestAppleTheme {
+  /// The owner of `appleTheme`; the controls read the theme there without a copy. Not inlined, or
+  /// every reader reserves room for a theme made here.
+  var nearestAppleTheme: NearestAppleTheme {
     @inline(never) get {
       guard let nearestTheme else { return .iOS18 }
       return nearestTheme as? NearestAppleTheme ?? NearestAppleTheme(under: nearestTheme)
@@ -180,7 +178,8 @@ struct ThemedView<Content: RemoteView>: RemoteView {
   /// disabled without its own code for it.
   var body: some RemoteView {
     RemoteEnvironmentReader { environment in
-      let theme = ControlTheme(undimmed: environment.appleTheme, isEnabled: environment.isEnabled)
+      let theme = ControlTheme(
+        undimmed: environment.nearestAppleTheme.theme, isEnabled: environment.isEnabled)
       content(theme, environment.isEnabled ? environment.tint : theme.undimmed.tertiaryLabel)
     }
   }

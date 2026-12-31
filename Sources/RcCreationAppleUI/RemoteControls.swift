@@ -88,10 +88,11 @@ struct HIGButton: RemoteView {
     let button = self
     return RemoteEnvironmentReader { environment in
       let size = environment.controlSize
+      let nearest = environment.nearestAppleTheme
       let colors = button.colors(
-        theme: environment.appleTheme,
+        theme: nearest.theme,
         accent: button.configuration.role == .destructive
-          ? environment.appleTheme.destructive : environment.tint)
+          ? nearest.theme.destructive : environment.tint)
       // A borderless button draws no shape, so its label sits flush, as SwiftUI's does.
       let inset = button.kind != .borderless
       button.configuration.label
