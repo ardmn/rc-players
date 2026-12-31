@@ -74,7 +74,13 @@ extension RemoteBaseTheme {
     _read {
       if let changedMetrics { yield changedMetrics.metrics } else { yield Metrics.system }
     }
-    set { changedMetrics = ChangedMetrics(newValue) }
+    _modify {
+      var metrics = self.metrics
+      // Lets go of the values, which are copied at a change if they have two owners.
+      changedMetrics = nil
+      defer { changedMetrics = ChangedMetrics(metrics) }
+      yield &metrics
+    }
   }
 }
 
