@@ -1084,9 +1084,9 @@ package final class RemoteWriter {
         if case .exact = length { true } else { false }
       }
       let minimum = Self.spacerMinimum(
-        minLength: minLength, nearestStackAxisIsWidth: nearestStackAxisIsWidth,
+        nearestStackAxisIsWidth: nearestStackAxisIsWidth,
         flexibleMembersInStack: flexibleMembersInStack, exactFrame: exactFrame,
-        weightedBoxPadding: axisIsWidth.map(weightedSpacerBoxPadding) ?? BoxPadding())
+        length: spacerBoxMinimum(minLength, axisIsWidth: axisIsWidth))
       if minimum.width != nil || minimum.height != nil {
         pendingModifiers.append(.minimumSize(width: minimum.width, height: minimum.height))
       }
@@ -1104,47 +1104,12 @@ package final class RemoteWriter {
       self = length.constant.map { .points(Double($0)) } ?? .variable(length)
     }
 
-    /// Nil for no minimum at all. Numbers are added in `Double` and rounded once.
-    func adding(_ padding: BoxPadding) -> RemoteFloat? {
-      var points = 0.0
-      var variable: RemoteFloat?
+    var withoutPadding: RemoteFloat? {
       switch self {
-      case .points(let length): points = length
-      case .variable(let length): variable = .max(0, length)
+      case .points(let length): length == 0 ? nil : RemoteFloat(length)
+      case .variable(let length): .max(0, length)
       }
-      // As in SwiftUI a negative padding takes no more than what it is around.
-      for inset in padding.insetsFromInside {
-        points += inset.points
-        if let changing = inset.variable {
-          variable = .max(0, Self.sum(variable.map { $0 + changing } ?? changing, points))
-          points = 0
-        } else if let length = variable {
-          guard inset.points < 0 else { continue }
-          variable = .max(0, Self.sum(length, points))
-          points = 0
-        } else {
-          points = max(0, points)
-        }
-      }
-      points += padding.rowGap
-      return variable.map { Self.sum($0, points) } ?? (points == 0 ? nil : RemoteFloat(points))
     }
-
-    private static func sum(_ length: RemoteFloat, _ points: Double) -> RemoteFloat {
-      points == 0 ? length : length + RemoteFloat(points)
-    }
-  }
-
-  /// What stands beside a spacer inside its box, along one axis.
-  struct BoxPadding {
-    /// Both sides of one padding: its numbers, and what the host may change.
-    struct Inset {
-      var points = 0.0
-      var variable: RemoteFloat?
-    }
-
-    var insetsFromInside: [Inset] = []
-    var rowGap = 0.0
   }
 
   /// A flexible spacer's minimum per axis, in points (`nil`: none). Only a stack's sole flexible
@@ -1152,41 +1117,81 @@ package final class RemoteWriter {
   /// shrinking the others, measuring its whole box (`RowLayout.java:404-417` at eea249910d72).
   ///
   /// - Parameters:
-  ///   - minLength: The spacer's least length, in points.
   ///   - nearestStackAxisIsWidth: Whether the nearest enclosing stack is a row; `nil` outside one.
   ///   - flexibleMembersInStack: How many children share that stack's leftover space.
   ///   - exactFrame: The axes an exact frame on the spacer fixes.
-  ///   - weightedBoxPadding: The padding inside a weighted spacer's box along its stack.
+  ///   - length: The least length of the spacer's box, worked out only for a spacer that has one.
   static func spacerMinimum(
-    minLength: SpacerMinLength, nearestStackAxisIsWidth: Bool?, flexibleMembersInStack: Int,
-    exactFrame: (width: Bool, height: Bool), weightedBoxPadding: BoxPadding
+    nearestStackAxisIsWidth: Bool?, flexibleMembersInStack: Int,
+    exactFrame: (width: Bool, height: Bool), length boxMinimum: @autoclosure () -> RemoteFloat?
   ) -> (width: RemoteFloat?, height: RemoteFloat?) {
-    guard flexibleMembersInStack <= 1, let length = minLength.adding(weightedBoxPadding) else {
-      return (nil, nil)
-    }
+    guard flexibleMembersInStack <= 1, let length = boxMinimum() else { return (nil, nil) }
 
     let holdsOnWidth = nearestStackAxisIsWidth != false && !exactFrame.width
     let holdsOnHeight = nearestStackAxisIsWidth != true && !exactFrame.height
     return (width: holdsOnWidth ? length : nil, height: holdsOnHeight ? length : nil)
   }
 
-  /// The padding that a spacer weighted along a row (`axisIsWidth`) or a column has inside its box
-  /// on that axis: the caller's padding and the row's gap.
-  private func weightedSpacerBoxPadding(axisIsWidth: Bool) -> BoxPadding {
-    var padding = BoxPadding(rowGap: pendingRowGap.map { Double($0 / displayScale) } ?? 0)
+  /// The least length of a flexible spacer's box, in points, or nil for none. Along a row
+  /// (`axisIsWidth`) or a column the caller's paddings and the row's gap are inside the box.
+  ///
+  /// As in SwiftUI a negative padding takes no more than what it is around, so the box is at least
+  /// the sum of its outer paddings down to any of them.
+  private func spacerBoxMinimum(_ minLength: SpacerMinLength, axisIsWidth: Bool?) -> RemoteFloat? {
+    guard let axisIsWidth else { return minLength.withoutPadding }
+    guard case .points(let spacer) = minLength else {
+      return changingSpacerBoxMinimum(minLength, axisIsWidth: axisIsWidth)
+    }
+
+    var fromOutside = rowGapInPoints
+    var least = fromOutside
+    for case .padding(let insets) in pendingModifiers {
+      let (start, end) = insets.sides(alongWidth: axisIsWidth)
+      guard let start = start.constant, let end = end.constant else {
+        return changingSpacerBoxMinimum(minLength, axisIsWidth: axisIsWidth)
+      }
+      fromOutside = fromOutside + Double(start) + Double(end)
+      least = max(least, fromOutside)
+    }
+    let length = max(least, fromOutside + spacer)
+    return spacer == 0 && length == 0 ? nil : RemoteFloat(length)
+  }
+
+  /// ``spacerBoxMinimum(_:axisIsWidth:)`` where the host may change a length: from the inside out,
+  /// which writes each of them once. Numbers are added in `Double` and rounded once.
+  private func changingSpacerBoxMinimum(
+    _ minLength: SpacerMinLength, axisIsWidth: Bool
+  ) -> RemoteFloat {
+    var points = 0.0
+    var changing: RemoteFloat?
+    switch minLength {
+    case .points(let length): points = length
+    case .variable(let length): changing = .max(0, length)
+    }
     for case .padding(let insets) in pendingModifiers.reversed() {
-      var inset = BoxPadding.Inset()
-      for edge in axisIsWidth ? [insets.leading, insets.trailing] : [insets.top, insets.bottom] {
-        if let points = edge.constant {
-          inset.points += Double(points)
+      let sides = insets.sides(alongWidth: axisIsWidth)
+      var isAtLeastZero = true
+      for side in [sides.start, sides.end] {
+        if let number = side.constant {
+          points += Double(number)
+          isAtLeastZero = isAtLeastZero && number >= 0
         } else {
-          inset.variable = inset.variable.map { $0 + edge } ?? edge
+          changing = changing.map { $0 + side } ?? side
+          isAtLeastZero = false
         }
       }
-      padding.insetsFromInside.append(inset)
+      guard !isAtLeastZero else { continue }
+      if let length = changing {
+        changing = .max(0, length.adding(points: points))
+        points = 0
+      } else {
+        points = max(0, points)
+      }
     }
-    return padding
+    return (changing ?? 0).adding(points: points + rowGapInPoints)
   }
+
+  private var rowGapInPoints: Double { pendingRowGap.map { Double($0 / displayScale) } ?? 0 }
 
   /// Whether a stack of `kind` runs along the width: `nil` for anything but a row or column.
   private static func stackAxisIsWidth(_ kind: ParentKind?) -> Bool? {
@@ -1771,5 +1776,17 @@ package final class RemoteWriter {
           mode: UInt8(truncatingIfNeeded: (children ?? .contain).wire),
           enabled: true, clickable: isClickable))
     }
+  }
+}
+
+extension RemoteEdgeInsets {
+  fileprivate func sides(alongWidth: Bool) -> (start: RemoteFloat, end: RemoteFloat) {
+    alongWidth ? (leading, trailing) : (top, bottom)
+  }
+}
+
+extension RemoteFloat {
+  fileprivate func adding(points: Double) -> RemoteFloat {
+    points == 0 ? self : self + RemoteFloat(points)
   }
 }
