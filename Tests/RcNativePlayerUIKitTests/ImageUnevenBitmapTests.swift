@@ -8,21 +8,34 @@
     /// ImageScaling.java:134-232 puts a picture in whole pixels. Those along x are the player's.
     @Test(arguments: Bitmap.all)
     func aPictureFillsTheNearestWholePixels(bitmap: Bitmap) throws {
-      for scene in Self.scenes {
-        let page = try ImageViewPage(scene)
+      for scene in Self.scenes { try Self.check(scene, in: bitmap) }
+    }
 
-        let drawing = try PlacementWindow.showing(page.view) {
-          page.view.setFrameSize(bitmap.viewSize)
-          return try DensityDrawing(of: page.view, pixelsPerPoint: bitmap.pixelsPerPoint)
-        }
+    /// It is one pixel wide, and the last digits of its width follow from where it stands.
+    @Test(arguments: [CGFloat(20), 21])
+    func aThinPictureFillsWholePixelsWhereverItStands(x: CGFloat) throws {
+      let scene = ImageViewPage.Content(
+        box: CGRect(x: x, y: 20, width: 60, height: 95), bitmap: BitmapSize(width: 1, height: 80),
+        scale: .fit)
+      let bitmap = Bitmap(
+        viewSize: CGSize(width: 201.2, height: 150.95), pixelsPerPoint: CGSize(width: 1, height: 1))
 
-        let row = Comment("\(scene.bitmap) \(scene.scale) in \(scene.box)")
-        let expected = bitmap.place(of: scene)
-        #expect(
-          drawing.pixels.paintedBounds(pixelsPerPoint: 1) == expected.visiblePicture, row)
-        let part = drawing.pixels.pixelsOfPart(of: expected, pixelsPerPoint: 1, tolerance: 1)
-        #expect(part.wrong == 0, row)
+      try Self.check(scene, in: bitmap)
+    }
+
+    private static func check(_ scene: ImageViewPage.Content, in bitmap: Bitmap) throws {
+      let page = try ImageViewPage(scene)
+
+      let drawing = try PlacementWindow.showing(page.view) {
+        page.view.setFrameSize(bitmap.viewSize)
+        return try DensityDrawing(of: page.view, pixelsPerPoint: bitmap.pixelsPerPoint)
       }
+
+      let row = Comment("\(scene.bitmap) \(scene.scale) in \(scene.box)")
+      let expected = bitmap.place(of: scene)
+      #expect(drawing.pixels.paintedBounds(pixelsPerPoint: 1) == expected.visiblePicture, row)
+      let part = drawing.pixels.pixelsOfPart(of: expected, pixelsPerPoint: 1, tolerance: 1)
+      #expect(part.wrong == 0, row)
     }
 
     struct Bitmap: CustomTestStringConvertible {

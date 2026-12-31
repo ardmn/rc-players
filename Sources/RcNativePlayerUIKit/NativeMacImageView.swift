@@ -56,31 +56,30 @@
       let room = box.offsetBy(dx: -frame.minX, dy: -frame.minY)
       let alongX = context.convertToDeviceSpace(Self.pointAlongX)
       let alongY = context.convertToDeviceSpace(Self.pointAlongY)
+      let (across, down) = (Self.length(alongX), Self.length(alongY))
       // A bitmap has pixels of its own. A layer records the drawing for its window's pixels.
       let hasPixels = context.width > 0
       let place =
-        hasPixels ? placeOfWholePicture(pixelsPerPoint: Self.length(alongX)) : placeWithoutPixels
-      var (start, cut) = (room.origin, room)
-      let pixels = Self.nearestPixels(to: context.convertToDeviceSpace(room))
+        hasPixels ? placeOfWholePicture(pixelsPerPoint: across) : placeWithoutPixels
       // A layer is drawn again at another zoom without this method: its corner is rounded at none.
       let isUnzoomedLayer =
         NSGraphicsContext.current?.isDrawingToScreen == true
-        && [alongX, alongY].allSatisfy { Self.length($0) == windowDensity }
+        && across == windowDensity && down == windowDensity
+      let pixels = Self.nearestPixels(to: context.convertToDeviceSpace(room))
+      var (picture, cut) = (place.offsetBy(dx: room.minX, dy: room.minY), room)
       if hasPixels || isUnzoomedLayer, Self.isLevel(alongX), Self.isLevel(alongY), !pixels.isEmpty {
         // Quartz takes longer for a picture that ends between two pixels.
-        let corner = context.convertToDeviceSpace(start)
-        start = context.convertToUserSpace(CGPoint(x: corner.x.rounded(), y: corner.y.rounded()))
-        if hasPixels { cut = context.convertToUserSpace(pixels) }
-      }
-      var picture = place.offsetBy(dx: start.x, dy: start.y)
-      if hasPixels, Self.length(alongX) != Self.length(alongY), Self.isLevel(alongX),
-        Self.isLevel(alongY)
-      {
-        // `place` counts in the pixels along x, and this bitmap has another number of them along y.
-        let exact = context.convertToDeviceSpace(place.offsetBy(dx: room.minX, dy: room.minY))
-        if min(exact.width, exact.height) >= 1 {
-          picture = context.convertToUserSpace(Self.nearestPixels(to: exact))
+        if hasPixels, across != down, place.width >= 1 / across, place.height >= 1 / down {
+          // `place` counts in the pixels along x: its rows can end anywhere.
+          let whole = Self.nearestPixels(to: context.convertToDeviceSpace(picture))
+          picture = context.convertToUserSpace(whole)
+        } else {
+          let corner = context.convertToDeviceSpace(room.origin)
+          let start = context.convertToUserSpace(
+            CGPoint(x: corner.x.rounded(), y: corner.y.rounded()))
+          picture = place.offsetBy(dx: start.x, dy: start.y)
         }
+        if hasPixels { cut = context.convertToUserSpace(pixels) }
       }
       if !cut.contains(picture) { cut.clip() }
       // Quartz draws a bitmap with its first row at the largest y.
