@@ -112,6 +112,9 @@
       case .row:
         layout(Op.layoutRow)
         float(noSpacing)
+      case .evenlySpacedRow:
+        u8(Op.layoutRow).int(componentID).int(Self.noAnimationID)
+          .int(NativeSwiftPositioning.spaceEvenly).int(top).float(noSpacing)
       case .column:
         layout(Op.layoutColumn)
         float(noSpacing)

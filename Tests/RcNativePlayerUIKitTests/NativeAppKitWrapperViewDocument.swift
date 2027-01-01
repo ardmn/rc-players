@@ -89,6 +89,8 @@
 
   enum WrapperKind {
     case box, row, column, flow, collapsibleRow, collapsibleColumn, fitBox, state
+    /// A row with the same gap before, between and after its children.
+    case evenlySpacedRow
     /// A box whose children lie in its bottom right corner.
     case cornerBox
     case alignedBox(BoxAlignment)

@@ -1796,8 +1796,8 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
   func layoutTree() -> [[String: Any]] {
     var nodes: [[String: Any]] = []
     func walk(
-      _ view: NativeMacComponentView, depth: Int, parentOrigin: CGPoint, parentPadding: MacInsets,
-      parentShift: CGFloat, ancestorIsGone: Bool, ancestorIsInvisible: Bool
+      _ view: NativeMacComponentView, depth: Int, origin: CGPoint, parentPadding: MacInsets,
+      ancestorIsGone: Bool, ancestorIsInvisible: Bool
     ) {
       let kind = view.node.componentKind
       let named = !kind.isEmpty
@@ -1830,11 +1830,8 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
         var entry: [String: Any] = [
           "id": view.node.componentID,
           "kind": kind,
-          "x": Double(
-            frame.origin.x - parentOrigin.x - parentPadding.left - view.placedOffset.x
-              - parentShift),
-          "y": Double(
-            frame.origin.y - parentOrigin.y - parentPadding.top - view.placedOffset.y),
+          "x": Double(origin.x),
+          "y": Double(origin.y),
           "width": Double(frame.size.width),
           "height": Double(frame.size.height),
           "depth": depth,
@@ -1868,12 +1865,13 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
       let shift = view.node.marquee != nil && view.node.kind != .text ? view.marqueeOffset : 0
       for child in view.componentChildren {
         walk(
-          child, depth: childDepth, parentOrigin: view.area.origin, parentPadding: padding,
-          parentShift: shift, ancestorIsGone: gone, ancestorIsInvisible: invisible)
+          child, depth: childDepth,
+          origin: view.publishedOrigin(of: child, behind: padding, slide: shift),
+          parentPadding: padding, ancestorIsGone: gone, ancestorIsInvisible: invisible)
       }
     }
     walk(
-      component, depth: 0, parentOrigin: .zero, parentPadding: MacInsets.zero, parentShift: 0,
+      component, depth: 0, origin: component.placedFrame.origin, parentPadding: MacInsets.zero,
       ancestorIsGone: false, ancestorIsInvisible: false)
     // §4.3: nodes are sorted by component id ascending, which puts a node after all its descendants.
     return nodes.sorted { ($0["id"] as? Int ?? 0) < ($1["id"] as? Int ?? 0) }
@@ -2974,6 +2972,24 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// This component's frame in the view it stands in, which a left out box's view does not have.
   var placedFrame: CGRect { leftOut?.frame ?? frame }
 
+  /// Where the layout manager put `child`, as `POS_X` and the tree publish it: without the padding
+  /// it stands behind and its own offset.
+  /// - Parameter slide: How far a container marquee has slid the child, which is painted only.
+  func publishedOrigin(
+    of child: NativeMacComponentView, behind padding: MacInsets, slide: CGFloat
+  ) -> CGPoint {
+    // Its place less the box's own would keep the rounding of both, and a document tells 0 from it.
+    if !child.isStructural, let measured = leftOut?.arrangedFrom?.children.first, !measured.isGone,
+      let origin = measured.origin
+    {
+      return origin
+    }
+    let (place, offset) = (child.placedFrame.origin, child.placedOffset)
+    return CGPoint(
+      x: place.x - area.minX - padding.left - offset.x - slide,
+      y: place.y - area.minY - padding.top - offset.y)
+  }
+
   /// Whether a press at `local` can reach the children: a dropped wrapper stops a press outside
   /// this view's bounds, as its own view would.
   private func childrenArePressed(at local: CGPoint) -> Bool {
@@ -3257,16 +3273,14 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   }
 
   /// - Parameters:
-  ///   - parentPadding: the inset the parent placed this component against, which its reported
-  ///     position takes back out, as `layoutTree` does: `POS_X`/`POS_Y` publish what the layout
-  ///     manager assigned, and padding and offset are modifier translation.
+  ///   - origin: this component's place as `publishedOrigin(of:behind:slide:)` gives it.
+  ///   - parentPadding: the inset the parent placed this component against, which a structural
+  ///     wrapper hands on to its children.
   ///   - root: the view whose coordinates `POS_ROOT_X`/`POS_ROOT_Y` are in; the top component.
-  ///   - parentShift: a moving container marquee's slide, which it adds to its children's frames
-  ///     but the reference applies at paint time, so `POS_X` takes it back out as `layoutTree` does.
   func collectMeasuredSizes(
     of wanted: Set<Int>, into result: inout [Int: NativeSwiftMeasuredSize],
-    inherited: CGSize? = nil, parentOrigin: CGPoint = .zero, parentPadding: MacInsets = .zero,
-    root: NSView? = nil, parentShift: CGFloat = 0
+    inherited: CGSize? = nil, origin: CGPoint = .zero, parentPadding: MacInsets = .zero,
+    root: NSView? = nil
   ) {
     let root = root ?? self
     let measurable = area.size == .zero ? inherited : area.size
@@ -3275,10 +3289,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       result[node.componentID] = NativeSwiftMeasuredSize(
         width: Float(measurable.width), height: Float(measurable.height),
         scroll: scrollMeasurement,
-        position: NativeSwiftPoint(
-          x: Float(
-            frame.origin.x - parentOrigin.x - parentPadding.left - placedOffset.x - parentShift),
-          y: Float(frame.origin.y - parentOrigin.y - parentPadding.top - placedOffset.y)),
+        position: NativeSwiftPoint(x: Float(origin.x), y: Float(origin.y)),
         rootPosition: NativeSwiftPoint(x: Float(rootOrigin.x), y: Float(rootOrigin.y)))
     }
     // A structural wrapper carries no padding of its own; its children sit against the nearest
@@ -3287,8 +3298,9 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     let shift = node.marquee != nil && node.kind != .text ? marqueeOffset : 0
     for child in componentChildren {
       child.collectMeasuredSizes(
-        of: wanted, into: &result, inherited: measurable, parentOrigin: area.origin,
-        parentPadding: padding, root: root, parentShift: shift)
+        of: wanted, into: &result, inherited: measurable,
+        origin: publishedOrigin(of: child, behind: padding, slide: shift), parentPadding: padding,
+        root: root)
     }
   }
 

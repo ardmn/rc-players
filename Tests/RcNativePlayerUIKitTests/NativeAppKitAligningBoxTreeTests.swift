@@ -62,6 +62,29 @@
       #expect(after.measuredValue == place.after)
     }
 
+    /// The box stands at 25 / 3, which no number holds exactly. `BoxLayout.java:232-242` puts its
+    /// child at 0, and an expression of the document tells 0 from the least number above it.
+    @Test(arguments: WrapperScene.measureVersions)
+    func aChildAtTheStartPublishesExactlyZero(measureVersion: Int) throws {
+      let box = Scene.aligning(
+        Scene.box, BoxAlignment(.start, .start),
+        [.size(width: 50, height: 20), .operation(.insets(BoxInsets(left: 10)))],
+        [Scene.painted(size: CGSize(width: 20, height: 20))])
+      let beside = WrapperItem.node(
+        .box, componentID: Scene.sibling, [.size(width: 25, height: 20)])
+      let row = WrapperItem.node(
+        .evenlySpacedRow, componentID: Scene.secondBox, [.size(width: 100, height: 20)],
+        [box, beside])
+      var document = WrapperDocument(items: [row], measureVersion: measureVersion)
+      document.measuredID = Scene.child
+      document.measuredValueType = NativeSwiftComponentValueType.localX
+
+      let replay = try WrapperReplay(document, timeSeconds: 0)
+
+      #expect(replay.measuredValue == 0)
+      #expect(replay.components[Scene.child]?.frame.minX == 0)
+    }
+
     /// A tree place leaves out the whole padding of the box, not only the last one written.
     @Test(arguments: WrapperScene.measureVersions)
     func aBoxWithTwoPaddingsHasItsChildAtTheContentsStart(measureVersion: Int) throws {
