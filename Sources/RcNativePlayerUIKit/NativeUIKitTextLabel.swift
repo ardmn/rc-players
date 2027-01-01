@@ -34,13 +34,8 @@
     // and flow layouts assign their final width. Keep the TextKit result only for an identical
     // width and drop every entry whenever the attributed string or its line limits change, so the
     // width is the whole key. Bounded: a label measured at many widths starts over, not grows.
-    private var measurementCache: [CGFloat: Measurement] = [:]
-    /// The size of the whole text, or of its start alone: the whole is at least that high.
-    private struct Measurement {
-      let size: CGSize
-      let isWhole: Bool
-    }
-    static let measurementCacheLimit = 16
+    private var measurementCache: [CGFloat: CGSize] = [:]
+    private static let measurementCacheLimit = 16
     /// The TextKit stack the current text is measured with, built at the first measurement after
     /// the text changes and reused for every width until it changes again.
     private(set) var textLayout: NativeTextKitLayout?
@@ -51,10 +46,6 @@
     /// The text as built, which is measured: the label writes its own line break mode into
     /// `attributedText`, and TextKit gives a paragraph that ends in dots a single line.
     private var builtText: NSAttributedString?
-    /// The start of a text much longer than its room, laid out in place of the whole text.
-    private(set) var startLayout: NativeTextKitLayout?
-    /// A placed label holds the layout of its whole text until the text or its letters change.
-    private var isPlaced = false
 
     init(
       componentID: Int, commandIndex: Int, command: NativeDrawCommand,
@@ -126,82 +117,22 @@
     /// its own cache.
     func preferredSize(maximumWidth: CGFloat) -> CGSize {
       guard let builtText, maximumWidth > 0 else { return .zero }
-      if let cached = measurementCache[maximumWidth], cached.isWhole { return cached.size }
-      let measured = textLayout(of: builtText).usedRect(width: maximumWidth)
+      if let cached = measurementCache[maximumWidth] { return cached }
+      let layout =
+        textLayout
+        ?? NativeTextKitLayout(
+          text: builtText, maximumNumberOfLines: numberOfLines,
+          lineBreakMode: lineBreakMode)
+      textLayout = layout
+      let measured = layout.usedRect(width: maximumWidth)
       let size = CGSize(
         width: min(ceil(measured.width), maximumWidth),
         height: ceil(measured.height))
-      remember(Measurement(size: size, isWhole: true), at: maximumWidth)
-      return size
-    }
-
-    private func remember(_ measurement: Measurement, at width: CGFloat) {
-      if measurementCache[width] == nil, measurementCache.count >= Self.measurementCacheLimit {
+      if measurementCache.count >= Self.measurementCacheLimit {
         measurementCache.removeAll(keepingCapacity: true)
       }
-      measurementCache[width] = measurement
-    }
-
-    private func textLayout(of text: NSAttributedString) -> NativeTextKitLayout {
-      if let textLayout { return textLayout }
-      let layout = NativeTextKitLayout(
-        text: text, maximumNumberOfLines: numberOfLines, lineBreakMode: lineBreakMode)
-      textLayout = layout
-      startLayout = nil
-      return layout
-    }
-
-    /// The height of the text in `room`. Of a changed text of several lines with dots, much longer
-    /// than the room, only the start is laid out, once at each width; a room that outgrows it gets
-    /// the whole text.
-    private func height(in room: CGSize) -> CGFloat {
-      if measurementCache[room.width] == nil, let start = startLayout(fillingMoreThan: room) {
-        let size = start.usedRect(width: room.width).size
-        remember(Measurement(size: size, isWhole: false), at: room.width)
-      }
-      if let known = measurementCache[room.width], known.size.height >= room.height {
-        return room.height
-      }
-      return min(preferredSize(maximumWidth: room.width).height, room.height)
-    }
-
-    /// The start of the text, likely to fill more than `room`; nil if the text is not long enough
-    /// or begins with one letter of that many marks.
-    private func startLayout(fillingMoreThan room: CGSize) -> NativeTextKitLayout? {
-      guard isPlaced, numberOfLines != 1, isCutWithDots, textLayout == nil, let builtText,
-        let letterCount = letterCount(fillingMoreThan: room)
-      else { return nil }
-      let end = (builtText.string as NSString)
-        .rangeOfComposedCharacterSequence(at: letterCount).location
-      guard end > 0 else { return nil }
-      if let startLayout, startLayout.letterCount >= end { return startLayout }
-
-      let layout = NativeTextKitLayout(
-        text: builtText.attributedSubstring(from: NSRange(location: 0, length: end)),
-        maximumNumberOfLines: numberOfLines, lineBreakMode: .byWordWrapping)
-      startLayout = layout
-      return layout
-    }
-
-    private var isCutWithDots: Bool {
-      switch lineBreakMode {
-      case .byTruncatingHead, .byTruncatingMiddle, .byTruncatingTail: true
-      default: false
-      }
-    }
-
-    /// How many letters are likely to fill `room` and two lines more; nil for a text that is not at
-    /// least twice as long.
-    private func letterCount(fillingMoreThan room: CGSize) -> Int? {
-      // As few lines as the limit allows may not fill the room, however long the text is.
-      guard let builtText, room.width > 0, font.lineHeight > 0,
-        CGFloat(numberOfLines) * font.lineHeight >= room.height
-      else { return nil }
-
-      let narrowLetterWidth = 0.3 * font.pointSize
-      let lineCount = (room.height / font.lineHeight).rounded(.up) + 2
-      let letterCount = lineCount * (room.width / narrowLetterWidth).rounded(.up)
-      return 2 * letterCount < CGFloat(builtText.length) ? Int(letterCount) : nil
+      measurementCache[maximumWidth] = size
+      return size
     }
 
     func layoutInComponent(
@@ -210,9 +141,10 @@
     ) {
       configureParagraph(layoutDirection: layoutDirection)
       apply(documentScale: documentScale, layoutDensityScale: layoutDensityScale)
+      let preferred = preferredSize(maximumWidth: bounds.width)
       frame = CGRect(
-        origin: .zero, size: CGSize(width: bounds.width, height: height(in: bounds.size)))
-      if textLayout != nil { isPlaced = true }
+        origin: .zero,
+        size: CGSize(width: bounds.width, height: min(preferred.height, bounds.height)))
     }
 
     private func configureFont() {
@@ -281,7 +213,6 @@
     private func discardMeasurements() {
       measurementCache.removeAll(keepingCapacity: true)
       textLayout = nil
-      startLayout = nil
     }
   }
 
@@ -294,7 +225,7 @@
   /// rather than an edit of this one, so text-storage editing never enters the measurement.
   @MainActor final class NativeTextKitLayout {
     private let storage: NSTextStorage
-    let manager: NSLayoutManager
+    private let manager: NSLayoutManager
     private let container: NSTextContainer
 
     init(text: NSAttributedString, maximumNumberOfLines: Int, lineBreakMode: NSLineBreakMode) {
@@ -307,8 +238,6 @@
       manager.addTextContainer(container)
       storage.addLayoutManager(manager)
     }
-
-    var letterCount: Int { storage.length }
 
     /// The rectangle the text uses laid out within `width` and an unbounded height.
     func usedRect(width: CGFloat) -> CGRect {
