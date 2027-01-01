@@ -1,5 +1,94 @@
 # Changelog
 
+## [5.0.0](https://github.com/yschimke/rc-players/compare/v4.22.0...v5.0.0) (2027-01-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* **creation:** embed the pictures of a live document session ([#1429](https://github.com/yschimke/rc-players/issues/1429))
+* create and edit documents in native Linux code ([#1406](https://github.com/yschimke/rc-players/issues/1406))
+
+### Features
+
+* a document's own controls for live media ([#1455](https://github.com/yschimke/rc-players/issues/1455)) ([14f1649](https://github.com/yschimke/rc-players/commit/14f16497f1139ab6e9808c0250a511307b82f804))
+* AndroidX OEM opcodes, and experimental structured data operations ([#1405](https://github.com/yschimke/rc-players/issues/1405)) ([efeeeb0](https://github.com/yschimke/rc-players/commit/efeeeb0447583c7d2597c242c53b585f1bc35ad0))
+* attach the command line tools to each release ([#1430](https://github.com/yschimke/rc-players/issues/1430)) ([f54cb3d](https://github.com/yschimke/rc-players/commit/f54cb3d56d876857d415d0aed8aac6f3f44043db))
+* build structured data on the generic extension hooks alone ([#1411](https://github.com/yschimke/rc-players/issues/1411)) ([993a9d8](https://github.com/yschimke/rc-players/commit/993a9d8737982cbb27ddae1eefad971acb7774ea))
+* cameras and videos inside a document ([#1451](https://github.com/yschimke/rc-players/issues/1451)) ([71f9b96](https://github.com/yschimke/rc-players/commit/71f9b96f6a69aae272591286b67a14d76627012c))
+* command line tools for documents and streams (rccat, rcinfo, rclint, rcdiff, rcpatch, rc2kt) ([#1413](https://github.com/yschimke/rc-players/issues/1413)) ([2be76c1](https://github.com/yschimke/rc-players/commit/2be76c13f363e93ee9e6895c9bb3b62a2f42f604))
+* **conformance:** publish the conformance corpus as a TestBalloon suite ([#1393](https://github.com/yschimke/rc-players/issues/1393)) ([0baefa9](https://github.com/yschimke/rc-players/commit/0baefa9e3ad9b84e8e594650b5cbcdbfaece4f38))
+* create and edit documents in native Linux code ([#1406](https://github.com/yschimke/rc-players/issues/1406)) ([2aae731](https://github.com/yschimke/rc-players/commit/2aae73168c22ee5f356af61e8f5f330643f89164))
+* **creation:** centre a framed stack's children as SwiftUI ([#1464](https://github.com/yschimke/rc-players/issues/1464)) ([aac2e85](https://github.com/yschimke/rc-players/commit/aac2e85d0727db37c79cc198b1b66f83a93f0302))
+* **creation:** Compose Foundation's particle API ([#1473](https://github.com/yschimke/rc-players/issues/1473)) ([df60c1b](https://github.com/yschimke/rc-players/commit/df60c1b59870cd4fd955ffb80450f472b964fd03))
+* **creation:** ForEach takes SwiftUI's id ([#1409](https://github.com/yschimke/rc-players/issues/1409)) ([00497d0](https://github.com/yschimke/rc-players/commit/00497d0187b0e0c19a03882f2790127f1f5c7670))
+* **creation:** particles, meshes and shaders for AndroidX's creation library ([#1476](https://github.com/yschimke/rc-players/issues/1476)) ([617d54f](https://github.com/yschimke/rc-players/commit/617d54fb39b037c2c2fb5b310df0c5e784fa4930))
+* documents over a database's live queries ([#1428](https://github.com/yschimke/rc-players/issues/1428)) ([ae3fe48](https://github.com/yschimke/rc-players/commit/ae3fe48a1fce1b16936f7d9367751f19f1466e24))
+* draw a host's readings as graphs with a time series extension ([#1452](https://github.com/yschimke/rc-players/issues/1452)) ([3e0f726](https://github.com/yschimke/rc-players/commit/3e0f7266f810de1985e8939bc52c3b65a87e4f15))
+* edit structured data live beside its card, on the desktop ([#1442](https://github.com/yschimke/rc-players/issues/1442)) ([20cd0a4](https://github.com/yschimke/rc-players/commit/20cd0a4a11c379d0c8ba9dcc75898e31610b7d38))
+* extension updates in a stream, by version or flattened ([#1425](https://github.com/yschimke/rc-players/issues/1425)) ([3f8e5f8](https://github.com/yschimke/rc-players/commit/3f8e5f82041f7ad2f0b2c5fcfe9afc0a86518541))
+* **extensions:** lower extensions to built-in operations ([#1459](https://github.com/yschimke/rc-players/issues/1459)) ([2640bbb](https://github.com/yschimke/rc-players/commit/2640bbb410d8dabe7e615d4f426aaf0adb919d64))
+* find what changed between two JSON values, and what a document reads ([#1448](https://github.com/yschimke/rc-players/issues/1448)) ([8f67a34](https://github.com/yschimke/rc-players/commit/8f67a34fd21e729b2b069e44f62b030d105e953a))
+* give the rows of a structured data list a default key ([#1441](https://github.com/yschimke/rc-players/issues/1441)) ([41641c9](https://github.com/yschimke/rc-players/commit/41641c9db3b2c3a4136caa31711c1844e5ebb63b))
+* input controls take the document's own colours ([#1434](https://github.com/yschimke/rc-players/issues/1434)) ([28f8c48](https://github.com/yschimke/rc-players/commit/28f8c48ac70d8b10b511bee0e54b11e2bf41c2d7))
+* json2rc and rc2json, with AndroidX's own JSON code ([#1420](https://github.com/yschimke/rc-players/issues/1420)) ([f60c8f9](https://github.com/yschimke/rc-players/commit/f60c8f913cbb4c9b9b843a6f0637da7dff1acdc2))
+* let an extension rewrite the document it plays, and give each copy its own state ([#1412](https://github.com/yschimke/rc-players/issues/1412)) ([79925a1](https://github.com/yschimke/rc-players/commit/79925a18c1cd83d5c2186445ee6d6aa2b2d286d9))
+* optimistic updates in a reactive document ([#1446](https://github.com/yschimke/rc-players/issues/1446)) ([67c9534](https://github.com/yschimke/rc-players/commit/67c953489ef4a84598382b3ccd09eb0c607cf206))
+* **player:** take extensions as a parameter, not a composition local ([#1438](https://github.com/yschimke/rc-players/issues/1438)) ([81e086e](https://github.com/yschimke/rc-players/commit/81e086ede4053feeded358506b91d949f940f088))
+* publish the live media, time series, localised text and part visibility extensions ([#1458](https://github.com/yschimke/rc-players/issues/1458)) ([375172d](https://github.com/yschimke/rc-players/commit/375172d1cad2e2dfeddc908d0d4620a59170617c))
+* rcedit data, a document with structured data made plain ([#1443](https://github.com/yschimke/rc-players/issues/1443)) ([11f6b47](https://github.com/yschimke/rc-players/commit/11f6b478b6bf486b9f7832686ecaff18b1368018))
+* rcedit, edits that have names ([#1416](https://github.com/yschimke/rc-players/issues/1416)) ([69b99d2](https://github.com/yschimke/rc-players/commit/69b99d27673b36477799a47a7542a0bf94bee4c1))
+* rcq, jq for documents ([#1422](https://github.com/yschimke/rc-players/issues/1422)) ([7159108](https://github.com/yschimke/rc-players/commit/71591086b72e33c2641297db10357cf2a8e7fb7a))
+* rcrender, a picture of a document ([#1419](https://github.com/yschimke/rc-players/issues/1419)) ([461a5a5](https://github.com/yschimke/rc-players/commit/461a5a50d70abe2c5223084fdea82eb5d2e3f2af))
+* rcsed and rcawk, sed and awk for documents ([#1415](https://github.com/yschimke/rc-players/issues/1415)) ([4036cbc](https://github.com/yschimke/rc-players/commit/4036cbc7b47469a150b772dc8a7dbcd9aaed2888))
+* rcsocat and rctar, to connect and keep streams ([#1418](https://github.com/yschimke/rc-players/issues/1418)) ([a5805c0](https://github.com/yschimke/rc-players/commit/a5805c0946d340a091ab23bae1f63d43fcdc50e2))
+* **reactive:** make optimistic updates again on top of new data ([#1450](https://github.com/yschimke/rc-players/issues/1450)) ([07f81b7](https://github.com/yschimke/rc-players/commit/07f81b778b5505c945d38f2dcc68c56415b65b49))
+* report which parts of a document were seen ([#1454](https://github.com/yschimke/rc-players/issues/1454)) ([9c93c21](https://github.com/yschimke/rc-players/commit/9c93c21e4a957ab544172e74a6e76d8ade45c0fb))
+* scripts that localize a card, show a SQL query, and print a card for each person ([#1421](https://github.com/yschimke/rc-players/issues/1421)) ([06c8c36](https://github.com/yschimke/rc-players/commit/06c8c36df784899421bde7f862960008958140b1))
+* text in the reader's language, as an extension ([#1453](https://github.com/yschimke/rc-players/issues/1453)) ([437b340](https://github.com/yschimke/rc-players/commit/437b3401f0220dc7291ad4c458e813d041506b43))
+* the time between two instants, as localised text and as a number ([#1456](https://github.com/yschimke/rc-players/issues/1456)) ([4b5df96](https://github.com/yschimke/rc-players/commit/4b5df964ed35d89e865b2982dd8f41eed120ca76))
+* vendor (OEM) operations in creation and the player ([#1408](https://github.com/yschimke/rc-players/issues/1408)) ([a0feb49](https://github.com/yschimke/rc-players/commit/a0feb49b3044b04042ece39492a0c2214d2d8866))
+
+
+### Bug Fixes
+
+* **appkit:** a render off screen takes no window from WindowServer ([#1426](https://github.com/yschimke/rc-players/issues/1426)) ([6757163](https://github.com/yschimke/rc-players/commit/6757163a773338ebace9ef8859efc6d3b194cb45))
+* **appkit:** run every accessibility press of a button ([#1404](https://github.com/yschimke/rc-players/issues/1404)) ([067db91](https://github.com/yschimke/rc-players/commit/067db91d214eebe5d7ee22283dc8b0ad3c6ef00e))
+* **appkit:** VoiceOver reads and presses only what is displayed ([#1433](https://github.com/yschimke/rc-players/issues/1433)) ([c6f1adb](https://github.com/yschimke/rc-players/commit/c6f1adbf0302ca45746bbf9c58763224d720bd48))
+* **conformance:** keep the record of golds the runner skipped ([#1399](https://github.com/yschimke/rc-players/issues/1399)) ([b2144ab](https://github.com/yschimke/rc-players/commit/b2144ab9e72f941a13ed0a128e63166e6a2ac6cb))
+* **creation:** deliver the end of a stream whose content fails ([#1396](https://github.com/yschimke/rc-players/issues/1396)) ([61ddd20](https://github.com/yschimke/rc-players/commit/61ddd20d5099ecf38744844f41ab1a2aaa965189))
+* **creation:** embed the pictures of a live document session ([#1429](https://github.com/yschimke/rc-players/issues/1429)) ([9d75a94](https://github.com/yschimke/rc-players/commit/9d75a94b64a3633d7afc227069d8720b98726299))
+* **creation:** give a streamed document's computed colours the ids they have ([#1414](https://github.com/yschimke/rc-players/issues/1414)) ([0e2cea8](https://github.com/yschimke/rc-players/commit/0e2cea8b297a1d977e4d570c8f9bd72729c28a31))
+* **creation:** give arrays ids that players read as arrays ([#1477](https://github.com/yschimke/rc-players/issues/1477)) ([6c77f42](https://github.com/yschimke/rc-players/commit/6c77f4200fe67f2a9c0f2afc9e5baa980b2d01c9))
+* **deps:** update dependency com.google.testparameterinjector:test-parameter-injector to v1.26 ([#1465](https://github.com/yschimke/rc-players/issues/1465)) ([2a4478c](https://github.com/yschimke/rc-players/commit/2a4478cc32f09931a3802f5e6e3c76d1fc5d8c80))
+* **deps:** update rust crate serde_json to v1.0.158 ([#1469](https://github.com/yschimke/rc-players/issues/1469)) ([0a74b4b](https://github.com/yschimke/rc-players/commit/0a74b4b44d7855ef531246c6807b5a46e77cfd61))
+* **deps:** update rust crate smallvec to v1.16.8 ([#1474](https://github.com/yschimke/rc-players/issues/1474)) ([c6d4399](https://github.com/yschimke/rc-players/commit/c6d43998dc954a1d8f978ef880424b53608a857b))
+* **deps:** update rust crate thiserror to v2.0.27 ([#1436](https://github.com/yschimke/rc-players/issues/1436)) ([a4d7ce6](https://github.com/yschimke/rc-players/commit/a4d7ce6d14f8d6097b1fd955478a2e150e47f4a3))
+* **deps:** update rust crate thiserror to v2.0.28 ([#1470](https://github.com/yschimke/rc-players/issues/1470)) ([f60d8bb](https://github.com/yschimke/rc-players/commit/f60d8bb2c8b52b1738b12bf775a3aecc3efd281c))
+* **deps:** update rust crate thiserror to v2.0.30 ([#1480](https://github.com/yschimke/rc-players/issues/1480)) ([54bffe8](https://github.com/yschimke/rc-players/commit/54bffe8ec2ead70898e4f57558ed6de74b48322b))
+* **edit-stream:** refuse a damaged changeset the same way on every target ([#1395](https://github.com/yschimke/rc-players/issues/1395)) ([02675d0](https://github.com/yschimke/rc-players/commit/02675d0a04eeac3dac667caf8df3feb7ddd66d24))
+* **edit:** write what Android 16's widget player reads another way ([#1401](https://github.com/yschimke/rc-players/issues/1401)) ([200f179](https://github.com/yschimke/rc-players/commit/200f179f51c95e1020c53aed6f4bf9e186ba3205))
+* **ios:** scale a picture as its document says ([#1457](https://github.com/yschimke/rc-players/issues/1457)) ([1bf5152](https://github.com/yschimke/rc-players/commit/1bf515238080183c43c21ee14845ee40c01cd7b2))
+* **player:** build the iPhone player with Swift 6.1 again ([#1467](https://github.com/yschimke/rc-players/issues/1467)) ([f36f363](https://github.com/yschimke/rc-players/commit/f36f3637e4448093bd172ce5c747bb7f5210392f))
+* **player:** scale pictures on the Mac by all eight scale types ([#1463](https://github.com/yschimke/rc-players/issues/1463)) ([6efb41e](https://github.com/yschimke/rc-players/commit/6efb41ec4f9b30ce4700358ce25bd00387662401))
+* **player:** springs on the Swift players move as AndroidX's ([#1462](https://github.com/yschimke/rc-players/issues/1462)) ([7705a40](https://github.com/yschimke/rc-players/commit/7705a40a4ee6e6006abdcd6315efc21ae05589b8))
+* the packed command line tools work on a bare Linux server ([#1432](https://github.com/yschimke/rc-players/issues/1432)) ([ef0ab47](https://github.com/yschimke/rc-players/commit/ef0ab4708e78fd09b6abe8e5f68352bfa7ab03f3))
+* the TypeScript player reads bitmap fonts and sets every value of a name ([#1475](https://github.com/yschimke/rc-players/issues/1475)) ([c7c4978](https://github.com/yschimke/rc-players/commit/c7c4978c4d53778aa20b5f84993d3c9a8a7f0512))
+* **uikit:** a text keeps the alpha of its colour ([#1437](https://github.com/yschimke/rc-players/issues/1437)) ([f01144f](https://github.com/yschimke/rc-players/commit/f01144fc21d70eb3d8dcd5a4d6333aaa01b51959))
+* **uikit:** start an animation at the tap that causes it ([#1479](https://github.com/yschimke/rc-players/issues/1479)) ([a4dc531](https://github.com/yschimke/rc-players/commit/a4dc531ed72f5201beb2322739acaf921a85a677))
+* **widget:** keep an icon Android 16's launcher would drop ([#1403](https://github.com/yschimke/rc-players/issues/1403)) ([0e35624](https://github.com/yschimke/rc-players/commit/0e356244eee932339667b86c3fb0ee71a9cf5207))
+
+
+### Performance Improvements
+
+* **appkit:** a content wrapper with nothing of its own gets no view ([#1440](https://github.com/yschimke/rc-players/issues/1440)) ([95b6872](https://github.com/yschimke/rc-players/commit/95b68727cab874dbf30f2fa9ca2c76ecb6e77a10))
+* **baseline-profile:** refresh Android baseline profiles ([#1410](https://github.com/yschimke/rc-players/issues/1410)) ([6ffd6b8](https://github.com/yschimke/rc-players/commit/6ffd6b862c81a87695e093e3df37b04c127ef721))
+* **compose:** don't settle a first layout for sizes only a drawing reads ([#1417](https://github.com/yschimke/rc-players/issues/1417)) ([1984c53](https://github.com/yschimke/rc-players/commit/1984c53bad9fbdc8154e14ca3729138c4d958ed1))
+* **creation:** write a document without a copy of its operations ([#1478](https://github.com/yschimke/rc-players/issues/1478)) ([8cc3fbe](https://github.com/yschimke/rc-players/commit/8cc3fbec24d81ec23972b1e4042a70f8e84183a1))
+* **player:** open documents on the Mac faster by adding views from the top down ([#1461](https://github.com/yschimke/rc-players/issues/1461)) ([6b43523](https://github.com/yschimke/rc-players/commit/6b4352307302dd78641cadb28ad65a983aa46dce))
+* **player:** rewrite only what an extension's update changed ([#1423](https://github.com/yschimke/rc-players/issues/1423)) ([113876d](https://github.com/yschimke/rc-players/commit/113876d27e55d75f9b3b9fc20e27fffadc06939c))
+* **player:** Swift documents open faster ([#1449](https://github.com/yschimke/rc-players/issues/1449)) ([42165cc](https://github.com/yschimke/rc-players/commit/42165ccb4078aaa9f5fe63d912c060e7eef2832e))
+* **swift:** make fewer temporary objects while writing a document ([#1471](https://github.com/yschimke/rc-players/issues/1471)) ([6923bbe](https://github.com/yschimke/rc-players/commit/6923bbef763f26c8b74f8287dba25dfe9670df43))
+
 ## [4.22.0](https://github.com/yschimke/rc-players/compare/v4.21.3...v4.22.0) (2026-12-26)
 
 
