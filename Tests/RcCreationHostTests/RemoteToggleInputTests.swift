@@ -4,7 +4,7 @@
   import RcCreationAppleUI
   import Testing
 
-  /// What takes a tap, and what assistive technologies and the keyboard find, in the AppKit player.
+  /// What takes a tap, and what assistive technologies find, in the AppKit player.
   @MainActor @Suite struct RemoteToggleInputTests {
     private static let title = "Wi-Fi"
 

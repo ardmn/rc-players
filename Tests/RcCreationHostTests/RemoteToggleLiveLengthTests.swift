@@ -105,8 +105,9 @@
             .environment(\.appleTheme.toggleThumbWidth, theme.toggleThumbWidth))
       }
 
-      let track = picture.edgePaints(of: try picture.box(of: [.green, .red]))
-      let thumb = picture.edgePaints(of: try picture.box(of: [.red]))
+      let boxes = try picture.boxes()
+      let track = picture.edgePaints(of: boxes.track)
+      let thumb = picture.edgePaints(of: boxes.thumb)
 
       #expect(track.corners.allSatisfy { $0 != .green && $0 != .red })
       #expect(track.middles == [.green, .green, .green, .green])

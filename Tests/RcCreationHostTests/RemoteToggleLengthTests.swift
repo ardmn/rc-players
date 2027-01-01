@@ -109,6 +109,24 @@
       #expect(inEnvironment.thumb == inTheme.thumb)
     }
 
+    // MARK: A title spacing below the overhang
+
+    /// The gap is the spacing less the overhang of 2 points, and never below 0.
+    @Test(arguments: [(0.0, 249.0), (1, 249), (2, 249), (3, 248)])
+    func aTitleSpacingBelowTheOverhangCountsAsTheOverhang(
+      spacing: Double, titleWidth: Double
+    ) throws {
+      var theme = RemoteAppleTheme.iOS18
+      theme.toggleTitleSpacing = RemoteFloat(spacing)
+
+      let shown = try SwitchPlayer {
+        SwitchPlayer.toggle(isOn: true).appleTheme(theme)
+      }.onlySwitch()
+
+      #expect(shown.title.width == titleWidth)
+      #expect(shown.track == MeasuredSwitch.iOS18.track)
+    }
+
     // MARK: A thumb wider than its track
 
     private static let widerThanTheTrack = 80.0
@@ -137,13 +155,18 @@
         AnyRemoteView($0.environment(\.appleTheme.toggleThumbWidth, theme.toggleThumbWidth))
       }
 
-      let painted = try picture.box(of: [.green, .red])
+      let thumb = try picture.boxes().thumb
 
       let trackStart =
         MeasuredSwitch.iOS18.track.x - SwitchPlayer.rowWidth + SwitchPicture.rowWidth
-      let trackWidth = MeasuredSwitch.iOS18.track.width
-      #expect(painted.x >= (trackStart * Double(scale)).rounded(.down))
-      #expect(painted.width <= trackWidth * Double(scale))
+      let trackEnd = trackStart + MeasuredSwitch.iOS18.track.width
+      let inset = MeasuredSwitch.iOS18.thumbWhenOff.x - MeasuredSwitch.iOS18.track.x
+      // Off it begins at its inset; on, the gap before it would be below 0.
+      let begin = trackStart + (isOn ? 0 : inset)
+      let edge = 1.0  // A curve may take the neighbouring pixel.
+      #expect(abs(thumb.x - begin * Double(scale)) <= edge)
+      #expect(abs(thumb.maxX - trackEnd * Double(scale)) <= edge)
+      #expect(thumb.height == MeasuredSwitch.iOS18.thumbWhenOff.height * Double(scale))
     }
 
     // MARK: Numbers that are no lengths

@@ -26,8 +26,7 @@
       for isOn in [true, false] {
         let picture = try SwitchPicture(in: theme, isOn: isOn, scale: scale)
 
-        let track = try picture.box(of: [.green, .red])
-        let thumb = try picture.box(of: [.red])
+        let (track, thumb) = try picture.boxes()
 
         let measuredTrack = inPicture(theme.measured.track, scale: scale)
         let measuredThumb = inPicture(theme.measured.thumb(isOn: isOn), scale: scale)
@@ -40,7 +39,7 @@
     func theTrackHasRoundEnds(theme: SwitchTheme, isOn: Bool) throws {
       let picture = try SwitchPicture(in: theme, isOn: isOn, scale: 2)
 
-      let edges = picture.edgePaints(of: try picture.box(of: [.green, .red]))
+      let edges = picture.edgePaints(of: try picture.boxes().track)
 
       // The right corners lie beyond the row, on the page.
       #expect(edges.corners.allSatisfy { $0 != .green && $0 != .red })
@@ -51,7 +50,7 @@
     func theThumbHasRoundEnds(theme: SwitchTheme, isOn: Bool) throws {
       let picture = try SwitchPicture(in: theme, isOn: isOn, scale: 2)
 
-      let edges = picture.edgePaints(of: try picture.box(of: [.red]))
+      let edges = picture.edgePaints(of: try picture.boxes().thumb)
 
       #expect(edges.corners.allSatisfy { $0 != .red })
       #expect(edges.middles == [.red, .red, .red, .red])
@@ -68,7 +67,7 @@
       let picture = try SwitchPicture(
         document, width: SwitchPicture.rowWidth, height: height, scale: scale)
 
-      let track = try picture.box(of: [.green, .red])
+      let track = try picture.boxes().track
 
       let measured = inPicture(theme.measured.track, scale: scale)
       #expect(abs(track.x - measured.x) <= Self.tolerance)

@@ -97,12 +97,14 @@
     }
 
     init(
-      documentWidth: Double, @RemoteViewBuilder content: () -> some RemoteView
+      documentWidth: Double, measureVersion: Int? = nil,
+      @RemoteViewBuilder content: () -> some RemoteView
     ) throws {
       let document = RemoteDocument(
         width: documentWidth, height: Self.documentHeight, content: content)
       size = CGSize(width: documentWidth, height: Self.documentHeight)
       session = try NativeSwiftDocumentSession.open(data: document.encodedData())
+      if let measureVersion { session.setDefaultMeasureVersion(measureVersion) }
     }
 
     /// The shown switches in the document's order.
@@ -110,18 +112,7 @@
       _ direction: NativeLayoutDirection = .leftToRight, title: MeasuredTitle = MeasuredTitle()
     ) throws -> [ShownSwitch] {
       let root = try session.snapshot().root
-      let engine = NativeLayoutEngine(
-        context: NativeLayoutContext(layoutDirection: direction, honoursMeasureVersion: true))
-      let tree = engine.frameTree(root: SnapshotLayoutItem(root, title: title), size: size)
-      // The engine gives a frame in its parent's, so the parents' corners are added up.
-      var frames: [Int: PartFrame] = [:]
-      func place(_ node: NativeSwiftNodeSnapshot, in parent: PartFrame) {
-        guard let laidOut = tree.frame(ofComponent: node.componentID) else { return }
-        let frame = PartFrame(laidOut.frame).moved(byX: parent.x, y: parent.y)
-        frames[node.componentID] = frame
-        for child in node.children { place(child, in: frame) }
-      }
-      place(root, in: PartFrame(.zero))
+      let frames = frames(under: root, direction, title: title)
 
       return try root.switchRows.map { row in
         let text = try #require(row.shownNodesOfSwitches.first { $0.text != nil })
@@ -135,6 +126,52 @@
           row: rowFrame, trackARGB: try #require(boxes[0].backgroundARGB),
           spokenState: root.spokenState(around: row.componentID))
       }
+    }
+
+    /// The frame in the document of each node under `root`, by its component.
+    private func frames(
+      under root: NativeSwiftNodeSnapshot, _ direction: NativeLayoutDirection,
+      title: MeasuredTitle
+    ) -> [Int: PartFrame] {
+      let engine = NativeLayoutEngine(
+        context: NativeLayoutContext(layoutDirection: direction, honoursMeasureVersion: true))
+      let tree = engine.frameTree(root: SnapshotLayoutItem(root, title: title), size: size)
+      // The engine gives a frame in its parent's, so the parents' corners are added up.
+      var frames: [Int: PartFrame] = [:]
+      func place(_ node: NativeSwiftNodeSnapshot, in parent: PartFrame) {
+        guard let laidOut = tree.frame(ofComponent: node.componentID) else { return }
+        let frame = PartFrame(laidOut.frame).moved(byX: parent.x, y: parent.y)
+        frames[node.componentID] = frame
+        for child in node.children { place(child, in: frame) }
+      }
+      place(root, in: PartFrame(.zero))
+      return frames
+    }
+
+    /// The frame in the document of the first shown node that `matches`.
+    func frame(
+      where matches: (NativeSwiftNodeSnapshot) -> Bool
+    ) throws -> PartFrame {
+      let root = try session.snapshot().root
+      let component = try node(where: matches).componentID
+      return try #require(
+        frames(under: root, .leftToRight, title: MeasuredTitle())[component])
+    }
+
+    /// The first shown node that `matches`.
+    func node(
+      where matches: (NativeSwiftNodeSnapshot) -> Bool
+    ) throws -> NativeSwiftNodeSnapshot {
+      let found = try session.snapshot().root.shownNodesOfSwitches.first(where: matches)
+      return try #require(found)
+    }
+
+    /// Clicks the clickable node that no other clickable node is under, as a tap on it reaches it.
+    func tapInnermost() throws {
+      let clickable = try session.snapshot().root.shownNodesOfSwitches.filter(\.isClickable)
+      let innermost = try #require(
+        clickable.first { $0.shownNodesOfSwitches.filter(\.isClickable).count == 1 })
+      _ = try session.click(componentID: innermost.componentID, timeSeconds: 0)
     }
 
     /// The only switch of the document.

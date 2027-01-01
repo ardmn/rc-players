@@ -26,8 +26,6 @@
     private static let documentHeight = 40.0
     private static let bytesPerPixel = 4
 
-    /// Pixels in a point.
-    let scale: Int
     private let bytes: [UInt8]
     private let width: Int
     private let height: Int
@@ -47,7 +45,6 @@
       _ document: RemoteDocument, width documentWidth: Double, height documentHeight: Double,
       scale: Int, writing lengths: [String: Double] = [:]
     ) throws {
-      self.scale = scale
       let width = Int(documentWidth) * scale
       let height = Int(documentHeight) * scale
       let png = try NativeAppKitWindowController.renderPNG(
@@ -81,19 +78,22 @@
         ? channels.firstIndex(of: true).flatMap(Paint.init(rawValue:)) : nil
     }
 
-    /// The smallest box around the pixels of `paints`, in pixels.
-    func box(of paints: Set<Paint>) throws -> PartFrame {
-      var found = CGRect.null
+    /// The smallest boxes, in pixels, around the track with its thumb and around the thumb.
+    func boxes() throws -> (track: PartFrame, thumb: PartFrame) {
+      var track = CGRect.null
+      var thumb = CGRect.null
       for row in 0..<height {
         for column in 0..<width {
-          guard let paint = paint(column: column, row: row), paints.contains(paint) else {
-            continue
-          }
-          found = found.union(CGRect(x: column, y: row, width: 1, height: 1))
+          let paint = paint(column: column, row: row)
+          guard paint == .green || paint == .red else { continue }
+
+          let pixel = CGRect(x: column, y: row, width: 1, height: 1)
+          track = track.union(pixel)
+          if paint == .red { thumb = thumb.union(pixel) }
         }
       }
-      try #require(!found.isNull)
-      return PartFrame(found)
+      try #require(!thumb.isNull)
+      return (PartFrame(track), PartFrame(thumb))
     }
 
     /// The colours in the corners of `box`, and in the middle of each of its sides.
