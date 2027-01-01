@@ -188,16 +188,18 @@
       }
     }
 
-    /// The player cuts all corners with the largest radius; at the edge of the box it is not scaled.
-    @Test func aClipOfFourRadiiInADocumentInDpKeepsItsRadius() throws {
+    /// A known difference from AndroidX: at the edge of the box the radius is not scaled, and all
+    /// corners are cut with the largest one. The child stands in a corner, where the clip cuts it.
+    @Test(arguments: [
+      WrapperModifier.roundedClip(radius: 6), .cornerClip(radii: [6, 0, 0, 0]),
+    ])
+    func aClipAtTheEdgeOfItsBoxCutsAChildInADocumentInDp(clip: WrapperModifier) throws {
       let density: Float = 2
-      let radius: Float = 6
       var document = WrapperDocument(items: [
         .node(
           .box, componentID: InsetClipContent.componentID,
-          [
-            .cornerClip(radii: [radius, 0, 0, 0]), .size(width: 40, height: 24), .background(.red),
-          ])
+          [clip, .size(width: 40, height: 24), .background(.red)],
+          [WrapperScene.box(WrapperScene.second, .blue, side: WrapperScene.buttonSide)])
       ])
       document.dpDensity = density
 
@@ -206,8 +208,7 @@
 
       let pixels = try DrawnPixels(png: frame.png)
       let scale = CGFloat(pixels.width) / CGFloat(WrapperDocument.side)
-      let shape = RoundedShape(
-        CGRect(x: 0, y: 0, width: 80, height: 48), radius: CGFloat(radius))
+      let shape = RoundedShape(CGRect(x: 0, y: 0, width: 80, height: 48), radius: 6)
       let misplaced = pixels.pointsThatDiffer(from: shape.scaled(by: scale))
       #expect(misplaced.isEmpty, "\(misplaced.count) px")
     }

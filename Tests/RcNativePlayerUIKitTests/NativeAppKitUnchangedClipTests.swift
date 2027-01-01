@@ -4,7 +4,6 @@
   import Testing
 
   @testable import RcNativePlayerCore
-  @testable import RcNativePlayerUIKit
 
   /// Clips that are not one inset clip before every paint are drawn as before. The pictures in
   /// `Fixtures/unchanged-clips` are the player's at c7c4978c4, written by `recordsThePictures`.
