@@ -281,8 +281,7 @@ enum NativeSwiftDocumentDecoder {
     var nodeCount = 0
     var stack: [ParsedNode] = []
     #if os(macOS)
-      /// How many components at the bottom of `stack` are already known to hold a host's control.
-      var holdersOfControls = 0
+      var holdersOfControls = 0  // How many at the bottom of `stack` are marked as holding one.
     #endif
     var root: ParsedNode?
     var implicitCanvasRoot: ParsedNode?

@@ -3783,26 +3783,21 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     let distance = CGPoint(x: frame.minX - leftOut.frame.minX, y: frame.minY - leftOut.frame.minY)
     let engine = NativeLayoutEngine(context: layoutContext)
     let bounds = CGRect(origin: .zero, size: frame.size)
-    let isCompositional = engine.usesCompositionalMeasure(layoutNode)
     let measurement =
-      isCompositional ? engine.committedMeasurement(of: self, in: bounds) : Self.noMeasurement
+      engine.usesCompositionalMeasure(layoutNode)
+      ? engine.committedMeasurement(of: self, in: bounds) : Self.noMeasurement
     let last = leftOut.arrangedFrom
     leftOut.arrangedFrom = measurement
     if let last, leftOut.frame.size == frame.size, Self.placesTheSame(last, measurement) {
       // A new measurement takes the move down with it, so that each child is written once.
-      if last !== measurement {
-        leftOut.frame = frame
-        keepPlaces(measuredAs: measurement, movedBy: distance, in: document)
-      } else if distance != .zero {
-        move(by: distance)
-      }
+      if last === measurement, distance != .zero { move(by: distance) }
+      if last !== measurement { keepPlaces(measuredAs: measurement, movedBy: distance, in: document) }
       return
     }
     leftOut.frame = frame
     let arrangement =
-      isCompositional
-      ? engine.arrangeCompositional(self, in: bounds, from: measurement)
-      : engine.arrange(self, in: bounds)
+      measurement === Self.noMeasurement ? engine.arrange(self, in: bounds)
+      : engine.arrangeCompositional(self, in: bounds, from: measurement)
     layoutContentFrame = arrangement.contentFrame
     prepareStructuralChildren()
     apply(arrangement, movedBy: distance, in: document)
@@ -3821,15 +3816,14 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
         }
   }
 
-  /// The children stay, but a new measurement can have measured them for another size of the
-  /// player, which a left out box among them has to look at.
+  /// The children stay; a left out box among them looks at what the new measurement asks of it.
   private func keepPlaces(
     measuredAs measurement: NativeCompositionalMeasurement, movedBy distance: CGPoint,
     in document: NativeMacDocumentView?
   ) {
-    // A left out box that holds one has no other child, so a chain of boxes builds no list.
+    if let leftOut { leftOut.frame = leftOut.frame.offsetBy(dx: distance.x, dy: distance.y) }
+    // A left out box that holds one has no other child: no list, and that child takes the move.
     let items = holdsLeftOut ? componentChildren : flattenedLayoutItems
-    // A left out box that is placed again takes the distance itself; every other child only moves.
     let chainGoesOn = holdsLeftOut && measurement.children.first?.isGone == false
     if distance != .zero, !chainGoesOn { componentChildren.forEach { $0.move(by: distance) } }
     for (child, state) in zip(items, measurement.children) {

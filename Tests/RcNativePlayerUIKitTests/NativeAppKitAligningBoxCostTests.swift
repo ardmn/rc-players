@@ -151,9 +151,11 @@
     /// Two boxes of at least 100, one in another, at the foot of the player, around a child of
     /// half the player's width.
     private var nestedShare: WrapperDocument {
-      let (leastSide, mostSide, childHeight, half): (Float, Float, Float, Float) = (
-        100, 1000, 20, 0.5
-      )
+      let leastSide: Float = 100
+      /// More than the larger player, so that the box's constraint is the player's width.
+      let mostSide: Float = 1000
+      let childHeight: Float = 20
+      let half: Float = 0.5
       let child = WrapperItem.node(
         .box, componentID: Scene.child,
         [.operation(.fillWidthShare(half)), .operation(.height(childHeight)), .background(.red)])
