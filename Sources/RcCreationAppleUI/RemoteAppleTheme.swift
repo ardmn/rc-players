@@ -35,7 +35,7 @@ public struct RemoteAppleTheme: Sendable {
   /// A switch's on track: green, as iOS draws it, unless changed.
   public var toggleOn = RemoteColor.systemGreen
   /// A switch's off track.
-  public var toggleOff = RemoteColor.systemFill
+  public var toggleOff = RemoteColor.secondarySystemFill
   /// A switch's knob.
   public var thumb = RemoteColor.white
   /// Behind a stepper's two buttons.
