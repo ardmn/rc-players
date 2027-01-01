@@ -79,11 +79,13 @@
     @Test(arguments: Parent.allCases, Scene.measureVersions)
     func aLoneWrapperInAContainerHasNoView(parent: Parent, measureVersion: Int) throws {
       let items = [Scene.wrapped([Scene.box(Scene.first)])]
+      let onlyAligns =
+        parent == .box && measureVersion == NativeSwiftMeasureVersion.compositional
 
       try expectViewsOnlyForComponents(
         WrapperDocument(
           items: [Scene.parentNode(parent.kind, [], items)], measureVersion: measureVersion),
-        except: parent == .box ? [Scene.parent] : [])
+        except: onlyAligns ? [Scene.parent] : [])
     }
 
     @Test func aLoneWrapperUnderTheRootHasNoView() throws {
