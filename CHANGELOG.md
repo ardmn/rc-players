@@ -1,5 +1,24 @@
 # Changelog
 
+## [5.1.0](https://github.com/yschimke/rc-players/compare/v5.0.0...v5.1.0) (2027-01-01)
+
+
+### Features
+
+* a Flutter plugin that plays documents with the Compose player ([#1483](https://github.com/yschimke/rc-players/issues/1483)) ([a05f7dc](https://github.com/yschimke/rc-players/commit/a05f7dc9594fd81432924e8d1e2780b78aea1860))
+* **edit:** unwrap boxes that add nothing to their one child ([#1488](https://github.com/yschimke/rc-players/issues/1488)) ([bd8d326](https://github.com/yschimke/rc-players/commit/bd8d32649d523537694811f0c7ab04632dc9c536))
+* publish the structured and reactive data modules, with Android ([#1490](https://github.com/yschimke/rc-players/issues/1490)) ([6576aa2](https://github.com/yschimke/rc-players/commit/6576aa2a945ec9e15dc92eb2359f60da5d0df183))
+* **rc-tools:** keep a document playing with rcrender -i ([#1481](https://github.com/yschimke/rc-players/issues/1481)) ([6ea020f](https://github.com/yschimke/rc-players/commit/6ea020ffa194ed4556f4dda33a5b42514262463d))
+* **widget:** publish any document as a widget on older Android ([#1485](https://github.com/yschimke/rc-players/issues/1485)) ([0e1f6cc](https://github.com/yschimke/rc-players/commit/0e1f6cc8ccf50c88a907b88b65c6c8f8950384ca))
+
+
+### Bug Fixes
+
+* **edit:** don't bind a measurement of no component when unwrapping boxes ([#1489](https://github.com/yschimke/rc-players/issues/1489)) ([85e42cf](https://github.com/yschimke/rc-players/commit/85e42cff884c0212a14e81f4b41a9b0473467556))
+* **edit:** draw dates, place overlaid controls and run one tap on Android 16's launcher ([#1482](https://github.com/yschimke/rc-players/issues/1482)) ([85a19e5](https://github.com/yschimke/rc-players/commit/85a19e547348d9de232616ac9cab3b935e5bf796))
+* **edit:** keep the outer click on a picture that fills only its own padded part ([#1486](https://github.com/yschimke/rc-players/issues/1486)) ([3568e91](https://github.com/yschimke/rc-players/commit/3568e913ba39f3126a353908e6fabc79c0528429))
+* **flutter:** compile the iOS plugin ([#1487](https://github.com/yschimke/rc-players/issues/1487)) ([6377eb3](https://github.com/yschimke/rc-players/commit/6377eb3deaf966a1d22881327019b680944b058d))
+
 ## [5.0.0](https://github.com/yschimke/rc-players/compare/v4.22.0...v5.0.0) (2027-01-01)
 
 

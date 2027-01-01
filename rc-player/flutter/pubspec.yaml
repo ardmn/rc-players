@@ -1,23 +1,24 @@
 name: rc_player_flutter
-description: Remote Compose documents in Flutter, played by rc-players' Compose Multiplatform player.
-version: 5.0.0 # x-release-please-version
+description: >-
+  Remote Compose documents in Flutter, played by rc-players' Compose
+  Multiplatform player.
+version: 5.1.0
 homepage: https://github.com/yschimke/rc-players
 repository: https://github.com/yschimke/rc-players/tree/main/rc-player/flutter
-topics: [remote-compose, server-driven-ui, widget]
-
+topics:
+  - remote-compose
+  - server-driven-ui
+  - widget
 environment:
-  sdk: ">=3.9.0 <4.0.0"
-  flutter: ">=3.35.0"
-
+  sdk: '>=3.9.0 <4.0.0'
+  flutter: '>=3.35.0'
 dependencies:
   flutter:
     sdk: flutter
-
 dev_dependencies:
   flutter_lints: ^6.0.0
   flutter_test:
     sdk: flutter
-
 flutter:
   plugin:
     platforms:
