@@ -1,0 +1,703 @@
+diff --git a/experimental/ios-linux-macho/frameworks/CoreGraphics/CGContext.m b/experimental/ios-linux-macho/frameworks/CoreGraphics/CGContext.m
+index e48c3ad..8ae2225 100644
+--- a/experimental/ios-linux-macho/frameworks/CoreGraphics/CGContext.m
++++ b/experimental/ios-linux-macho/frameworks/CoreGraphics/CGContext.m
+@@ -52,13 +52,12 @@ static inline ApxCGContext *obj(CGContextRef c) { return (ApxCGContext *)c; }
+ static void sync_matrix(ApxCGContext *c) {
+   cairo_matrix_t m = ApxMatrix(c->g->ctm);
+   cairo_matrix_multiply(&m, &m, &c->base);
+-  if (fabs(m.xx * m.yy - m.xy * m.yx) < 1e-12) {
++  bool finite = isfinite(m.xx) && isfinite(m.xy) && isfinite(m.yx) && isfinite(m.yy) && isfinite(m.x0) && isfinite(m.y0);
++  if (!finite || fabs(m.xx * m.yy - m.xy * m.yx) < 1e-12) {
+     // cairo refuses a singular matrix and then draws nothing ever again. Scaled to nothing: draw (nearly) nothing.
+     double x0 = m.x0, y0 = m.y0;
+     cairo_matrix_init(&m, 1e-6, 0, 0, 1e-6, isfinite(x0) ? x0 : 0, isfinite(y0) ? y0 : 0);
+   }
+-  if (!isfinite(m.xx) || !isfinite(m.xy) || !isfinite(m.yx) || !isfinite(m.yy) || !isfinite(m.x0) || !isfinite(m.y0))
+-    return;
+   cairo_set_matrix(c->cr, &m);
+ }
+ 
+@@ -1107,6 +1106,55 @@ void CGContextDrawConicGradient(CGContextRef c, CGGradientRef g, CGPoint center,
+ 
+ typedef struct { CGRect rect; ApxCGImage *image; bool tiled; } Picture;
+ 
++// Core Graphics enlarges with steps, whatever the quality: between the centres of two pixels there are 16 places, and the share of
++// the second pixel doubles from one to the next but one, as measured on the simulator. So the middle of a pixel keeps its colour.
++static const uint8_t STEPS[16] = {0, 1, 1, 2, 2, 4, 4, 8, 8, 12, 12, 14, 14, 15, 15, 16};  // of 16
++// The part of an enlarged picture that the clip shows, in the pixels of cr; m leads from cr's user space to the picture's pixels.
++static cairo_surface_t *enlarged(cairo_t *cr, cairo_surface_t *s, const cairo_matrix_t *m, CGRect rect, int *left, int *top) {
++  int clip[4], w = cairo_image_surface_get_width(s), h = cairo_image_surface_get_height(s), from = cairo_image_surface_get_stride(s) / 4;
++  cairo_matrix_t user, back;
++  cairo_get_matrix(cr, &user);
++  back = user;
++  if (cairo_image_surface_get_format(s) != CAIRO_FORMAT_ARGB32 || cairo_matrix_invert(&back)) return NULL;
++  cairo_matrix_multiply(&back, &back, m);
++  // Not one that is made smaller either way, which has to take in more than two pixels.
++  if (hypot(back.xx, back.yx) > 0.9999 || hypot(back.xy, back.yy) > 0.9999) return NULL;
++  device_clip(cr, clip);
++  CGRect d = CGRectApplyAffineTransform(rect, (CGAffineTransform){user.xx, user.yx, user.xy, user.yy, user.x0, user.y0});
++  int x0 = (int)fmax(clip[0], floor(CGRectGetMinX(d))), y0 = (int)fmax(clip[1], floor(CGRectGetMinY(d))),
++      x1 = (int)fmin(clip[2], ceil(CGRectGetMaxX(d))), y1 = (int)fmin(clip[3], ceil(CGRectGetMaxY(d)));
++  if (x1 <= x0 || y1 <= y0) return NULL;
++  cairo_surface_t *out = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, x1 - x0, y1 - y0);
++  if (cairo_surface_status(out)) {
++    cairo_surface_destroy(out);
++    return NULL;
++  }
++  cairo_surface_flush(s);
++  const uint32_t *in = (const uint32_t *)cairo_image_surface_get_data(s);
++  uint32_t *to = (uint32_t *)cairo_image_surface_get_data(out);
++  int stride = cairo_image_surface_get_stride(out) / 4;
++  // A place on the border of two steps has the lower one, or the higher one where the scale is a power of two.
++  double lx = log2(hypot(back.xx, back.xy)), ly = log2(hypot(back.yx, back.yy));
++  double ex = fabs(lx - round(lx)) < 1e-6 ? 1e-7 : -1e-7, ey = fabs(ly - round(ly)) < 1e-6 ? 1e-7 : -1e-7;
++  for (int y = y0; y < y1; y++, to += stride) {
++    for (int x = x0; x < x1; x++) {
++      double px = x + 0.5, py = y + 0.5, sx = back.xx * px + back.xy * py + back.x0 - 0.5, sy = back.yx * px + back.yy * py + back.y0 - 0.5;
++      // The edge goes on outside.
++      sx = fmin(fmax(sx + ex, 0), w - 1), sy = fmin(fmax(sy + ey, 0), h - 1);
++      int ix = (int)sx, iy = (int)sy, right = ix + 1 < w ? ix + 1 : ix, below = iy + 1 < h ? iy + 1 : iy;
++      uint32_t fx = STEPS[(int)((sx - ix) * 16)], fy = STEPS[(int)((sy - iy) * 16)];
++      uint32_t a = in[iy * from + ix], b = in[iy * from + right], c = in[below * from + ix], e = in[below * from + right];
++      uint32_t wa = (16 - fx) * (16 - fy), wb = fx * (16 - fy), wc = (16 - fx) * fy, we = fx * fy;  // together 256
++      uint32_t odd = ((a >> 8 & 0xFF00FF) * wa + (b >> 8 & 0xFF00FF) * wb + (c >> 8 & 0xFF00FF) * wc + (e >> 8 & 0xFF00FF) * we) & 0xFF00FF00;
++      uint32_t even = ((a & 0xFF00FF) * wa + (b & 0xFF00FF) * wb + (c & 0xFF00FF) * wc + (e & 0xFF00FF) * we) >> 8 & 0xFF00FF;
++      to[x - x0] = odd | even;
++    }
++  }
++  cairo_surface_mark_dirty(out);
++  *left = x0, *top = y0;
++  return out;
++}
++
+ static void draw_picture(ApxCGContext *c, cairo_t *cr, void *ctx) {
+   Picture *p = ctx;
+   cairo_surface_t *s = ApxCGImageSurfaceFor(p->image, c->swapped);
+@@ -1123,6 +1171,19 @@ static void draw_picture(ApxCGContext *c, cairo_t *cr, void *ctx) {
+                            c->g->interpolation == kCGInterpolationNone ? CAIRO_FILTER_NEAREST : CAIRO_FILTER_GOOD);
+   cairo_pattern_set_extend(pattern,
+                            p->tiled ? CAIRO_EXTEND_REPEAT : CAIRO_EXTEND_PAD);  // PAD: no fading edges when enlarged
++  cairo_surface_t *large = NULL;
++  int left, top;
++  if (!p->tiled && !p->image->isMask && c->g->interpolation != kCGInterpolationNone && (large = enlarged(cr, s, &m, p->rect, &left, &top))) {
++    cairo_matrix_t user;
++    cairo_get_matrix(cr, &user);
++    user.x0 -= left, user.y0 -= top;
++    cairo_pattern_destroy(pattern);
++    pattern = cairo_pattern_create_for_surface(large);
++    cairo_pattern_set_matrix(pattern, &user);
++    cairo_pattern_set_filter(pattern, CAIRO_FILTER_NEAREST);
++    cairo_pattern_set_extend(pattern, CAIRO_EXTEND_PAD);
++    cairo_surface_destroy(large);  // the pattern keeps it
++  }
+   cairo_save(cr);
+   if (!p->tiled) {
+     cairo_new_path(cr);
+@@ -1397,10 +1458,21 @@ static void place_run(ApxCGContext *c, cairo_t *cr, Run *r) {
+     r->x = r->baseline = 0;
+   }
+ }
++// Whether a colour picture can be in it: cairo draws those without the alpha of the source.
++static bool may_have_pictures(const Run *r) {
++  if (!r->text) return true;
++  for (size_t i = 0; i < r->n; i++) if (r->text[i] >= 0x2000) return true;
++  return false;
++}
+ static void draw_run(ApxCGContext *c, cairo_t *cr, void *ctx) {
+   Run *r = ctx;
++  ApxCGColor *color = r->stroke ? c->g->stroke : c->g->fill;
++  // As on a device: an emoji has the alpha of the context but not that of the text's colour, unless that is 0.
++  if (color && CGColorGetAlpha((CGColorRef)color) <= 0) return;
++  bool together = !r->stroke && c->g->alpha < 1 && may_have_pictures(r);
+   cairo_save(cr);
+-  set_paint(c, cr, r->stroke ? c->g->stroke : c->g->fill, c->g->alpha);
++  if (together) cairo_push_group(cr);
++  set_paint(c, cr, color, together ? 1 : c->g->alpha);
+   place_run(c, cr, r);
+   if (r->stroke) {
+     cairo_new_path(cr);
+@@ -1412,6 +1484,10 @@ static void draw_run(ApxCGContext *c, cairo_t *cr, void *ctx) {
+   } else {
+     run_pieces(cr, r, false);
+   }
++  if (together) {
++    cairo_pop_group_to_source(cr);
++    cairo_paint_with_alpha(cr, c->g->alpha);
++  }
+   cairo_restore(cr);
+ }
+ 
+diff --git a/experimental/ios-linux-macho/frameworks/CoreGraphics/CGGeometry.m b/experimental/ios-linux-macho/frameworks/CoreGraphics/CGGeometry.m
+index 76de1c0..d065cc5 100644
+--- a/experimental/ios-linux-macho/frameworks/CoreGraphics/CGGeometry.m
++++ b/experimental/ios-linux-macho/frameworks/CoreGraphics/CGGeometry.m
+@@ -94,7 +94,12 @@ bool CGRectContainsPoint(CGRect r, CGPoint p) {
+          p.y < CGRectGetMaxY(r);
+ }
+ 
+-bool CGRectContainsRect(CGRect a, CGRect b) { return CGRectEqualToRect(CGRectUnion(a, b), a); }
++// By the edges, as on iOS: the union of two rectangles can differ from the larger one in the last digit.
++bool CGRectContainsRect(CGRect a, CGRect b) {
++  if (CGRectIsNull(b)) return true;
++  return !CGRectIsNull(a) && CGRectGetMinX(a) <= CGRectGetMinX(b) && CGRectGetMinY(a) <= CGRectGetMinY(b) &&
++         CGRectGetMaxX(a) >= CGRectGetMaxX(b) && CGRectGetMaxY(a) >= CGRectGetMaxY(b);
++}
+ 
+ void CGRectDivide(CGRect r, CGRect *slice, CGRect *rest, CGFloat amount, CGRectEdge edge) {
+   CGRect s = CGRectStandardize(r), t = s;
+diff --git a/experimental/ios-linux-macho/frameworks/ImageIO/ImageIO.m b/experimental/ios-linux-macho/frameworks/ImageIO/ImageIO.m
+index 94ac959..4d75566 100644
+--- a/experimental/ios-linux-macho/frameworks/ImageIO/ImageIO.m
++++ b/experimental/ios-linux-macho/frameworks/ImageIO/ImageIO.m
+@@ -7,6 +7,7 @@
+ #include <math.h>
+ #include <stdlib.h>
+ #include <string.h>
++#include <zlib.h>
+ 
+ #define KEY(name, value) const CFStringRef name = CFSTR(value)
+ KEY(kCGImageSourceTypeIdentifierHint, "kCGImageSourceTypeIdentifierHint");
+@@ -108,6 +109,18 @@ static int jpeg_orientation(const uint8_t *b, size_t n) {
+   }
+   return 1;
+ }
++// From a PNG's eXIf chunk, which holds the data without the mark of a JPEG.
++static int png_orientation(const uint8_t *b, size_t n) {
++  size_t p = ApxPngHeader(b, n);
++  if (!p) return 1;
++  for (p += 17; n >= 12 && p <= n - 12;) {  // behind IHDR's 13 bytes and their sum
++    size_t size = (size_t)b[p] << 24 | (size_t)b[p + 1] << 16 | (size_t)b[p + 2] << 8 | b[p + 3];
++    if (size > n - p - 12) break;
++    if (!memcmp(b + p + 4, "eXIf", 4)) return exif_orientation(b + p + 8, size);
++    p += size + 12;
++  }
++  return 1;
++}
+ 
+ static ApxFlatResult flat_info(NSData *d, Kind kind, int page, ApxFlat *f) {
+   return kind == TIFF ? apx_tiff_info(d.bytes, d.length, page, f) : apx_bmp_info(d.bytes, d.length, f);
+@@ -252,7 +265,8 @@ static int webp_orientation(NSData *data) {
+ }
+ static int orientation_of(NSData *data, Kind kind, int page) {
+   ApxFlat f;
+-  return kind == JPEG ? jpeg_orientation(data.bytes, data.length) : kind == TIFF && !flat_info(data, kind, page, &f) ? f.turn : kind == WEBP ? webp_orientation(data) : 1;
++  return kind == JPEG ? jpeg_orientation(data.bytes, data.length) : kind == TIFF && !flat_info(data, kind, page, &f) ? f.turn : kind == WEBP ? webp_orientation(data)
++         : kind == PNG ? png_orientation(data.bytes, data.length) : 1;
+ }
+ CGImageRef ApxImageDecode(NSData *data, int *orientation) {
+   Kind kind = kind_of(data);
+@@ -267,14 +281,18 @@ NSData *ApxImageEncode(CGImageRef image, BOOL jpeg, CGFloat quality, int orienta
+   int q = (int)lround(quality * 100);
+   uint8_t *bytes = jpeg ? apx_image_encode_jpeg(s, q < 1 ? 1 : q > 100 ? 100 : q, &n) : apx_image_encode_png(s, &n);
+   if (!bytes) return nil;
+-  if (!jpeg || orientation <= 1 || orientation > 8 || n < 2)
+-    return [NSData dataWithBytesNoCopy:bytes length:n freeWhenDone:YES];
++  size_t head = jpeg ? 2 : 8 + 25;  // the mark of the file, and a PNG's IHDR
++  if (orientation <= 1 || orientation > 8 || n < head) return [NSData dataWithBytesNoCopy:bytes length:n freeWhenDone:YES];
+   uint8_t exif[] = {0xFF, 0xE1, 0, 34, 'E', 'x', 'i', 'f', 0, 0, 'M', 'M', 0, 42, 0, 0, 0, 8, 0, 1,
+                     1, 0x12, 0, 3, 0, 0, 0, 1, 0, (uint8_t)orientation, 0, 0, 0, 0, 0, 0};
++  uint8_t chunk[12 + sizeof exif - 10] = {0, 0, 0, sizeof exif - 10, 'e', 'X', 'I', 'f'};
++  memcpy(chunk + 8, exif + 10, sizeof exif - 10);
++  uint32_t sum = (uint32_t)crc32(0, chunk + 4, sizeof chunk - 8);
++  for (int i = 0; i < 4; i++) chunk[sizeof chunk - 4 + i] = (uint8_t)(sum >> (24 - 8 * i));
+   NSMutableData *out = [NSMutableData dataWithCapacity:n + sizeof exif];
+-  [out appendBytes:bytes length:2];
+-  [out appendBytes:exif length:sizeof exif];
+-  [out appendBytes:bytes + 2 length:n - 2];
++  [out appendBytes:bytes length:head];
++  [out appendBytes:jpeg ? exif : chunk length:jpeg ? sizeof exif : sizeof chunk];
++  [out appendBytes:bytes + head length:n - head];
+   free(bytes);
+   return out;
+ }
+@@ -480,7 +498,7 @@ static NSDictionary *properties_at(ApxCGImageSource *o, size_t index) {
+   d[(__bridge id)kCGImagePropertyDepth] = @8;
+   d[(__bridge id)kCGImagePropertyColorModel] = (__bridge id)kCGImagePropertyColorModelRGB;
+   d[(__bridge id)kCGImagePropertyHasAlpha] = @(alpha);
+-  if (o->kind == JPEG || o->kind == WEBP) {
++  if (o->kind == JPEG || o->kind == WEBP || o->kind == PNG) {
+     int turn = orientation_of(o->data, o->kind, 0);
+     if (turn > 1) {
+       d[(__bridge id)kCGImagePropertyOrientation] = @(turn);
+diff --git a/experimental/ios-linux-macho/frameworks/QuartzCore/CALayer.m b/experimental/ios-linux-macho/frameworks/QuartzCore/CALayer.m
+index 119d74c..1e324f6 100644
+--- a/experimental/ios-linux-macho/frameworks/QuartzCore/CALayer.m
++++ b/experimental/ios-linux-macho/frameworks/QuartzCore/CALayer.m
+@@ -1138,10 +1138,9 @@ static BOOL isCairoOrder(CGContextRef ctx) {
+   ApxCADisplayTree(_model ?: self);
+   cairo_t *cr = ApxCGContextGetCairo(ctx);
+   CGAffineTransform m = CGContextGetCTM(ctx);
+-  double scale = sqrt(fabs(m.a * m.d - m.b * m.c));
+   if (isCairoOrder(ctx)) {
+     cairo_save(cr);
+-    ApxCARenderLayer(self, cr, scale, NO);
++    ApxCARenderInContext(self, cr);
+     cairo_restore(cr);
+     return;
+   }
+@@ -1151,7 +1150,7 @@ static BOOL isCairoOrder(CGContextRef ctx) {
+   cairo_surface_t *surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, w, h);
+   cairo_t *own = cairo_create(surface);
+   cairo_set_matrix(own, &user);
+-  ApxCARenderLayer(self, own, scale, NO);
++  ApxCARenderInContext(self, own);
+   cairo_destroy(own);
+   cairo_surface_flush(surface);
+   CGImageRef image = ApxCGImageCreateWithSurface(surface);
+diff --git a/experimental/ios-linux-macho/frameworks/QuartzCore/CARenderer.m b/experimental/ios-linux-macho/frameworks/QuartzCore/CARenderer.m
+index 13c3224..f296afb 100644
+--- a/experimental/ios-linux-macho/frameworks/QuartzCore/CARenderer.m
++++ b/experimental/ios-linux-macho/frameworks/QuartzCore/CARenderer.m
+@@ -4,7 +4,7 @@
+ #include <math.h>
+ #include <string.h>
+ 
+-typedef struct { cairo_t *cr; double now; BOOL presentation; } Pen;
++typedef struct { cairo_t *cr; double now; BOOL presentation, inContext; } Pen;  // inContext: for renderInContext:
+ static void drawLayer(Pen *pen, CALayer *layer, double alpha);
+ static void drawBody(Pen *pen, CALayer *layer, CALayer *p, double alpha);
+ 
+@@ -97,7 +97,7 @@ static cairo_surface_t *surfaceOf(CALayer *p) {
+   }
+   return p->_backing;
+ }
+-static void drawContents(cairo_t *cr, CALayer *p, cairo_surface_t *s, double alpha) {
++static void drawContents(cairo_t *cr, CALayer *p, cairo_surface_t *s, double alpha, BOOL inContext) {
+   const ApxLayerValues *v = &p->_v;
+   double w = cairo_image_surface_get_width(s), h = cairo_image_surface_get_height(s), scale = v->contentsScale ?: 1;
+   CGRect src = CGRectMake(v->contentsRect.origin.x * w, v->contentsRect.origin.y * h, v->contentsRect.size.width * w,
+@@ -132,6 +132,33 @@ static void drawContents(cairo_t *cr, CALayer *p, cairo_surface_t *s, double alp
+                                                                                          : CAIRO_FILTER_BILINEAR;
+   CGRect c = v->contentsCenter;
+   if (c.size.width >= 1 && c.size.height >= 1) {
++    if (inContext && src.size.width > 0 && src.size.height > 0 && dst.size.width > 0 && dst.size.height > 0) {
++      // renderInContext: draws the whole picture and clips it to the part that shows. An edge within a pixel is smoothed by both where
++      // the picture is not cut, so it is fainter than on the screen.
++      double kx = dst.size.width / src.size.width, ky = dst.size.height / src.size.height;
++      CGRect whole = CGRectMake(dst.origin.x - src.origin.x * kx, dst.origin.y - src.origin.y * ky, w * kx, h * ky);
++      double x0 = INFINITY, y0 = INFINITY, x1 = -INFINITY, y1 = -INFINITY;
++      for (int i = 0; i < 4; i++) {
++        double x = dst.origin.x + (i & 1) * dst.size.width, y = dst.origin.y + (i >> 1) * dst.size.height;
++        cairo_user_to_device(cr, &x, &y);
++        x0 = fmin(x0, x), y0 = fmin(y0, y), x1 = fmax(x1, x), y1 = fmax(y1, y);
++      }
++      cairo_matrix_t m;
++      cairo_get_matrix(cr, &m);
++      cairo_save(cr);
++      cairo_identity_matrix(cr);
++      cairo_rectangle(cr, floor(x0), floor(y0), ceil(x1) - floor(x0), ceil(y1) - floor(y0));
++      cairo_clip(cr);
++      cairo_set_matrix(cr, &m);
++      // In a group, as cairo makes one rectangle of a fill and a clip, which would be smoothed once.
++      cairo_push_group(cr);
++      drawPart(cr, s, CGRectMake(0, 0, w, h), whole, alpha, filter);
++      cairo_pop_group_to_source(cr);
++      cairo_rectangle(cr, dst.origin.x, dst.origin.y, dst.size.width, dst.size.height);
++      cairo_fill(cr);
++      cairo_restore(cr);
++      return;
++    }
+     drawPart(cr, s, src, dst, alpha, filter);
+     return;
+   }
+@@ -208,7 +235,7 @@ static void drawShadow(Pen *pen, CALayer *layer, CALayer *p, double alpha) {
+       addOutline(c, v->bounds, v, 0);
+       cairo_fill(c);
+     } else {
+-      Pen inner = {c, pen->now, pen->presentation};
++      Pen inner = {c, pen->now, pen->presentation, pen->inContext};
+       float opacity = p->_v.shadowOpacity;
+       p->_v.shadowOpacity = 0;
+       drawBody(&inner, layer, p, 1);
+@@ -260,7 +287,7 @@ static void drawTinted(Pen *pen, NSArray<CALayer *> *layers, const double tint[3
+   if (w > 0 && h > 0) {
+     if (*kept && (cairo_image_surface_get_width(*kept) < w || cairo_image_surface_get_height(*kept) < h)) cairo_surface_destroy(*kept), *kept = NULL;
+     cairo_surface_t *picture = *kept ?: cairo_image_surface_create(CAIRO_FORMAT_ARGB32, w, h);
+-    Pen inner = {cairo_create(picture), pen->now, pen->presentation};
++    Pen inner = {cairo_create(picture), pen->now, pen->presentation, pen->inContext};
+     cairo_rectangle(inner.cr, 0, 0, w, h);
+     cairo_clip(inner.cr);
+     if (*kept) {
+@@ -356,7 +383,7 @@ static void drawParts(Pen *pen, CALayer *layer, CALayer *p, double alpha) {
+     addOutline(cr, b, v, 0);
+     fillPath(cr, p->_backgroundColor, alpha);
+   }
+-  if (s && sized) drawContents(cr, p, s, alpha);
++  if (s && sized) drawContents(cr, p, s, alpha, pen->inContext);
+   if (own) {
+     cairo_save(cr);
+     if (rounded && !v->masksToBounds && [p isKindOfClass:[CAGradientLayer class]]) {
+@@ -877,7 +904,7 @@ static void drawInPerspective(Pen *pen, CALayer *layer, CALayer *p, CATransform3
+     int w = (int)ceil(r.size.width * scale) + 2, h = (int)ceil(r.size.height * scale) + 2;
+     cairo_surface_t *flat = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, w, h);
+     cairo_surface_t *seen = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, (int)box.size.width, (int)box.size.height);
+-    Pen inner = {cairo_create(flat), pen->now, pen->presentation};
++    Pen inner = {cairo_create(flat), pen->now, pen->presentation, pen->inContext};
+     cairo_rectangle(inner.cr, 1, 1, w - 2, h - 2);
+     cairo_clip(inner.cr);
+     cairo_translate(inner.cr, 1, 1);
+@@ -935,22 +962,23 @@ static void drawLayer(Pen *pen, CALayer *layer, double alpha) {
+ }
+ 
+ void ApxCARenderRoots(cairo_t *cr, double scale) {
+-  Pen pen = {cr, apx_now(), YES};
++  Pen pen = {cr, apx_now(), YES, NO};
+   cairo_save(cr);
+   cairo_scale(cr, scale, scale);
+   for (CALayer *root in ApxCARoots ? ApxCARoots() : nil) drawLayer(&pen, root, 1);
+   cairo_restore(cr);
+ }
+-static void drawAt(CALayer *layer, cairo_t *cr, BOOL presentation, double now);
+-void ApxCARenderLayer(CALayer *layer, cairo_t *cr, double scale, BOOL presentation) { drawAt(layer, cr, presentation, apx_now()); }
+-static void drawAt(CALayer *layer, cairo_t *cr, BOOL presentation, double now) {
+-  Pen pen = {cr, now, presentation};
++static void drawAt(CALayer *layer, cairo_t *cr, BOOL presentation, BOOL inContext, double now);
++void ApxCARenderLayer(CALayer *layer, cairo_t *cr, double scale, BOOL presentation) { drawAt(layer, cr, presentation, NO, apx_now()); }
++void ApxCARenderInContext(CALayer *layer, cairo_t *cr) { drawAt(layer, cr, NO, YES, apx_now()); }
++static void drawAt(CALayer *layer, cairo_t *cr, BOOL presentation, BOOL inContext, double now) {
++  Pen pen = {cr, now, presentation, inContext};
+   CALayer *model = layer->_model ?: layer;
+   drawBody(&pen, model, layer->_model ? layer : presentation ? ApxLayerForRender(model, pen.now) : model, 1);
+ }
+ void ApxCARenderFilmLayer(CALayer *layer, cairo_t *cr, double time) {
+   ApxDrawingFilm = YES;
+-  drawAt(layer, cr, YES, time);
++  drawAt(layer, cr, YES, NO, time);
+   ApxDrawingFilm = NO;
+ }
+ static CGImageRef pictureOf(CGRect rect, double scale, void (^draw)(cairo_t *cr, double scale)) {
+@@ -976,7 +1004,7 @@ CGImageRef ApxCASnapshot(CALayer *layer, CGRect rect, double scale, BOOL present
+ }
+ CGImageRef ApxCAStateOf(CALayer *layer) {
+   return pictureOf(layer->_v.bounds, 0, ^(cairo_t *cr, double k) {
+-    Pen pen = {cr, apx_now(), YES};
++    Pen pen = {cr, apx_now(), YES, NO};
+     CALayer *p = ApxLayerForRender(layer, pen.now);
+     double opacity = opacityOfBody(&pen, layer, p);
+     if (opacity > 0) drawBody(&pen, layer, p, opacity);
+diff --git a/experimental/ios-linux-macho/frameworks/QuartzCore/QuartzCore_Private.h b/experimental/ios-linux-macho/frameworks/QuartzCore/QuartzCore_Private.h
+index 785e2b7..5e7c4d8 100644
+--- a/experimental/ios-linux-macho/frameworks/QuartzCore/QuartzCore_Private.h
++++ b/experimental/ios-linux-macho/frameworks/QuartzCore/QuartzCore_Private.h
+@@ -185,6 +185,7 @@ void ApxCARenderRoots(cairo_t *cr, double scale);
+ void ApxCAPaintThrough(cairo_surface_t *from, cairo_surface_t *to, CATransform3D m, const double *color, BOOL add);
+ // Draws one layer's tree in its own coordinates (bounds origin at bounds.origin).
+ void ApxCARenderLayer(CALayer *layer, cairo_t *cr, double scale, BOOL presentation);
++void ApxCARenderInContext(CALayer *layer, cairo_t *cr);
+ // The same as it is at `time` of a film that is put together: what is animated begins at its beginTime, not when the layer comes on the screen.
+ void ApxCARenderFilmLayer(CALayer *layer, cairo_t *cr, double time);
+ extern _Thread_local BOOL ApxDrawingFilm;
+diff --git a/experimental/ios-linux-macho/frameworks/UIKit/controls/UIImageView.m b/experimental/ios-linux-macho/frameworks/UIKit/controls/UIImageView.m
+index 5707d57..d4a6e71 100644
+--- a/experimental/ios-linux-macho/frameworks/UIKit/controls/UIImageView.m
++++ b/experimental/ios-linux-macho/frameworks/UIKit/controls/UIImageView.m
+@@ -24,10 +24,19 @@
+   }
+   return self;
+ }
+-- (instancetype)initWithImage:(UIImage *)image { return [self initWithImage:image highlightedImage:nil]; }
++// Both are designated: a Swift subclass need only have the one that it calls, and the other ends the app.
++- (instancetype)initWithImage:(UIImage *)image {
++  CGSize size = image.size;
++  if ((self = [super initWithFrame:CGRectMake(0, 0, size.width, size.height)])) {
++    [self _apxSetUp];
++    self.image = image;
++  }
++  return self;
++}
+ - (instancetype)initWithImage:(UIImage *)image highlightedImage:(UIImage *)highlighted {
+   CGSize size = image.size;
+-  if ((self = [self initWithFrame:CGRectMake(0, 0, size.width, size.height)])) {
++  if ((self = [super initWithFrame:CGRectMake(0, 0, size.width, size.height)])) {
++    [self _apxSetUp];
+     _highlightedImage = highlighted;
+     self.image = image;
+   }
+diff --git a/experimental/ios-linux-macho/frameworks/UIKit/core/UIAccessibility.m b/experimental/ios-linux-macho/frameworks/UIKit/core/UIAccessibility.m
+index d893765..ab23f31 100644
+--- a/experimental/ios-linux-macho/frameworks/UIKit/core/UIAccessibility.m
++++ b/experimental/ios-linux-macho/frameworks/UIKit/core/UIAccessibility.m
+@@ -4,7 +4,7 @@
+ #import <objc/message.h>
+ #import <objc/runtime.h>
+ 
+-UIAccessibilityTraits UIAccessibilityTraitNone = 0, UIAccessibilityTraitButton = 1 << 0,
++const UIAccessibilityTraits UIAccessibilityTraitNone = 0, UIAccessibilityTraitButton = 1 << 0,
+                       UIAccessibilityTraitLink = 1 << 1, UIAccessibilityTraitImage = 1 << 2,
+                       UIAccessibilityTraitSelected = 1 << 3, UIAccessibilityTraitPlaysSound = 1 << 4,
+                       UIAccessibilityTraitKeyboardKey = 1 << 5, UIAccessibilityTraitStaticText = 1 << 6,
+@@ -14,7 +14,7 @@ UIAccessibilityTraits UIAccessibilityTraitNone = 0, UIAccessibilityTraitButton =
+                       UIAccessibilityTraitAllowsDirectInteraction = 1 << 13,
+                       UIAccessibilityTraitCausesPageTurn = 1 << 14, UIAccessibilityTraitTabBar = 1 << 15,
+                       UIAccessibilityTraitHeader = 1 << 16, UIAccessibilityTraitSupportsZoom = 1 << 17;
+-UIAccessibilityNotifications UIAccessibilityScreenChangedNotification = 1000,
++const UIAccessibilityNotifications UIAccessibilityScreenChangedNotification = 1000,
+                              UIAccessibilityLayoutChangedNotification = 1001,
+                              UIAccessibilityAnnouncementNotification = 1008,
+                              UIAccessibilityPageScrolledNotification = 1009,
+diff --git a/experimental/ios-linux-macho/frameworks/UIKit/core/UIView+Animation.m b/experimental/ios-linux-macho/frameworks/UIKit/core/UIView+Animation.m
+index baf0876..55d232c 100644
+--- a/experimental/ios-linux-macho/frameworks/UIKit/core/UIView+Animation.m
++++ b/experimental/ios-linux-macho/frameworks/UIKit/core/UIView+Animation.m
+@@ -322,7 +322,7 @@ static void run(ApxAnimState *s, void (^block)(void)) {
+ @implementation UIView (UIViewAnimation)
+ - (id<CAAction>)actionForLayer:(CALayer *)layer forKey:(NSString *)key {
+   ApxAnimState *s = ApxAnimCurrent();
+-  if (!animates(s) || !_window || layer != _layer || ![animatable() containsObject:key])
++  if (!animates(s) || layer != _layer || ![animatable() containsObject:key])
+     return (id<CAAction>)[NSNull null];
+   ApxViewAction *a = [ApxViewAction new];
+   a->_state = s;
+diff --git a/experimental/ios-linux-macho/frameworks/UIKit/gfx/UIFont.m b/experimental/ios-linux-macho/frameworks/UIKit/gfx/UIFont.m
+index 410bd72..091c59f 100644
+--- a/experimental/ios-linux-macho/frameworks/UIKit/gfx/UIFont.m
++++ b/experimental/ios-linux-macho/frameworks/UIKit/gfx/UIFont.m
+@@ -450,9 +450,11 @@ static ApxFontFace *dressed(ApxFontFace *f, NSDictionary *a, ApxFontFace *had) {
+ - (UIFontDescriptor *)fontDescriptorWithSymbolicTraits:(UIFontDescriptorSymbolicTraits)traits {
+   ApxFontFace *f = self._apxFace;
+   BOOL bold = (traits & UIFontDescriptorTraitBold) != 0, italic = (traits & UIFontDescriptorTraitItalic) != 0;
+-  // Bold on a style that is already bold (headline) keeps its weight one step up, as San Francisco's emphasized styles
+-  // do.
+-  int w = bold ? 700 : f->weight >= 600 ? 400 : f->weight;
++  // What is bold already keeps its weight: a semibold font that becomes italic is not a bold one. New York and SF Mono have no
++  // medium italic, and the Rounded design has neither italics nor a way back from bold.
++  BOOL rounded = f->system && f->design == ApxDesignRounded, cut = f->system && (f->design == ApxDesignSerif || f->design == ApxDesignMonospaced);
++  int w = f->weight >= 600 ? (bold || rounded ? f->weight : 400) : bold ? 700 : cut && f->weight == 500 ? 400 : f->weight;
++  if (rounded) italic = NO;
+   if ((traits & UIFontDescriptorTraitMonoSpace) && f->system)
+     return [self _apxWith:@{} face:[ApxFontFace systemFaceWithWeight:w italic:italic design:ApxDesignMonospaced]];
+   ApxFontFace *to = [f faceWithWeight:w italic:italic];
+diff --git a/experimental/ios-linux-macho/runtime/libc.c b/experimental/ios-linux-macho/runtime/libc.c
+index ce27b9e..31e324c 100644
+--- a/experimental/ios-linux-macho/runtime/libc.c
++++ b/experimental/ios-linux-macho/runtime/libc.c
+@@ -369,6 +369,7 @@ static int sh_clock_gettime(int c, struct timespec *t) {
+   *t = apx_wall();
+   return 0;
+ }
++static int sh_timespec_get(struct timespec *t, int base) { return base == 1 && !sh_clock_gettime(0, t) ? base : 0; }  // TIME_UTC, the only one
+ static uint64_t sh_clock_gettime_nsec_np(int c) {
+   struct timespec t;
+   sh_clock_gettime(c, &t);
+@@ -1118,7 +1119,7 @@ const ApxSym apx_syms_libc[] = {
+     AS("_sigsetjmp", apx_setjmp), AS("_siglongjmp", apx_longjmp),
+     // time, device
+     AS("_time", sh_time), X(mktime) X(timegm) X(clock) X(difftime) X(gmtime) X(localtime) X(gmtime_r) X(localtime_r) X(strftime) X(strptime)
+-    X(nanosleep) X(tzset) AS("_gettimeofday", sh_gettimeofday), X(asctime) X(ctime) AS("_clock_gettime", sh_clock_gettime), AS("_clock_getres", sh_clock_getres),
++    X(nanosleep) X(tzset) AS("_gettimeofday", sh_gettimeofday), X(asctime) X(ctime) AS("_clock_gettime", sh_clock_gettime), AS("_timespec_get", sh_timespec_get), AS("_clock_getres", sh_clock_getres),
+     {"_timezone", &timezone}, {"_daylight", &daylight}, {"_tzname", tzname},
+     AS("_clock_gettime_nsec_np", sh_clock_gettime_nsec_np), X(mach_absolute_time) AS("_mach_continuous_time", mach_absolute_time),
+     X(mach_timebase_info) X(mach_wait_until) {"_mach_task_self_", &mach_task_self_}, X(sysctl) X(sysctlbyname) X(sysctlnametomib)
+diff --git a/experimental/ios-linux-macho/runtime/objc.c b/experimental/ios-linux-macho/runtime/objc.c
+index adc2ac0..ace0033 100644
+--- a/experimental/ios-linux-macho/runtime/objc.c
++++ b/experimental/ios-linux-macho/runtime/objc.c
+@@ -336,6 +336,18 @@ ObjcClass *objc_lookUpClass(const char *name) {
+   UNLOCK();
+   return c || !apx_metal_class(name) ? c : objc_lookUpClass(name);
+ }
++// Called with the header of each image: of those there are, and of each that comes later. Swift Testing finds its tests by it.
++typedef void (*LoadImageFunc)(const void *header);
++static LoadImageFunc load_image_funcs[16];
++static int load_image_funcs_n, images_added;  // under the lock, so that each function gets each image once
++static void objc_addLoadImageFunc(LoadImageFunc f) {
++  LOCK();
++  if (load_image_funcs_n == 16) apx_fail(134, "objc_addLoadImageFunc: more than 16 functions");
++  load_image_funcs[load_image_funcs_n++] = f;
++  int n = images_added;
++  UNLOCK();
++  for (int i = 0; i < n; i++) f(apx_images[i]->text);
++}
+ static void objc_setHook_getClass(GetClassHook hook, GetClassHook *old) {
+   *old = get_class_hook;
+   get_class_hook = hook;
+@@ -2013,7 +2025,10 @@ void apx_objc_add_image(ApxImage *img) {
+       attach_category(c[i]->cls->isa, tagged);
+     }
+   }
++  images_added++;
++  int told = load_image_funcs_n;
+   UNLOCK();
++  for (int i = 0; i < told; i++) load_image_funcs[i](img->text);
+ }
+ 
+ static void load_class(ObjcClass *cls) {
+@@ -2095,7 +2110,7 @@ const ApxSym apx_syms_objc[] = {
+     X(objc_destructInstance) X(object_dispose) X(_objc_rootDealloc) X(_objc_rootRetain) X(_objc_rootRelease)
+     X(_objc_rootAutorelease) X(_objc_rootRetainCount) {"__objc_rootTryRetain", (void *)apx_try_retain},
+     X(class_createInstance) X(objc_lookUpClass) X(objc_getClass) X(objc_getMetaClass) {"_objc_getRequiredClass", (void *)objc_getClass}, {"_objc_getFutureClass", (void *)objc_getClass},
+-    X(objc_setHook_getClass) X(objc_enumerateClasses) X(objc_duplicateClass) X(object_copy) X(object_isClass) X(class_setSuperclass)
++    X(objc_setHook_getClass) X(objc_addLoadImageFunc) X(objc_enumerateClasses) X(objc_duplicateClass) X(object_copy) X(object_isClass) X(class_setSuperclass)
+     X(class_getVersion) X(class_setVersion) X(class_setIvarLayout) X(class_setWeakIvarLayout) X(_objc_flush_caches)
+     X(protocol_addProperty) X(protocol_copyPropertyList2)
+     {"__objc_autoreleasePoolPush", (void *)objc_autoreleasePoolPush}, {"__objc_autoreleasePoolPop", (void *)objc_autoreleasePoolPop},
+diff --git a/experimental/ios-linux-macho/runtime/system.c b/experimental/ios-linux-macho/runtime/system.c
+index ea038fe..3726fc7 100644
+--- a/experimental/ios-linux-macho/runtime/system.c
++++ b/experimental/ios-linux-macho/runtime/system.c
+@@ -1090,9 +1090,8 @@ static bool dyld_is_objc_constant(int kind, const void *object) {  // a string l
+   return false;
+ }
+ static void *get_mach_execute_header(void) { return apx_main_image ? apx_main_image->text : NULL; }
+-// Follows the frame pointers, which every function of an app keeps. [0] is the caller, like Apple's.
+-static int sh_backtrace(void **out, int cap) {
+-  uint64_t *fp = __builtin_frame_address(0);
++// Follows the frame pointers, which every function of an app keeps. [0] is the caller, like Apple's. Inline, as fp is the frame of the function it is in.
++static inline __attribute__((always_inline)) int callers(uint64_t *fp, void **out, int cap) {
+   pthread_attr_t a;
+   void *low;
+   size_t size;
+@@ -1107,6 +1106,12 @@ static int sh_backtrace(void **out, int cap) {
+   }
+   return n;
+ }
++static int sh_backtrace(void **out, int cap) { return callers(__builtin_frame_address(0), out, cap); }
++// Without the callers of an asynchronous function, and says so: the task is 0.
++static size_t sh_backtrace_async(void **out, size_t cap, uint32_t *task) {
++  if (task) *task = 0;
++  return (size_t)callers(__builtin_frame_address(0), out, cap > INT_MAX ? INT_MAX : (int)cap);
++}
+ static void describe(int i, void *address, char *out, size_t cap) {  // "3   Name     0x0000000100003f00 function + 32"
+   const char *symbol, *file = "apksim-ios-linux", *tick;
+   const uint8_t *start = NULL;
+@@ -1291,7 +1296,7 @@ const ApxSym apx_syms_system[] = {
+     AS("_mach_vm_read_overwrite", vm_read_overwrite), X(mach_error_string) AS("_mach_port_deallocate", zero), AS("_thread_policy_set", zero),
+     // images
+     AS("__dyld_is_objc_constant", dyld_is_objc_constant), AS("__NSGetMachExecuteHeader", get_mach_execute_header),
+-    {"___progname", &darwin_progname}, X(getsectiondata) X(getsegmentdata) X(getsectdata) AS("_backtrace", sh_backtrace),
++    {"___progname", &darwin_progname}, X(getsectiondata) X(getsegmentdata) X(getsectdata) AS("_backtrace", sh_backtrace), AS("_backtrace_async", sh_backtrace_async),
+     AS("_backtrace_symbols", sh_backtrace_symbols), AS("_backtrace_symbols_fd", sh_backtrace_symbols_fd),
+     // malloc zones
+     X(malloc_default_zone) X(malloc_get_all_zones) X(malloc_create_zone) AS("_malloc_destroy_zone", zero), X(malloc_zone_from_ptr) X(malloc_zone_malloc) X(malloc_zone_calloc)
+diff --git a/experimental/ios-linux-macho/sdk/include/CoreText/CTFont.h b/experimental/ios-linux-macho/sdk/include/CoreText/CTFont.h
+index c97ca0d..4138958 100644
+--- a/experimental/ios-linux-macho/sdk/include/CoreText/CTFont.h
++++ b/experimental/ios-linux-macho/sdk/include/CoreText/CTFont.h
+@@ -1,7 +1,7 @@
+ #ifndef CTFONT_H
+ #define CTFONT_H
+ #include <CoreText/CTFontDescriptor.h>
+-typedef const struct __CTFont *CTFontRef;  // a UIFont
++typedef const struct CF_BRIDGED_TYPE(UIFont) __CTFont *CTFontRef;  // a UIFont
+ typedef CF_OPTIONS(CFOptionFlags, CTFontOptions) {
+   kCTFontOptionsDefault = 0,
+   kCTFontOptionsPreventAutoActivation = 1 << 0,
+diff --git a/experimental/ios-linux-macho/sdk/include/CoreText/CTFontDescriptor.h b/experimental/ios-linux-macho/sdk/include/CoreText/CTFontDescriptor.h
+index b56bc1d..39dde0d 100644
+--- a/experimental/ios-linux-macho/sdk/include/CoreText/CTFontDescriptor.h
++++ b/experimental/ios-linux-macho/sdk/include/CoreText/CTFontDescriptor.h
+@@ -3,7 +3,7 @@
+ #include <CoreFoundation/CoreFoundation.h>
+ #include <CoreGraphics/CoreGraphics.h>
+ CG_BEGIN_AUDITED
+-typedef const struct __CTFontDescriptor *CTFontDescriptorRef;  // a UIFontDescriptor
++typedef const struct CF_BRIDGED_TYPE(UIFontDescriptor) __CTFontDescriptor *CTFontDescriptorRef;  // a UIFontDescriptor
+ typedef CF_OPTIONS(uint32_t, CTFontSymbolicTraits) {
+   kCTFontTraitItalic = 1 << 0,
+   kCTFontTraitBold = 1 << 1,
+diff --git a/experimental/ios-linux-macho/sdk/include/Foundation/NSLock.h b/experimental/ios-linux-macho/sdk/include/Foundation/NSLock.h
+index b3e9557..b039709 100644
+--- a/experimental/ios-linux-macho/sdk/include/Foundation/NSLock.h
++++ b/experimental/ios-linux-macho/sdk/include/Foundation/NSLock.h
+@@ -6,11 +6,13 @@ NS_ASSUME_NONNULL_BEGIN
+ - (void)lock;
+ - (void)unlock;
+ @end
++NS_SWIFT_SENDABLE
+ @interface NSLock : NSObject <NSLocking>
+ - (BOOL)tryLock;
+ - (BOOL)lockBeforeDate:(NSDate *)limit;
+ @property(nullable, copy) NSString *name;
+ @end
++NS_SWIFT_SENDABLE
+ @interface NSConditionLock : NSObject <NSLocking>
+ - (instancetype)initWithCondition:(NSInteger)condition NS_DESIGNATED_INITIALIZER;
+ @property(readonly) NSInteger condition;
+@@ -22,11 +24,13 @@ NS_ASSUME_NONNULL_BEGIN
+ - (BOOL)lockWhenCondition:(NSInteger)condition beforeDate:(NSDate *)limit;
+ @property(nullable, copy) NSString *name;
+ @end
++NS_SWIFT_SENDABLE
+ @interface NSRecursiveLock : NSObject <NSLocking>
+ - (BOOL)tryLock;
+ - (BOOL)lockBeforeDate:(NSDate *)limit;
+ @property(nullable, copy) NSString *name;
+ @end
++NS_SWIFT_SENDABLE
+ @interface NSCondition : NSObject <NSLocking>
+ - (void)wait;
+ - (BOOL)waitUntilDate:(NSDate *)limit;
+diff --git a/experimental/ios-linux-macho/sdk/include/Foundation/NSURLSession.h b/experimental/ios-linux-macho/sdk/include/Foundation/NSURLSession.h
+index a3fd00f..7ef1df9 100644
+--- a/experimental/ios-linux-macho/sdk/include/Foundation/NSURLSession.h
++++ b/experimental/ios-linux-macho/sdk/include/Foundation/NSURLSession.h
+@@ -13,6 +13,7 @@
+ @protocol NSURLSessionDelegate, NSURLSessionTaskDelegate;
+ NS_ASSUME_NONNULL_BEGIN
+ FOUNDATION_EXPORT const int64_t NSURLSessionTransferSizeUnknown;
++NS_SWIFT_SENDABLE
+ @interface NSURLSession : NSObject
+ @property(class, readonly, strong) NSURLSession *sharedSession;
+ + (NSURLSession *)sessionWithConfiguration:(NSURLSessionConfiguration *)configuration;
+diff --git a/experimental/ios-linux-macho/sdk/include/UIKit/UIAccessibilityConstants.h b/experimental/ios-linux-macho/sdk/include/UIKit/UIAccessibilityConstants.h
+index 63e7ff1..86bb8ac 100644
+--- a/experimental/ios-linux-macho/sdk/include/UIKit/UIAccessibilityConstants.h
++++ b/experimental/ios-linux-macho/sdk/include/UIKit/UIAccessibilityConstants.h
+@@ -17,31 +17,31 @@ UIKIT_EXTERN UIAccessibilityTextualContext const UIAccessibilityTextualContextSp
+ UIKIT_EXTERN UIAccessibilityTextualContext const UIAccessibilityTextualContextFileSystem;
+ UIKIT_EXTERN UIAccessibilityTextualContext const UIAccessibilityTextualContextSourceCode;
+ UIKIT_EXTERN UIAccessibilityTextualContext const UIAccessibilityTextualContextConsole;
+-UIKIT_EXTERN UIAccessibilityTraits UIAccessibilityTraitNone NS_SWIFT_NAME(none);
+-UIKIT_EXTERN UIAccessibilityTraits UIAccessibilityTraitButton NS_SWIFT_NAME(button);
+-UIKIT_EXTERN UIAccessibilityTraits UIAccessibilityTraitLink NS_SWIFT_NAME(link);
+-UIKIT_EXTERN UIAccessibilityTraits UIAccessibilityTraitHeader NS_SWIFT_NAME(header);
+-UIKIT_EXTERN UIAccessibilityTraits UIAccessibilityTraitSearchField NS_SWIFT_NAME(searchField);
+-UIKIT_EXTERN UIAccessibilityTraits UIAccessibilityTraitImage NS_SWIFT_NAME(image);
+-UIKIT_EXTERN UIAccessibilityTraits UIAccessibilityTraitSelected NS_SWIFT_NAME(selected);
+-UIKIT_EXTERN UIAccessibilityTraits UIAccessibilityTraitPlaysSound NS_SWIFT_NAME(playsSound);
+-UIKIT_EXTERN UIAccessibilityTraits UIAccessibilityTraitKeyboardKey NS_SWIFT_NAME(keyboardKey);
+-UIKIT_EXTERN UIAccessibilityTraits UIAccessibilityTraitStaticText NS_SWIFT_NAME(staticText);
+-UIKIT_EXTERN UIAccessibilityTraits UIAccessibilityTraitSummaryElement NS_SWIFT_NAME(summaryElement);
+-UIKIT_EXTERN UIAccessibilityTraits UIAccessibilityTraitNotEnabled NS_SWIFT_NAME(notEnabled);
+-UIKIT_EXTERN UIAccessibilityTraits UIAccessibilityTraitUpdatesFrequently NS_SWIFT_NAME(updatesFrequently);
+-UIKIT_EXTERN UIAccessibilityTraits UIAccessibilityTraitStartsMediaSession NS_SWIFT_NAME(startsMediaSession);
+-UIKIT_EXTERN UIAccessibilityTraits UIAccessibilityTraitAdjustable NS_SWIFT_NAME(adjustable);
+-UIKIT_EXTERN UIAccessibilityTraits UIAccessibilityTraitAllowsDirectInteraction NS_SWIFT_NAME(allowsDirectInteraction);
+-UIKIT_EXTERN UIAccessibilityTraits UIAccessibilityTraitCausesPageTurn NS_SWIFT_NAME(causesPageTurn);
+-UIKIT_EXTERN UIAccessibilityTraits UIAccessibilityTraitTabBar NS_SWIFT_NAME(tabBar);
+-UIKIT_EXTERN UIAccessibilityTraits UIAccessibilityTraitSupportsZoom NS_SWIFT_NAME(supportsZoom);
+-UIKIT_EXTERN UIAccessibilityNotifications UIAccessibilityScreenChangedNotification NS_SWIFT_NAME(screenChanged);
+-UIKIT_EXTERN UIAccessibilityNotifications UIAccessibilityLayoutChangedNotification NS_SWIFT_NAME(layoutChanged);
+-UIKIT_EXTERN UIAccessibilityNotifications UIAccessibilityAnnouncementNotification NS_SWIFT_NAME(announcement);
+-UIKIT_EXTERN UIAccessibilityNotifications UIAccessibilityPageScrolledNotification NS_SWIFT_NAME(pageScrolled);
+-UIKIT_EXTERN UIAccessibilityNotifications UIAccessibilityPauseAssistiveTechnologyNotification NS_SWIFT_NAME(pauseAssistiveTechnology);
+-UIKIT_EXTERN UIAccessibilityNotifications UIAccessibilityResumeAssistiveTechnologyNotification NS_SWIFT_NAME(resumeAssistiveTechnology);
++UIKIT_EXTERN const UIAccessibilityTraits UIAccessibilityTraitNone NS_SWIFT_NAME(none);
++UIKIT_EXTERN const UIAccessibilityTraits UIAccessibilityTraitButton NS_SWIFT_NAME(button);
++UIKIT_EXTERN const UIAccessibilityTraits UIAccessibilityTraitLink NS_SWIFT_NAME(link);
++UIKIT_EXTERN const UIAccessibilityTraits UIAccessibilityTraitHeader NS_SWIFT_NAME(header);
++UIKIT_EXTERN const UIAccessibilityTraits UIAccessibilityTraitSearchField NS_SWIFT_NAME(searchField);
++UIKIT_EXTERN const UIAccessibilityTraits UIAccessibilityTraitImage NS_SWIFT_NAME(image);
++UIKIT_EXTERN const UIAccessibilityTraits UIAccessibilityTraitSelected NS_SWIFT_NAME(selected);
++UIKIT_EXTERN const UIAccessibilityTraits UIAccessibilityTraitPlaysSound NS_SWIFT_NAME(playsSound);
++UIKIT_EXTERN const UIAccessibilityTraits UIAccessibilityTraitKeyboardKey NS_SWIFT_NAME(keyboardKey);
++UIKIT_EXTERN const UIAccessibilityTraits UIAccessibilityTraitStaticText NS_SWIFT_NAME(staticText);
++UIKIT_EXTERN const UIAccessibilityTraits UIAccessibilityTraitSummaryElement NS_SWIFT_NAME(summaryElement);
++UIKIT_EXTERN const UIAccessibilityTraits UIAccessibilityTraitNotEnabled NS_SWIFT_NAME(notEnabled);
++UIKIT_EXTERN const UIAccessibilityTraits UIAccessibilityTraitUpdatesFrequently NS_SWIFT_NAME(updatesFrequently);
++UIKIT_EXTERN const UIAccessibilityTraits UIAccessibilityTraitStartsMediaSession NS_SWIFT_NAME(startsMediaSession);
++UIKIT_EXTERN const UIAccessibilityTraits UIAccessibilityTraitAdjustable NS_SWIFT_NAME(adjustable);
++UIKIT_EXTERN const UIAccessibilityTraits UIAccessibilityTraitAllowsDirectInteraction NS_SWIFT_NAME(allowsDirectInteraction);
++UIKIT_EXTERN const UIAccessibilityTraits UIAccessibilityTraitCausesPageTurn NS_SWIFT_NAME(causesPageTurn);
++UIKIT_EXTERN const UIAccessibilityTraits UIAccessibilityTraitTabBar NS_SWIFT_NAME(tabBar);
++UIKIT_EXTERN const UIAccessibilityTraits UIAccessibilityTraitSupportsZoom NS_SWIFT_NAME(supportsZoom);
++UIKIT_EXTERN const UIAccessibilityNotifications UIAccessibilityScreenChangedNotification NS_SWIFT_NAME(screenChanged);
++UIKIT_EXTERN const UIAccessibilityNotifications UIAccessibilityLayoutChangedNotification NS_SWIFT_NAME(layoutChanged);
++UIKIT_EXTERN const UIAccessibilityNotifications UIAccessibilityAnnouncementNotification NS_SWIFT_NAME(announcement);
++UIKIT_EXTERN const UIAccessibilityNotifications UIAccessibilityPageScrolledNotification NS_SWIFT_NAME(pageScrolled);
++UIKIT_EXTERN const UIAccessibilityNotifications UIAccessibilityPauseAssistiveTechnologyNotification NS_SWIFT_NAME(pauseAssistiveTechnology);
++UIKIT_EXTERN const UIAccessibilityNotifications UIAccessibilityResumeAssistiveTechnologyNotification NS_SWIFT_NAME(resumeAssistiveTechnology);
+ UIKIT_EXTERN NSNotificationName const UIAccessibilityAnnouncementDidFinishNotification
+     NS_SWIFT_NAME(UIAccessibility.announcementDidFinishNotification);
+ UIKIT_EXTERN NSNotificationName const UIAccessibilityElementFocusedNotification NS_SWIFT_NAME(UIAccessibility.elementFocusedNotification);

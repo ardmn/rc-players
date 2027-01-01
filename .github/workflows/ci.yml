@@ -88,6 +88,7 @@ jobs:
       native-swift: ${{ steps.filter.outputs.native-swift }}
       kotlin-version: ${{ steps.filter.outputs.kotlin-version }}
       native-core: ${{ steps.native-core-filter.outputs.native-core }}
+      native-ios: ${{ steps.native-ios-filter.outputs.native-ios }}
       jvm: ${{ steps.jvm-filter.outputs.jvm }}
       players: ${{ steps.jvm-filter.outputs.players }}
       web: ${{ steps.jvm-filter.outputs.web }}
@@ -130,7 +131,7 @@ jobs:
         run: |
           set -euo pipefail
           # The jobs in this file that run on Linux: an edit inside one is not an Apple change.
-          linux_jobs=(jvm-players jvm-web jvm native-core-linux)
+          linux_jobs=(jvm-players jvm-web jvm native-core-linux native-ios-linux)
           required=true
           if git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null && \
             .github/scripts/ci-jobs-unchanged.sh "$BASE_SHA" "$HEAD_SHA" "${linux_jobs[@]}" && \
@@ -283,7 +284,7 @@ jobs:
           set -euo pipefail
           native_core=true
           if git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null && \
-            .github/scripts/ci-jobs-unchanged.sh "$BASE_SHA" "$HEAD_SHA" jvm-players jvm-web jvm && \
+            .github/scripts/ci-jobs-unchanged.sh "$BASE_SHA" "$HEAD_SHA" jvm-players jvm-web jvm native-ios-linux && \
             git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- \
               Package.swift \
               Sources/RcNativePlayerCore \
@@ -308,6 +309,28 @@ jobs:
             native_core=false
           fi
           echo "native-core=$native_core" | tee -a "$GITHUB_OUTPUT"
+
+      # `native-ios` gates `native-ios-linux`.
+      - name: Check whether the iOS tests on Linux are needed
+        id: native-ios-filter
+        env:
+          BASE_SHA: ${{ steps.range.outputs.base }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          native_ios=true
+          if git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null && \
+            .github/scripts/ci-jobs-unchanged.sh "$BASE_SHA" "$HEAD_SHA" jvm-players jvm-web jvm native-core-linux && \
+            git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- \
+              Package.swift \
+              Sources \
+              Tests \
+              ':(exclude)Tests/RcPlayerAppleFontsTests' \
+              scripts/ios-linux
+          then
+            native_ios=false
+          fi
+          echo "native-ios=$native_ios" | tee -a "$GITHUB_OUTPUT"
 
       # `jvm` decides whether the JVM + Android lane runs, and `players` and `web` which of its two
       # jobs do. They are the opposite kind of list from the two above: not what a job covers, but
@@ -466,6 +489,30 @@ jobs:
           swift build --package-path "$work/rc-swift"
           python3 scripts/check-rc-swift-traits.py "$work/rc-swift"
           EOF
+
+  # The iOS suites of the Swift package, built and run without a Mac: scripts/ios-linux/README.md.
+  # `apple-native-swift` runs them on Apple's simulator, on main only.
+  native-ios-linux:
+    name: Native Swift iOS tests (Linux)
+    needs: apple-changes
+    # Not skipped because its gate failed: only a successful gate saying `false` skips it.
+    if: ${{ !cancelled() && github.event.action != 'closed' && (needs.apple-changes.result != 'success' || needs.apple-changes.outputs.native-ios != 'false') }}
+    # arm64, as the tests are built for an iPhone's processor.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and run the iOS tests
+        run: scripts/ios-linux/test.sh
+      - name: Upload the logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-ios-linux-logs
+          path: build/ios-linux/*.log
+          if-no-files-found: ignore
 
   # The Linux lane: everything that does not need a Mac, in two jobs that run side by side.
   # `jvm-players` has the JVM and Android cuts of the whole player stack, the vendored Android player
@@ -1284,9 +1331,11 @@ jobs:
           done
 
       # The same test targets built for, and run on, an iOS simulator: the only place the UIKit
-      # renderer behind `#if canImport(UIKit)` is compiled as a package rather than through the
-      # sample app.
+      # renderer behind `#if canImport(UIKit)` is compiled by Xcode as a package rather than through the
+      # sample app. Not on pull requests: `native-ios-linux` runs the same tests there in a few
+      # minutes. Here they are held to Apple's own UIKit once a change is on main, and nightly.
       - name: Test the native Swift player on an iOS simulator
+        if: github.event_name != 'pull_request'
         run: scripts/check-native-swift-ios-tests.sh
 
       # visionOS has no Kotlin slice, so the overlay builds there against the native Swift player

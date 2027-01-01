@@ -1,0 +1,49 @@
+name: iOS runner image
+
+# Builds and publishes the image of scripts/ios-linux/image, when its files change on a branch of this repository. The tests use it only
+# once scripts/ios-linux/image.txt names it, so publishing one changes no check. The last step prints the line for that file.
+on:
+  push:
+    paths:
+      - "scripts/ios-linux/image/**"
+      - ".github/workflows/ios-lab-runner.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    name: Publish the iOS runner image
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/yschimke/ios-lab-runner
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Sign in to the registry
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GITHUB_TOKEN"
+      # A tag is published once: its name is a digest of the files that it is made from.
+      - name: Build and publish, unless it is there
+        run: |
+          set -euo pipefail
+          tag="$IMAGE:$(scripts/ios-linux/image-tag.sh)"
+          if ! docker buildx imagetools inspect "$tag" > /dev/null 2>&1; then
+            docker build --tag "$tag" scripts/ios-linux/image
+            docker push "$tag"
+          fi
+          digest="$(docker buildx imagetools inspect "$tag" --format '{{.Manifest.Digest}}')"
+          echo "$tag@$digest"
+          # shellcheck disable=SC2016
+          printf 'For `scripts/ios-linux/image.txt`:\n\n```\n%s\n```\n' "$tag@$digest" >> "$GITHUB_STEP_SUMMARY"
