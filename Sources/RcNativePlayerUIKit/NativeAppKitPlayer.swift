@@ -3830,7 +3830,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     // First the key, from which a child that is left out finds its own measurement.
     if child.isStructural {
       // What it holds was measured too, and keeps its place in it.
-      for (item, state) in zip(flattenedLayoutItems, measurement.children) {
+      for (item, state) in zip(child.flattenedLayoutItems, measurement.children) {
         if let key = state.key { item.layoutCache.committed = key }
       }
     } else if let key = measurement.children.first?.key {
