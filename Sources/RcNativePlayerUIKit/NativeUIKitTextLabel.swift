@@ -53,9 +53,8 @@
     private var builtText: NSAttributedString?
     /// The start of a text much longer than its room, laid out in place of the whole text.
     private(set) var startLayout: NativeTextKitLayout?
+    /// A placed label holds the layout of its whole text until the text or its letters change.
     private var isPlaced = false
-    /// The text or its letters have changed since the label was first placed.
-    private var hasChanged = false
 
     init(
       componentID: Int, commandIndex: Int, command: NativeDrawCommand,
@@ -152,8 +151,9 @@
       return layout
     }
 
-    /// The height of the text in `room`. Of a changed text with dots, much longer than the room, only
-    /// the start is laid out, once at each width; a room that outgrows it gets the whole text.
+    /// The height of the text in `room`. Of a changed text of several lines with dots, much longer
+    /// than the room, only the start is laid out, once at each width; a room that outgrows it gets
+    /// the whole text.
     private func height(in room: CGSize) -> CGFloat {
       if measurementCache[room.width] == nil, let start = startLayout(fillingMoreThan: room) {
         let size = start.usedRect(width: room.width).size
@@ -168,7 +168,7 @@
     /// The start of the text, likely to fill more than `room`; nil if the text is not long enough
     /// or begins with one letter of that many marks.
     private func startLayout(fillingMoreThan room: CGSize) -> NativeTextKitLayout? {
-      guard hasChanged, isCutWithDots, textLayout == nil, let builtText,
+      guard isPlaced, numberOfLines != 1, isCutWithDots, textLayout == nil, let builtText,
         let letterCount = letterCount(fillingMoreThan: room)
       else { return nil }
       let end = (builtText.string as NSString)
@@ -212,7 +212,7 @@
       apply(documentScale: documentScale, layoutDensityScale: layoutDensityScale)
       frame = CGRect(
         origin: .zero, size: CGSize(width: bounds.width, height: height(in: bounds.size)))
-      isPlaced = true
+      if textLayout != nil { isPlaced = true }
     }
 
     private func configureFont() {
@@ -282,7 +282,6 @@
       measurementCache.removeAll(keepingCapacity: true)
       textLayout = nil
       startLayout = nil
-      hasChanged = isPlaced
     }
   }
 

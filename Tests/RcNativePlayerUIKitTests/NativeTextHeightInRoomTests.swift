@@ -57,6 +57,33 @@
       #expect(label.startLayout == nil)
     }
 
+    /// The frame in which its room grows then lays out nothing.
+    @Test(arguments: TextInRoom.longOnOneLineWithDots)
+    func aChangedTextOnOneLineIsLaidOutWholeOnce(text: TextInRoom) throws {
+      let label = text.changedLabel()
+      _ = label.heightPlaced(in: TextInRoom.lowestRoom)
+      let layouts = LayoutCount()
+      try #require(label.textLayout).manager.delegate = layouts
+
+      let height = label.heightPlaced(in: TextInRoom.highRoom)
+
+      #expect(height == text.wholeHeight())
+      #expect(layouts.count == 0)
+      #expect(label.startLayout == nil)
+    }
+
+    /// Without a width nothing was laid out, so the text has not changed since.
+    @Test(arguments: TextInRoom.longWithDots)
+    func aTextFirstPlacedWithoutAWidthIsLaidOutWhole(text: TextInRoom) {
+      let label = text.label()
+      _ = label.heightPlaced(in: TextInRoom.lowRoom, width: 0)
+
+      _ = label.heightPlaced(in: TextInRoom.lowRoom)
+
+      #expect(label.textLayout != nil)
+      #expect(label.startLayout == nil)
+    }
+
     /// Its component asked for the size of the text, and gave it a narrower place.
     @Test(arguments: TextInRoom.longWithDots)
     func aTextMeasuredWholeNeedsNoStart(text: TextInRoom) {
@@ -171,15 +198,16 @@
     }
 
     /// A letter is never cut from its marks, and all of this text is one letter.
-    @Test func aTextOfOneLetterWithManyMarksIsMeasuredOnce() {
+    @Test(arguments: [TextInRoom.lowestRoom, TextInRoom.lowRoom])
+    func aTextOfOneLetterWithManyMarksIsMeasuredOnce(room: CGFloat) {
       let marked = TextInRoom(
         words: "W" + String(repeating: "\u{301}", count: 600),
         overflow: NativeSwiftTextOverflow.ellipsis, maximumLines: .max)
       let label = marked.changedLabel()
 
-      let height = label.heightPlaced(in: TextInRoom.lowRoom)
+      let height = label.heightPlaced(in: room)
 
-      #expect(height == min(marked.wholeHeight(), TextInRoom.lowRoom))
+      #expect(height == min(marked.wholeHeight(), room))
       #expect(label.startLayout == nil)
     }
 

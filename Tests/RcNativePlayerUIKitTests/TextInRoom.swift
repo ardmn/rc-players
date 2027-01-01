@@ -35,6 +35,8 @@
     /// Without a limit: three lines do not fill `lowRoom`.
     static let long = variants(of: longWords).filter { $0.maximumLines > 3 }
     static let longWithDots = long.filter(\.isCutWithDots)
+    static let longOnOneLineWithDots = variants(of: longWords)
+      .filter { $0.maximumLines == 1 && $0.isCutWithDots }
 
     private static func variants(of texts: [String]) -> [TextInRoom] {
       texts.flatMap { words in
@@ -49,6 +51,8 @@
     static let width: CGFloat = 120
     static let otherWidth: CGFloat = 100
     static let lowRoom: CGFloat = 60
+    /// Lower than one line.
+    static let lowestRoom: CGFloat = 1
     /// Higher than any of these texts.
     static let highRoom: CGFloat = 20_000
     /// From less than a line to more than every line, by a third of a line of 19 points.
@@ -74,14 +78,14 @@
     /// Every line laid out, in a label that has been placed: before, it does not know its dots yet.
     @MainActor func wholeHeight() -> CGFloat {
       let label = label()
-      _ = label.heightPlaced(in: 1)
+      _ = label.heightPlaced(in: Self.lowestRoom)
       return label.preferredSize(maximumWidth: Self.width).height
     }
 
     /// A label that was placed with a short text before.
     @MainActor func changedLabel() -> NativeTextLabel {
       let label = TextInRoom(words: "HO", overflow: overflow, maximumLines: maximumLines).label()
-      _ = label.heightPlaced(in: 1)
+      _ = label.heightPlaced(in: Self.lowestRoom)
       label.update(command: command, fontNames: [:])
       return label
     }
