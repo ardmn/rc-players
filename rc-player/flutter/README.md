@@ -51,6 +51,14 @@ publish this checkout to `~/.m2`, add `mavenLocal()` to the app's repositories a
 export RC_COMPOSE_PLAYER_XCFRAMEWORK=$PWD/rc-player/compose/build/XCFrameworks/release/RcComposePlayer.xcframework
 ```
 
+Compose has no x86_64 simulator build. Flutter's own settings replace what the pod excludes, so to run
+on a simulator add this at the end of `ios/Flutter/Debug.xcconfig` and `ios/Flutter/Release.xcconfig`,
+after `#include "Generated.xcconfig"`:
+
+```
+EXCLUDED_ARCHS[sdk=iphonesimulator*]=i386 x86_64
+```
+
 ## Work on it
 
 ```sh

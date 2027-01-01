@@ -69,7 +69,8 @@ private final class Player: NSObject, FlutterPlatformView {
       bytes: RcDataBridgeKt.rcByteArray(data: document),
       theme: theme,
       onEvent: { [weak self] event in self?.onEvent(event) },
-      typefaces: RcAppleTypefaceLoader.shared,
+      typefaces: RcAppleTypefaceLoaderKt.rcAppleTypefaceLoader(
+        additional: RcTypefaceLoaderCompanion.shared.Empty),
       onError: { [weak self] message in
         if building { failure = message } else { self?.channel.invokeMethod("error", arguments: message) }
       },
