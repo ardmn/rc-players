@@ -143,17 +143,20 @@
   }
 
   extension NativeAppKitInsetClipTests {
-    /// The modifiers before the clip, and where AndroidX puts it at density 2.
-    private nonisolated static let clipsInDp: [(before: [WrapperModifier], origin: CGPoint)] = [
-      ([], .zero), ([.padding(0)], .zero),
-      ([.padding(8), .offset(x: 5, y: 7)], CGPoint(x: 26, y: 30)),
-    ]
+    /// The modifiers before the clip, where AndroidX puts it at density 2, and the radius that the
+    /// player cuts it with: a component that is cut at its whole box keeps the one of the document.
+    private nonisolated static let clipsInDp:
+      [(before: [WrapperModifier], origin: CGPoint, radius: CGFloat)] = [
+        ([], .zero, 6), ([.padding(0)], .zero, 6),
+        ([.padding(8), .offset(x: 5, y: 7)], CGPoint(x: 26, y: 30), 12),
+        ([.unevenPadding(left: 0, top: 0, right: 8, bottom: 8)], .zero, 12),
+      ]
 
     /// AndroidX multiplies an offset and a radius by the density
     /// (`OffsetModifierOperation.java:109-123`, `RoundedClipRectModifierOperation.java:106-119`).
     @Test(arguments: clipsInDp)
     func aClipInADocumentInDpScalesItsPlace(
-      clip: (before: [WrapperModifier], origin: CGPoint)
+      clip: (before: [WrapperModifier], origin: CGPoint, radius: CGFloat)
     ) throws {
       let density: Float = 2
       var document = WrapperDocument(items: [
@@ -174,12 +177,14 @@
         return pixels.pointsThatDiffer(from: shape.scaled(by: pixelsPerUnit))
       }
 
+      let drawn = misplaced(from: clip.radius)
       let scaled = misplaced(from: 12)
 
+      #expect(drawn.isEmpty, "\(drawn.count) px")
       withKnownIssue("the Mac player does not scale the radius of a clip at the edge of its box") {
         #expect(scaled.isEmpty, "\(scaled.count) px")
       } when: {
-        clip.origin == .zero
+        clip.radius != 12
       }
     }
 
