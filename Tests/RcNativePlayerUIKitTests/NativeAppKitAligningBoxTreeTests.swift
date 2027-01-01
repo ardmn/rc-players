@@ -141,20 +141,21 @@
     }
 
     /// The box lays out what the wrapper holds (`LayoutComponent.java:371-375`), so the wrapper is at
-    /// 0 and its child at (50 - 30) / 2. Both are hidden at once, and neither is put anew.
-    @Test(arguments: WrapperScene.measureVersions)
-    func whatAHiddenWrapperHoldsKeepsItsPlace(measureVersion: Int) throws {
+    /// 0 and its child in the middle of the content. Both are hidden at once, and neither is put anew.
+    @Test(arguments: WrapperScene.measureVersions, [Float(0), 10])
+    func whatAHiddenWrapperHoldsKeepsItsPlace(measureVersion: Int, padding: Float) throws {
       let visibility = WrapperModifier.visibility(variable: WrapperVariables.firstVisibility)
       let child = Scene.painted(size: CGSize(width: 30, height: 20), [visibility])
       let box = Scene.aligning(
-        Scene.box, .center, [.size(width: 50, height: 20)],
+        Scene.box, .center,
+        [.size(width: 50, height: 20), .operation(.insets(BoxInsets(left: padding)))],
         [.content(wrapperID: Scene.secondChild, [visibility], [child])])
       var document = WrapperScene.document(
         [Scene.inContainer([box])], write: WrapperScene.hiding.0, back: WrapperScene.hiding.1,
         measureVersion: measureVersion)
       document.measuredID = Scene.child
       document.measuredValueType = NativeSwiftComponentValueType.rootX
-      let place = 10.0
+      let place = Double(padding + (50 - padding - 30) / 2)
 
       let shown = try WrapperReplay(document, timeSeconds: 1)
       let hidden = try WrapperReplay.pressing(.tap, at: WrapperScene.toggleMiddle, in: document)

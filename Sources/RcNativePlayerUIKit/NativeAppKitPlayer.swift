@@ -2704,13 +2704,21 @@ private final class NativeMacLeftOutPlace {
   var frame = CGRect.zero
   /// What it last arranged its children from; nil before that, and once it is out of date.
   var arrangedFrom: NativeCompositionalMeasurement?
-  /// Where the layout manager last put the one child, in the content of the box: a hidden child
-  /// keeps it. Nil for one that was hidden from the start, and for a wrapper, which covers the box.
-  var childOrigin: CGPoint?
+  /// What the layout last did with the one child. A hidden child keeps it.
+  enum Child {
+    case neverMeasured
+    /// The child covers the box, and the layout looks through it.
+    case wrapper
+    /// In the content of the box.
+    case measured(at: CGPoint)
+  }
+  var child = Child.neverMeasured
+  /// Whether the child was hidden, or hid itself, in the last layout.
+  var isChildGone = false
 
   /// A component keeps the place of its child when it gets a new view.
   init(replacing replaced: NativeMacLeftOutPlace?) {
-    if let replaced { childOrigin = replaced.childOrigin }
+    if let replaced { (child, isChildGone) = (replaced.child, replaced.isChildGone) }
   }
 }
 
@@ -2987,7 +2995,10 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     of child: NativeMacComponentView, behind padding: MacInsets, slide: CGFloat
   ) -> CGPoint {
     // Its place less the box's own would keep the rounding of both, and a document tells 0 from it.
-    if let leftOut { return leftOut.childOrigin ?? .zero }
+    if let leftOut {
+      guard case .measured(let origin) = leftOut.child else { return .zero }
+      return origin
+    }
     let (place, offset) = (child.placedFrame.origin, child.placedOffset)
     return CGPoint(
       x: place.x - area.minX - padding.left - offset.x - slide,
@@ -3811,11 +3822,17 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     let arrangement = engine.arrangeCompositional(self, in: bounds, from: measurement)
     layoutContentFrame = arrangement.contentFrame
     prepareStructuralChildren()
+    // A child that its node hides is not among the measured ones.
+    leftOut.isChildGone = measurement.children.first?.isGone ?? true
     if componentChildren.first?.isStructural == true {
-      leftOut.childOrigin = nil
+      leftOut.child = .wrapper
     } else if !arrangement.placements.isEmpty, let origin = measurement.children.first?.origin {
-      leftOut.childOrigin = origin
+      leftOut.child = .measured(at: origin)
     } else {
+      // A FitBox without a child that fits is measured, and hides itself.
+      if case .neverMeasured = leftOut.child, measurement.children.first?.key != nil {
+        leftOut.child = .measured(at: .zero)
+      }
       standChild()
     }
     apply(arrangement, in: document)
@@ -3858,12 +3875,15 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// box's own place each time: a sum of moves would gather their rounding.
   /// - Parameter offset: The child's own, which a wrapper does not have.
   private func childStand(movedBy offset: CGPoint) -> CGPoint? {
-    guard let leftOut, let child = componentChildren.first else { return nil }
+    guard let leftOut else { return nil }
 
     let box = leftOut.frame.origin
-    guard !child.isStructural else { return box }
-
-    let origin = leftOut.childOrigin ?? .zero
+    let origin: CGPoint
+    switch leftOut.child {
+    case .wrapper: return box
+    case .measured(let place): origin = place
+    case .neverMeasured: origin = .zero
+    }
     let content = layoutContentFrame?.origin ?? .zero
     // In the order in which a placement is worked out, so that both round alike.
     return CGPoint(
@@ -3876,11 +3896,11 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     child.stand(at: origin)
   }
 
-  /// Where a hidden child of this left out box is in `root`. Once it was laid out, its own offset
+  /// Where a hidden child of this left out box is in `root`. Once it was measured, its own offset
   /// moves only what it holds (`LayoutComponent.java:674-682`).
   private func hiddenChildOrigin(in root: NSView) -> CGPoint? {
-    guard leftOut?.childOrigin != nil, let child = componentChildren.first,
-      child.node.visibility == NativeSwiftVisibility.gone
+    guard let leftOut, leftOut.isChildGone, case .measured = leftOut.child,
+      let child = componentChildren.first
     else { return nil }
     return childStand(movedBy: .zero).flatMap { child.superview?.convert($0, to: root) }
   }

@@ -57,20 +57,50 @@
       #expect(moved.measuredValue == (isHiddenFromTheStart ? Double(Self.inset) : 0))
     }
 
+    /// A FitBox none of whose children fit was measured before it hides itself
+    /// (`CompositionalMeasurePolicy.java:591`, `FitBoxLayout.java:445-449`).
+    @Test(arguments: [NativeSwiftComponentValueType.rootX, NativeSwiftComponentValueType.rootY])
+    func aChildThatHidesItselfIsPublishedWithoutItsOwnOffset(valueType: Int) throws {
+      let fitBox = WrapperItem.node(
+        .fitBox, componentID: Scene.child,
+        [.operation(.boundOffset(variable: WrapperVariables.offsetX))],
+        [Scene.painted(Scene.sibling, .red, size: CGSize(width: 200, height: 200))])
+      let box = Scene.aligning(
+        Scene.box, BoxAlignment(.start, .start), [.size(width: 50, height: 50)], [fitBox])
+      var document = WrapperDocument(items: [Scene.inContainer([box])])
+      document.floats[WrapperVariables.offsetX] = Self.inset
+      document.measuredID = Scene.child
+      document.measuredValueType = valueType
+
+      let replay = try WrapperReplay(document, timeSeconds: 0)
+
+      #expect(replay.components[Scene.child]?.isGone == true)
+      #expect(replay.measuredValue == 0)
+    }
+
     /// One variable is the padding and the time from which the child draws, for which it gets a new
     /// view.
     @Test(arguments: [NativeSwiftComponentValueType.rootX, NativeSwiftComponentValueType.rootY])
     func aHiddenChildInANewViewFollowsThePaddingOfItsBox(valueType: Int) throws {
       let drawing = WrapperModifier.drawFrom(variable: WrapperVariables.offsetX, side: Self.inset)
       let document = document(
-        measuring: valueType, box: [Self.boundPadding], child: [drawing], values: (Self.inset, 1))
+        measuring: valueType, box: [Self.boundPadding], child: [drawing], values: (Self.inset, 0))
       let hide = WrapperReplay.pressStep(at: WrapperScene.toggleMiddle, seconds: 0)
       let drawAndPad = WrapperReplay.pressStep(at: WrapperScene.restoreMiddle, seconds: 1)
 
       let replay = try WrapperReplay(document, steps: [hide, drawAndPad], timeSeconds: 2)
 
       #expect(replay.components[Scene.child]?.isGone == true)
-      #expect(replay.measuredValue == 1)
+      #expect(replay.measuredValue == 0)
+
+      let player = try WrapperPlayer(document)
+      try player.press(component: WrapperScene.toggle)
+      let hidden = try #require(player.views(of: [Scene.child])[Scene.child])
+      try player.press(component: WrapperScene.restore)
+      let padded = try #require(player.views(of: [Scene.child])[Scene.child])
+
+      #expect(padded !== hidden)
+      #expect(padded.frame.origin == .zero)
     }
 
     /// The layout looks through an empty canvas that wraps its content, and puts it at the start of
