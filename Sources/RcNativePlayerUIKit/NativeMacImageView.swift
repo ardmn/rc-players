@@ -230,22 +230,25 @@
       // What is less than a pixel here may be more in a drawing: the view stays.
       frame = shown ?? box
       if isOnScreen != wasOnScreen, !isPainted { fillLayer() }
-      let part = shownPartOfPicture
+      let part = Self.part(of: whole, in: shown)
       if layer?.contentsRect != part { layer?.contentsRect = part }
       chooseFilter(for: whole.size)
     }
 
-    /// A new layer of a view that keeps its place has to show the same part.
+    /// A new layer of a view that keeps its place has to show the same. A bitmap that was never
+    /// needed is not looked for: `fillLayer()` does, once the picture can be seen.
     override func makeBackingLayer() -> CALayer {
       let layer = super.makeBackingLayer()
-      layer.contentsRect = shownPartOfPicture
+      let whole = placeInBox.offsetBy(dx: box.minX, dy: box.minY)
+      layer.contentsRect = Self.part(of: whole, in: shownPart(of: whole))
+      layer.minificationFilter = filter(for: whole.size)
+      if !isPainted, isOnScreen { layer.contents = foundBitmap }
       return layer
     }
 
-    private var shownPartOfPicture: CGRect {
-      let whole = placeInBox.offsetBy(dx: box.minX, dy: box.minY)
-      return shownPart(of: whole).map { NativeImageGeometry.part(of: whole, in: $0) }
-        ?? Self.wholePart
+    /// The part of its bitmap that a layer shows.
+    private static func part(of whole: CGRect, in shown: CGRect?) -> CGRect {
+      shown.map { NativeImageGeometry.part(of: whole, in: $0) } ?? wholePart
     }
 
     /// The place in the pixels of the window, or of the one that the view has left, as long as the
@@ -254,8 +257,7 @@
       guard let windowDensity, hasScreen || window == nil else { return nil }
 
       let place = placeOfWholePicture(unitsPerPoint: windowDensity)
-      let isSeen = shownPart(of: place.offsetBy(dx: box.minX, dy: box.minY)) != nil
-      return hasScreen || isSeen ? place : nil
+      return hasScreen || !place.isEmpty ? place : nil
     }
 
     /// What the box leaves of the picture at `place`; nil for a picture without a pixel of the screen.
@@ -266,13 +268,17 @@
 
     /// As an `NSImageView`: without `.trilinear` a layer skips pixels of a picture that it makes more
     /// than twice smaller, and with it a picture that is reduced less is blurred.
-    private func chooseFilter(for size: CGSize) {
+    private func filter(for size: CGSize) -> CALayerContentsFilter {
       let width = size.width * pixelsAlongX
       let height = size.height * pixelsAlongY
       // The last digits of a turned length are off; `Float` rounds them away.
       let reduction = Float(max(image.size.width / width, image.size.height / height))
       let skipsPixels = !isPainted && reduction > Self.reductionThatSkipsPixels
-      let filter: CALayerContentsFilter = skipsPixels ? .trilinear : .linear
+      return skipsPixels ? .trilinear : .linear
+    }
+
+    private func chooseFilter(for size: CGSize) {
+      let filter = filter(for: size)
       if layer?.minificationFilter != filter { layer?.minificationFilter = filter }
     }
 

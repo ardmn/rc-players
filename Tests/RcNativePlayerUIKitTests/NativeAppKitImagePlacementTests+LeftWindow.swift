@@ -107,6 +107,50 @@
       #expect(picture.drawCount > 0)
     }
 
+    /// A picture of 60 x 40 points is four times as large as its box: smaller than half needs
+    /// `.trilinear`.
+    @Test func aNewLayerInTheSameWindowShowsThePictureAsTheOldOne() throws {
+      let box = CGRect(x: 0, y: 0, width: 15, height: 10)
+      let picture = CountedPicture(BitmapSize(width: 60, height: 40))
+      let view = NativeMacImageView(image: picture.image, draw: drawCommand(.fit), alpha: 1)
+      let window = OffscreenWindow(contentSize: box.size, pixelsPerPoint: 1)
+      try #require(window.contentView).addSubview(view)
+      view.place(in: box)
+      let oldLayer = try #require(view.layer)
+      let oldContents = try #require(oldLayer.contents) as AnyObject
+
+      view.wantsLayer = false
+      view.wantsLayer = true
+
+      let newLayer = try #require(view.layer)
+      #expect(newLayer !== oldLayer)
+      #expect(newLayer.contents as AnyObject === oldContents)
+      #expect(newLayer.minificationFilter == .trilinear)
+      #expect(picture.drawCount == 1)
+    }
+
+    /// A crop is painted, and 90 points wide the other one is 0.9 high, less than a pixel.
+    @Test(arguments: [(ImageScale.crop, 200), (.fit, 90)] as [(ImageScale, CGFloat)])
+    func aNewLayerOfAPictureThatDoesNotShowItsBitmapIsEmpty(
+      scale: ImageScale, side: CGFloat
+    ) throws {
+      let shownBox = CGRect(x: 0, y: 0, width: 200, height: 200)
+      let picture = CountedPicture(BitmapSize(width: 1000, height: 10))
+      let view = NativeMacImageView(image: picture.image, draw: drawCommand(.fit), alpha: 1)
+      let window = OffscreenWindow(contentSize: shownBox.size, pixelsPerPoint: 1)
+      try #require(window.contentView).addSubview(view)
+      view.place(in: shownBox)
+      let wasShown = view.layer?.contents != nil
+      view.update(image: picture.image, draw: drawCommand(scale), alpha: 1)
+      view.place(in: CGRect(x: 0, y: 0, width: side, height: side))
+
+      view.wantsLayer = false
+      view.wantsLayer = true
+
+      #expect(wasShown)
+      #expect(try #require(view.layer).contents == nil)
+    }
+
     private static let roundingOfPart: CGFloat = 1e-9
   }
 #endif
