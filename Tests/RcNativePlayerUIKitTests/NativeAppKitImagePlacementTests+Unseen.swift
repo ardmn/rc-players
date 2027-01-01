@@ -57,25 +57,52 @@
       #expect(part.wrong == 0)
     }
 
-    /// 33 points wide it is one row high, and half as large it has none (`ImageScaling.java:189-199`,
-    /// which counts in whole numbers).
-    @Test(arguments: ImageDrawingDensityTests.ZoomedParent.allCases)
-    func aPictureWithoutAPixelOfAZoomedOutWindowIsNotPainted(
-      parent: ImageDrawingDensityTests.ZoomedParent
-    ) throws {
-      let content = ImageViewPage.Content(
-        box: CGRect(x: 60, y: 60, width: 33, height: 45), bitmap: BitmapSize(width: 200, height: 7),
-        scale: .fit)
-      let root = parent.root(around: try ImageViewPage(content).view)
+    /// One row high, which half as large is none: `ImageScaling.java:189-209` counts in whole numbers.
+    private static func contentOfOneRow(_ scale: ImageScale) -> ImageViewPage.Content {
+      scale == .crop
+        ? ImageViewPage.Content(
+          box: CGRect(x: 40, y: 60, width: 80, height: 1),
+          bitmap: BitmapSize(width: 80, height: 1), scale: scale)
+        : ImageViewPage.Content(
+          box: CGRect(x: 60, y: 60, width: 33, height: 45),
+          bitmap: BitmapSize(width: 200, height: 7), scale: scale)
+    }
 
-      let (atFullSize, zoomedOut) = try PlacementWindow.showing(root) {
-        let atFullSize = try ImageDrawingOutput.layer.pixels(of: root)
-        parent.zoom(root, to: 0.5)
-        return (atFullSize, try ImageDrawingOutput.layer.pixels(of: root))
+    @Test(arguments: ImageDrawingDensityTests.ZoomedParent.allCases, [ImageScale.fit, .crop])
+    func aPictureWithoutAPixelOfAZoomedOutWindowIsNotPainted(
+      parent: ImageDrawingDensityTests.ZoomedParent, scale: ImageScale
+    ) throws {
+      let atFullSize = try ImageViewPage(Self.contentOfOneRow(scale))
+      let zoomedOut = try ImageViewPage(Self.contentOfOneRow(scale))
+
+      let painted = try [(atFullSize, CGFloat(1)), (zoomedOut, 0.5)].map { page, zoom in
+        let root = parent.root(around: page.view)
+        return try PlacementWindow.showing(root) {
+          parent.zoom(root, to: zoom)
+          return try ImageDrawingOutput.layer.pixels(of: root).paintedBounds(pixelsPerPoint: 1)
+        }
       }
 
-      #expect(atFullSize.paintedBounds(pixelsPerPoint: 1)?.height == 1)
-      #expect(zoomedOut.paintedBounds(pixelsPerPoint: 1) == nil)
+      #expect(painted[0]?.height == 1)
+      #expect(painted[1] == nil)
+    }
+
+    /// 90 points wide it is 0.9 high: no row of the window, and a pale one without it, as on a page
+    /// that never had a window.
+    @Test func aPictureWithoutAPixelOfItsWindowShowsOnceItHasLeftIt() throws {
+      let content = ImageViewPage.Content(
+        box: CGRect(x: 20, y: 20, width: 90, height: 90),
+        bitmap: BitmapSize(width: 1000, height: 10), scale: .fit)
+      let page = try ImageViewPage(content)
+
+      let inWindow = try PlacementWindow.showing(page.view) {
+        try ImageDrawingOutput.layer.pixels(of: page.view).paintedBounds(pixelsPerPoint: 1)
+      }
+      page.view.removeFromSuperview()
+      let outside = try ImageDrawingOutput.pixels(ofLayersWithoutWindow: page.view)
+
+      #expect(inWindow == nil)
+      #expect(outside.paintedBounds(pixelsPerPoint: 1) != nil)
     }
 
     /// The view is hidden itself, or with its parent.

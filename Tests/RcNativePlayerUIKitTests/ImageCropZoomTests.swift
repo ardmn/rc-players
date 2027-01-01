@@ -71,6 +71,34 @@
       #expect(painted.farthestEdge(from: place) <= halfAPixel, "\(painted), not \(place)")
     }
 
+    /// Painted for the first zoom it is too coarse for a closer one. Painted once for the window, its
+    /// edges are as far off as those of a crop that was shown before any zoom.
+    @Test(arguments: Scene.all)
+    func aCropFirstShownZoomedOutIsPaintedOnceMore(scene: Scene) throws {
+      let halfAPixel = 0.5 + PlacementPixels.colourRounding
+      let page = ImageCommandPage(try .ofFiveColours(.landscape), in: scene.box)
+
+      let (counts, painted, box) = try Self.showing(page, in: scene) { screen, zoom in
+        zoom(0.25)
+        page.display()
+        let first = page.paintCount
+        let closer = [1.5, Self.closest].map { step in
+          zoom(step)
+          page.display()
+          return page.paintCount - first
+        }
+        // A scroll view that showed the whole page small has it elsewhere when it comes closer.
+        page.view.scrollToVisible(page.box)
+        return (
+          closer, try Self.painted(on: screen), Self.boxOnScreen(of: page, density: scene.density)
+        )
+      }
+
+      #expect(counts == [1, 1])
+      let place = try #require(Self.place(in: box))
+      #expect(painted.farthestEdge(from: place) <= halfAPixel * Self.closest + halfAPixel)
+    }
+
     /// The red middle of a white picture, which the box does not cut.
     @Test(arguments: Scene.all)
     func theMiddleOfAZoomedCropIsInItsPlace(scene: Scene) throws {
