@@ -30,6 +30,44 @@
       #expect(picture.drawCount == 1)
     }
 
+    /// A drawing empties the layer, and its window has the same pixels as the one on the screen.
+    @Test func aPictureShowsAgainOnceItIsBackFromTheWindowOfADrawing() throws {
+      let box = Self.boxOfAnUnevenPicture
+      let picture = CountedPicture(Self.unevenPicture)
+      let view = NativeMacImageView(image: picture.image, draw: drawCommand(.fit), alpha: 1)
+      let drawing = NativeAppKitWindowController.offscreenWindow(contentRect: box)
+      let window = OffscreenWindow(
+        contentSize: box.size, pixelsPerPoint: drawing.backingScaleFactor)
+      view.place(in: box)
+      window.contentView?.addSubview(view)
+      let isShownAtFirst = view.layer?.contents != nil
+
+      drawing.contentView?.addSubview(view)
+      let isShownInTheDrawing = view.layer?.contents != nil
+      window.contentView?.addSubview(view)
+
+      #expect(isShownAtFirst)
+      #expect(!isShownInTheDrawing)
+      #expect(view.layer?.contents != nil)
+      #expect(picture.drawCount == 1)
+    }
+
+    /// 90 points across it is 0.9 high: a pixel of the finer drawing, none of this window's.
+    @Test func aDrawingLeavesNothingInTheLayerOfAPictureWithoutAPixel() throws {
+      let box = CGRect(x: 0, y: 0, width: 90, height: 90)
+      let picture = CountedPicture(BitmapSize(width: 1000, height: 10))
+      let view = NativeMacImageView(image: picture.image, draw: drawCommand(.fit), alpha: 1)
+      let window = OffscreenWindow(contentSize: box.size, pixelsPerPoint: 1)
+      let content = try #require(window.contentView)
+      content.addSubview(view)
+      view.place(in: box)
+
+      let drawn = try PlacementWindow.bitmap(of: content, shown: box, pixelsPerPoint: 2)
+
+      #expect(drawn.paintedBounds(pixelsPerPoint: 2) != nil)
+      #expect(view.layer?.contents == nil)
+    }
+
     @Test(arguments: [(from: 1, to: 2), (from: 2, to: 1)] as [(from: CGFloat, to: CGFloat)])
     func aPictureTakesItsPlaceAnewInAWindowOfAnotherDensity(
       pixelsPerPoint: (from: CGFloat, to: CGFloat)

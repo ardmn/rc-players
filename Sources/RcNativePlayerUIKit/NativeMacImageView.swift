@@ -169,6 +169,9 @@
       let density = hasScreen ? window?.backingScaleFactor : windowDensity
       let isAnotherDensity = density != windowDensity
       windowDensity = density
+      // The first layout does the rest.
+      guard !box.isEmpty else { return }
+
       // Painting at each step of a zoom costs: the painting of one lasts until the full size.
       if isPainted, isAnotherDensity || (isPaintedZoomed && !isZoom(pixelsAlongX, pixelsAlongY)) {
         needsDisplay = true
@@ -178,13 +181,21 @@
       } else {
         chooseFilter(for: placeInBox.size)
       }
-      if !isPainted { fillLayer() }
+      if !isPainted, !isFilled { fillLayer() }
+    }
+
+    /// Whether the layer has all it needs in a window on a screen, as when its view comes back.
+    private var isFilled: Bool {
+      hasScreen && isOnScreen && layerContentsRedrawPolicy == .never && layer?.contents != nil
     }
 
     /// AppKit tells only this to a view that leaves its window. Its layers can still be drawn.
     override func viewDidMoveToWindow() {
       super.viewDidMoveToWindow()
-      if window == nil, !isPainted, !isOnScreen { putInPlace() }
+      guard window == nil, !isPainted, !isOnScreen, !box.isEmpty else { return }
+
+      putInPlace()
+      if isOnScreen { fillLayer() }
     }
 
     /// Shows another picture or command; the component's next layout puts it in its place.
@@ -192,14 +203,17 @@
       show(alpha: alpha)
       guard self.image !== image || drawCommand != draw else { return }
 
-      let isAnotherSize = drawCommand.scaleFactor != draw.scaleFactor
+      let isAnotherSize =
+        drawCommand.scaleFactor != draw.scaleFactor
+        && draw.scaleType == NativeSwiftImageScaleType.fixed
       let isPaintedOtherwise = self.image !== image || drawCommand.scaleType != draw.scaleType
       if self.image !== image { self.image = image }
       drawCommand = draw
       describe(draw)
+      let wasOnScreen = isOnScreen
       if isPaintedOtherwise || isAnotherSize { putInPlace() }
       // Its new place tells whether the bitmap is needed.
-      if isPaintedOtherwise { showPicture() }
+      if isPaintedOtherwise || isOnScreen != wasOnScreen { showPicture() }
     }
 
     /// Puts the picture in `box` by its scale type, cut at its edges.
@@ -207,18 +221,23 @@
       guard box != self.box else { return }
 
       let isOnlyMoved = box.size == self.box.size
+      let (wasEmpty, wasOnScreen) = (self.box.isEmpty, isOnScreen)
       self.box = box
       if isOnlyMoved {
         frame = shownPart(of: placeInBox.offsetBy(dx: box.minX, dy: box.minY)) ?? box
         // AppKit does not tell of another parent, whose zoom can differ.
         if !isPainted { chooseFilter(for: placeInBox.size) }
       } else {
-        if isPainted { needsDisplay = true }
         putInPlace()
+        if isPainted {
+          needsDisplay = true
+        } else if wasEmpty || isOnScreen != wasOnScreen {
+          fillLayer()
+        }
       }
     }
 
-    /// A zoom of a parent changes no place: AppKit does not tell of each.
+    /// A zoom of a parent changes no place: AppKit does not tell of each. The caller fills the layer.
     private func putInPlace() {
       // A crop fills its box, and finds its place there when it is painted.
       let placeInWindow = isPainted ? CGRect(origin: .zero, size: box.size) : placeInLastWindow
@@ -226,11 +245,9 @@
       placeInBox = placeInWindow ?? placeWithoutWindow
       let whole = placeInBox.offsetBy(dx: box.minX, dy: box.minY)
       let shown = shownPart(of: whole)
-      let wasOnScreen = isOnScreen
       isOnScreen = shown != nil
       // What is less than a pixel here may be more in a drawing: the view stays.
       frame = shown ?? box
-      if isOnScreen != wasOnScreen, !isPainted { fillLayer() }
       let part = Self.part(of: whole, in: shown)
       if layer?.contentsRect != part { layer?.contentsRect = part }
       chooseFilter(for: whole.size)
@@ -257,10 +274,10 @@
     /// The place in the pixels of the window, or of the one that the view has left, as long as the
     /// picture covers one of them.
     private var placeInLastWindow: CGRect? {
-      guard let windowDensity, hasScreen || window == nil else { return nil }
+      guard let windowDensity, !(window is NativeMacDrawingWindow) else { return nil }
 
       let place = placeOfWholePicture(unitsPerPoint: windowDensity)
-      return hasScreen || !place.isEmpty ? place : nil
+      return window != nil || !place.isEmpty ? place : nil
     }
 
     /// What the box leaves of the picture at `place`; nil for a picture without a pixel of the screen.
@@ -272,12 +289,12 @@
     /// As an `NSImageView`: without `.trilinear` a layer skips pixels of a picture that it makes more
     /// than twice smaller, and with it a picture that is reduced less is blurred.
     private func filter(for size: CGSize) -> CALayerContentsFilter {
-      let width = size.width * pixelsAlongX
-      let height = size.height * pixelsAlongY
+      guard !isPainted, size.width > 0, size.height > 0 else { return .linear }
+
+      let (own, width, height) = (image.size, size.width * pixelsAlongX, size.height * pixelsAlongY)
       // The last digits of a turned length are off; `Float` rounds them away.
-      let reduction = Float(max(image.size.width / width, image.size.height / height))
-      let skipsPixels = !isPainted && reduction > Self.reductionThatSkipsPixels
-      return skipsPixels ? .trilinear : .linear
+      let reduction = Float(max(own.width / width, own.height / height))
+      return reduction > Self.reductionThatSkipsPixels ? .trilinear : .linear
     }
 
     private func chooseFilter(for size: CGSize) {
@@ -305,9 +322,10 @@
     private func placeOfWholePicture(
       unitsPerPoint: CGFloat, inWholeUnits: Bool = true
     ) -> CGRect {
+      let ownSize = image.size
       let room = CGSize(width: box.width * unitsPerPoint, height: box.height * unitsPerPoint)
       var place = NativeImageGeometry.destination(
-        source: CGRect(origin: .zero, size: image.size),
+        source: CGRect(origin: .zero, size: ownSize),
         destination: CGRect(origin: .zero, size: room),
         scaleType: drawCommand.scaleType, scaleFactor: CGFloat(drawCommand.scaleFactor),
         cutsToWholePixels: inWholeUnits, roomRounding: Self.roomRounding * unitsPerPoint,
@@ -315,7 +333,7 @@
       if inWholeUnits, !place.isEmpty {
         // Cut to whole units it would end before its box, and leave a line of the background before
         // the picture beside it.
-        let fills = filledSidesOfBox
+        let fills = sidesOfBox(filledBy: ownSize)
         if fills.across, place.width < room.width {
           (place.origin.x, place.size.width) = (0, room.width)
         }
@@ -330,8 +348,8 @@
 
     /// The sides of the box that the scale type makes the picture as long as, whatever the density.
     /// A crop is cut by its box instead.
-    private var filledSidesOfBox: (across: Bool, down: Bool) {
-      let (width, height) = (image.size.width, image.size.height)
+    private func sidesOfBox(filledBy picture: CGSize) -> (across: Bool, down: Bool) {
+      let (width, height) = (picture.width, picture.height)
       let (pictureAcross, boxAcross) = (width * box.height, box.width * height)
       let longer = max(pictureAcross, boxAcross)
       let areAlike = min(pictureAcross, boxAcross) >= longer * (1 - Self.roundingOfProportion)

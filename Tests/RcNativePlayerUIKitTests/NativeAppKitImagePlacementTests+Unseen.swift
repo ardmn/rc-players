@@ -103,9 +103,11 @@
         try ImageDrawingOutput.layer.pixels(of: page.view).paintedBounds(pixelsPerPoint: 1)
       }
       page.view.removeFromSuperview()
+      let hasBitmapAtOnce = page.imageView.layer?.contents != nil
       let outside = try ImageDrawingOutput.pixels(ofLayersWithoutWindow: page.view)
 
       #expect(inWindow == nil)
+      #expect(hasBitmapAtOnce)
       #expect(outside.paintedBounds(pixelsPerPoint: 1) != nil)
     }
 
@@ -198,6 +200,23 @@
 
       #expect(thin.drawCount == 0)
       #expect(view.layer?.contents == nil)
+    }
+
+    /// 90 points across it is 0.9 high, and 200 points across it is 2.
+    @Test func aBoxThatGrowsAndShrinksShowsAThinPictureOnlyWhileItHasAPixel() {
+      let thin = CountedPicture(BitmapSize(width: 1000, height: 10))
+      let view = NativeMacImageView(image: thin.image, draw: drawCommand(.fit), alpha: 1)
+      let sides: [CGFloat] = [90, 200, 90]
+      let window = OffscreenWindow(
+        contentSize: CGSize(width: 200, height: 200), pixelsPerPoint: 1)
+      window.contentView?.addSubview(view)
+
+      let isShown = sides.map { side in
+        view.place(in: CGRect(x: 0, y: 0, width: side, height: side))
+        return view.layer?.contents != nil
+      }
+
+      #expect(isShown == [false, true, false])
     }
 
     /// The alpha of the component, or of one above it, hides the picture of a drawing.
