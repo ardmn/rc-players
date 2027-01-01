@@ -2,12 +2,12 @@ import RcCreation
 import RcCreationAppleUI
 import Testing
 
-/// The numbers of the library's own themes: iOS 27's against measured pixels, and vibrant's as
-/// WidgetKit draws an accessory widget.
+/// The numbers of the library's own themes: those of iOS 27 and iOS 18 against measured pixels, and
+/// vibrant's as WidgetKit draws an accessory widget.
 @Suite struct RemoteThemeSystemValueTests {
   private static let white = ExpectedColor.white().light.argb
 
-  /// A pixel of iOS 27.2, `0xRRGGBB`, measured in light and in dark over a plain screen.
+  /// A pixel of a SwiftUI application, `0xRRGGBB`, measured in light and in dark over a plain screen.
   struct MeasuredPixel: CustomTestStringConvertible {
     let field: ThemeField
     let light: UInt32
@@ -19,6 +19,7 @@ import Testing
 
     var testDescription: String { field.rawValue }
 
+    /// In iOS 27.2.
     static let iOS27: [MeasuredPixel] = [
       MeasuredPixel(field: .accent, light: 0x0088FF, dark: 0x0091FF),
       MeasuredPixel(field: .destructive, light: 0xFF383C, dark: 0xFF4245),

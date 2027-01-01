@@ -17,7 +17,7 @@ enum ThemeLayer: Sendable {
   /// What an author chose, which no theme sets.
   static let authorsColor = ExpectedColor.pair(0xAA00BB, dark: 0xCC00DD)
 
-  /// The track that main gave a switch that is off: `systemFill`, darker than the track of iOS 18.
+  /// The track that main gave a switch that is off: `systemFill`, more opaque than iOS 18 has it.
   static let mainsSwitchGrey = field(
     .toggleOff,
     ThemeFieldValue(color: .pair(0x787880, 0.2, dark: 0x787880, 0.36), length: 0))

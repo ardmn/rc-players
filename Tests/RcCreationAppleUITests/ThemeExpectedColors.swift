@@ -75,7 +75,8 @@ struct ExpectedTheme: Sendable {
   var destructive: ExpectedColor
   var onAccent: ExpectedColor
 
-  /// The palette of iOS 18: the colours every control was drawn in before there were themes.
+  /// The palette of iOS 18: the colours every control was drawn in before there were themes, but for
+  /// a switch that is off.
   static let iOS18 = ExpectedTheme(
     label: .pair(0x000000, dark: 0xFFFFFF),
     accent: .pair(0x007AFF, dark: 0x0A84FF),

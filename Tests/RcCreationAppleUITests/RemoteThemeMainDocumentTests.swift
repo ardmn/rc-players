@@ -44,7 +44,7 @@ import Testing
         == recorded(RecordedMain.views[reader]))
   }
 
-  /// Main drew the track in `systemFill`, which is darker than the track of iOS 18.
+  /// Main drew the track in `systemFill`, which is more opaque than the track of iOS 18.
   @Test(arguments: switches)
   func aSwitchWithMainsGreyWritesMainsDocument(reader: ThemeReader) throws {
     #expect(
