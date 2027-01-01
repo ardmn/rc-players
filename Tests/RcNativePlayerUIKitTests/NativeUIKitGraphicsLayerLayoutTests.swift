@@ -92,21 +92,28 @@
     }
 
     @Test(arguments: scenes)
-    func aWrapperStaysWhereItsFirstLayoutPutIt(_ scene: Scene) async throws {
+    func aWrapperLaidOutAgainLooksAsInANewPlayer(_ scene: Scene) async throws {
       var wrapped = scene
       wrapped.layerIsOnTheWrapper = true
-      let view = Self.componentView(of: try await Self.node(wrapped))
-      Self.layOut(view, side: Self.documentSide)
-      let box = try #require(view.descendant(withID: Self.boxID))
-      let corner = CGPoint(x: box.bounds.width, y: box.bounds.height)
-      let (start, end) = (box.convert(CGPoint.zero, to: view), box.convert(corner, to: view))
+      let node = try await Self.node(wrapped)
+      let view = Self.componentView(of: node)
 
       for side in [Self.documentSide, Self.otherSide, Self.documentSide] {
         Self.layOut(view, side: side)
-      }
+        let opened = Self.componentView(of: node)
+        Self.layOut(opened, side: side)
 
-      #expect(Self.isSame(box.convert(CGPoint.zero, to: view), start))
-      #expect(Self.isSame(box.convert(corner, to: view), end))
+        for (corner, expected) in zip(try Self.corners(in: view), try Self.corners(in: opened)) {
+          #expect(Self.isSame(corner, expected))
+        }
+      }
+    }
+
+    /// Where `view` shows the top left and the bottom right corner of the box.
+    private static func corners(in view: NativeComponentView) throws -> [CGPoint] {
+      let box = try #require(view.descendant(withID: boxID))
+      return [CGPoint.zero, CGPoint(x: box.bounds.width, y: box.bounds.height)]
+        .map { box.convert($0, to: view) }
     }
 
     private static func layOut(_ view: NativeComponentView, side: CGFloat) {
@@ -156,13 +163,13 @@
     private static func node(_ scene: Scene) async throws -> NativeNode {
       let wire = NativeTestWire()
       wire.header(width: Int(documentSide), height: Int(documentSide))
-      wire.u8(Op.layoutRoot).int(1)
+      wire.beginRoot()
       if scene.layerIsOnTheWrapper {
         wire.u8(Op.layoutContent).int(-1)
         writeLayer(scene, to: wire)
       }
-      wire.u8(Op.layoutBox).int(boxID).int(-1).int(NativeSwiftPositioning.start)
-        .int(NativeSwiftPositioning.top)
+      wire.u8(Op.layoutBox).int(boxID).int(NativeTestWire.noAnimationID)
+        .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top)
       if scene.isHalfAsWideAsTheDocument {
         wire.u8(Op.modifierWidth).int(NativeSwiftDimensionType.fill).float(0.5)
       } else {
