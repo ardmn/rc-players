@@ -145,17 +145,19 @@
     @Test(arguments: WrapperScene.measureVersions, [Float(0), 10])
     func whatAHiddenWrapperHoldsKeepsItsPlace(measureVersion: Int, padding: Float) throws {
       let visibility = WrapperModifier.visibility(variable: WrapperVariables.firstVisibility)
-      let child = Scene.painted(size: CGSize(width: 30, height: 20), [visibility])
+      let (boxWidth, childWidth): (Float, Float) = (50, 30)
+      let child = Scene.painted(
+        size: CGSize(width: CGFloat(childWidth), height: 20), [visibility])
       let box = Scene.aligning(
         Scene.box, .center,
-        [.size(width: 50, height: 20), .operation(.insets(BoxInsets(left: padding)))],
+        [.size(width: boxWidth, height: 20), .operation(.insets(BoxInsets(left: padding)))],
         [.content(wrapperID: Scene.secondChild, [visibility], [child])])
       var document = WrapperScene.document(
         [Scene.inContainer([box])], write: WrapperScene.hiding.0, back: WrapperScene.hiding.1,
         measureVersion: measureVersion)
       document.measuredID = Scene.child
       document.measuredValueType = NativeSwiftComponentValueType.rootX
-      let place = Double(padding + (50 - padding - 30) / 2)
+      let place = Double(padding + (boxWidth - padding - childWidth) / 2)
 
       let shown = try WrapperReplay(document, timeSeconds: 1)
       let hidden = try WrapperReplay.pressing(.tap, at: WrapperScene.toggleMiddle, in: document)

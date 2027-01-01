@@ -2713,12 +2713,10 @@ private final class NativeMacLeftOutPlace {
     case measured(at: CGPoint)
   }
   var child = Child.neverMeasured
-  /// Whether the child was hidden, or hid itself, in the last layout.
-  var isChildGone = false
 
   /// A component keeps the place of its child when it gets a new view.
   init(replacing replaced: NativeMacLeftOutPlace?) {
-    if let replaced { (child, isChildGone) = (replaced.child, replaced.isChildGone) }
+    if let replaced { child = replaced.child }
   }
 }
 
@@ -3822,8 +3820,6 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     let arrangement = engine.arrangeCompositional(self, in: bounds, from: measurement)
     layoutContentFrame = arrangement.contentFrame
     prepareStructuralChildren()
-    // A child that its node hides is not among the measured ones.
-    leftOut.isChildGone = measurement.children.first?.isGone ?? true
     if componentChildren.first?.isStructural == true {
       leftOut.child = .wrapper
     } else if !arrangement.placements.isEmpty, let origin = measurement.children.first?.origin {
@@ -3899,8 +3895,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// Where a hidden child of this left out box is in `root`. Once it was measured, its own offset
   /// moves only what it holds (`LayoutComponent.java:674-682`).
   private func hiddenChildOrigin(in root: NSView) -> CGPoint? {
-    guard let leftOut, leftOut.isChildGone, case .measured = leftOut.child,
-      let child = componentChildren.first
+    guard case .measured = leftOut?.child, let child = componentChildren.first, child.isHidden
     else { return nil }
     return childStand(movedBy: .zero).flatMap { child.superview?.convert($0, to: root) }
   }

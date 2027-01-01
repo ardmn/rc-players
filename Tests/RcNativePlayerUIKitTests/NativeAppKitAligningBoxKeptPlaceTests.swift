@@ -83,15 +83,17 @@
     @Test(arguments: [NativeSwiftComponentValueType.rootX, NativeSwiftComponentValueType.rootY])
     func aHiddenChildInANewViewFollowsThePaddingOfItsBox(valueType: Int) throws {
       let drawing = WrapperModifier.drawFrom(variable: WrapperVariables.offsetX, side: Self.inset)
+      let fixedPadding: Float = 3
       let document = document(
-        measuring: valueType, box: [Self.boundPadding], child: [drawing], values: (Self.inset, 0))
+        measuring: valueType, box: [Self.boundPadding, .padding(fixedPadding)], child: [drawing],
+        values: (Self.inset, 0))
       let hide = WrapperReplay.pressStep(at: WrapperScene.toggleMiddle, seconds: 0)
       let drawAndPad = WrapperReplay.pressStep(at: WrapperScene.restoreMiddle, seconds: 1)
 
       let replay = try WrapperReplay(document, steps: [hide, drawAndPad], timeSeconds: 2)
 
       #expect(replay.components[Scene.child]?.isGone == true)
-      #expect(replay.measuredValue == 0)
+      #expect(replay.measuredValue == Double(fixedPadding))
 
       let player = try WrapperPlayer(document)
       try player.press(component: WrapperScene.toggle)
@@ -100,7 +102,8 @@
       let padded = try #require(player.views(of: [Scene.child])[Scene.child])
 
       #expect(padded !== hidden)
-      #expect(padded.frame.origin == .zero)
+      #expect(
+        padded.frame.origin == CGPoint(x: CGFloat(fixedPadding), y: CGFloat(fixedPadding)))
     }
 
     /// The layout looks through an empty canvas that wraps its content, and puts it at the start of
