@@ -163,7 +163,7 @@ struct ControlTheme: Sendable {
   var secondaryLabel: RemoteColor { isEnabled ? undimmed.secondaryLabel : undimmed.tertiaryLabel }
   var destructive: RemoteColor { isEnabled ? undimmed.destructive : undimmed.tertiaryLabel }
   var toggleOn: RemoteColor { isEnabled ? undimmed.toggleOn : undimmed.tertiaryFill }
-  var toggleOff: RemoteColor { isEnabled ? undimmed.toggleOff : undimmed.fill }
+  var toggleOff: RemoteColor { isEnabled ? undimmed.toggleOff : undimmed.toggleOff.opacity(0.5) }
 }
 
 /// A view built from the theme and tint it is written under: what every control's body is.

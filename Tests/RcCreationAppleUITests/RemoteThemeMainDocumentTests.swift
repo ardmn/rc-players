@@ -29,8 +29,8 @@ import Testing
     ThemeReader.borderlessButton.view
   }
 
-  private static let switches: [ThemeReader] = [.switchOn, .switchOff]
-  private static let others = ThemeReader.builtIn.filter { !switches.contains($0) }
+  /// A switch that is off, or may be, has another grey than on main: see `RemoteThemeSystemValueTests`.
+  private static let others = ThemeReader.builtIn.filter { ![.switchOn, .switchOff].contains($0) }
 
   @Test(arguments: others)
   func aViewWithoutAThemeWritesMainsDocument(reader: ThemeReader) throws {
@@ -42,15 +42,6 @@ import Testing
     #expect(
       try document(reader, inside: [.theme(.iOS18)]).encode()
         == recorded(RecordedMain.views[reader]))
-  }
-
-  /// Main drew the track in `systemFill`, which is more opaque than the track of iOS 18.
-  @Test(arguments: switches)
-  func aSwitchWithMainsGreyWritesMainsDocument(reader: ThemeReader) throws {
-    #expect(
-      try document(reader, inside: [.mainsSwitchGrey]).encode()
-        == recorded(RecordedMain.views[reader]))
-    #expect(try document(reader).encode() == document(reader, inside: [.theme(.iOS18)]).encode())
   }
 
   @Test(arguments: [[], [ThemeLayer.theme(.iOS18)]])

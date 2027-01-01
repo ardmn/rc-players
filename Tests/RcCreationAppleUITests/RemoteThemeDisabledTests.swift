@@ -27,29 +27,36 @@ import Testing
     }
   }
 
-  /// `systemFill` over white and over black, as a disabled switch is drawn on a plain screen.
-  private static let offTracks = [(ThemeAppearance.light, 0xE4E4E6), (.dark, 0x2B2B2E)]
-
-  @Test(arguments: offTracks)
-  func aDisabledSwitchThatIsOffKeepsItsTrack(
-    appearance: ThemeAppearance, track: Int
-  ) throws {
-    let pixels = try screenPixels(of: .switchOff, in: appearance, system: .iOS18)
-
-    #expect(pixels.contains(UInt32(track)))
-  }
-
-  /// A disabled switch's track in iOS 27.2 on an iPhone 17, measured.
-  private static let iOS27Tracks: [(ThemeReader, ThemeAppearance, UInt32)] = [
-    (.switchOff, .light, 0xE2E2E3), (.switchOff, .dark, 0x232325),
-    (.switchOn, .light, 0x99E3AC), (.switchOn, .dark, 0x18692C),
+  /// A disabled switch's track, measured: in iOS 26.4 in an application with the look from before
+  /// iOS 26, and in iOS 27.2.
+  private static let offTracks: [(SystemTheme, ThemeAppearance, UInt32)] = [
+    (.iOS18, .light, 0xF4F4F4), (.iOS18, .dark, 0x131315),
+    (.iOS27, .light, 0xE2E2E3), (.iOS27, .dark, 0x232325),
   ]
 
-  @Test(arguments: iOS27Tracks)
-  func aDisabledSwitchOfIOS27HasTheMeasuredTrack(
-    control: ThemeReader, appearance: ThemeAppearance, track: UInt32
+  @Test(arguments: offTracks)
+  func aDisabledSwitchThatIsOffHasTheMeasuredTrack(
+    system: SystemTheme, appearance: ThemeAppearance, track: UInt32
   ) throws {
-    let pixels = try screenPixels(of: control, in: appearance, system: .iOS27)
+    let session = try ThemeSession {
+      ThemeReader.switchOff.view.disabled().appleTheme(system.theme)
+    }
+
+    let distances = try session.colors(in: appearance).map {
+      ScreenColor($0, over: appearance).distance(to: track)
+    }
+
+    // The player keeps an opacity in a byte, the system in a float.
+    #expect(try #require(distances.min()) <= 1)
+  }
+
+  @Test(arguments: [(ThemeAppearance.light, UInt32(0x99E3AC)), (.dark, 0x18692C)])
+  func aDisabledSwitchThatIsOnHasTheMeasuredTrack(
+    appearance: ThemeAppearance, track: UInt32
+  ) throws {
+    let session = try ThemeSession { ThemeReader.switchOn.view.disabled().appleTheme(.iOS27) }
+
+    let pixels = try session.colors(in: appearance).map { ScreenColor($0, over: appearance).rgb }
 
     withKnownIssue("A disabled switch is not its enabled look at half opacity; tracked separately")
     {
@@ -72,14 +79,6 @@ import Testing
     {
       #expect(knob.distance(to: 0x808080) <= 1, "\(String(knob.rgb, radix: 16))")
     }
-  }
-
-  /// The colours of a disabled `control` on a plain screen.
-  private func screenPixels(
-    of control: ThemeReader, in appearance: ThemeAppearance, system: SystemTheme
-  ) throws -> [UInt32] {
-    let session = try ThemeSession { control.view.disabled().appleTheme(system.theme) }
-    return try session.colors(in: appearance).map { ScreenColor($0, over: appearance).rgb }
   }
 
   @Test(arguments: systems)

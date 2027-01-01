@@ -73,7 +73,7 @@ struct ExpectedEnvironment: Sendable {
   var controlDestructive: ExpectedColor { isEnabled ? theme.destructive : theme.tertiaryLabel }
   var controlAccent: ExpectedColor { isEnabled ? tint : theme.tertiaryLabel }
   var controlToggleOn: ExpectedColor { isEnabled ? theme.toggleOn : theme.tertiaryFill }
-  var controlToggleOff: ExpectedColor { isEnabled ? theme.toggleOff : theme.fill }
+  var controlToggleOff: ExpectedColor { theme.toggleOff.dimmed(by: isEnabled ? 1 : 0.5) }
 
   private mutating func enter(_ layer: ThemeLayer) {
     switch layer {
