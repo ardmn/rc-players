@@ -193,10 +193,10 @@
     /// How many letters are likely to fill `room` and two lines more; nil for a text that is not at
     /// least twice as long.
     private func letterCount(fillingMoreThan room: CGSize) -> Int? {
-      guard let builtText, room.width > 0, font.lineHeight > 0 else { return nil }
-      // As few lines as the limit allows don't fill the room, however long the text is.
-      let limitHeight = CGFloat(numberOfLines) * font.lineHeight
-      guard numberOfLines == 0 || limitHeight >= room.height else { return nil }
+      // As few lines as the limit allows may not fill the room, however long the text is.
+      guard let builtText, room.width > 0, font.lineHeight > 0,
+        CGFloat(numberOfLines) * font.lineHeight >= room.height
+      else { return nil }
 
       let narrowLetterWidth = 0.3 * font.pointSize
       let lineCount = (room.height / font.lineHeight).rounded(.up) + 2
