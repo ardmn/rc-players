@@ -14,23 +14,29 @@
       box: PixelBox, density: CGFloat
     ) throws {
       for bitmap in Bitmap.allCases {
-        let difference = try Self.differenceOfNewCrop(of: bitmap, in: box, density: density)
+        let distance = try Self.distanceOfNewCrop(of: bitmap, in: box, density: density)
 
         withKnownIssue("macOS 26 smooths a cut edge of a picture of its own size twice") {
-          #expect(difference == nil, "\(bitmap)")
+          #expect(distance <= PlacementPixels.colourRounding, "\(bitmap)")
         } when: {
           bitmap == .asLargeAsTheBox && Self.isSmoothedTwice(in: box, density: density)
         }
+        #expect(distance <= Self.distanceOfAnEdgeSmoothedTwice, "\(bitmap)")
       }
     }
 
-    private static func differenceOfNewCrop(
+    /// An edge of `share` smoothed twice shows `share * share`, which is a quarter less at most.
+    private static let distanceOfAnEdgeSmoothedTwice = 0.25 + PlacementPixels.colourRounding
+
+    /// How far, in pixels, the farthest edge of a crop is from where it belongs.
+    private static func distanceOfNewCrop(
       of bitmap: Bitmap, in box: PixelBox, density: CGFloat
-    ) throws -> String? {
+    ) throws -> CGFloat {
       let size = bitmap.size(for: box)
       let page = ImageCommandPage(try .ofFiveColours(size), in: box.points(density: density))
       let shown = try DensityOutput.window.pixels(of: page.view, density: density)
-      return difference(of: shown, from: box.cropOnWholePixels(of: size))
+      let painted = try #require(shown.paintedBounds(pixelsPerPoint: 1))
+      return painted.farthestEdge(from: box.cropOnWholePixels(of: size))
     }
 
     /// Only at densities that no screen of a Mac has: its windows have 1 or 2 pixels a point.
@@ -49,15 +55,12 @@
 
     @Test(arguments: densities)
     func theEdgesFollowABoxOfTheSameSize(density: CGFloat) throws {
-      // An edge of `share` smoothed twice shows `share * share`, which is a quarter less at most.
-      let smoothedTwice = 0.25 + PlacementPixels.colourRounding
-
       let distances = try Self.distancesOfEdges(in: PixelBox.ofOneSize, density: density)
 
       withKnownIssue("A crop that only moves is not painted for its new part of a pixel") {
         #expect(distances.filter { $0 > PlacementPixels.colourRounding } == [])
       }
-      #expect(distances.filter { $0 > smoothedTwice } == [])
+      #expect(distances.filter { $0 > Self.distanceOfAnEdgeSmoothedTwice } == [])
     }
 
     /// How far, in pixels, the farthest edge of a crop is from each box it is shown in by turns.
