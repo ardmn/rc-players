@@ -3819,7 +3819,9 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private func keepPlaces(
     measuredAs measurement: NativeCompositionalMeasurement, in document: NativeMacDocumentView?
   ) {
-    for (child, state) in zip(flattenedLayoutItems, measurement.children) {
+    // A left out box that holds one has no other child, so a chain of boxes builds no list.
+    let items = holdsLeftOut ? componentChildren : flattenedLayoutItems
+    for (child, state) in zip(items, measurement.children) {
       if let key = state.key { child.layoutCache.committed = key }
       if child.leftOut != nil, !state.isGone { child.place(at: child.placedFrame, in: document) }
     }
