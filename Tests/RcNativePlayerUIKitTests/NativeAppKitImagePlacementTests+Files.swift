@@ -200,7 +200,7 @@
       [
         (box: CGRect(x: 10.4, y: 10.6, width: 40.3, height: 40.3), pixelsPerPoint: 1),
         (CGRect(x: 10.4, y: 10.6, width: 40.3, height: 40.3), 2),
-        (CGRect(x: 1.6, y: 2.6, width: 20, height: 21), 3),
+        (CGRect(x: 1.6, y: 2.1, width: 20, height: 21.25), 3),
       ])
     func aPageDrawnInPartsIsThePage(
       scale: ImageScale, drawn: (box: CGRect, pixelsPerPoint: Int)

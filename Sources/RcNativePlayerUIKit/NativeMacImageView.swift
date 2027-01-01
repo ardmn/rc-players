@@ -65,6 +65,8 @@
       // A bitmap has pixels of its own. A layer records the drawing for the pixels of its window.
       let hasPixels = context.width > 0
       let isLayer = !hasPixels && NSGraphicsContext.current?.isDrawingToScreen == true
+      // A drawing takes the picture from its bitmap, not from the layers of its window.
+      if isLayer, window is NativeMacDrawingWindow { return }
       if isLayer { isPaintedZoomed = isZoom(across, down) }
       let place =
         if hasPixels {

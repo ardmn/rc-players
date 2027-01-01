@@ -57,6 +57,21 @@
       #expect(part.wrong == 0)
     }
 
+    @Test func aCropIsNotPaintedIntoALayerOfADrawing() throws {
+      let picture = CountedPicture(.landscape)
+      let view = NativeMacImageView(image: picture.image, draw: drawCommand(.crop), alpha: 1)
+      let window = NativeMacDrawingWindow(
+        contentRect: Self.unseenBox, styleMask: .borderless, backing: .buffered, defer: true)
+      try #require(window.contentView).addSubview(view)
+      view.place(in: Self.unseenBox)
+      let layer = try #require(view.layer)
+
+      layer.setNeedsDisplay()
+      layer.displayIfNeeded()
+
+      #expect(picture.drawCount == 0)
+    }
+
     /// The drawing puts the layers into each other, and they stay so when the page leaves. The picture
     /// is 0.18 points high: no row at one pixel a point, nor at two.
     @Test func theEndOfADrawingAsksForNoBitmap() throws {
