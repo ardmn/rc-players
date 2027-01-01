@@ -7,9 +7,10 @@
   private typealias Scene = BoxScene
 
   @MainActor @Suite(RemovesWrapperPlayers()) struct NativeAppKitGainedControlTests {
-    /// The box is as wide as the alternative that is shown: 30 points, then the input's 60.
+    /// A session shows a control that was not shown only by switching an alternative, and the
+    /// switch builds every view again, so no kept size outlives it: 30 points, then the input's 60.
     @Test(arguments: WrapperScene.measureVersions)
-    func aBoxThatGainsAHostsControlIsMeasuredAgain(measureVersion: Int) throws {
+    func aSwitchToAnAlternativeWithAHostsControlBuildsNewViews(measureVersion: Int) throws {
       let inputSize = CGSize(width: 60, height: 20)
       let input = WrapperItem.node(
         .textInput, componentID: Scene.secondChild, [Scene.size(inputSize)])
@@ -25,10 +26,12 @@
       document.integers[WrapperVariables.stateIndex] = 0
       let player = try WrapperPlayer(document)
       #expect(try player.tree()[Scene.box]?.frame.width == Scene.childSize.width)
+      let first = try #require(player.views(of: [Scene.box])[Scene.box])
 
       try player.press(component: WrapperScene.toggle)
 
       #expect(try player.tree()[Scene.box]?.frame.width == inputSize.width)
+      #expect(player.views(of: [Scene.box])[Scene.box] !== first)
     }
   }
 #endif
