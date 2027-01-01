@@ -66,23 +66,50 @@
     /// child at 0, and an expression of the document tells 0 from the least number above it.
     @Test(arguments: WrapperScene.measureVersions)
     func aChildAtTheStartPublishesExactlyZero(measureVersion: Int) throws {
+      let replay = try WrapperReplay(
+        childAtTheStart(measureVersion: measureVersion), timeSeconds: 0)
+
+      #expect(replay.measuredValue == 0)
+      #expect(replay.components[Scene.child]?.frame.minX == 0)
+    }
+
+    /// A hidden child keeps the place it had (`BoxLayout.java:215-216` puts only a visible one).
+    @Test(arguments: WrapperScene.measureVersions)
+    func aChildThatIsHiddenAndShownPublishesExactlyZero(measureVersion: Int) throws {
+      let document = childAtTheStart(measureVersion: measureVersion)
+      let hide = WrapperReplay.pressStep(at: WrapperScene.toggleMiddle, seconds: 0)
+      let show = WrapperReplay.pressStep(at: WrapperScene.restoreMiddle, seconds: 1)
+
+      let hidden = try WrapperReplay(document, steps: [hide], timeSeconds: 2)
+      let shown = try WrapperReplay(document, steps: [hide, show], timeSeconds: 2)
+
+      #expect(hidden.components[Scene.child] != shown.components[Scene.child])
+      for replay in [hidden, shown] {
+        #expect(replay.measuredValue == 0)
+        #expect(replay.components[Scene.child]?.frame.minX == 0)
+      }
+    }
+
+    private func childAtTheStart(measureVersion: Int) -> WrapperDocument {
       let box = Scene.aligning(
         Scene.box, BoxAlignment(.start, .start),
         [.size(width: 50, height: 20), .operation(.insets(BoxInsets(left: 10)))],
-        [Scene.painted(size: CGSize(width: 20, height: 20))])
+        [
+          Scene.painted(
+            size: CGSize(width: 20, height: 20),
+            [.visibility(variable: WrapperVariables.firstVisibility)])
+        ])
       let beside = WrapperItem.node(
         .box, componentID: Scene.sibling, [.size(width: 25, height: 20)])
       let row = WrapperItem.node(
         .evenlySpacedRow, componentID: Scene.secondBox, [.size(width: 100, height: 20)],
         [box, beside])
-      var document = WrapperDocument(items: [row], measureVersion: measureVersion)
+      var document = WrapperScene.document(
+        [row], write: WrapperScene.hiding.0, back: WrapperScene.hiding.1,
+        measureVersion: measureVersion)
       document.measuredID = Scene.child
       document.measuredValueType = NativeSwiftComponentValueType.localX
-
-      let replay = try WrapperReplay(document, timeSeconds: 0)
-
-      #expect(replay.measuredValue == 0)
-      #expect(replay.components[Scene.child]?.frame.minX == 0)
+      return document
     }
 
     /// A tree place leaves out the whole padding of the box, not only the last one written.

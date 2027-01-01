@@ -2704,6 +2704,8 @@ private final class NativeMacLeftOutPlace {
   var frame = CGRect.zero
   /// What it last arranged its children from; nil before that, and once it is out of date.
   var arrangedFrom: NativeCompositionalMeasurement?
+  /// Where the box last put its one child, which a hidden child keeps.
+  var childOrigin: CGPoint?
 }
 
 /// `NativeLayoutItem` is nonisolated so the shared engine runs in tests without views. This view
@@ -2979,11 +2981,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     of child: NativeMacComponentView, behind padding: MacInsets, slide: CGFloat
   ) -> CGPoint {
     // Its place less the box's own would keep the rounding of both, and a document tells 0 from it.
-    if !child.isStructural, let measured = leftOut?.arrangedFrom?.children.first, !measured.isGone,
-      let origin = measured.origin
-    {
-      return origin
-    }
+    if !child.isStructural, let origin = leftOut?.childOrigin { return origin }
     let (place, offset) = (child.placedFrame.origin, child.placedOffset)
     return CGPoint(
       x: place.x - area.minX - padding.left - offset.x - slide,
@@ -3273,18 +3271,20 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   }
 
   /// - Parameters:
-  ///   - origin: this component's place as `publishedOrigin(of:behind:slide:)` gives it.
+  ///   - parent: what this component stands in, which knows its place; nil at the top.
   ///   - parentPadding: the inset the parent placed this component against, which a structural
   ///     wrapper hands on to its children.
   ///   - root: the view whose coordinates `POS_ROOT_X`/`POS_ROOT_Y` are in; the top component.
   func collectMeasuredSizes(
     of wanted: Set<Int>, into result: inout [Int: NativeSwiftMeasuredSize],
-    inherited: CGSize? = nil, origin: CGPoint = .zero, parentPadding: MacInsets = .zero,
-    root: NSView? = nil
+    inherited: CGSize? = nil, parent: NativeMacComponentView? = nil,
+    parentPadding: MacInsets = .zero, root: NSView? = nil, parentShift: CGFloat = 0
   ) {
     let root = root ?? self
     let measurable = area.size == .zero ? inherited : area.size
     if wanted.contains(node.componentID), let measurable {
+      let origin =
+        parent?.publishedOrigin(of: self, behind: parentPadding, slide: parentShift) ?? .zero
       let rootOrigin = convert(CGPoint.zero, to: root)
       result[node.componentID] = NativeSwiftMeasuredSize(
         width: Float(measurable.width), height: Float(measurable.height),
@@ -3298,9 +3298,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     let shift = node.marquee != nil && node.kind != .text ? marqueeOffset : 0
     for child in componentChildren {
       child.collectMeasuredSizes(
-        of: wanted, into: &result, inherited: measurable,
-        origin: publishedOrigin(of: child, behind: padding, slide: shift), parentPadding: padding,
-        root: root)
+        of: wanted, into: &result, inherited: measurable, parent: self, parentPadding: padding,
+        root: root, parentShift: shift)
     }
   }
 
@@ -3798,6 +3797,9 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     let measurement = engine.committedMeasurement(of: self, in: bounds)
     let last = leftOut.arrangedFrom
     leftOut.arrangedFrom = measurement
+    if let child = measurement.children.first, !child.isGone, let origin = child.origin {
+      leftOut.childOrigin = origin
+    }
     if let last, leftOut.frame.size == frame.size, Self.placesTheSame(last, measurement) {
       // A new measurement takes the move down with it, so that each child is written once.
       if last !== measurement {
