@@ -3780,11 +3780,11 @@ enum ParsedLayoutModifier {
   case padding(ParsedInsetWords)
   case scroll(NativeSwiftScrollDirection)
 
-  /// Whether it can move what follows it off the box.
   fileprivate var isRequiredSize: Bool {
     if case .constraint(_, required: true, _, _) = self { true } else { false }
   }
 
+  /// Whether it can move what follows it off the box.
   fileprivate var movesWhatFollows: Bool {
     switch self {
     case .padding: true
