@@ -70,9 +70,8 @@
       #expect(painted != nil)
     }
 
-    /// A host can draw the layers of a player that stands in a hidden parent. AppKit paints no crop
-    /// there.
-    @Test(arguments: ImageScale.allCases.filter { $0 != .crop })
+    /// A host can draw the layers of a player that stands in a hidden parent.
+    @Test(arguments: ImageScale.allCases)
     func aPictureInAHiddenParentShowsWhenItsLayersAreDrawn(scale: ImageScale) throws {
       let content = ImageViewPage.Content(
         box: CGRect(x: 0, y: 0, width: 60, height: 40), bitmap: .landscape, scale: scale)
@@ -85,7 +84,9 @@
       parent.addSubview(page.view)
 
       let shown = try PlacementWindow.showing(root) {
-        try ImageDrawingOutput.layer.pixels(of: page.view)
+        // A window that is never on a screen gives its views their layers only here.
+        CATransaction.flush()
+        return try ImageDrawingOutput.pixels(ofLayersWithoutWindow: page.view)
       }
 
       #expect(shown.difference(from: [content.place(pixelsPerPoint: 1)]) == nil)

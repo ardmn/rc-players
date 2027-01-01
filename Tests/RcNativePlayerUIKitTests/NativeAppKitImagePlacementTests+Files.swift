@@ -163,5 +163,53 @@
         data: ImagePlacementDocument.data(
           ImagePlacementScene(surroundings: .exact(box), scale: scale, bitmaps: [bitmap])))
     }
+
+    /// For a part of a page AppKit asks each of its views, and gives the part in the view's own
+    /// coordinates.
+    @Test(arguments: ImageScale.allCases)
+    func aPictureOutsideTheDrawnPartIsNotRead(scale: ImageScale) throws {
+      let picture = CountedPicture(.landscape)
+      let view = NativeMacImageView(image: picture.image, draw: drawCommand(scale), alpha: 1)
+      let box = CGRect(x: 0, y: 0, width: 40, height: 40)
+      view.place(in: box)
+      let bitmap = try #require(
+        CGContext(
+          data: nil, width: 40, height: 40, bitsPerComponent: 8, bytesPerRow: 0,
+          space: PlacementBitmap.colourSpace,
+          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+      NSGraphicsContext.saveGraphicsState()
+      defer { NSGraphicsContext.restoreGraphicsState() }
+      NSGraphicsContext.current = NSGraphicsContext(cgContext: bitmap, flipped: true)
+
+      view.draw(box.offsetBy(dx: -box.width - 20, dy: 0))
+      let readingsOutside = picture.drawCount
+      view.draw(box)
+
+      #expect(readingsOutside == 0)
+      #expect(picture.drawCount == 1)
+    }
+
+    /// The parts of a page put together are the page: none loses a row at an edge that is rounded.
+    @Test(arguments: ImageScale.allCases, [1, 2])
+    func aPageDrawnInPartsIsThePage(scale: ImageScale, pixelsPerPoint: Int) throws {
+      let content = ImageViewPage.Content(
+        box: CGRect(x: 10.4, y: 10.6, width: 40.3, height: 40.3),
+        bitmap: BitmapSize(width: 30, height: 20), scale: scale)
+      let view = try ImageViewPage(content).view
+      let (width, height) = (160, 64)
+      view.frame = CGRect(x: 0, y: 0, width: width, height: height)
+      let partHeight = 1
+
+      let whole = try PlacementWindow.bitmap(
+        of: view, shown: view.bounds, pixelsPerPoint: pixelsPerPoint)
+      let parts = try (0..<height).flatMap { row in
+        try PlacementWindow.bitmap(
+          of: view, shown: CGRect(x: 0, y: row, width: width, height: partHeight),
+          pixelsPerPoint: pixelsPerPoint
+        ).bytes
+      }
+
+      #expect(parts == whole.bytes)
+    }
   }
 #endif

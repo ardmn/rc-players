@@ -145,7 +145,7 @@ enum EdgeSmoothing {
 struct PlacementPixels: Equatable {
   let width: Int
   let height: Int
-  private let bytes: [UInt8]
+  let bytes: [UInt8]
   var edgeSmoothing = EdgeSmoothing.once
 
   init(_ image: CGImage, edgeSmoothing: EdgeSmoothing) throws {

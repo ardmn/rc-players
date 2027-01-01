@@ -58,6 +58,10 @@
       let toPixels = context.userSpaceToDeviceSpaceTransform
       let across = hypot(toPixels.a, toPixels.b)
       let down = hypot(toPixels.c, toPixels.d)
+      // A drawing of a part of the page asks every view. Rounding moves an edge by less than a pixel.
+      let asked = dirtyRect.insetBy(dx: -1 / across, dy: -1 / down)
+      guard !dirtyRect.isEmpty, asked.intersects(room) else { return }
+
       // A bitmap has pixels of its own. A layer records the drawing for the pixels of its window.
       let hasPixels = context.width > 0
       let isLayer = !hasPixels && NSGraphicsContext.current?.isDrawingToScreen == true
@@ -194,6 +198,8 @@
       self.box = box
       if isOnlyMoved {
         frame = shownPart(of: placeInBox.offsetBy(dx: box.minX, dy: box.minY)) ?? box
+        // AppKit does not tell of another parent, whose zoom can differ.
+        if !isPainted { chooseFilter(for: placeInBox.size) }
       } else {
         if isPainted { needsDisplay = true }
         putInPlace()
