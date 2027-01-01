@@ -3937,8 +3937,9 @@ final class ParsedNode {
 
   /// Decides what the rounded clip cuts, once the component is read to its end.
   fileprivate func settleRoundedClip(lastBackground: ParsedChainPlace?) {
-    // The player takes the children out of a wrapper, which then cuts nothing.
-    guard kind != .content, let step = pressSteps.firstIndex(where: \.isClip),
+    // Only the content of a wrapper, a state layout and the root is painted, not their modifiers.
+    guard kind != .content, kind != .root, stateIndexID == nil,
+      let step = pressSteps.firstIndex(where: \.isClip),
       step == pressSteps.lastIndex(where: \.isClip),
       case .clip(let position) = pressSteps[step]
     else {
@@ -3962,8 +3963,7 @@ final class ParsedNode {
   private func canBeCutByOneLayer(
     from clip: ParsedChainPlace, to lastBackground: ParsedChainPlace?
   ) -> Bool {
-    guard kind != .root, kind != .canvas, stateIndexID == nil,
-      borderARGB == nil, borderColorID == nil,
+    guard kind != .canvas, borderARGB == nil, borderColorID == nil,
       cornerRadiusWords.allSatisfy({ $0 == cornerRadiusWords[0] })
     else { return false }
     guard let lastBackground else { return true }

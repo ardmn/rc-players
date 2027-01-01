@@ -2829,7 +2829,6 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       replaced?.semanticElement = nil
     }
     wantsLayer = true
-    applyLayerStyle()
     applyVisibility()
     setAccessibilityIdentifier(
       nativeComponentAccessibilityIdentifier(componentID: node.componentId))
@@ -2837,6 +2836,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       let input = NativeMacInputView(componentID: Int(node.componentId), snapshot: custom)
       inputView = input
     }
+    applyLayerStyle()
     installGestureRecognizers()
   }
 
@@ -3165,7 +3165,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// which makes drawing dearer.
   private var showsMoreThanItsBackground: Bool {
     !componentChildren.isEmpty || canvas != nil || !labels.isEmpty || !imageViews.isEmpty
-      || node.custom != nil
+      || inputView != nil
   }
 
   private func applyLayerStyle() {

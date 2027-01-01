@@ -47,6 +47,9 @@
         let fullAlpha: Float = 1
         u8(Op.layoutImage).int(componentID).int(Self.noAnimationID).int(WrapperBitmap.imageID)
           .int(NativeSwiftImageScaleType.fillBounds).float(fullAlpha)
+      case .unknownCustom:
+        u8(Op.layoutCustom).int(componentID).int(Self.noAnimationID).int(WrapperTexts.labelID)
+          .int(0)
       case .textInput:
         // Without a key and a value to return, the player hides the field.
         typealias PropertyType = NativeSwiftCustomPropertyType

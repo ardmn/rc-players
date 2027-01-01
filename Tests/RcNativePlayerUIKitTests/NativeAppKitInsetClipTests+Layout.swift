@@ -149,24 +149,48 @@
             x: CGFloat(boxPlace - reach), y: 0, width: CGFloat(width), height: CGFloat(height)))
     }
 
+    /// A state layout paints its branch and none of its own modifiers (`StateLayout.java:720-733`).
+    @Test(arguments: squareClips)
+    func aSquareClipOfAStateLayoutCutsNoContent(clip: WrapperModifier) throws {
+      let (width, height, reach) = (Float(40), Float(24), Float(10))
+      let child = WrapperItem.node(
+        .box, componentID: WrapperScene.second,
+        [.offset(x: reach, y: 0), .size(width: width, height: height), .background(.blue)])
+      let branch = WrapperItem.node(
+        .box, componentID: WrapperScene.parent, [.size(width: width, height: height)],
+        [WrapperScene.wrapped([child])])
+      var document = WrapperDocument(items: [
+        .node(.state, componentID: InsetClipContent.componentID, [clip], [branch])
+      ])
+      document.floats[Self.boundRadius] = 0
+
+      let picture = try WrapperPlayer(document).picture()
+
+      #expect(
+        picture.bounds(of: .blue)
+          == CGRect(x: CGFloat(reach), y: 0, width: CGFloat(width), height: CGFloat(height)))
+    }
+
     /// A mask around nothing but a background makes each drawing dearer.
     @Test(arguments: squareClips)
-    func aSquareClipMasksOnlyABoxWithContent(clip: WrapperModifier) throws {
-      let masks = try [false, true].map { hasContent in
-        let content = hasContent ? [Self.blueBox(width: 10, height: 10)] : []
+    func aSquareClipMasksOnlyWhatShowsMoreThanABackground(clip: WrapperModifier) throws {
+      func isMasked(_ kind: WrapperKind, _ children: [WrapperItem]) throws -> Bool? {
         var document = WrapperDocument(items: [
           .node(
-            .box, componentID: InsetClipContent.componentID,
-            [clip, .size(width: 40, height: 24), .background(.red)],
-            [WrapperScene.wrapped(content)])
+            kind, componentID: InsetClipContent.componentID,
+            [clip, .size(width: 40, height: 24), .background(.red)], children)
         ])
         document.floats[Self.boundRadius] = 0
         let tree = try WrapperPlayer(document).newestTree
         return try #require(tree.componentView(withID: InsetClipContent.componentID))
           .layer?.masksToBounds
       }
+      let child = WrapperScene.wrapped([Self.blueBox(width: 10, height: 10)])
 
-      #expect(masks == [false, true])
+      #expect(try isMasked(.box, [child]) == true)
+      #expect(try isMasked(.textInput, []) == true)
+      #expect(try isMasked(.box, [WrapperScene.wrapped([])]) == false)
+      #expect(try isMasked(.unknownCustom, []) == false)
     }
   }
 #endif

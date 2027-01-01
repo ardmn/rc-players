@@ -116,6 +116,8 @@
     /// A box whose children lie in its bottom right corner.
     case cornerBox
     case text, image, textInput
+    /// A component of the host that no player knows.
+    case unknownCustom
     case canvas(draws: Bool)
   }
 
