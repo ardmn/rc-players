@@ -436,7 +436,6 @@ extension NativeSwiftDocumentSession {
       case .handler(let gesture, let position):
         box.chainPosition = chainIsAsWritten ? position : nil
         regions.append(NativeSwiftPressRegion(gesture: gesture, box: box, clips: clips))
-      case .background: break
       }
     }
     return (regions, clips)

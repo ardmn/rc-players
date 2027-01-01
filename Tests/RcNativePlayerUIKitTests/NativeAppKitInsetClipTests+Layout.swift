@@ -13,14 +13,18 @@
       .roundedClip(radius: 0), .boundRoundedClip(variable: boundRadius),
     ]
 
+    private static func blueBox(width: Float, height: Float) -> WrapperItem {
+      .node(
+        .box, componentID: WrapperScene.second,
+        [.size(width: width, height: height), .background(.blue)])
+    }
+
     /// The clip reaches 10 past both sides of the box (`CompositionalMeasurePolicy.java:656-676`),
     /// and the page starts with the box.
     @Test(arguments: squareClips)
     func aSquareClipWiderThanItsBoxLeavesTheContentInIt(clip: WrapperModifier) throws {
       let (width, height, widthOfTheClip) = (Float(40), Float(24), Float(60))
-      let child = WrapperItem.node(
-        .box, componentID: WrapperScene.second,
-        [.size(width: widthOfTheClip, height: height), .background(.blue)])
+      let child = Self.blueBox(width: widthOfTheClip, height: height)
       var document = WrapperDocument(items: [
         .node(
           .box, componentID: InsetClipContent.componentID,
@@ -40,9 +44,7 @@
     /// (`ComponentModifiers.java:646-668`, `ClipRectModifierOperation.java:43-55`).
     @Test func aSquareClipBeforeAnOffsetAndARectangularClipCutsNoContent() throws {
       let (width, height, wider) = (Float(40), Float(24), Float(60))
-      let child = WrapperItem.node(
-        .box, componentID: WrapperScene.second,
-        [.size(width: wider, height: height), .background(.blue)])
+      let child = Self.blueBox(width: wider, height: height)
 
       let picture = try WrapperPlayer(
         WrapperDocument(items: [
@@ -62,9 +64,7 @@
     /// (`ComponentModifiers.java:646-668`).
     @Test func anOffsetAloneMovesTheContentUnderTheClip() throws {
       let (width, height) = (Float(40), Float(24))
-      let child = WrapperItem.node(
-        .box, componentID: WrapperScene.second,
-        [.size(width: width, height: height), .background(.blue)])
+      let child = Self.blueBox(width: width, height: height)
 
       let picture = try WrapperPlayer(
         WrapperDocument(items: [

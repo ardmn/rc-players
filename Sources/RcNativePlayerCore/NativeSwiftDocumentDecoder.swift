@@ -280,6 +280,8 @@ enum NativeSwiftDocumentDecoder {
     /// Every component begun, a repeated id included: what `maximumNodes` bounds.
     var nodeCount = 0
     var stack: [ParsedNode] = []
+    /// For each component of `stack`, where its last background after a rounded clip stands.
+    var backgroundsAfterClips: [ParsedChainPlace?] = []
     var root: ParsedNode?
     var implicitCanvasRoot: ParsedNode?
     var operationCount = 0
@@ -405,6 +407,7 @@ enum NativeSwiftDocumentDecoder {
       // `LayoutContent` id -1, so a document with two content slots repeats it.
       nodes[node.componentID] = node
       stack.append(node)
+      backgroundsAfterClips.append(nil)
     }
 
     /// Installs the synthetic root as `root`, moving the RootLayout read so far under it if there
@@ -1754,7 +1757,8 @@ enum NativeSwiftDocumentDecoder {
           !usesColorID ? argb(red: red, green: green, blue: blue, alpha: alpha) : nil
         node.backgroundColorID = usesColorID ? colorID : nil
         if node.roundedClip != .none {
-          node.pressSteps.append(.background(chainPosition: node.layoutModifiers.count))
+          backgroundsAfterClips[backgroundsAfterClips.count - 1] = ParsedChainPlace(
+            modifiers: node.layoutModifiers.count, steps: node.pressSteps.count)
         }
       case NativeSwiftWireOpcode.modifierPadding:  // Padding
         let node = try nodeTakingOperation(stack, input: input)
@@ -2924,7 +2928,7 @@ enum NativeSwiftDocumentDecoder {
             break
           }
           guard !stack.isEmpty else { throw input.malformed("Unmatched container end") }
-          stack.removeLast().settleRoundedClip()
+          stack.removeLast().settleRoundedClip(lastBackground: backgroundsAfterClips.removeLast())
         }
       case NativeSwiftWireOpcode.modifierWidthIn:  // Minimum/maximum width
         let node = try nodeTakingOperation(stack, input: input)
@@ -3781,6 +3785,12 @@ enum ParsedLayoutModifier {
   }
 }
 
+/// A place in a component's chain: how many of its layout modifiers and press steps precede it.
+struct ParsedChainPlace {
+  let modifiers: Int
+  let steps: Int
+}
+
 /// A modifier that moves or cuts where a press handler answers, or a handler itself, in wire
 /// order: what `NativeSwiftPressRegion` is built from.
 enum ParsedPressStep {
@@ -3789,8 +3799,6 @@ enum ParsedPressStep {
   /// `chainPosition` counts the layout modifiers written before it (`NativeSwiftChainFrames`).
   case clip(chainPosition: Int)
   case handler(NativeSwiftGestureKind, chainPosition: Int)
-  /// Written only after a rounded clip. It moves no handler.
-  case background(chainPosition: Int)
 
   fileprivate var isClip: Bool {
     if case .clip = self { true } else { false }
@@ -3925,7 +3933,7 @@ final class ParsedNode {
   }
 
   /// Decides what the rounded clip cuts, once the component is read to its end.
-  fileprivate func settleRoundedClip() {
+  fileprivate func settleRoundedClip(lastBackground: ParsedChainPlace?) {
     guard roundedClip != .none else { return }
     guard let step = pressSteps.firstIndex(where: \.isClip),
       step == pressSteps.lastIndex(where: \.isClip),
@@ -3939,26 +3947,28 @@ final class ParsedNode {
     // An offset after the clip moves the box off it; one before the clip moves both.
     if !isMoved, !pressSteps[step...].contains(where: \.isOffset) {
       roundedClip = .wholeBox
-    } else if !canBeCutByOneLayer(at: position, step: step) {
+    } else if !canBeCutByOneLayer(
+      from: ParsedChainPlace(modifiers: position, steps: step), to: lastBackground)
+    {
       roundedClip = .misplaced
     }
   }
 
   /// Whether the clip has four equal radii, and nothing of the component is drawn outside it or
   /// away from it.
-  private func canBeCutByOneLayer(at position: Int, step: Int) -> Bool {
+  private func canBeCutByOneLayer(
+    from clip: ParsedChainPlace, to lastBackground: ParsedChainPlace?
+  ) -> Bool {
     guard kind != .root, kind != .content, kind != .canvas, stateIndexID == nil,
       borderARGB == nil, borderColorID == nil,
       cornerRadiusWords.allSatisfy({ $0 == cornerRadiusWords[0] })
     else { return false }
+    guard let lastBackground else { return true }
 
     // A background has no place of its own, so it is painted at the clip: right only where nothing
     // moves it from there.
-    for (index, paint) in zip(pressSteps.indices, pressSteps).reversed() {
-      guard case .background(let end) = paint else { continue }
-      return !layoutModifiers[position..<end].contains(where: \.movesWhatFollows)
-        && !pressSteps[step..<index].contains(where: \.isOffset)
-    }
-    return true
+    return !layoutModifiers[clip.modifiers..<lastBackground.modifiers]
+      .contains(where: \.movesWhatFollows)
+      && !pressSteps[clip.steps..<lastBackground.steps].contains(where: \.isOffset)
   }
 }
