@@ -51,29 +51,24 @@
   }
 
   /// Compares a document with the one whose every wrapper keeps its view. AndroidX plays both alike
-  /// (see `WrapperItem`); a test that uses twins also checks what they show against AndroidX.
+  /// (see `WrapperItem`); a test that uses twins also checks what they show against AndroidX. Every
+  /// box keeps its view in both: a kept wrapper counts as a child, so they would leave out others.
   @MainActor struct WrapperTwins {
     let player: WrapperPlayer
     let twin: WrapperPlayer
 
     init(_ document: WrapperDocument, gridStep: Int = WrapperPlayer.fineGridStep) throws {
-      player = try WrapperPlayer(document, gridStep: gridStep)
-      twin = try WrapperPlayer(document.withEveryWrapperKept, gridStep: gridStep)
+      let boxesKept = document.withEveryBoxKept
+      player = try WrapperPlayer(boxesKept, gridStep: gridStep)
+      twin = try WrapperPlayer(boxesKept.withEveryWrapperKept, gridStep: gridStep)
     }
 
     func expectSame(_ moment: Comment, sourceLocation: SourceLocation = #_sourceLocation) throws {
       let seen = try player.observe()
       let expected = try twin.observe()
       #expect(seen.picture == expected.picture, moment, sourceLocation: sourceLocation)
-      // A box that only aligns may have no view, so no frame to compare: the tree tells its place.
       #expect(try player.tree() == twin.tree(), moment, sourceLocation: sourceLocation)
-      // A kept wrapper counts as one child, so the two need not leave out the same boxes.
-      let hasAView = { (component: (key: Int, value: CGRect)) in
-        player.viewCount(of: component.key) > 0 && twin.viewCount(of: component.key) > 0
-      }
-      #expect(
-        seen.frames.filter(hasAView) == expected.frames.filter(hasAView), moment,
-        sourceLocation: sourceLocation)
+      #expect(seen.frames == expected.frames, moment, sourceLocation: sourceLocation)
       #expect(seen.presses == expected.presses, moment, sourceLocation: sourceLocation)
       #expect(seen.voiceOver == expected.voiceOver, moment, sourceLocation: sourceLocation)
     }
