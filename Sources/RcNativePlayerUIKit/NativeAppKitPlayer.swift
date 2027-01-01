@@ -2708,6 +2708,12 @@ private final class NativeMacLeftOutPlace {
   var childOrigin = CGPoint.zero
   /// The same with the box's padding and the child's offset: where the child stands in `frame`.
   var childPlace = CGPoint.zero
+
+  /// A component keeps the place of its child when it gets a new view.
+  init(replacing replaced: NativeMacLeftOutPlace?) {
+    guard let replaced else { return }
+    (childOrigin, childPlace) = (replaced.childOrigin, replaced.childPlace)
+  }
 }
 
 /// `NativeLayoutItem` is nonisolated so the shared engine runs in tests without views. This view
@@ -2818,7 +2824,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     // Moving a box's one view is cheaper than moving several children.
     leftOut =
       node.mayOnlyAlign && containerPlacesBoxes && viewed.count <= 1
-      ? NativeMacLeftOutPlace() : nil
+      ? NativeMacLeftOutPlace(replacing: replaced?.leftOut) : nil
     let placesBoxes = Self.placesBoxes(node)
     componentChildren = viewed.enumerated().map { place, child in
       // A new frame has the same children in the same places: only their visibility changes.
@@ -3023,11 +3029,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
         images: images, fontNames: fontNames, conformanceFontName: conformanceFontName,
         offscreenTargets: offscreenTargets,
         onGesture: onGesture)
-      // As in a box with a view, a new child stands at the box's origin until it is placed.
-      if let leftOut {
-        (leftOut.childOrigin, leftOut.childPlace) = (.zero, .zero)
-        child.stand(at: leftOut.frame.origin)
-      }
+      // A hidden child is not placed again: its new view stands where the old one did.
+      if let origin = childStand { child.stand(at: origin) }
       child.addSubviewsFromTheTopDown()
       child.layoutContext = layoutContext
       return child
@@ -3811,7 +3814,12 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     let arrangement = engine.arrangeCompositional(self, in: bounds, from: measurement)
     layoutContentFrame = arrangement.contentFrame
     prepareStructuralChildren()
-    if let placement = arrangement.placements.first, let origin = measurement.children.first?.origin {
+    if componentChildren.first?.isStructural == true {
+      // It covers the box, and the places are those of what it holds.
+      (leftOut.childOrigin, leftOut.childPlace) = (.zero, .zero)
+    } else if let placement = arrangement.placements.first,
+      let origin = measurement.children.first?.origin
+    {
       (leftOut.childOrigin, leftOut.childPlace) = (origin, placement.frame.origin)
     } else {
       standChild()
@@ -3845,7 +3853,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       child.layoutCache.committed = key
     }
     // A box that may be left out is never gone: a visibility keeps its view.
-    if child.leftOut != nil, let origin = origin(of: child) {
+    if child.leftOut != nil, let origin = childStand {
       child.place(at: CGRect(origin: origin, size: child.placedFrame.size), in: document)
     } else {
       standChild()
@@ -3854,14 +3862,12 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
 
   /// Where the one child of this left out box stands in the view around it. Worked out from the
   /// box's own place each time: a sum of moves would gather their rounding.
-  private func origin(of child: NativeMacComponentView) -> CGPoint? {
-    guard let leftOut else { return nil }
-    let (box, place) = (leftOut.frame.origin, child.isStructural ? .zero : leftOut.childPlace)
-    return CGPoint(x: box.x + place.x, y: box.y + place.y)
+  private var childStand: CGPoint? {
+    leftOut.map { CGPoint(x: $0.frame.minX + $0.childPlace.x, y: $0.frame.minY + $0.childPlace.y) }
   }
 
   private func standChild() {
-    guard let child = componentChildren.first, let origin = origin(of: child) else { return }
+    guard let child = componentChildren.first, let origin = childStand else { return }
     child.stand(at: origin)
   }
 

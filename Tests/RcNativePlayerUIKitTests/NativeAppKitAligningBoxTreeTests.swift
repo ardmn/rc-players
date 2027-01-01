@@ -9,6 +9,9 @@
   /// The places a host reads from the tree, for boxes without a view. The expected ones are those
   /// of the same document whose every box keeps its view.
   @MainActor @Suite(RemovesWrapperPlayers()) struct NativeAppKitAligningBoxTreeTests {
+    /// No drawing that starts here is seen.
+    private static let notYet: Float = 1_000_000
+
     private func tree(_ document: WrapperDocument) throws -> [Int: DrawnComponent] {
       try WrapperReplay(document, timeSeconds: 0).components
     }
@@ -67,16 +70,16 @@
     @Test(arguments: WrapperScene.measureVersions)
     func aChildAtTheStartPublishesExactlyZero(measureVersion: Int) throws {
       let replay = try WrapperReplay(
-        childAtTheStart(measureVersion: measureVersion), timeSeconds: 0)
+        alignedChildDocument(measureVersion: measureVersion), timeSeconds: 0)
 
       #expect(replay.measuredValue == 0)
       #expect(replay.components[Scene.child]?.frame.minX == 0)
     }
 
-    /// A hidden child keeps the place it had (`BoxLayout.java:215-216` puts only a visible one).
+    /// A hidden child keeps the place it had (`BoxLayout.java:215-216` puts all but a GONE one).
     @Test(arguments: WrapperScene.measureVersions)
     func aChildThatIsHiddenAndShownPublishesExactlyZero(measureVersion: Int) throws {
-      let document = childAtTheStart(measureVersion: measureVersion)
+      let document = alignedChildDocument(measureVersion: measureVersion)
       let hide = WrapperReplay.pressStep(at: WrapperScene.toggleMiddle, seconds: 0)
       let show = WrapperReplay.pressStep(at: WrapperScene.restoreMiddle, seconds: 1)
 
@@ -93,7 +96,7 @@
 
     /// A new player holds 0 for a child that was hidden from the start (`BoxLayout.java:215-216`).
     @Test func aChildHiddenFromTheStartPublishesZero() throws {
-      var document = childAtTheStart(measureVersion: NativeSwiftMeasureVersion.compositional)
+      var document = alignedChildDocument(measureVersion: NativeSwiftMeasureVersion.compositional)
       document.integers[WrapperVariables.firstVisibility] = NativeSwiftVisibility.gone
 
       let replay = try WrapperReplay(document, timeSeconds: 0)
@@ -105,7 +108,7 @@
 
     @Test(arguments: WrapperScene.measureVersions)
     func aHiddenChildKeepsThePlaceItHad(measureVersion: Int) throws {
-      let document = childAtTheStart(.center, measureVersion: measureVersion)
+      let document = alignedChildDocument(.center, measureVersion: measureVersion)
       // (50 - 10 - 20) / 2 in the content.
       let place: CGFloat = 10
 
@@ -116,25 +119,80 @@
       #expect(hidden.components[Scene.child]?.frame.minX == place)
     }
 
-    private func childAtTheStart(
-      _ alignment: BoxAlignment = BoxAlignment(.start, .start), measureVersion: Int
+    /// A component that starts to draw gets a new view, and what it holds with it. The place belongs
+    /// to the component (`FlatMeasurePass.java:203-215`).
+    @Test(arguments: [Scene.child, Scene.secondBox], WrapperScene.measureVersions)
+    func aHiddenChildKeepsItsPlaceInANewView(drawingID: Int, measureVersion: Int) throws {
+      let document = alignedChildDocument(
+        .center, drawingID: drawingID, measureVersion: measureVersion)
+      let hide = WrapperReplay.pressStep(at: WrapperScene.toggleMiddle, seconds: 0)
+      let draw = WrapperReplay.pressStep(at: WrapperScene.restoreMiddle, seconds: 1)
+      let place: CGFloat = 10
+
+      let drawn = try WrapperReplay(document, steps: [hide, draw], timeSeconds: 2)
+
+      #expect(drawn.components[Scene.child]?.isGone == true)
+      withKnownIssue("A box with a view loses the place") {
+        #expect(drawn.measuredValue == Double(place))
+        #expect(drawn.components[Scene.child]?.frame.minX == place)
+      } when: {
+        measureVersion != NativeSwiftMeasureVersion.compositional
+      }
+    }
+
+    /// The box lays out what the wrapper holds (`LayoutComponent.java:371-375`), so the wrapper is at
+    /// 0 and its child at (50 - 30) / 2. Both are hidden at once, and neither is put anew.
+    @Test(arguments: WrapperScene.measureVersions)
+    func whatAHiddenWrapperHoldsKeepsItsPlace(measureVersion: Int) throws {
+      let visibility = WrapperModifier.visibility(variable: WrapperVariables.firstVisibility)
+      let child = Scene.painted(size: CGSize(width: 30, height: 20), [visibility])
+      let box = Scene.aligning(
+        Scene.box, .center, [.size(width: 50, height: 20)],
+        [.content(wrapperID: Scene.secondChild, [visibility], [child])])
+      var document = WrapperScene.document(
+        [Scene.inContainer([box])], write: WrapperScene.hiding.0, back: WrapperScene.hiding.1,
+        measureVersion: measureVersion)
+      document.measuredID = Scene.child
+      document.measuredValueType = NativeSwiftComponentValueType.rootX
+      let place = 10.0
+
+      let shown = try WrapperReplay(document, timeSeconds: 1)
+      let hidden = try WrapperReplay.pressing(.tap, at: WrapperScene.toggleMiddle, in: document)
+
+      #expect(shown.measuredValue == place)
+      #expect(hidden.components[Scene.child]?.isGone == true)
+      #expect(hidden.measuredValue == place)
+    }
+
+    /// With `drawingID` the second button makes that component draw.
+    private func alignedChildDocument(
+      _ alignment: BoxAlignment = BoxAlignment(.start, .start), drawingID: Int? = nil,
+      measureVersion: Int
     ) -> WrapperDocument {
+      let drawing = { (id: Int) -> [WrapperModifier] in
+        id == drawingID
+          ? [.drawFrom(variable: WrapperVariables.drawStart, side: WrapperScene.inset)] : []
+      }
       let box = Scene.aligning(
         Scene.box, alignment,
         [.size(width: 50, height: 20), .operation(.insets(BoxInsets(left: 10)))],
         [
           Scene.painted(
             size: CGSize(width: 20, height: 20),
-            [.visibility(variable: WrapperVariables.firstVisibility)])
+            [.visibility(variable: WrapperVariables.firstVisibility)] + drawing(Scene.child))
         ])
       let beside = WrapperItem.node(
         .box, componentID: Scene.sibling, [.size(width: 25, height: 20)])
       let row = WrapperItem.node(
-        .evenlySpacedRow, componentID: Scene.secondBox, [.size(width: 100, height: 20)],
+        .evenlySpacedRow, componentID: Scene.secondBox,
+        [.size(width: 100, height: 20)] + drawing(Scene.secondBox),
         [box, beside])
       var document = WrapperScene.document(
-        [row], write: WrapperScene.hiding.0, back: WrapperScene.hiding.1,
+        [row], write: WrapperScene.hiding.0,
+        back: drawingID == nil
+          ? WrapperScene.hiding.1 : .float(variable: WrapperVariables.drawStart, newValue: 0),
         measureVersion: measureVersion)
+      if drawingID != nil { document.floats[WrapperVariables.drawStart] = Self.notYet }
       document.measuredID = Scene.child
       document.measuredValueType = NativeSwiftComponentValueType.localX
       return document
