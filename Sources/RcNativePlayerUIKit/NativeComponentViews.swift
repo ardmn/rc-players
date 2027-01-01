@@ -1701,9 +1701,10 @@
     var layoutChildren: [NativeComponentView] { componentChildren }
 
     /// UIKit leaves `frame` undefined under a graphics layer's transform: such a view is placed by
-    /// its bounds and center.
+    /// its bounds and center. Before its first layout it has no transform yet.
     private func place(in frame: CGRect) {
-      guard node.graphicsLayer?.isIdentity == false else {
+      let hasEffect = node.graphicsLayer?.isIdentity == false
+      guard hasEffect, !CATransform3DIsIdentity(layer.transform) else {
         self.frame = frame
         return
       }
