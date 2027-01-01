@@ -76,6 +76,36 @@ import Testing
     #expect(try styled == screenBytes { button.control(label: label) })
   }
 
+  /// The label in another styled control must not end the button's style before its body does.
+  @Test func aStyleGoesOnWithTheNextOneAfterItsLabelInAnotherControl() throws {
+    struct LabelInADialAboveStyle: RemoteButtonStyle {
+      let limit = DrawingLimit()
+
+      @RemoteViewBuilder func makeBody(configuration: Configuration) -> some RemoteView {
+        if limit.allowsAnotherDrawing() {
+          RemoteVStack {
+            ControlKind.dial.set(
+              [.labelOnly(MeasuredPadding.near)], on: Dial { configuration.label })
+            RemoteStyledView(configuration)
+          }
+        }
+      }
+    }
+    struct WrittenOutStyle: RemoteButtonStyle {
+      func makeBody(configuration: Configuration) -> some RemoteView {
+        RemoteVStack {
+          configuration.label.padding(RemoteFloat(MeasuredPadding.near))
+          configuration.label
+        }
+      }
+    }
+    let button = RemoteButton("Go", action: ControlKind.action)
+
+    let styled = try screenBytes { button.buttonStyle(LabelInADialAboveStyle()) }
+
+    #expect(try styled == screenBytes { button.buttonStyle(WrittenOutStyle()) })
+  }
+
   /// A style of another kind stays in force in a label.
   @Test func aButtonInADialsLabelKeepsTheButtonsStyle() throws {
     let nested = Dial { ControlKind.button.control(label: controlTitle) }
