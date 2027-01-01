@@ -395,9 +395,10 @@ if write_manifest_path:
 #      blank lines leaves every artifact byte-identical;
 #   c. a version-catalog change publishes the modules whose build scripts use a changed entry,
 #      rather than all of them — POMs name catalog versions, so those consumers must still publish.
-# Verification-only build logic: files that register checks and change no artifact. None yet; kept
-# so a check added to build-logic can say so here rather than republishing every player.
-VERIFICATION_ONLY = set()
+# Verification-only build logic: files that set up tests or register checks and change no artifact.
+# Changing the first one published all 45 modules for 5.1.0, where 12 needed it. A file goes here
+# only while it configures nothing that builds, compiles or publishes.
+VERIFICATION_ONLY = {"gradle/robolectric-platforms.gradle.kts", "gradle/creation-isolation.gradle.kts"}
 # The group every sibling repository publishes under. See "SIBLING COORDINATES" in the header.
 SIBLING_GROUP = "ee.schimke.composeai"
 
@@ -689,17 +690,27 @@ def read_as_value(version):
                     return True
     return False
 
-def reference_patterns(entries):
+def catalog_names(catalog):
+    """Every entry of a loaded catalog, named as `catalog_changes` names them."""
+    prefixes = {"versions": "versions.", "libraries": "", "plugins": "plugins.", "bundles": "bundles."}
+    return {prefix + k for section, prefix in prefixes.items() for k in catalog.get(section, {})}
+
+def reference_patterns(entries, accessors):
     """Regexes that find a use of any of `entries` in a build script.
 
     Both the generated accessor (`libs.foo.bar`, with `-` and `_` mapped to `.` as Gradle does) and
     the alias as a string (`findLibrary("foo-bar")`, `findVersion("foo")`). Case-insensitive, and a
     longer alias sharing a prefix also matches: both only ever over-publish.
+
+    Accessors are looked for only for the entries in `accessors`, those in the catalog at both ends. A
+    script can't have used one that was not there, so one that uses a new entry has itself changed.
+    Otherwise a new `foo` would match every old use of `foo-bar`.
     """
     pats = []
     for e in sorted(entries):
         dotted = re.sub(r"[-_.]", ".", e)
-        pats.append(re.compile(r"\blibs\." + re.escape(dotted) + r"(?![A-Za-z0-9_])", re.I))
+        if e in accessors:
+            pats.append(re.compile(r"\blibs\." + re.escape(dotted) + r"(?![A-Za-z0-9_])", re.I))
         name = e.split(".", 1)[1] if e.split(".", 1)[0] in ("versions", "plugins", "bundles") else e
         pats.append(re.compile('"' + r"[-_.]".join(map(re.escape, re.split(r"[-_.]", name))) + '"', re.I))
     return pats
@@ -777,7 +788,7 @@ def shared_verdict(tag, files):
                 return True, None
             print(f"  {tag}: catalog entries changed: {', '.join(sorted(changes)) or '<none>'}",
                   file=sys.stderr)
-            pats = reference_patterns(changes)
+            pats = reference_patterns(changes, catalog_names(load_catalog(tag)) & catalog_names(load_catalog(head)))
             hit = shared_catalog_use(pats) if pats else None
             if hit:
                 print(f"  {tag}: a changed catalog entry is used by {hit}; publishing every module",

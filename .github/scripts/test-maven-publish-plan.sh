@@ -269,6 +269,14 @@ check --released "an input escaping the repository fails open" "other" \
 
 check "a catalog entry an unpublished module uses publishes the dist packaging it" "app-dist" \
   sed -i 's/okio = "3.9.0"/okio = "3.10.0"/' gradle/libs.versions.toml
+new_short_entry() { sed -i '/^okio = { module/i composeai-daemon = { module = "a:b", version = "1" }' gradle/libs.versions.toml; }
+check "a new entry whose name starts one in use: nothing publishes" "" new_short_entry
+new_entry_by_name() { sed -i '/^okio = { module/i fresh = { module = "a:b", version = "1" }' gradle/libs.versions.toml; echo 'val l = catalog.findLibrary("fresh")' >>other/build.gradle.kts; }
+check "a new entry and the module that starts using it: it publishes" "other" new_entry_by_name
+platforms() { echo 'tasks.withType<Test>()' >gradle/robolectric-platforms.gradle.kts; }
+check "a shared script that only sets up tests: nothing publishes" "" platforms
+other_script() { echo 'tasks.withType<Jar>()' >gradle/other.gradle.kts; }
+check "any other shared script: everything publishes" "app-dist core lib literal-dist mid other reader remote-compose-player-js-dist top" other_script
 check "a catalog entry nobody uses publishes nothing" "" \
   sed -i 's/unused = "1.0"/unused = "2.0"/' gradle/libs.versions.toml
 check "a catalog entry build-logic reads publishes everything" "app-dist core lib literal-dist mid other reader remote-compose-player-js-dist top" \
