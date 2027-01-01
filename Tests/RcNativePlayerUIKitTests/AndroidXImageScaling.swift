@@ -50,4 +50,29 @@ extension ImagePlace {
       picture: AndroidXImageScaling.picture(bitmapInPixels, in: boxInPixels.size, scale)
         .offsetBy(dx: boxInPixels.minX, dy: boxInPixels.minY))
   }
+
+  /// `ImageScaling` drops the last part of a pixel of a side that fills its box, which leaves a line of
+  /// background before the next picture. SwiftUI's `Image.resizable()` does not, nor does the player.
+  func reachingTheEdges(scaledBy scale: ImageScale) -> ImagePlace {
+    switch scale {
+    case .none, .fixedScale, .crop: return self
+    case .inside, .fillWidth, .fillHeight, .fit, .fillBounds: break
+    }
+
+    var place = self
+    if picture.width == box.width.rounded(.down) { place.picture.size.width = box.width }
+    if picture.height == box.height.rounded(.down) { place.picture.size.height = box.height }
+    return place
+  }
+
+  /// Each edge on the nearest pixel.
+  var onWholePixels: ImagePlace {
+    ImagePlace(bitmap: bitmap, box: Self.wholePixels(box), picture: Self.wholePixels(picture))
+  }
+
+  private static func wholePixels(_ rect: CGRect) -> CGRect {
+    let (minX, minY) = (rect.minX.rounded(), rect.minY.rounded())
+    return CGRect(
+      x: minX, y: minY, width: rect.maxX.rounded() - minX, height: rect.maxY.rounded() - minY)
+  }
 }

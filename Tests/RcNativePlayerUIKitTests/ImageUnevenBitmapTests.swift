@@ -5,7 +5,8 @@
 
   /// A picture in a bitmap that has other numbers of pixels a point along its two sides.
   @MainActor @Suite(.serialized) struct ImageUnevenBitmapTests {
-    /// ImageScaling.java:134-232 puts a picture in whole pixels. Those along x are the player's.
+    /// ImageScaling.java:134-232 puts a picture in whole pixels. Those along x are the player's. A side
+    /// that fills its box ends with it, as `Image.resizable()` does in SwiftUI.
     @Test(arguments: Bitmap.all)
     func aPictureFillsTheNearestWholePixels(bitmap: Bitmap) throws {
       for scene in Self.scenes { try Self.check(scene, in: bitmap) }
@@ -54,10 +55,11 @@
     }
 
     /// 2.5 pixels a point across and 1.25 down: the two pixels that `ImageScaling` counts are a row.
+    /// The box is 192 pixels wide.
     @Test(arguments: Nudge.all)
     func aLineOfOneRowStaysOneRowWhereverItStands(nudge: Nudge) throws {
       for halfPoints in 0..<Self.placesOfTheLine {
-        let box = CGRect(x: 5, y: CGFloat(halfPoints) / 2, width: 77, height: 67)
+        let box = CGRect(x: 5, y: CGFloat(halfPoints) / 2, width: 76.8, height: 67)
         let painted = try Self.paintedBounds(
           of: .init(box: box, bitmap: BitmapSize(width: 80, height: 1), scale: .fit), nudge: nudge,
           pixelsWide: 400, pixelsHigh: 200)
@@ -297,16 +299,12 @@
         let across = CGFloat(Int(viewSize.width * pixelsPerPoint.width)) / viewSize.width
         let down = CGFloat(Int(viewSize.height * pixelsPerPoint.height)) / viewSize.height
         let place = ImagePlace(scene.bitmap, in: scene.box, scene.scale, density: across)
+          .reachingTheEdges(scaledBy: scene.scale)
         let toRows = CGAffineTransform(scaleX: 1, y: down / across)
         return ImagePlace(
-          bitmap: place.bitmap, box: Self.wholePixels(place.box.applying(toRows)),
-          picture: Self.wholePixels(place.picture.applying(toRows)))
-      }
-
-      private static func wholePixels(_ rect: CGRect) -> CGRect {
-        let (minX, minY) = (rect.minX.rounded(), rect.minY.rounded())
-        return CGRect(
-          x: minX, y: minY, width: rect.maxX.rounded() - minX, height: rect.maxY.rounded() - minY)
+          bitmap: place.bitmap, box: place.box.applying(toRows),
+          picture: place.picture.applying(toRows)
+        ).onWholePixels
       }
 
       var testDescription: String {

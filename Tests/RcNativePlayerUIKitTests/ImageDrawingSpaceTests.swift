@@ -15,7 +15,7 @@
 
       let differences = try PlacementWindow.showing(player) {
         try outputs.compactMap { output -> String? in
-          let place = scene.place(pixelsPerPoint: output.pixelsPerPoint)
+          let place = scene.place(in: output)
           if output == .pdf, place.visiblePicture == nil { return nil }
           return try Self.difference(of: output.pixels(of: player), from: place)
             .map { "\(output.testDescription): \($0)" }
@@ -148,7 +148,16 @@
       func place(pixelsPerPoint: Int) -> ImagePlace {
         ImagePlace(
           picture.size, in: box.content(around: picture.size), scale,
-          pixelsPerPoint: pixelsPerPoint)
+          pixelsPerPoint: pixelsPerPoint
+        ).reachingTheEdges(scaledBy: scale)
+      }
+
+      func place(in output: ImageDrawingOutput) -> ImagePlace {
+        let place = place(pixelsPerPoint: output.pixelsPerPoint)
+        // A page has no pixels, and a crop in a window keeps the pale edge of its box.
+        let keepsFractions = output == .pdf || output == .layer && scale == .crop
+        let startsOnAPixel = place.box.origin == place.box.integral.origin
+        return startsOnAPixel && !keepsFractions ? place.onWholePixels : place
       }
     }
 
