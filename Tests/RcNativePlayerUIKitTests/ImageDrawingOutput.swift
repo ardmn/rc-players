@@ -106,6 +106,20 @@
       CATransaction.flush()
     }
 
+    /// The layers of `view` as a host draws them itself, at one pixel a point. No layer changes its
+    /// place for it, which could make AppKit fill it.
+    @MainActor static func pixels(ofLayersWithoutWindow view: NSView) throws -> PlacementPixels {
+      view.layoutSubtreeIfNeeded()
+      let layer = try #require(view.layer)
+      display(layer)
+      let height = Int(view.bounds.height)
+      return try PlacementPixels(width: Int(view.bounds.width), height: height) { context in
+        context.translateBy(x: 0, y: CGFloat(height))
+        context.scaleBy(x: 1, y: -1)
+        layer.render(in: context)
+      }
+    }
+
     /// The first page of `file`, as a printer with so many pixels a point has it.
     static func pixels(ofPDF file: Data, pixelsPerPoint: Int = 1) throws -> PlacementPixels {
       let document = try #require(

@@ -19,8 +19,10 @@
     private var placeInBox = CGRect.zero
     /// Whether the picture covers a pixel of the screen.
     private var isOnScreen = false
-    /// Pixels a point of the window, whatever the zoom: a crop is painted for them.
+    /// Pixels a point of the window, whatever the zoom.
     private var windowDensity: CGFloat = 1
+    /// Whether the crop in the layer was painted under a zoom of a parent.
+    private var isPaintedZoomed = false
 
     init(image: NSImage, draw: NativeSwiftImageDrawSnapshot, alpha: Float) {
       self.image = image
@@ -56,18 +58,16 @@
       let toPixels = context.userSpaceToDeviceSpaceTransform
       let across = hypot(toPixels.a, toPixels.b)
       let down = hypot(toPixels.c, toPixels.d)
-      // A bitmap has pixels of its own. A layer records the drawing for its window's pixels.
+      // A bitmap has pixels of its own. A layer records the drawing for the pixels of its window.
       let hasPixels = context.width > 0
+      let isLayer = !hasPixels && NSGraphicsContext.current?.isDrawingToScreen == true
+      if isLayer { isPaintedZoomed = isZoom(across, down) }
       let place =
-        hasPixels ? placeOfWholePicture(pixelsPerPoint: across) : placeWithoutPixels
+        hasPixels || isLayer ? placeInDrawing(pixelsPerPoint: across) : placeOnPage
       guard !place.isEmpty, let bitmap else { return }
 
-      // A layer is drawn again at another zoom without this method: its corner is rounded at none.
-      let isUnzoomedLayer =
-        NSGraphicsContext.current?.isDrawingToScreen == true
-        && across == windowDensity && down == windowDensity
       var (picture, cut) = (place.offsetBy(dx: room.minX, dy: room.minY), room)
-      if hasPixels || isUnzoomedLayer, let grid = PixelGrid(toPixels, viewOrigin: frame.origin) {
+      if hasPixels || isLayer, let grid = PixelGrid(toPixels, viewOrigin: frame.origin) {
         let pixels = grid.nearest(to: room)
         if !pixels.isEmpty {
           let ownPixels = grid.nearest(to: picture)
@@ -88,14 +88,22 @@
       context.draw(bitmap, in: CGRect(origin: .zero, size: picture.size))
     }
 
-    /// The place in a drawing that has no pixels itself: on a layer's in those of its window, on a
-    /// page of a PDF in whole points. A page has no pixel that a thinner picture could be less than.
-    private var placeWithoutPixels: CGRect {
-      if NSGraphicsContext.current?.isDrawingToScreen == true {
-        return placeOfWholePicture(pixelsPerPoint: windowDensity)
-      }
+    /// In whole points: a page of a PDF has no pixels, so none that a thinner picture could be less
+    /// than.
+    private var placeOnPage: CGRect {
       let place = placeOfWholePicture(unitsPerPoint: 1)
       return place.isEmpty ? placeOfWholePicture(unitsPerPoint: 1, inWholeUnits: false) : place
+    }
+
+    /// A thin picture that has not one of a small drawing's pixels is in whole points.
+    private func placeInDrawing(pixelsPerPoint: CGFloat) -> CGRect {
+      let place = placeOfWholePicture(unitsPerPoint: pixelsPerPoint)
+      return pixelsPerPoint < 1 && place.isEmpty ? placeOfWholePicture(unitsPerPoint: 1) : place
+    }
+
+    /// The last digits of a scale can be lost; `Float` rounds them away.
+    private func isZoom(_ across: CGFloat, _ down: CGFloat) -> Bool {
+      Float(across) != Float(windowDensity) || Float(down) != Float(windowDensity)
     }
 
     override func updateLayer() { layer?.contents = isOnScreen && canBeSeen ? bitmap : nil }
@@ -103,15 +111,21 @@
     /// A layer that nobody can see stays empty: finding its bitmap costs. A drawing paints by
     /// `draw(_:)`, which AppKit does not call under an alpha of 0.
     private var canBeSeen: Bool {
-      guard !(window is NativeMacDrawingWindow), !isHiddenOrHasHiddenAncestor else { return false }
-
-      // Out of its window a view keeps its layers, which a host can still draw.
-      return window != nil || layer?.superlayer != nil
+      !(window is NativeMacDrawingWindow) && !isHiddenOrHasHiddenAncestor
     }
 
     override func viewDidUnhide() {
       super.viewDidUnhide()
-      if !isPainted { updateLayer() }
+      if !isPainted { fillLayer() }
+    }
+
+    /// The layer's bitmap is set here and not on demand: a drawing into a bitmap would answer the
+    /// demand with a painted copy, and leave it in the layer. Only a layer that stands in no tree
+    /// waits to be asked, since most such views come into a window first.
+    private func fillLayer() {
+      let isInTree = window != nil || layer?.superlayer != nil
+      layerContentsRedrawPolicy = isInTree ? .never : .onSetNeedsDisplay
+      if isInTree { updateLayer() } else { needsDisplay = true }
     }
 
     /// Found only when it is shown: a document can hold many hidden pictures.
@@ -122,21 +136,24 @@
       return foundBitmap
     }
 
-    /// The layer's bitmap is set here and not on demand: a drawing into a bitmap would answer the
-    /// demand with a painted copy, and leave it in the layer.
     private func showPicture() {
-      layerContentsRedrawPolicy = isPainted ? .onSetNeedsDisplay : .never
-      if isPainted { needsDisplay = true } else { updateLayer() }
+      guard isPainted else { return fillLayer() }
+
+      layerContentsRedrawPolicy = .onSetNeedsDisplay
+      needsDisplay = true
     }
 
     /// AppKit calls it for another screen scale and when the view comes into a window.
     override func viewDidChangeBackingProperties() {
       super.viewDidChangeBackingProperties()
       let density = window?.backingScaleFactor ?? 1
-      if isPainted, density != windowDensity { needsDisplay = true }
+      let isAnotherDensity = density != windowDensity
       windowDensity = density
+      if isPainted, isAnotherDensity || (isPaintedZoomed && !isZoom(pixelsAlongX, pixelsAlongY)) {
+        needsDisplay = true
+      }
       putInPlace()
-      if !isPainted { updateLayer() }
+      if !isPainted { fillLayer() }
     }
 
     /// Shows another picture or command; the component's next layout puts it in its place.
@@ -169,19 +186,19 @@
     }
 
     private func putInPlace() {
-      let pixelsPerPoint = Self.length(convertToBacking(Self.pointAlongX))
+      let pixelsPerPoint = pixelsAlongX
       // A crop fills its box, and finds its place there when it is painted.
       placeInBox =
         isPainted
         ? CGRect(origin: .zero, size: box.size)
-        : placeOfWholePicture(pixelsPerPoint: pixelsPerPoint)
+        : window == nil ? placeWithoutWindow : placeOnScreen(pixelsPerPoint: pixelsPerPoint)
       let whole = placeInBox.offsetBy(dx: box.minX, dy: box.minY)
       let shown = shownPart(of: whole)
       let wasOnScreen = isOnScreen
       isOnScreen = shown != nil
       // What is less than a pixel here may be more in a drawing: the view stays.
       frame = shown ?? box
-      if isOnScreen != wasOnScreen, !isPainted { updateLayer() }
+      if isOnScreen != wasOnScreen, !isPainted { fillLayer() }
       let part = shown.map { NativeImageGeometry.part(of: whole, in: $0) } ?? Self.wholePart
       if layer?.contentsRect != part { layer?.contentsRect = part }
       chooseFilter(for: whole.size, pixelsAlongX: pixelsPerPoint)
@@ -197,7 +214,7 @@
     /// than twice smaller, and with it a picture that is reduced less is blurred.
     private func chooseFilter(for size: CGSize, pixelsAlongX: CGFloat) {
       let width = size.width * pixelsAlongX
-      let height = size.height * Self.length(convertToBacking(Self.pointAlongY))
+      let height = size.height * pixelsAlongY
       // The last digits of a turned length are off; `Float` rounds them away.
       let reduction = Float(max(image.size.width / width, image.size.height / height))
       let skipsPixels = !isPainted && reduction > Self.reductionThatSkipsPixels
@@ -205,13 +222,23 @@
       if layer?.minificationFilter != filter { layer?.minificationFilter = filter }
     }
 
-    /// Where `ImageScaling` puts the picture from the corner of its box, in whole pixels of a screen
-    /// or a drawing. A thin picture that has not one of a small drawing's pixels is in whole points.
-    private func placeOfWholePicture(pixelsPerPoint: CGFloat) -> CGRect {
-      let place = pixelsPerPoint > 0 ? placeOfWholePicture(unitsPerPoint: pixelsPerPoint) : .zero
-      return pixelsPerPoint < 1 && place.isEmpty ? placeOfWholePicture(unitsPerPoint: 1) : place
+    /// Pixels a point of the view has on the screen, with the zoom of its parents.
+    private var pixelsAlongX: CGFloat { Self.length(convertToBacking(Self.pointAlongX)) }
+    private var pixelsAlongY: CGFloat { Self.length(convertToBacking(Self.pointAlongY)) }
+
+    private func placeOnScreen(pixelsPerPoint: CGFloat) -> CGRect {
+      pixelsPerPoint > 0 ? placeOfWholePicture(unitsPerPoint: pixelsPerPoint) : .zero
     }
 
+    /// Nobody knows the pixels that the layers will be drawn into, so a scaled picture is not rounded.
+    /// One of its own size stays sharp in whole points.
+    private var placeWithoutWindow: CGRect {
+      let place = placeOfWholePicture(unitsPerPoint: 1, inWholeUnits: false)
+      return place.size == image.size ? placeOfWholePicture(unitsPerPoint: 1) : place
+    }
+
+    /// Where `ImageScaling` puts the picture from the corner of its box, in whole pixels of a screen
+    /// or a drawing, or in whole points.
     private func placeOfWholePicture(
       unitsPerPoint: CGFloat, inWholeUnits: Bool = true
     ) -> CGRect {

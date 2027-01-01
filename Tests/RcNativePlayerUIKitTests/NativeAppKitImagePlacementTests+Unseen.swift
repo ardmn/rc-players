@@ -34,6 +34,50 @@
       #expect(shown.difference(from: [content.place(pixelsPerPoint: 1)]) == nil)
     }
 
+    /// A host can draw the layers of a player that it puts into no window. AppKit puts them into
+    /// each other at its first drawing into a bitmap.
+    @Test(arguments: ImageScale.allCases)
+    func aPictureShowsInLayersThatStandInNoWindow(scale: ImageScale) throws {
+      // No scale puts an edge of it between two points: nobody knows the pixels to round for.
+      let scene = ImagePlacementScene(
+        surroundings: .exact(.square), scale: scale, bitmaps: [.square])
+      let place = try #require(placesOnPixels(scene).first)
+      let player = try NativeAppKitWindowController.makeView(
+        data: ImagePlacementDocument.data(scene))
+      player.frame = ImagePlacementDocument.pageFrame
+      player.wantsLayer = true
+
+      _ = try ImageDrawingOutput.bitmap.pixels(of: player)
+      let shown = try ImageDrawingOutput.pixels(ofLayersWithoutWindow: player)
+
+      #expect(shown.paintedBounds(pixelsPerPoint: 1) == place.visiblePicture)
+      // A crop's layer has more pixels than the page, which smooths the colours once more.
+      let part = shown.pixelsOfPart(of: place, pixelsPerPoint: 1, tolerance: 0)
+      #expect(part.judged > 0)
+      #expect(part.wrong == 0)
+    }
+
+    /// 33 points wide it is one row high, and half as large it has none (`ImageScaling.java:189-199`,
+    /// which counts in whole numbers).
+    @Test(arguments: ImageDrawingDensityTests.ZoomedParent.allCases)
+    func aPictureWithoutAPixelOfAZoomedOutWindowIsNotPainted(
+      parent: ImageDrawingDensityTests.ZoomedParent
+    ) throws {
+      let content = ImageViewPage.Content(
+        box: CGRect(x: 60, y: 60, width: 33, height: 45), bitmap: BitmapSize(width: 200, height: 7),
+        scale: .fit)
+      let root = parent.root(around: try ImageViewPage(content).view)
+
+      let (atFullSize, zoomedOut) = try PlacementWindow.showing(root) {
+        let atFullSize = try ImageDrawingOutput.layer.pixels(of: root)
+        parent.zoom(root, to: 0.5)
+        return (atFullSize, try ImageDrawingOutput.layer.pixels(of: root))
+      }
+
+      #expect(atFullSize.paintedBounds(pixelsPerPoint: 1)?.height == 1)
+      #expect(zoomedOut.paintedBounds(pixelsPerPoint: 1) == nil)
+    }
+
     /// The view is hidden itself, or with its parent.
     @Test(arguments: [false, true])
     func aHiddenPictureIsAskedForItsBitmapWhenItIsShownAgain(hidesTheParent: Bool) throws {

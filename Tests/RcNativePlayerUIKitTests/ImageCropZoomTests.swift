@@ -51,6 +51,26 @@
       #expect(faults.filter { $0.distance > halfAPixel * max($0.zoom, 1) + halfAPixel } == [])
     }
 
+    /// In whole pixels of the zoomed window (`ImageScaling.java:134-232`).
+    @Test(arguments: ImageDrawingDensityTests.ZoomedParent.allCases, [CGFloat(0.5), 2])
+    func aCropFirstShownZoomedIsInItsPlace(
+      parent: ImageDrawingDensityTests.ZoomedParent, zoomed: CGFloat
+    ) throws {
+      let halfAPixel = 0.5 + PlacementPixels.colourRounding
+      let scene = Scene(
+        parent: parent, density: 1, box: CGRect(x: 44, y: 84, width: 33.9, height: 31.9))
+      let page = ImageCommandPage(try .ofFiveColours(.landscape), in: scene.box)
+
+      let (painted, box) = try Self.showing(page, in: scene) { screen, zoom in
+        zoom(zoomed)
+        page.display()
+        return (try Self.painted(on: screen), Self.boxOnScreen(of: page, density: scene.density))
+      }
+
+      let place = try #require(Self.place(in: box))
+      #expect(painted.farthestEdge(from: place) <= halfAPixel, "\(painted), not \(place)")
+    }
+
     /// The red middle of a white picture, which the box does not cut.
     @Test(arguments: Scene.all)
     func theMiddleOfAZoomedCropIsInItsPlace(scene: Scene) throws {
@@ -115,7 +135,7 @@
     }
 
     @Test(arguments: Scene.all, [CGFloat(0.5), 2])
-    func aNewSizeInAZoomedParentIsFilled(scene: Scene, zoomed: CGFloat) throws {
+    func aCropOfANewSizeInAZoomedParentIsInItsPlace(scene: Scene, zoomed: CGFloat) throws {
       let halfAPixel = 0.5 + PlacementPixels.colourRounding
       let page = ImageCommandPage(try .ofFiveColours(.landscape), in: scene.box)
 
@@ -128,7 +148,8 @@
         )
       }
 
-      #expect(painted.farthestEdge(from: box) <= halfAPixel, "\(painted), not \(box)")
+      let place = try #require(Self.place(in: box))
+      #expect(painted.farthestEdge(from: place) <= halfAPixel, "\(painted), not \(place)")
     }
 
     // MARK: - The window
@@ -174,6 +195,11 @@
       if !root.isFlipped { box.origin.y = root.bounds.maxY - box.maxY }
       // A zoom of the bounds changes the points that `root` counts in.
       return box.scaled(by: density * root.frame.width / root.bounds.width)
+    }
+
+    /// What `ImageScaling` shows of the picture in a box given in pixels of the screen.
+    private static func place(in box: CGRect) -> CGRect? {
+      ImagePlace(.landscape, in: box, .crop, density: 1).visiblePicture
     }
 
     private static func painted(on screen: NSView) throws -> CGRect {
