@@ -88,14 +88,14 @@
       }
 
       @RemoteViewBuilder func view(of isOn: RemoteBool) -> some RemoteView {
-        let word = RemoteString(rawValue)
+        let textWhenOn = RemoteString(rawValue)
         switch self {
-        case .select: RemoteText(isOn.select(ifTrue: word, ifFalse: "off"))
-        case .visible: RemoteText(word).visible(if: isOn)
-        case .remoteIf: RemoteIf(isOn) { RemoteText(word) }
+        case .select: RemoteText(isOn.select(ifTrue: textWhenOn, ifFalse: "off"))
+        case .visible: RemoteText(textWhenOn).visible(if: isOn)
+        case .remoteIf: RemoteIf(isOn) { RemoteText(textWhenOn) }
         case .remoteSwitch:
           RemoteSwitch(isOn) { isOn in
-            if isOn { RemoteText(word) } else { RemoteText("off") }
+            if isOn { RemoteText(textWhenOn) } else { RemoteText("off") }
           }
         }
       }

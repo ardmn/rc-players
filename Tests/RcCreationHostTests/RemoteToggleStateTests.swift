@@ -95,10 +95,11 @@
         SwitchPlayer.toggle(isOn: true, title: "Guests \(guests)")
       }
 
-      try #require(player.session.setInteger(11, for: guests.name))
+      let newGuests = 11
+      try #require(player.session.setInteger(newGuests, for: guests.name))
 
       let shown = try player.onlySwitch()
-      #expect(try player.texts() == ["Guests 11"])
+      #expect(try player.texts() == ["Guests \(newGuests)"])
       #expect(shown.track == Self.measured.track)
       #expect(shown.thumb == Self.measured.thumbWhenOn)
     }

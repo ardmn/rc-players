@@ -12,7 +12,7 @@ import Testing
   /// A stepper's in iOS 27.2, measured.
   private static let iOS27StepperFill = ExpectedColor.pair(0x3A3A46, 0.086, dark: 0xE5E5F2, 0.078)
   private static let iOS27StepperLine = ExpectedColor.pair(0x3C3C43, 0.298, dark: 0xEBEBF5, 0.298)
-  private static let systemGreen = ExpectedColor.pair(0x34C759, dark: 0x30D158)
+  private static let systemGreen = ExpectedColor.pair(0x34C759, dark: 0x30D158)  // lint-ok: iOS
   private static let knob = ExpectedColor.white()
 
   private func expectColors(
@@ -47,7 +47,7 @@ import Testing
 
   /// The same in both systems, measured with ``offTracks``.
   private static let onTracks: [(ThemeAppearance, UInt32)] = [
-    (.light, 0x99E3AC), (.dark, 0x18692C),
+    (.light, 0x99E3AC), (.dark, 0x18692C),  // lint-ok: measured tracks
   ]
 
   @Test(arguments: systems, onTracks)
@@ -64,7 +64,7 @@ import Testing
   func aDisabledSwitchHasAWhiteKnobInLight(system: SystemTheme, control: ThemeReader) throws {
     let layers = try switchLayers(control, in: .light, system: system)
 
-    #expect(ScreenColor(layers.knob, over: .light).rgb == 0xFFFFFF)
+    #expect(ScreenColor(layers.knob, over: .light).rgb == 0xFFFFFF)  // lint-ok: white
   }
 
   /// The middle of the knob on a black screen, measured with the tracks above: the whole switch is
@@ -86,7 +86,7 @@ import Testing
   func aDisabledSwitchKeepsTheColourOfItsTitle(
     system: SystemTheme, appearance: ThemeAppearance
   ) throws {
-    let label = ExpectedColor.pair(0x000000, dark: 0xFFFFFF)
+    let label = ExpectedColor.pair(0x000000, dark: 0xFFFFFF)  // lint-ok: black, white
     let session = try ThemeSession {
       ThemeReader.switchOn.view.disabled().appleTheme(system.theme)
     }

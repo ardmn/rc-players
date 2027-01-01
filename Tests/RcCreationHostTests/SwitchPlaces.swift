@@ -43,7 +43,9 @@
 
     /// The track and the thumb: the painted boxes below this node that hold no text.
     fileprivate var switchBoxes: [NativeSwiftNodeSnapshot] {
-      shownNodesOfSwitches.filter { $0.text == nil && ($0.backgroundARGB ?? 0) >> 24 != 0 }
+      shownNodesOfSwitches.filter {
+        $0.text == nil && ($0.backgroundARGB ?? 0) >> 24 != 0  // lint-ok: the alpha byte
+      }
     }
 
     /// The innermost nodes that hold a title, a track and a thumb.

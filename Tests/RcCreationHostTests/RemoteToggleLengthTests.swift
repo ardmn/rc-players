@@ -10,7 +10,7 @@
   struct SwitchLengths: Sendable {
     var width: Double
     var height: Double
-    var thumbWidth: Double
+    var thumbWidth: Double  // lint-ok: set through a key path
     var thumbInset = 2.0
     var overhang = 2.0
     var titleSpacing = 8.0
