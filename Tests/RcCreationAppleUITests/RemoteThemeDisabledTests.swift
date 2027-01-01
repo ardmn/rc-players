@@ -38,29 +38,21 @@ import Testing
   func aDisabledSwitchThatIsOffHasTheMeasuredTrack(
     system: SystemTheme, appearance: ThemeAppearance, track: UInt32
   ) throws {
-    let session = try ThemeSession {
-      ThemeReader.switchOff.view.disabled().appleTheme(system.theme)
-    }
-
-    let distances = try session.colors(in: appearance).map {
-      ScreenColor($0, over: appearance).distance(to: track)
-    }
+    let layers = try switchLayers(.switchOff, in: appearance, system: system)
 
     // The player keeps an opacity in a byte, the system in a float.
-    #expect(try #require(distances.min()) <= 1)
+    #expect(ScreenColor(layers.track, over: appearance).distance(to: track) <= 1)
   }
 
   @Test(arguments: [(ThemeAppearance.light, UInt32(0x99E3AC)), (.dark, 0x18692C)])
   func aDisabledSwitchThatIsOnHasTheMeasuredTrack(
     appearance: ThemeAppearance, track: UInt32
   ) throws {
-    let session = try ThemeSession { ThemeReader.switchOn.view.disabled().appleTheme(.iOS27) }
-
-    let pixels = try session.colors(in: appearance).map { ScreenColor($0, over: appearance).rgb }
+    let layers = try switchLayers(.switchOn, in: appearance, system: .iOS27)
 
     withKnownIssue("A disabled switch is not its enabled look at half opacity; tracked separately")
     {
-      #expect(pixels.contains(track))
+      #expect(ScreenColor(layers.track, over: appearance).distance(to: track) <= 1)
     }
   }
 
@@ -68,17 +60,25 @@ import Testing
   /// at half opacity, so the track does not show through the knob.
   @Test(arguments: [ThemeReader.switchOff, .switchOn])
   func aDisabledSwitchOfIOS27HasTheMeasuredKnob(control: ThemeReader) throws {
-    let session = try ThemeSession { control.view.disabled().appleTheme(.iOS27) }
-    let layers = try session.shownNodes(in: .dark).filter { $0.text == nil }
-      .flatMap(\.paintedColors).filter(ThemePainting.isVisible)
-    try #require(layers.count == 2, "the track and the knob")
+    let layers = try switchLayers(control, in: .dark, system: .iOS27)
 
-    let knob = ScreenColor(layers[1], overRGB: ScreenColor(layers[0], over: .dark).rgb)
+    let knob = ScreenColor(layers.knob, overRGB: ScreenColor(layers.track, over: .dark).rgb)
 
     withKnownIssue("A disabled switch is not its enabled look at half opacity; tracked separately")
     {
       #expect(knob.distance(to: 0x808080) <= 1, "\(String(knob.rgb, radix: 16))")
     }
+  }
+
+  /// What a disabled switch paints, from the back to the front.
+  private func switchLayers(
+    _ control: ThemeReader, in appearance: ThemeAppearance, system: SystemTheme
+  ) throws -> (track: UInt32, knob: UInt32) {
+    let session = try ThemeSession { control.view.disabled().appleTheme(system.theme) }
+    let layers = try session.shownNodes(in: appearance).filter { $0.text == nil }
+      .flatMap(\.paintedColors).filter(ThemePainting.isVisible)
+    try #require(layers.count == 2, "the track and the knob")
+    return (layers[0], layers[1])
   }
 
   @Test(arguments: systems)

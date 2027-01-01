@@ -22,6 +22,11 @@ enum ThemeLayer: Sendable {
     .toggleOff,
     ThemeFieldValue(color: .pair(0x787880, 0.2, dark: 0x787880, 0.36), length: 0))
 
+  /// Main did not dim that track on a disabled switch, whose theme is now drawn at half its opacity.
+  static let mainsDisabledSwitchGrey = field(
+    .toggleOff,
+    ThemeFieldValue(color: .pair(0x787880, 0.4, dark: 0x787880, 0.72), length: 0))
+
   func applied(to view: AnyRemoteView) -> AnyRemoteView {
     switch self {
     case .theme(let system): AnyRemoteView(view.appleTheme(system.theme))

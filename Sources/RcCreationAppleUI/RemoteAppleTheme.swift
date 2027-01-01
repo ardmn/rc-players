@@ -21,7 +21,7 @@ public struct RemoteAppleTheme: Sendable {
   public var separator = RemoteColor.separator
   /// The width of ``separator``'s lines, in points.
   public var separatorThickness: RemoteFloat = 0.5
-  /// The track of a progress view and a gauge, and of a disabled switch that is off.
+  /// The track of a progress view and a gauge.
   public var fill = RemoteColor.systemFill
   /// A segmented control's background, a disabled button's and the track of a disabled switch that
   /// is on.

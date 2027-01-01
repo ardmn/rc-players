@@ -43,7 +43,7 @@ extension RemoteToggle: TitledToggle {}
   /// the binding's variable in its place.
   enum Cell: String, CaseIterable, Sendable {
     case initiallyOn, emptyTitle, interpolatedTitle, hostStringTitle, twoTogglesOnOneBinding
-    case bindingThroughChildViews
+    case bindingThroughChildViews, disabled
 
     @RemoteViewBuilder var content: some RemoteView {
       let isOn = RemoteBinding(RemoteToggleBindingTests.flag)
@@ -58,6 +58,8 @@ extension RemoteToggle: TitledToggle {}
           RemoteToggle("Wireless", isOn: isOn)
         }
       case .bindingThroughChildViews: WifiSection(isOn: isOn)
+      case .disabled:
+        RemoteToggle("Wi-Fi", isOn: isOn).disabled().inside([.mainsDisabledSwitchGrey])
       }
     }
 
@@ -185,6 +187,26 @@ extension RemoteToggle: TitledToggle {}
         AABAAAAANkFYAABBWAAAQVgAAEFYAAAQAAAAAEHYAABDAAAAAEHYAAA3AAAAAAAAAAAAAAAAAAAAAD+AAAA/gAAA
         P4AAAD+AAAAAAAAAyf///8nW1tbW1tbW1tbW1tbW
         """
+      case .disabled:
+        """
+        AASMAAEAAAABAAAAAAAAAAMABQAEAAABhgAGAAQAAABkBAcABD+AAACMAAAAKgAAAACJAAAAKgAAAAQAAAAEZmxh
+        Z2YAAAArAAAABVdpLUZpZgAAACwAAAADT2ZmxAAAAC0AAAAAAAAAAE08PENN6+v1UQAAAC4AAAAHQYgAAP+AACH/
+        gAAbQWAAAP+xAAP/sQAE/7EAA8QAAAAvAAAAAAAAAAAzeHiAXHh4gGYAAAAwAAAAAk9uxAAAADEAAAAAAAAAAB92
+        doA9dnaAyP/////Z/////v////8AAAABAAAABAAAACrJ/////cr////8/////wAAAAEAAAAEyf////vL////+v//
+        //8AAAABAAAAAgAAAAD6AAAAKwIAAAAAAAAALAEBAMn////50P////j/////AAAAKwAAAC3/gAAuAAAAAEPIAAD/
+        ////AAEABQAAAAN/////EAAAAAM/gAAAyf////fW1sr////2/////wAAAAEAAAACOkFAAAAAAAAAAAAAAAAAAAAQ
+        AAAAAEJMAABDAAAAAEH4AAA2QXgAAEF4AABBeAAAQXgAABAAAAABP4AAAEMAAAABP4AAAMn////1yv////T/////
+        AAAAAQAAAAQ3AAAAAgAAAC8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAE/gAAAQwAAAAE/gAAAyf//
+        //PW1sr////y/////wAAAAEAAAAEOkAAAABAAAAAQAAAAEAAAAA2QVgAAEFYAABBWAAAQVgAABAAAAAAQdgAAEMA
+        AAAAQdgAADcAAAAAAAAAAAAAAAAAAAAAP4AAAD+AAAA/gAAAP4AAAAAAAADJ////8dbW1tbW1tbWyv////D/////
+        AAAAAQAAAATJ////78v////u/////wAAAAEAAAACAAAAAPoAAAArAgAAAAAAAAAwAQEAyf///+3Q////7P////8A
+        AAArAAAALf+AAC4AAAAAQ8gAAP////8AAQAFAAAAA3////8QAAAAAz+AAADJ////69bWyv///+r/////AAAAAwAA
+        AAI6QUAAAAAAAAAAAAAAAAAAABAAAAAAQkwAAEMAAAAAQfgAADZBeAAAQXgAAEF4AABBeAAAEAAAAAE/gAAAQwAA
+        AAE/gAAAyf///+nK////6P////8AAAABAAAABDcAAAACAAAAMQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQ
+        AAAAAT+AAABDAAAAAT+AAADJ////59bWyv///+b/////AAAAAQAAAAQ6QAAAAEAAAABAAAAAQAAAADZBWAAAQVgA
+        AEFYAABBWAAAEAAAAABB2AAAQwAAAABB2AAANwAAAAAAAAAAAAAAAAAAAAA/gAAAP4AAAD+AAAA/gAAAAAAAAMn/
+        ///l1tbW1tbW1tbW1tY=
+        """
       case .bindingThroughChildViews: RemoteAppleUITests.mainToggleDocumentBase64
       }
     }
@@ -215,13 +237,6 @@ extension RemoteToggle: TitledToggle {}
     let written = try Self.document { cell.content }
 
     #expect(try written == documentAddingProfileForColorTheme(to: expected))
-  }
-
-  @Test func aDisabledBindingToggleWritesTheVariablesDocument() throws {
-    let binding = RemoteToggle("Wi-Fi", isOn: RemoteBinding(Self.flag)).disabled()
-    let variable = RemoteToggle("Wi-Fi", isOn: Self.flag).disabled()
-
-    #expect(try Self.document { binding } == Self.document { variable })
   }
 
   /// Each reference to `RemoteToggle.init` that compiles on main still names main's init: each

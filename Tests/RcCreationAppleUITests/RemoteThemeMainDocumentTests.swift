@@ -29,8 +29,8 @@ import Testing
     ThemeReader.borderlessButton.view
   }
 
-  /// A switch that is off, or may be, has another grey than on main: see `RemoteThemeSystemValueTests`.
-  private static let others = ThemeReader.builtIn.filter { ![.switchOn, .switchOff].contains($0) }
+  private static let switches: [ThemeReader] = [.switchOn, .switchOff]
+  private static let others = ThemeReader.builtIn.filter { !switches.contains($0) }
 
   @Test(arguments: others)
   func aViewWithoutAThemeWritesMainsDocument(reader: ThemeReader) throws {
@@ -42,6 +42,20 @@ import Testing
     #expect(
       try document(reader, inside: [.theme(.iOS18)]).encode()
         == recorded(RecordedMain.views[reader]))
+  }
+
+  @Test(arguments: switches)
+  func aSwitchInMainsGreyWritesMainsDocument(reader: ThemeReader) throws {
+    let document = RemoteDocument(
+      width: ThemeSession.documentWidth, height: ThemeSession.documentHeight
+    ) {
+      RemoteVStack {
+        reader.view.inside([.mainsSwitchGrey])
+        reader.view.disabled().inside([.mainsDisabledSwitchGrey])
+      }
+    }
+
+    #expect(try document.encode() == recorded(RecordedMain.views[reader]))
   }
 
   @Test(arguments: [[], [ThemeLayer.theme(.iOS18)]])
