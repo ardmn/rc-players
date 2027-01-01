@@ -126,14 +126,14 @@
       #expect(changed <= withTheView)
     }
 
-    /// Boxes that may go without a view beside each other, inside `depth` bare wrappers.
-    private func wrappedBoxes(depth: Int) -> WrapperDocument {
+    /// Components of one kind beside each other, inside `depth` bare wrappers.
+    private func wrapped(depth: Int, _ item: (Int) -> WrapperItem) -> WrapperDocument {
       // Enough for the climbs to show, within the decoder's 20,000 components.
-      let boxCount = 4000
-      let firstBoxID = 1000
-      let boxes = (0..<boxCount).map { Scene.aligning(firstBoxID + $0, .center, [], []) }
+      let itemCount = 4000
+      let firstItemID = 1000
+      let items = (0..<itemCount).map { item(firstItemID + $0) }
       return WrapperDocument(
-        items: [Scene.inContainer(.row, [], [WrapperScene.nested(depth: depth, boxes)])])
+        items: [Scene.inContainer(.row, [], [WrapperScene.nested(depth: depth, items)])])
     }
 
     /// The wrappers are looked through once, not once for each box in them.
@@ -141,9 +141,22 @@
       let deepest = 250
       // Looking through them for each box takes far longer than this, once takes about as long.
       let mostTimesSlower: UInt64 = 4
-      let shallow = try decodingNanoseconds(wrappedBoxes(depth: 1))
+      let box = { (componentID: Int) in Scene.aligning(componentID, .center, [], []) }
+      let shallow = try decodingNanoseconds(wrapped(depth: 1, box))
 
-      let deep = try decodingNanoseconds(wrappedBoxes(depth: deepest))
+      let deep = try decodingNanoseconds(wrapped(depth: deepest, box))
+
+      #expect(deep < shallow * mostTimesSlower, "\(deep) ns against \(shallow) ns")
+    }
+
+    /// The holders of a host's control are marked once, not once for each control in them.
+    @Test func controlsInsideDeepWrappersDoNotDecodeManyTimesSlower() throws {
+      let deepest = 250
+      // Marking them for each control takes far longer than this, once takes about as long.
+      let mostTimesSlower: UInt64 = 2
+      let shallow = try decodingNanoseconds(wrapped(depth: 1, Scene.input))
+
+      let deep = try decodingNanoseconds(wrapped(depth: deepest, Scene.input))
 
       #expect(deep < shallow * mostTimesSlower, "\(deep) ns against \(shallow) ns")
     }
@@ -178,12 +191,14 @@
       try #require(player.viewCount(of: Scene.secondBox) == 0)
       let child = try #require(player.views(of: [Scene.child])[Scene.child])
       let changes = FrameChanges(of: [child])
+      let assignments = FrameAssignments(of: [child])
       let larger = CGSize(width: WrapperDocument.side * 3 / 2, height: WrapperDocument.side * 2)
       let expected = CGRect(x: 5, y: 180, width: 90, height: 20)
 
       player.resizeWithoutAFrame(larger)
 
       #expect(changes.count == 1)
+      #expect(assignments.count == 1)
       #expect(player.frame(of: Scene.child) == expected)
       let opened = try WrapperPlayer(nestedShare, openedAt: larger)
       #expect(opened.frame(of: Scene.child) == expected)

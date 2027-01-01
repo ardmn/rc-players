@@ -2367,9 +2367,11 @@ enum NativeSwiftDocumentDecoder {
       case NativeSwiftWireOpcode.layoutContent:  // Content
         try begin(ParsedNode(kind: .content, componentID: try input.int("content component id")))
       case NativeSwiftWireOpcode.layoutBox:  // Box
-        let node = ParsedNode(
-          kind: .box, componentID: try input.int("box component id"), isBoxLayout: true)
+        let node = ParsedNode(kind: .box, componentID: try input.int("box component id"))
         node.componentKind = NativeSwiftComponentKind.box
+        #if os(macOS)
+          node.mayOnlyAlign = true  // Until it gets more than a size or a padding.
+        #endif
         node.animationID = try input.int("box animation id")
         node.horizontalPositioning = try input.int("box horizontal positioning")
         node.verticalPositioning = try input.int("box vertical positioning")
@@ -3937,13 +3939,8 @@ final class ParsedNode {
     fileprivate(set) var mayOnlyAlign = false
   #endif
 
-  /// `isBoxLayout` for a `BoxLayout`, which may only align until it gets more than a size or a
-  /// padding.
-  init(kind: NativeSwiftNodeSnapshot.Kind, componentID: Int, isBoxLayout: Bool = false) {
+  init(kind: NativeSwiftNodeSnapshot.Kind, componentID: Int) {
     self.kind = kind
     self.componentID = componentID
-    #if os(macOS)
-      mayOnlyAlign = isBoxLayout
-    #endif
   }
 }
