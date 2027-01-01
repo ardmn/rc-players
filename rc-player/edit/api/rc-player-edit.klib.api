@@ -317,6 +317,17 @@ final class ee.schimke.composeai.rcplayer.edit/RcDisplay { // ee.schimke.compose
     }
 }
 
+final class ee.schimke.composeai.rcplayer.edit/RcEncodedPicture { // ee.schimke.composeai.rcplayer.edit/RcEncodedPicture|null[0]
+    constructor <init>(kotlin/Int, kotlin/Int, kotlin/ByteArray) // ee.schimke.composeai.rcplayer.edit/RcEncodedPicture.<init>|<init>(kotlin.Int;kotlin.Int;kotlin.ByteArray){}[0]
+
+    final val data // ee.schimke.composeai.rcplayer.edit/RcEncodedPicture.data|{}data[0]
+        final fun <get-data>(): kotlin/ByteArray // ee.schimke.composeai.rcplayer.edit/RcEncodedPicture.data.<get-data>|<get-data>(){}[0]
+    final val height // ee.schimke.composeai.rcplayer.edit/RcEncodedPicture.height|{}height[0]
+        final fun <get-height>(): kotlin/Int // ee.schimke.composeai.rcplayer.edit/RcEncodedPicture.height.<get-height>|<get-height>(){}[0]
+    final val width // ee.schimke.composeai.rcplayer.edit/RcEncodedPicture.width|{}width[0]
+        final fun <get-width>(): kotlin/Int // ee.schimke.composeai.rcplayer.edit/RcEncodedPicture.width.<get-width>|<get-width>(){}[0]
+}
+
 final class ee.schimke.composeai.rcplayer.edit/RcKotlinOptions { // ee.schimke.composeai.rcplayer.edit/RcKotlinOptions|null[0]
     constructor <init>(kotlin/String = ..., kotlin/String = ..., kotlin/Float? = ..., ee.schimke.composeai.rcplayer.edit/RcKotlinImageDecoder = ..., ee.schimke.composeai.rcplayer.edit/RcKotlinCreationApi = ...) // ee.schimke.composeai.rcplayer.edit/RcKotlinOptions.<init>|<init>(kotlin.String;kotlin.String;kotlin.Float?;ee.schimke.composeai.rcplayer.edit.RcKotlinImageDecoder;ee.schimke.composeai.rcplayer.edit.RcKotlinCreationApi){}[0]
 
@@ -721,6 +732,7 @@ final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.compose
 final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.composeai.rcplayer.edit/readsAnimationTime(): kotlin/Boolean // ee.schimke.composeai.rcplayer.edit/readsAnimationTime|readsAnimationTime@ee.schimke.composeai.rcplayer.protocol.RcDocument(){}[0]
 final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.composeai.rcplayer.edit/removeDuplicateDefinitions(): ee.schimke.composeai.rcplayer.protocol/RcDocument // ee.schimke.composeai.rcplayer.edit/removeDuplicateDefinitions|removeDuplicateDefinitions@ee.schimke.composeai.rcplayer.protocol.RcDocument(){}[0]
 final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.composeai.rcplayer.edit/removeUnreadDefinitions(): ee.schimke.composeai.rcplayer.protocol/RcDocument // ee.schimke.composeai.rcplayer.edit/removeUnreadDefinitions|removeUnreadDefinitions@ee.schimke.composeai.rcplayer.protocol.RcDocument(){}[0]
+final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.composeai.rcplayer.edit/resizeBitmaps(kotlin/Function1<ee.schimke.composeai.rcplayer.protocol/RcBitmapData, ee.schimke.composeai.rcplayer.edit/RcEncodedPicture?>): ee.schimke.composeai.rcplayer.protocol/RcDocument // ee.schimke.composeai.rcplayer.edit/resizeBitmaps|resizeBitmaps@ee.schimke.composeai.rcplayer.protocol.RcDocument(kotlin.Function1<ee.schimke.composeai.rcplayer.protocol.RcBitmapData,ee.schimke.composeai.rcplayer.edit.RcEncodedPicture?>){}[0]
 final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.composeai.rcplayer.edit/rewriteOperations(kotlin/Function2<kotlin/Int, ee.schimke.composeai.rcplayer.protocol/RcOperation, ee.schimke.composeai.rcplayer.edit/RcRewrite>): ee.schimke.composeai.rcplayer.protocol/RcDocument // ee.schimke.composeai.rcplayer.edit/rewriteOperations|rewriteOperations@ee.schimke.composeai.rcplayer.protocol.RcDocument(kotlin.Function2<kotlin.Int,ee.schimke.composeai.rcplayer.protocol.RcOperation,ee.schimke.composeai.rcplayer.edit.RcRewrite>){}[0]
 final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.composeai.rcplayer.edit/sizeReport(): ee.schimke.composeai.rcplayer.edit/RcSizeReport // ee.schimke.composeai.rcplayer.edit/sizeReport|sizeReport@ee.schimke.composeai.rcplayer.protocol.RcDocument(){}[0]
 final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.composeai.rcplayer.edit/stripDebugOperations(): ee.schimke.composeai.rcplayer.protocol/RcDocument // ee.schimke.composeai.rcplayer.edit/stripDebugOperations|stripDebugOperations@ee.schimke.composeai.rcplayer.protocol.RcDocument(){}[0]
