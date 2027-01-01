@@ -2990,7 +2990,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   func publishedOrigin(
     of child: NativeMacComponentView, behind padding: MacInsets, slide: CGFloat
   ) -> CGPoint {
-    // Its place less the box's own would keep the rounding of both, and a document tells 0 from it.
+    // Its place less the box's own would keep the rounding of both, where the tree has 0.
     if let leftOut {
       guard case .measured(let origin) = leftOut.child else { return .zero }
       return origin
