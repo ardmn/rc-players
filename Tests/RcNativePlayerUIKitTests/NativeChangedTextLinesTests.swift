@@ -67,7 +67,8 @@
     private func expectFirstFrame(
       of text: ChangedText, isDrawn: Bool, sourceLocation: SourceLocation = #_sourceLocation
     ) {
-      withKnownIssue("the first layout leaves the dots out") {
+      // In Apple's UIKit only: the one that runs these tests on Linux draws the dots at once.
+      withKnownIssue("the first layout leaves the dots out", isIntermittent: true) {
         #expect(isDrawn, "fixed: \(text.hasFixedSize)", sourceLocation: sourceLocation)
       } when: {
         text.getsItsDotsLater
@@ -97,9 +98,10 @@
     static let (oneWord, twoShortWords, threeWords) = ("HOH", "HO HO", "HOHOHO HOHOHO HOHOHO")
     static let (fontSize, largeFontSize): (Float, Float) = (16, 40)  // lint-ok: R13 named
     /// As much larger as the letters in the text size of the device.
-    static let room = CGSize(
-      width: UIFontMetrics.default.scaledValue(for: 100).rounded(),
-      height: UIFontMetrics.default.scaledValue(for: 140).rounded())
+    static let room = CGSize(width: scaledLetters(100), height: scaledLetters(140))
+    private static func scaledLetters(_ size: CGFloat) -> CGFloat {
+      UIFontMetrics.default.scaledFont(for: .systemFont(ofSize: size)).pointSize.rounded()
+    }
     static let (wordsName, fontSizeName) = ("words", "letters")
     private static let (noLimit, noFamily) = (Int(Int32.max), -1)
     private static let side = NativeSwiftTextAlignment.start.rawValue
