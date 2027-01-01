@@ -151,6 +151,8 @@
     var measuredID: Int?
     /// What it reads of that component, a `NativeTestWire.ComponentValueType`.
     var measuredValueType = NativeTestWire.ComponentValueType.width
+    /// Whether that value stands before the component, and not inside it.
+    var isMeasuredInAdvance = false
 
     var withEveryWrapperKept: WrapperDocument {
       var document = self

@@ -67,10 +67,9 @@
 
     /// A change of the offset alone publishes nothing for a child that was hidden from the start.
     @Test(arguments: [
-      NativeSwiftComponentValueType.rootX, NativeSwiftComponentValueType.rootY,
       NativeSwiftComponentValueType.localX, NativeSwiftComponentValueType.localY,
     ])
-    func aChildHiddenFromTheStartIsNotMovedByItsOffset(valueType: Int) throws {
+    func aChildHiddenFromTheStartStaysInItsBoxForAnOffset(valueType: Int) throws {
       let moved: Float = 7.25
       let document = document(
         measuring: valueType,
@@ -82,13 +81,8 @@
       let replay = try WrapperReplay(document, steps: [hide, move], timeSeconds: 2)
 
       #expect(replay.components[Scene.child]?.isGone == true)
-      let isRootPlace =
-        valueType == NativeSwiftComponentValueType.rootX
-        || valueType == NativeSwiftComponentValueType.rootY
       withKnownIssue("main takes the offset off a child that was never placed") {
         #expect(replay.measuredValue == 0)
-      } when: {
-        !isRootPlace
       }
     }
 

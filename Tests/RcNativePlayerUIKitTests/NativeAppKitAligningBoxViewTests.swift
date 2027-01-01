@@ -170,7 +170,7 @@
       #expect(player.viewCount(of: Scene.secondBox) == 0)
     }
 
-    /// The decoder marks the holders of the first control once; a later one must mark its own.
+    /// The boxes around the first control are marked once; a later one must mark its own.
     @Test func eachBoxAroundAHostsControlKeepsItsView() throws {
       let holders = [Scene.box, Scene.secondBox].map { componentID in
         Scene.aligning(
@@ -198,12 +198,15 @@
     }
 
     /// A place that a document reads is worked out from the frames of views alone.
-    @Test(arguments: BoxPlaces.depths)
-    func everyBoxAroundAReadComponentKeepsItsView(depth: Int) throws {
+    @Test(arguments: BoxPlaces.depths, [false, true])
+    func everyBoxAroundAReadComponentKeepsItsView(
+      depth: Int, isReadInAdvance: Bool
+    ) throws {
       let boxes = Scene.nested(depth: depth, .center, [.padding(1)], [Scene.painted()])
       let beside = Scene.aligning(Scene.box, .center, [], [Scene.painted(Scene.sibling, .blue)])
       var document = WrapperDocument(items: [Scene.inContainer(.row, [], [boxes, beside])])
       document.measuredID = Scene.child
+      document.isMeasuredInAdvance = isReadInAdvance
       let player = try WrapperPlayer(document)
 
       let counts = (0..<depth).map { player.viewCount(of: Scene.firstNestedBox + $0) }

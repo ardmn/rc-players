@@ -49,7 +49,10 @@
       }
       let measured = measuredID.map { (componentID: $0, type: measuredValueType) }
       wire.beginRoot()
-      for item in items { wire.write(item, measured: measured) }
+      if isMeasuredInAdvance, let measured {
+        wire.writeValue(of: measured)
+      }
+      for item in items { wire.write(item, measured: isMeasuredInAdvance ? nil : measured) }
       wire.end()
       return wire.data
     }
@@ -66,12 +69,16 @@
       end(2)
     }
 
+    fileprivate func writeValue(of measured: (componentID: Int, type: Int)) {
+      u8(Op.componentValue).int(measured.type).int(measured.componentID)
+        .int(WrapperVariables.measuredValue)
+    }
+
     /// A value that reads a component stands inside it: a reader finds only one it has opened.
     fileprivate func write(_ item: WrapperItem, measured: (componentID: Int, type: Int)?) {
       func writeValue(of componentID: Int) {
         guard let measured, measured.componentID == componentID else { return }
-        u8(Op.componentValue).int(measured.type).int(componentID)
-          .int(WrapperVariables.measuredValue)
+        self.writeValue(of: measured)
       }
       switch item {
       case .content(let wrapperID, let modifiers, let items):

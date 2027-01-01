@@ -280,9 +280,6 @@ enum NativeSwiftDocumentDecoder {
     /// Every component begun, a repeated id included: what `maximumNodes` bounds.
     var nodeCount = 0
     var stack: [ParsedNode] = []
-    #if os(macOS)
-      var holdersOfControls = 0  // How many at the bottom of `stack` are marked as holding one.
-    #endif
     var root: ParsedNode?
     var implicitCanvasRoot: ParsedNode?
     var operationCount = 0
@@ -330,10 +327,6 @@ enum NativeSwiftDocumentDecoder {
     var macroDefinitions: [Int: MacroDefinition] = [:]
     var referencedOperations: [Int: Data] = [:]
     var suspendedInputs: [MacroExpansionFrame] = []
-    /// The expansion and modifier-container depths each component opened at. An operation read at
-    /// exactly those depths, with the component on top of the stack, is one of its direct children;
-    /// anything in a conditional, macro, canvas, impulse or modifier body is not.
-    var componentOpenDepths: [ObjectIdentifier: (expansion: Int, modifiers: Int)] = [:]
     /// Every operation on the source wire, once each, in wire order: what the reference's
     /// `document.operations` holds. Bytes replayed by an expansion (a macro call, an unrolled loop,
     /// a branch that runs) or re-walked for a trace were counted when they were first read.
@@ -378,9 +371,7 @@ enum NativeSwiftDocumentDecoder {
         throw input.malformed("Nesting depth exceeds \(maximumNestingDepth)")
       }
       nodeCount += 1
-      componentOpenDepths[ObjectIdentifier(node)] = (
-        suspendedInputs.count, modifierContainers.count
-      )
+      node.openDepths = (suspendedInputs.count, modifierContainers.count)
       componentSeen = true
       if let parent = stack.last {
         node.parent = parent
@@ -1910,10 +1901,7 @@ enum NativeSwiftDocumentDecoder {
           configID: configID, properties: properties, offset: opcodeOffset)
         #if os(macOS)
           // A box around a host's control keeps its view, which decides where Tab goes next.
-          if holdersOfControls < stack.count {
-            for holder in stack[holdersOfControls...] { holder.mayOnlyAlign = false }
-            holdersOfControls = stack.count
-          }
+          stack.last?.keepViewsAround()
         #endif
         try begin(node)
       case NativeSwiftWireOpcode.dataText:  // Text data
@@ -2372,7 +2360,7 @@ enum NativeSwiftDocumentDecoder {
         let node = ParsedNode(kind: .box, componentID: try input.int("box component id"))
         node.componentKind = NativeSwiftComponentKind.box
         #if os(macOS)
-          node.mayOnlyAlign = true  // Until it gets more than a size or a padding.
+          node.hasOnlySizes = true
         #endif
         node.animationID = try input.int("box animation id")
         node.horizontalPositioning = try input.int("box horizontal positioning")
@@ -2444,13 +2432,13 @@ enum NativeSwiftDocumentDecoder {
         // the reference binds it. One nested in any body inside the component is not a direct
         // child, and belongs to nobody.
         if let owner = stack.last, owner.kind != .root,
-          let opened = componentOpenDepths[ObjectIdentifier(owner)],
-          opened.expansion == suspendedInputs.count, opened.modifiers == modifierContainers.count
+          let opened = owner.openDepths, opened.expansion == suspendedInputs.count,
+          opened.modifiers == modifierContainers.count
         {
           owner.animationSpecID = id
           owner.animationSpec = spec
           #if os(macOS)
-            owner.mayOnlyAlign = false
+            owner.hasOnlySizes = false
           #endif
         }
       case NativeSwiftWireOpcode.touchExpression:  // Touch expression
@@ -2933,9 +2921,6 @@ enum NativeSwiftDocumentDecoder {
           }
           guard !stack.isEmpty else { throw input.malformed("Unmatched container end") }
           stack.removeLast()
-          #if os(macOS)
-            holdersOfControls = min(holdersOfControls, stack.count)
-          #endif
         }
       case NativeSwiftWireOpcode.modifierWidthIn:  // Minimum/maximum width
         let node = try nodeTakingSize(stack, input: input)
@@ -3054,7 +3039,7 @@ enum NativeSwiftDocumentDecoder {
           isEnabled: enabled != 0, isClickable: clickable != 0)
         if let node { node.accessibility = semantics } else { documentAccessibility = semantics }
         #if os(macOS)
-          node?.mayOnlyAlign = false
+          node?.hasOnlySizes = false
         #endif
         accessibilityRecords.append(semantics)
       case NativeSwiftWireOpcode.rootContentBehavior:
@@ -3310,14 +3295,14 @@ enum NativeSwiftDocumentDecoder {
         let boundsID = try input.int("layout compute bounds id")
         let animateChanges = try input.u8("layout compute animate changes") != 0
         let steps = try readLayoutComputeBody()
-        if let owner = stack.last, let opened = componentOpenDepths[ObjectIdentifier(owner)],
+        if let owner = stack.last, let opened = owner.openDepths,
           opened.expansion == suspendedInputs.count, opened.modifiers == modifierContainers.count
         {
           owner.layoutComputes.append(
             ParsedLayoutCompute(
               type: type, boundsID: boundsID, animateChanges: animateChanges, steps: steps))
           #if os(macOS)
-            owner.mayOnlyAlign = false
+            owner.hasOnlySizes = false
           #endif
         }
       case NativeSwiftWireOpcode.macroBlock:
@@ -3536,18 +3521,11 @@ enum NativeSwiftDocumentDecoder {
         || references(where: isTarget, includingReadsWhenRun: true, countingScrollExtents: false)
         || readByParticlesOrImpulses(where: isTarget)
     }
-    let boundComponentIDs = Set(componentValues.map(\.componentID))
-      .union(measuredScrolls.map(\.componentID))
+    let sizeBoundComponentIDs = Set(componentValues.map(\.componentID))
+    let boundComponentIDs = sizeBoundComponentIDs.union(measuredScrolls.map(\.componentID))
     #if os(macOS)
-      // A read component and every component around it keep their views: its place is made of theirs.
-      for componentID in boundComponentIDs {
-        var node = nodes[componentID]
-        while let component = node, !component.holdsReadComponent {
-          component.holdsReadComponent = true
-          component.mayOnlyAlign = false
-          node = component.parent
-        }
-      }
+      // The place of a read component is made of the views around it.
+      for componentID in boundComponentIDs { nodes[componentID]?.keepViewsAround() }
     #endif
     return ParsedDocument(
       width: width, height: height, density: density, densityBehavior: densityBehavior,
@@ -3585,7 +3563,7 @@ enum NativeSwiftDocumentDecoder {
       imageSnapshots: images.values.filter { !$0.isComponentOffscreenBuffer }
         .sorted { $0.id < $1.id }.map(\.snapshot),
       boundComponentIDs: boundComponentIDs,
-      sizeBoundComponentIDs: Set(componentValues.map(\.componentID)),
+      sizeBoundComponentIDs: sizeBoundComponentIDs,
       measuredScrollIDs: Set(measuredScrolls.map(\.componentID)),
       scrollsWithExtents: scrolls,
       floatExpressionsReadForward: floatExpressionsReadForward,
@@ -3781,7 +3759,7 @@ enum NativeSwiftDocumentDecoder {
   ) throws -> ParsedNode {
     let node = try nodeTakingSize(stack, input: input)
     #if os(macOS)
-      node.mayOnlyAlign = false
+      node.hasOnlySizes = false
     #endif
     return node
   }
@@ -3945,10 +3923,24 @@ final class ParsedNode {
   #if os(macOS)
     /// As `NativeSwiftNodeSnapshot.mayOnlyAlign`, which only the Mac's player reads; the player
     /// counts the children.
-    fileprivate(set) var mayOnlyAlign = false
-    /// Whether a value reads the place or size of this component or of one inside it.
-    fileprivate var holdsReadComponent = false
+    var mayOnlyAlign: Bool { hasOnlySizes && !keepsViewsAround }
+    /// Whether this is a box that has been given sizes and paddings only.
+    fileprivate var hasOnlySizes = false
+    /// Whether this component and all around it have been told to keep their views.
+    private var keepsViewsAround = false
+
+    /// This component and every one around it keep their views.
+    fileprivate func keepViewsAround() {
+      guard !keepsViewsAround else { return }
+      keepsViewsAround = true
+      parent?.keepViewsAround()
+    }
   #endif
+
+  /// The expansion and modifier-container depths this component opened at. An operation read at
+  /// exactly those depths, with the component on top of the stack, is one of its direct children;
+  /// anything in a conditional, macro, canvas, impulse or modifier body is not.
+  fileprivate var openDepths: (expansion: Int, modifiers: Int)?
 
   init(kind: NativeSwiftNodeSnapshot.Kind, componentID: Int) {
     self.kind = kind
