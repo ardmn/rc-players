@@ -109,48 +109,6 @@
       #expect(outside.paintedBounds(pixelsPerPoint: 1) != nil)
     }
 
-    /// 15 points wide the picture is 11.625 high, cut to whole pixels: 23 of 2 a point, or 11 of one.
-    private static let boxOfAnUnevenPicture = CGRect(x: 0, y: 0, width: 15, height: 15)
-    private static let unevenPicture = BitmapSize(width: 400, height: 310)
-
-    @Test func aPictureThatHasItsPlaceKeepsItOutOfTheWindowAndBack() throws {
-      let box = Self.boxOfAnUnevenPicture
-      let picture = CountedPicture(Self.unevenPicture)
-      let view = NativeMacImageView(image: picture.image, draw: drawCommand(.fit), alpha: 1)
-      let window = OffscreenWindow(contentSize: box.size, pixelsPerPoint: 2)
-      let content = try #require(window.contentView)
-      content.addSubview(view)
-      view.place(in: box)
-      let frameInWindow = view.frame
-
-      view.removeFromSuperview()
-      let frameOutside = view.frame
-      content.addSubview(view)
-
-      #expect(frameInWindow.height == 11.5)
-      #expect(frameOutside == frameInWindow)
-      #expect(view.frame == frameInWindow)
-      #expect(picture.drawCount == 1)
-    }
-
-    @Test(arguments: [(from: 1, to: 2), (from: 2, to: 1)] as [(from: CGFloat, to: CGFloat)])
-    func aPictureTakesItsPlaceAnewInAWindowOfAnotherDensity(
-      pixelsPerPoint: (from: CGFloat, to: CGFloat)
-    ) throws {
-      let box = Self.boxOfAnUnevenPicture
-      let picture = CountedPicture(Self.unevenPicture)
-      let view = NativeMacImageView(image: picture.image, draw: drawCommand(.fit), alpha: 1)
-      let first = OffscreenWindow(contentSize: box.size, pixelsPerPoint: pixelsPerPoint.from)
-      let second = OffscreenWindow(contentSize: box.size, pixelsPerPoint: pixelsPerPoint.to)
-      try #require(first.contentView).addSubview(view)
-      view.place(in: box)
-
-      try #require(second.contentView).addSubview(view)
-
-      #expect(view.frame.height == (pixelsPerPoint.to == 2 ? 11.5 : 11))
-      #expect(picture.drawCount == 1)
-    }
-
     /// The view is hidden itself, or with its parent.
     @Test(arguments: [false, true])
     func aHiddenPictureIsAskedForItsBitmapWhenItIsShownAgain(hidesTheParent: Bool) throws {

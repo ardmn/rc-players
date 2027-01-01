@@ -19,8 +19,8 @@
     private var placeInBox = CGRect.zero
     /// Whether the picture covers a pixel of the screen, were no parent zoomed.
     private var isOnScreen = false
-    /// Pixels a point of the window, whatever the zoom.
-    private var windowDensity: CGFloat = 1
+    /// Pixels a point of the last window on a screen, whatever the zoom; nil before the first.
+    private var windowDensity: CGFloat?
     /// Whether the crop in the layer was painted under a zoom of a parent.
     private var isPaintedZoomed = false
     /// Whether `placeInBox` is in the pixels of a window of `windowDensity`.
@@ -119,7 +119,8 @@
 
     /// The last digits of a scale can be lost; `Float` rounds them away.
     private func isZoom(_ across: CGFloat, _ down: CGFloat) -> Bool {
-      Float(across) != Float(windowDensity) || Float(down) != Float(windowDensity)
+      let density = Float(windowDensity ?? 1)
+      return Float(across) != density || Float(down) != density
     }
 
     /// The layer of a drawing's window stays empty: a drawing paints by `draw(_:)`, and finding the
@@ -164,7 +165,7 @@
     /// AppKit calls it for another screen scale and when the view comes into a window.
     override func viewDidChangeBackingProperties() {
       super.viewDidChangeBackingProperties()
-      let density = window?.backingScaleFactor ?? 1
+      let density = hasScreen ? window?.backingScaleFactor : windowDensity
       let isAnotherDensity = density != windowDensity
       windowDensity = density
       // Painting at each step of a zoom costs: the painting of one lasts until the full size.
@@ -219,11 +220,9 @@
     /// A zoom of a parent changes no place: AppKit does not tell of each.
     private func putInPlace() {
       // A crop fills its box, and finds its place there when it is painted.
-      isPlacedForWindow = hasScreen
-      placeInBox =
-        isPainted
-        ? CGRect(origin: .zero, size: box.size)
-        : hasScreen ? placeOfWholePicture(unitsPerPoint: windowDensity) : placeWithoutWindow
+      let placeInWindow = isPainted ? CGRect(origin: .zero, size: box.size) : placeInLastWindow
+      isPlacedForWindow = placeInWindow != nil
+      placeInBox = placeInWindow ?? placeWithoutWindow
       let whole = placeInBox.offsetBy(dx: box.minX, dy: box.minY)
       let shown = shownPart(of: whole)
       let wasOnScreen = isOnScreen
@@ -231,9 +230,32 @@
       // What is less than a pixel here may be more in a drawing: the view stays.
       frame = shown ?? box
       if isOnScreen != wasOnScreen, !isPainted { fillLayer() }
-      let part = shown.map { NativeImageGeometry.part(of: whole, in: $0) } ?? Self.wholePart
+      let part = shownPartOfPicture
       if layer?.contentsRect != part { layer?.contentsRect = part }
       chooseFilter(for: whole.size)
+    }
+
+    /// A new layer of a view that keeps its place has to show the same part.
+    override func makeBackingLayer() -> CALayer {
+      let layer = super.makeBackingLayer()
+      layer.contentsRect = shownPartOfPicture
+      return layer
+    }
+
+    private var shownPartOfPicture: CGRect {
+      let whole = placeInBox.offsetBy(dx: box.minX, dy: box.minY)
+      return shownPart(of: whole).map { NativeImageGeometry.part(of: whole, in: $0) }
+        ?? Self.wholePart
+    }
+
+    /// The place in the pixels of the window, or of the one that the view has left, as long as the
+    /// picture covers one of them.
+    private var placeInLastWindow: CGRect? {
+      guard let windowDensity, hasScreen || window == nil else { return nil }
+
+      let place = placeOfWholePicture(unitsPerPoint: windowDensity)
+      let isSeen = shownPart(of: place.offsetBy(dx: box.minX, dy: box.minY)) != nil
+      return hasScreen || isSeen ? place : nil
     }
 
     /// What the box leaves of the picture at `place`; nil for a picture without a pixel of the screen.

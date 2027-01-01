@@ -1,0 +1,112 @@
+#if canImport(AppKit) && !targetEnvironment(macCatalyst)
+  import AppKit
+  import Testing
+
+  @testable import RcNativePlayerUIKit
+
+  /// A picture whose page leaves its window, and comes into the same or another one.
+  extension NativeAppKitImagePlacementTests {
+    /// 15 points wide the picture is 11.625 high, cut to whole pixels: 23 of 2 a point, or 11 of one.
+    private static let boxOfAnUnevenPicture = CGRect(x: 0, y: 0, width: 15, height: 15)
+    private static let unevenPicture = BitmapSize(width: 400, height: 310)
+
+    @Test func aPictureThatHasItsPlaceKeepsItOutOfTheWindowAndBack() throws {
+      let box = Self.boxOfAnUnevenPicture
+      let picture = CountedPicture(Self.unevenPicture)
+      let view = NativeMacImageView(image: picture.image, draw: drawCommand(.fit), alpha: 1)
+      let window = OffscreenWindow(contentSize: box.size, pixelsPerPoint: 2)
+      let content = try #require(window.contentView)
+      content.addSubview(view)
+      view.place(in: box)
+      let frameInWindow = view.frame
+
+      view.removeFromSuperview()
+      let frameOutside = view.frame
+      content.addSubview(view)
+
+      #expect(frameInWindow.height == 11.5)
+      #expect(frameOutside == frameInWindow)
+      #expect(view.frame == frameInWindow)
+      #expect(picture.drawCount == 1)
+    }
+
+    @Test(arguments: [(from: 1, to: 2), (from: 2, to: 1)] as [(from: CGFloat, to: CGFloat)])
+    func aPictureTakesItsPlaceAnewInAWindowOfAnotherDensity(
+      pixelsPerPoint: (from: CGFloat, to: CGFloat)
+    ) throws {
+      let box = Self.boxOfAnUnevenPicture
+      let picture = CountedPicture(Self.unevenPicture)
+      let view = NativeMacImageView(image: picture.image, draw: drawCommand(.fit), alpha: 1)
+      let first = OffscreenWindow(contentSize: box.size, pixelsPerPoint: pixelsPerPoint.from)
+      let second = OffscreenWindow(contentSize: box.size, pixelsPerPoint: pixelsPerPoint.to)
+      try #require(first.contentView).addSubview(view)
+      view.place(in: box)
+
+      try #require(second.contentView).addSubview(view)
+
+      #expect(view.frame.height == (pixelsPerPoint.to == 2 ? 11.5 : 11))
+      #expect(picture.drawCount == 1)
+    }
+
+    /// Changed and changed back, it is where it was in the window.
+    @Test func aPictureThatChangesOutOfTheWindowStaysInThePixelsOfTheWindow() throws {
+      let box = Self.boxOfAnUnevenPicture
+      let picture = CountedPicture(Self.unevenPicture)
+      let view = NativeMacImageView(image: picture.image, draw: drawCommand(.fit), alpha: 1)
+      let window = OffscreenWindow(contentSize: box.size, pixelsPerPoint: 2)
+      try #require(window.contentView).addSubview(view)
+      view.place(in: box)
+      view.removeFromSuperview()
+
+      view.update(image: picture.image, draw: drawCommand(.fillWidth), alpha: 1)
+      view.update(image: picture.image, draw: drawCommand(.fit), alpha: 1)
+
+      #expect(view.frame.height == 11.5)
+      #expect(picture.drawCount == 1)
+    }
+
+    /// 90 points wide it is 0.9 high, less than a pixel of the window: it has a height only outside,
+    /// and in the window the view keeps the whole box.
+    @Test func aPictureWithoutAPixelOfItsWindowIsGoneAgainOnceItIsBack() throws {
+      let box = CGRect(x: 0, y: 0, width: 90, height: 90)
+      let picture = CountedPicture(BitmapSize(width: 1000, height: 10))
+      let view = NativeMacImageView(image: picture.image, draw: drawCommand(.fit), alpha: 1)
+      let window = OffscreenWindow(contentSize: box.size, pixelsPerPoint: 1)
+      let content = try #require(window.contentView)
+      content.addSubview(view)
+      view.place(in: box)
+      let frameInWindow = view.frame
+
+      view.removeFromSuperview()
+      let frameOutside = view.frame
+      content.addSubview(view)
+
+      #expect(frameInWindow == box)
+      #expect(abs(frameOutside.height - 0.9) < Self.roundingOfPart)
+      #expect(view.frame == box)
+    }
+
+    /// A picture of 60 x 40 points in a box of 40 x 40 shows its middle two thirds.
+    @Test func aNewLayerShowsThePartThatTheOldOneShowed() throws {
+      let box = CGRect(x: 0, y: 0, width: 40, height: 40)
+      let picture = CountedPicture(BitmapSize(width: 60, height: 40))
+      let view = NativeMacImageView(image: picture.image, draw: drawCommand(.none), alpha: 1)
+      let window = OffscreenWindow(contentSize: box.size)
+      let content = try #require(window.contentView)
+      content.addSubview(view)
+      view.place(in: box)
+      view.removeFromSuperview()
+
+      view.wantsLayer = false
+      view.wantsLayer = true
+      content.addSubview(view)
+
+      let part = try #require(view.layer).contentsRect
+      #expect(abs(part.minX - 1 / 6) < Self.roundingOfPart)
+      #expect(abs(part.width - 2 / 3) < Self.roundingOfPart)
+      #expect(picture.drawCount > 0)
+    }
+
+    private static let roundingOfPart: CGFloat = 1e-9
+  }
+#endif
