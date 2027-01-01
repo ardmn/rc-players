@@ -20,9 +20,7 @@
 
       try player.show(words: ChangedText.threeWords)
 
-      let endOfTheLetters = try player.picture().frameOfInk(ofAtLeast: 1).maxY
-      let lines = endOfTheLetters / UIFont.systemFont(ofSize: CGFloat(text.fontSize)).lineHeight
-      #expect(Int(lines.rounded(.up)) == text.linesOfThreeWords)
+      #expect(try player.picture().inkBands == text.linesOfThreeWords)
     }
 
     @Test(arguments: ChangedText.all, TextChange.allCases)
@@ -39,10 +37,39 @@
         }
 
         let newPlayer = try ChangedTextPlayer(text)
+        let (drawn, expected) = try (player.picture(), newPlayer.picture())
+        newPlayer.layOutAgain()
+        let expectedLater = try newPlayer.picture()
         #expect(try player.componentSize() == newPlayer.componentSize(), "fixed: \(hasFixedSize)")
+        #expect(expected.inkBands > 0)
         // A failed `==` in `#expect` would print every pixel.
-        let isSamePicture = try player.picture() == newPlayer.picture()
-        #expect(isSamePicture, "drawn otherwise, fixed: \(hasFixedSize)")
+        let isLaterFrame = drawn == expectedLater
+        expectFirstFrame(of: text, isDrawn: drawn == expected)
+        #expect(isLaterFrame, "not a later frame, fixed: \(hasFixedSize)")
+      }
+    }
+
+    @Test(arguments: ChangedText.all)
+    func aRepeatedLayoutDrawsTheSame(text: ChangedText) throws {
+      for hasFixedSize in [false, true] {
+        var text = text
+        (text.hasFixedSize, text.words) = (hasFixedSize, ChangedText.threeWords)
+        let player = try ChangedTextPlayer(text)
+        let firstFrame = try player.picture()
+
+        player.layOutAgain()
+
+        expectFirstFrame(of: text, isDrawn: try player.picture() == firstFrame)
+      }
+    }
+
+    private func expectFirstFrame(
+      of text: ChangedText, isDrawn: Bool, sourceLocation: SourceLocation = #_sourceLocation
+    ) {
+      withKnownIssue("the first layout leaves the dots out") {
+        #expect(isDrawn, "fixed: \(text.hasFixedSize)", sourceLocation: sourceLocation)
+      } when: {
+        text.getsItsDotsLater
       }
     }
   }
@@ -56,7 +83,7 @@
       return switch self {
       case .longer: [(Text.oneWord, Text.fontSize), (Text.threeWords, Text.fontSize)]
       case .shorterAgain: TextChange.longer.frames + [(Text.oneWord, Text.fontSize)]
-      case .sameWords: TextChange.longer.frames.suffix(1) + TextChange.longer.frames.suffix(1)
+      case .sameWords: [(Text.threeWords, Text.fontSize), (Text.threeWords, Text.fontSize)]
       case .largerLetters:
         [(Text.twoShortWords, Text.fontSize), (Text.twoShortWords, Text.largeFontSize)]
       }
@@ -68,7 +95,10 @@
   struct ChangedText: CustomTestStringConvertible {
     static let (oneWord, twoShortWords, threeWords) = ("HOH", "HO HO", "HOHOHO HOHOHO HOHOHO")
     static let (fontSize, largeFontSize): (Float, Float) = (16, 40)  // lint-ok: R13 named
-    static let room = CGSize(width: 100, height: 140)
+    /// As much larger as the letters in the text size of the device.
+    static let room = CGSize(
+      width: UIFontMetrics.default.scaledValue(for: 100).rounded(),
+      height: UIFontMetrics.default.scaledValue(for: 140).rounded())
     static let (wordsName, fontSizeName) = ("words", "letters")
     private static let (noLimit, noFamily) = (Int(Int32.max), -1)
     private static let side = NativeSwiftTextAlignment.start.rawValue
@@ -101,10 +131,22 @@
     var fontSize = Self.fontSize
     var hasFixedSize = false
 
-    /// One line is never broken (TextLayout.java:560). Nil for a limit of two without dots at the
-    /// end, which AndroidX does not keep (CoreText.java:905-907) and this player does.
+    /// One line is never broken (TextLayout.java:560). Of two, dots at the end keep the limit and
+    /// clip and visible have all lines (StaticLayout.java:972-977, 1085). Nil for dots at the start
+    /// or in the middle, which Android has for one line only (CoreText.java:905-907).
     var linesOfThreeWords: Int? {
-      maximumLines == 2 && overflow != Overflow.ellipsis ? nil : min(maximumLines, 3)
+      switch overflow {
+      case Overflow.ellipsis: min(maximumLines, 3)
+      case Overflow.clip, Overflow.visible: maximumLines == 1 ? 1 : 3
+      default: maximumLines == 2 ? nil : min(maximumLines, 3)
+      }
+    }
+
+    /// Lines over the limit get their dots in the second layout of a box of a fixed size.
+    var getsItsDotsLater: Bool {
+      measureVersion == NativeSwiftMeasureVersion.compositional && hasFixedSize
+        && maximumLines == 2 && words == Self.threeWords
+        && ![Overflow.clip, Overflow.visible].contains(overflow)
     }
 
     var testDescription: String {
@@ -169,11 +211,8 @@
         customComponents: RemoteComposeNativeCustomComponentRegistry(),
         onGesture: { _, _, _ in }, onCustomReturn: { _, _, _ in })
       view.frame = CGRect(origin: .zero, size: ChangedText.room)
-      // A label shows its dots from its second layout on, and keeps what it drew.
-      for _ in 0..<2 {
-        for component in view.selfAndDescendants { component.setNeedsLayout() }
-        for component in view.selfAndDescendants { component.layoutIfNeeded() }
-      }
+      layOut()
+      // A label keeps what it drew.
       _ = try picture()
     }
 
@@ -181,12 +220,12 @@
       try #require(session.setString(words, for: ChangedText.wordsName))
       try #require(session.setFloat(fontSize, for: ChangedText.fontSizeName))
       try #require(view.update(node: Self.node(of: session), images: [:], fontNames: [:]))
-      for component in view.selfAndDescendants { component.layoutIfNeeded() }
+      layOut()
     }
 
-    private static func node(of session: NativeSwiftDocumentSession) throws -> NativeNode {
-      let snapshot = try session.snapshot(timeSeconds: 1)
-      return NativeNode(swiftSnapshot: snapshot.root, densityBehavior: snapshot.densityBehavior)
+    func layOutAgain() {
+      for component in view.selfAndDescendants { component.setNeedsLayout() }
+      layOut()
     }
 
     func componentSize() throws -> CGSize {
@@ -194,6 +233,45 @@
       return try #require(label?.superview).bounds.size
     }
 
-    func picture() throws -> DrawnPicture { try DrawnPicture(of: view, in: view.bounds) }
+    func picture() throws -> ChangedTextPicture { try ChangedTextPicture(of: view) }
+
+    private static func node(of session: NativeSwiftDocumentSession) throws -> NativeNode {
+      let snapshot = try session.snapshot(timeSeconds: 1)
+      return NativeNode(swiftSnapshot: snapshot.root, densityBehavior: snapshot.densityBehavior)
+    }
+
+    private func layOut() {
+      for component in view.selfAndDescendants { component.layoutIfNeeded() }
+    }
+  }
+
+  /// The grey of each pixel, one byte each, on white paper.
+  private struct ChangedTextPicture: Equatable {
+    private let rows: [[UInt8]]
+
+    @MainActor init(of view: UIView) throws {
+      let scale = view.traitCollection.displayScale
+      let (width, height) = (Int(view.bounds.width * scale), Int(view.bounds.height * scale))
+      var greys = [UInt8](repeating: .max, count: width * height)
+      try greys.withUnsafeMutableBytes { buffer in
+        let context = try #require(
+          CGContext(
+            data: buffer.baseAddress, width: width, height: height,
+            bitsPerComponent: UInt8.bitWidth, bytesPerRow: width,
+            space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        // UIKit counts from the top.
+        context.translateBy(x: 0, y: CGFloat(height))
+        context.scaleBy(x: scale, y: -scale)
+        view.layer.render(in: context)
+      }
+      rows = stride(from: 0, to: greys.count, by: width).map { Array(greys[$0..<$0 + width]) }
+    }
+
+    /// The runs of rows with ink, as RcPlayerTextMeasurementTest.kt:229-245 counts lines.
+    var inkBands: Int {
+      let leastInk: UInt8 = 100
+      let hasInk = rows.map { $0.contains { $0 < leastInk } }
+      return zip([false] + hasInk, hasInk).filter { !$0 && $1 }.count
+    }
   }
 #endif
