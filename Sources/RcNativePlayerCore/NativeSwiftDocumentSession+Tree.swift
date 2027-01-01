@@ -164,7 +164,8 @@ extension NativeSwiftDocumentSession {
     if visibilityOverride == nil, node.visibilityID != nil,
       let (timeline, state) = visibilityTracker.observe(
         id: node.componentID, visibility: visibility, spec: node.animationSpec,
-        specID: node.animationSpecID, timeSeconds: timeSeconds)
+        specID: node.animationSpecID, timeSeconds: timeSeconds,
+        willReplace: { writeUndo.replaced(track: node.componentID, $0) })
     {
       presentedVisibility = timeline.presentedVisibility(
         state,

@@ -157,6 +157,12 @@ Wear containers, …); the second is generated from the first.
 An app can hold both bindings: CMP-typed cards played in-app by `rc-player-embedded`, and
 AndroidX-typed launcher or Wear widgets.
 
+The same split holds for what rc-players adds to creation itself: particles, impulses, texture
+atlases, 2D meshes and runtime shaders. They are in `rc-creation-compose`, and in
+`rc-creation-androidx` for content on AndroidX's library, where only the package differs
+(`ee.schimke.composeai.rccreation.compose.layout` is `ee.schimke.composeai.rccreation.androidx.layout`).
+See [`design/RC_CREATION_BINDINGS.md`](design/RC_CREATION_BINDINGS.md).
+
 ## 5. Generated Kotlin: `toRemoteComposeKotlin`
 
 `rc-player-edit`'s decompiler writes rc-players' imports by default now. Ask for AndroidX's when

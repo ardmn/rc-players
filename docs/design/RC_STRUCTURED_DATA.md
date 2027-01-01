@@ -5,7 +5,8 @@ into data it treats as opaque. The host replaces the data, and every value read 
 document can also write back into the data, repeat a layout for each element of a list, and hand the
 host a part of the data.
 
-Nothing here is published, and nothing is on by default. All of the code is in `rc-structured-data/`
+It is off by default (`@ExperimentalRcStructuredData`), its API can change in any release, and only the
+Compose player has it. All of the code is in `rc-structured-data/`
 and `rc-extensions/expansion`: nothing in the players or the creation library knows of it, and it uses
 only what any vendor's extension can ([`RC_OEM_EXTENSIONS.md`](RC_OEM_EXTENSIONS.md)).
 `rc-structured-data/sample` plays one card over all three formats.
@@ -25,6 +26,16 @@ shows in the card at once, a tap on the card shows in the data, and the other fo
 over.
 
 ![The card beside protobuf's JSON form and its bytes](../../renders/structured-data/editor-protobuf.png)
+
+## Adding it
+
+Published from the release after 5.0.0, and in `rc-players-bom`. A document's creator needs the first and
+the app that plays it the second; both bring `rc-structured-data`, the operations alone:
+
+```kotlin
+implementation("ee.schimke.composeai:rc-structured-data-creation:<version>")
+implementation("ee.schimke.composeai:rc-structured-data-compose:<version>")
+```
 
 ## What an author writes
 

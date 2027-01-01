@@ -129,13 +129,13 @@ import {
 import { Custom } from './operations/layout/managers/Custom';
 import { FontData } from './operations/FontData';
 import { AnimationSpec } from './operations/layout/animation/AnimationSpec';
+import { BitmapFontData } from './operations/BitmapFontData';
+import { BitmapTextMeasure } from './operations/BitmapTextMeasure';
 import {
     ComponentStartStub,
     DrawBitmapFontTextStub,
     DrawBitmapFontTextOnPathStub,
-    BitmapTextMeasureStub,
     DrawBitmapTextAnchoredStub,
-    BitmapFontDataStub,
     DrawTextOnCircleStub,
     PathCombineStub,
     RemStub,
@@ -369,9 +369,9 @@ export class Operations {
         m.set(ComponentStartStub.OP_CODE, ComponentStartStub.read);
         m.set(DrawBitmapFontTextStub.OP_CODE, DrawBitmapFontTextStub.read);
         m.set(DrawBitmapFontTextOnPathStub.OP_CODE, DrawBitmapFontTextOnPathStub.read);
-        m.set(BitmapTextMeasureStub.OP_CODE, BitmapTextMeasureStub.read);
+        m.set(BitmapTextMeasure.OP_CODE, BitmapTextMeasure.read);
         m.set(DrawBitmapTextAnchoredStub.OP_CODE, DrawBitmapTextAnchoredStub.read);
-        m.set(BitmapFontDataStub.OP_CODE, BitmapFontDataStub.read);
+        m.set(BitmapFontData.OP_CODE, BitmapFontData.read);
         m.set(FloatFunctionCall.OP_CODE, FloatFunctionCall.read);
         m.set(FloatFunctionDefine.OP_CODE, FloatFunctionDefine.read);
         m.set(DrawTextOnCircleStub.OP_CODE, DrawTextOnCircleStub.read);

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- View visibilities (0 visible, 2 gone): the launcher shows the picture of its own theme. -->
+<resources>
+    <integer name="rc_day_visibility">0</integer>
+    <integer name="rc_night_visibility">2</integer>
+</resources>

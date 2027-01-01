@@ -4,13 +4,24 @@ An experiment: a Remote Compose document over a database's live queries, such as
 Convex's. A server follows the queries, players are sent only the rows that changed, and a tap is a
 mutation that shows at once, is answered, and goes back if it is refused.
 
-Nothing here is published, and nothing is on by default. All of the code is in `rc-reactive-data/`,
+It is off by default (`@ExperimentalRcReactiveData`), its API can change in any release, and only the
+Compose player has it. All of the code is in `rc-reactive-data/`,
 stacked on [structured data](RC_STRUCTURED_DATA.md) and the stream ([`RC_STREAM.md`](RC_STREAM.md)).
 No module here knows a database: `rc-reactive-data/sample` has the one for a
 [Room](https://developer.android.com/kotlin/multiplatform/room) database, `RoomSessions`.
 
 Start with [`LiveQuery.kt`](../../samples/features/src/main/kotlin/ee/schimke/composeai/rcsamples/LiveQuery.kt),
 the whole of it in one file over a list in memory.
+
+## Adding it
+
+Published from the release after 5.0.0, and in `rc-players-bom`. The server needs the first and the app
+that plays its documents the second; both bring `rc-reactive-data` and structured data:
+
+```kotlin
+implementation("ee.schimke.composeai:rc-reactive-data-creation:<version>")
+implementation("ee.schimke.composeai:rc-reactive-data-compose:<version>")
+```
 
 ## Who does what
 

@@ -29593,6 +29593,298 @@ ${inner}`;
   _FontData.OP_CODE = 189;
   var FontData = _FontData;
 
+  // third_party/remote-compose-player/src/core/operations/BitmapFontData.ts
+  var signed = (short) => short << 16 >> 16;
+  var _BitmapFontData = class _BitmapFontData extends Operation {
+    constructor(mId, glyphs, mKerningTable) {
+      super();
+      this.mId = mId;
+      this.mKerningTable = mKerningTable;
+      this.mFontGlyphs = [...glyphs].sort((a, b) => b.chars.length - a.chars.length);
+    }
+    write(_buffer) {
+    }
+    apply(context) {
+      context.putObject(this.mId, this);
+    }
+    /** The longest glyph that matches [text] at [offset], if any. */
+    lookupGlyph(text, offset) {
+      return this.mFontGlyphs.find((glyph) => text.startsWith(glyph.chars, offset));
+    }
+    deepToString(indent) {
+      return `${indent}BitmapFontData(${this.mId}, ${this.mFontGlyphs.length} glyphs, ${this.mKerningTable.size} pairs)`;
+    }
+    static read(buffer, operations) {
+      const id = buffer.declareId();
+      const versionAndCount = buffer.readInt();
+      const version = versionAndCount >>> 16;
+      const glyphs = [];
+      for (let i = versionAndCount & 65535; i > 0; i--) {
+        const glyph = {
+          chars: buffer.readUTF8(),
+          bitmapId: buffer.readId(),
+          marginLeft: signed(buffer.readShort()),
+          marginTop: signed(buffer.readShort()),
+          marginRight: signed(buffer.readShort()),
+          marginBottom: signed(buffer.readShort()),
+          bitmapWidth: signed(buffer.readShort()),
+          bitmapHeight: signed(buffer.readShort())
+        };
+        if (glyph.chars === "") throw new Error("A bitmap font glyph has no characters");
+        glyphs.push(glyph);
+      }
+      const kerning = /* @__PURE__ */ new Map();
+      if (version >= _BitmapFontData.VERSION_2) {
+        for (let i = buffer.readShort(); i > 0; i--) {
+          const pair = buffer.readUTF8();
+          kerning.set(pair, signed(buffer.readShort()));
+        }
+      }
+      operations.push(new _BitmapFontData(id, glyphs, kerning));
+    }
+  };
+  _BitmapFontData.OP_CODE = 167;
+  /** Reference `VERSION_2`, the first with a kerning table. Its value is 1. */
+  _BitmapFontData.VERSION_2 = 1;
+  var BitmapFontData = _BitmapFontData;
+
+  // third_party/remote-compose-player/src/core/operations/loom/LoomWireBuffer.ts
+  var LoomWireBuffer = class extends WireBuffer {
+    constructor(wrapped, context) {
+      super(1);
+      this.mWrapped = wrapped;
+      this.mContext = context;
+    }
+    getRemapContext() {
+      return this.mContext;
+    }
+    // ---- ID-typed reads (the remapping hooks) ----
+    declareId() {
+      return this.mContext.declareId(this.mWrapped.readInt());
+    }
+    readId() {
+      return this.mContext.resolveId(this.mWrapped.readInt());
+    }
+    readNanIdBits() {
+      return this.mContext.resolveNanIdBits(this.mWrapped.readInt());
+    }
+    readLongNanId() {
+      return this.mContext.resolveLongNanId(this.mWrapped.readLong());
+    }
+    // ---- Delegation ----
+    getBuffer() {
+      return this.mWrapped.getBuffer();
+    }
+    getMaxSize() {
+      return this.mWrapped.getMaxSize();
+    }
+    getIndex() {
+      return this.mWrapped.getIndex();
+    }
+    setIndex(index) {
+      this.mWrapped.setIndex(index);
+    }
+    getSize() {
+      return this.mWrapped.getSize();
+    }
+    size() {
+      return this.mWrapped.size();
+    }
+    available() {
+      return this.mWrapped.available();
+    }
+    start(type) {
+      this.mWrapped.start(type);
+    }
+    startWithSize(type) {
+      this.mWrapped.startWithSize(type);
+    }
+    endWithSize() {
+      this.mWrapped.endWithSize();
+    }
+    reset(expectedSize) {
+      this.mWrapped.reset(expectedSize);
+    }
+    readOperationType() {
+      return this.mWrapped.readOperationType();
+    }
+    readBoolean() {
+      return this.mWrapped.readBoolean();
+    }
+    readByte() {
+      return this.mWrapped.readByte();
+    }
+    readShort() {
+      return this.mWrapped.readShort();
+    }
+    peekInt() {
+      return this.mWrapped.peekInt();
+    }
+    readInt() {
+      return this.mWrapped.readInt();
+    }
+    readLong() {
+      return this.mWrapped.readLong();
+    }
+    readFloat() {
+      return this.mWrapped.readFloat();
+    }
+    readDouble() {
+      return this.mWrapped.readDouble();
+    }
+    readBuffer() {
+      return this.mWrapped.readBuffer();
+    }
+    readBufferMax(maxSize) {
+      return this.mWrapped.readBufferMax(maxSize);
+    }
+    readUTF8() {
+      return this.mWrapped.readUTF8();
+    }
+    readUTF8Max(maxSize) {
+      return this.mWrapped.readUTF8Max(maxSize);
+    }
+    writeBoolean(value) {
+      this.mWrapped.writeBoolean(value);
+    }
+    writeByte(value) {
+      this.mWrapped.writeByte(value);
+    }
+    writeShort(value) {
+      this.mWrapped.writeShort(value);
+    }
+    writeInt(value) {
+      this.mWrapped.writeInt(value);
+    }
+    writeLong(value) {
+      this.mWrapped.writeLong(value);
+    }
+    writeFloat(value) {
+      this.mWrapped.writeFloat(value);
+    }
+    writeDouble(value) {
+      this.mWrapped.writeDouble(value);
+    }
+    writeBuffer(b) {
+      this.mWrapped.writeBuffer(b);
+    }
+    writeUTF8(content) {
+      this.mWrapped.writeUTF8(content);
+    }
+    cloneBytes() {
+      return this.mWrapped.cloneBytes();
+    }
+    setVersion(documentApiLevel, profiles) {
+      this.mWrapped.setVersion(documentApiLevel, profiles);
+    }
+    setValidOperationsFromSet(s) {
+      this.mWrapped.setValidOperationsFromSet(s);
+    }
+    moveBlock(beyond, insertLocation) {
+      this.mWrapped.moveBlock(beyond, insertLocation);
+    }
+  };
+
+  // third_party/remote-compose-player/src/core/operations/BitmapTextMeasure.ts
+  var MEASURE_WIDTH3 = 0;
+  var MEASURE_HEIGHT3 = 1;
+  var MEASURE_LEFT3 = 2;
+  var MEASURE_RIGHT3 = 3;
+  var MEASURE_TOP3 = 4;
+  var MEASURE_BOTTOM3 = 5;
+  var HAS_SPACING = 2147483648;
+  var _BitmapTextMeasure = class _BitmapTextMeasure extends PaintOperation {
+    constructor(mId, mTextId, mBitmapFontId, mType, mGlyphSpacingBits) {
+      super();
+      this.mId = mId;
+      this.mTextId = mTextId;
+      this.mBitmapFontId = mBitmapFontId;
+      this.mType = mType;
+      this.mGlyphSpacingBits = mGlyphSpacingBits;
+      this.mOutGlyphSpacing = isNaNBits(mGlyphSpacingBits) ? 0 : intBitsToFloat2(mGlyphSpacingBits);
+    }
+    write(_buffer) {
+    }
+    registerListening(context) {
+      context.listensTo(this.mTextId, this);
+      if (isNaNBits(this.mGlyphSpacingBits)) context.listensTo(idFromBits(this.mGlyphSpacingBits), this);
+    }
+    updateVariables(context) {
+      if (isNaNBits(this.mGlyphSpacingBits)) {
+        this.mOutGlyphSpacing = context.getFloat(idFromBits(this.mGlyphSpacingBits));
+      }
+    }
+    paint(context) {
+      const remote = context.getContext();
+      const font = remote.getObject(this.mBitmapFontId);
+      if (!font) return;
+      const text = remote.getText(this.mTextId) ?? "";
+      let x = 0;
+      let right = 0;
+      let top = 1e3;
+      let bottom = -34028234663852886e22;
+      let previous = "";
+      for (let i = 0; i < text.length; ) {
+        const glyph = font.lookupGlyph(text, i);
+        if (!glyph) {
+          i++;
+          previous = "";
+          continue;
+        }
+        i += glyph.chars.length;
+        x += glyph.marginLeft + glyph.marginRight;
+        if (glyph.bitmapId !== -1) x += glyph.bitmapWidth;
+        x += font.mKerningTable.get(previous + glyph.chars) ?? 0;
+        right = x;
+        bottom = Math.max(bottom, glyph.bitmapHeight + glyph.marginTop + glyph.marginBottom);
+        top = Math.min(top, glyph.marginTop);
+        previous = glyph.chars;
+        x += this.mOutGlyphSpacing;
+      }
+      const id = this.mId;
+      switch (this.mType & 255) {
+        case MEASURE_WIDTH3:
+          remote.loadFloat(id, right);
+          break;
+        case MEASURE_HEIGHT3:
+          remote.loadFloat(id, bottom - top);
+          break;
+        case MEASURE_LEFT3:
+          remote.loadFloat(id, 0);
+          break;
+        case MEASURE_RIGHT3:
+          remote.loadFloat(id, right);
+          break;
+        case MEASURE_TOP3:
+          remote.loadFloat(id, top);
+          break;
+        case MEASURE_BOTTOM3:
+          remote.loadFloat(id, bottom);
+          break;
+      }
+    }
+    deepToString(indent) {
+      return `${indent}BitmapTextMeasure(${this.mId}, text ${this.mTextId}, font ${this.mBitmapFontId}, ${this.mType})`;
+    }
+    static read(buffer, operations) {
+      let id;
+      let spacing = 0;
+      if ((buffer.peekInt() & HAS_SPACING) === 0) {
+        id = buffer.readId();
+      } else {
+        id = buffer.readInt() & ~HAS_SPACING;
+        if (buffer instanceof LoomWireBuffer) id = buffer.getRemapContext().resolveId(id);
+        spacing = buffer.readNanIdBits();
+      }
+      const textId = buffer.readId();
+      const fontId = buffer.readId();
+      const type = buffer.readInt();
+      operations.push(new _BitmapTextMeasure(id, textId, fontId, type, spacing));
+    }
+  };
+  _BitmapTextMeasure.OP_CODE = 183;
+  var BitmapTextMeasure = _BitmapTextMeasure;
+
   // third_party/remote-compose-player/src/core/operations/UnsupportedOperations.ts
   var UnsupportedOperation = class extends Operation {
     write(_buffer) {
@@ -29676,21 +29968,6 @@ ${inner}`;
   };
   _DrawBitmapFontTextOnPathStub.OP_CODE = 49;
   var DrawBitmapFontTextOnPathStub = _DrawBitmapFontTextOnPathStub;
-  var _BitmapTextMeasureStub = class _BitmapTextMeasureStub extends UnsupportedOperation {
-    constructor() {
-      super(...arguments);
-      this.opName = "BitmapTextMeasure";
-    }
-    static read(buffer, operations) {
-      readGlyphSpacedId(buffer);
-      buffer.readInt();
-      buffer.readInt();
-      buffer.readInt();
-      operations.push(new _BitmapTextMeasureStub());
-    }
-  };
-  _BitmapTextMeasureStub.OP_CODE = 183;
-  var BitmapTextMeasureStub = _BitmapTextMeasureStub;
   var _DrawBitmapTextAnchoredStub = class _DrawBitmapTextAnchoredStub extends UnsupportedOperation {
     constructor() {
       super(...arguments);
@@ -29710,39 +29987,6 @@ ${inner}`;
   };
   _DrawBitmapTextAnchoredStub.OP_CODE = 184;
   var DrawBitmapTextAnchoredStub = _DrawBitmapTextAnchoredStub;
-  var _BitmapFontDataStub = class _BitmapFontDataStub extends UnsupportedOperation {
-    constructor() {
-      super(...arguments);
-      this.opName = "BitmapFontData";
-    }
-    static read(buffer, operations) {
-      buffer.readId();
-      const versionAndCount = buffer.readInt();
-      const version = versionAndCount >>> 16;
-      const numGlyphs = versionAndCount & 65535;
-      for (let i = 0; i < numGlyphs; i++) {
-        buffer.readUTF8();
-        buffer.readId();
-        buffer.readShort();
-        buffer.readShort();
-        buffer.readShort();
-        buffer.readShort();
-        buffer.readShort();
-        buffer.readShort();
-      }
-      if (version >= _BitmapFontDataStub.VERSION_2) {
-        const numKerning = buffer.readShort();
-        for (let i = 0; i < numKerning; i++) {
-          buffer.readUTF8();
-          buffer.readShort();
-        }
-      }
-      operations.push(new _BitmapFontDataStub());
-    }
-  };
-  _BitmapFontDataStub.OP_CODE = 167;
-  _BitmapFontDataStub.VERSION_2 = 2;
-  var BitmapFontDataStub = _BitmapFontDataStub;
   var _FontDataStub = class _FontDataStub extends UnsupportedOperation {
     constructor() {
       super(...arguments);
@@ -30014,9 +30258,9 @@ ${inner}`;
       m.set(ComponentStartStub.OP_CODE, ComponentStartStub.read);
       m.set(DrawBitmapFontTextStub.OP_CODE, DrawBitmapFontTextStub.read);
       m.set(DrawBitmapFontTextOnPathStub.OP_CODE, DrawBitmapFontTextOnPathStub.read);
-      m.set(BitmapTextMeasureStub.OP_CODE, BitmapTextMeasureStub.read);
+      m.set(BitmapTextMeasure.OP_CODE, BitmapTextMeasure.read);
       m.set(DrawBitmapTextAnchoredStub.OP_CODE, DrawBitmapTextAnchoredStub.read);
-      m.set(BitmapFontDataStub.OP_CODE, BitmapFontDataStub.read);
+      m.set(BitmapFontData.OP_CODE, BitmapFontData.read);
       m.set(FloatFunctionCall.OP_CODE, FloatFunctionCall.read);
       m.set(FloatFunctionDefine.OP_CODE, FloatFunctionDefine.read);
       m.set(DrawTextOnCircleStub.OP_CODE, DrawTextOnCircleStub.read);
@@ -30039,143 +30283,6 @@ ${inner}`;
   _Operations.sMap = /* @__PURE__ */ new Map();
   _Operations.initialized = false;
   var Operations = _Operations;
-
-  // third_party/remote-compose-player/src/core/operations/loom/LoomWireBuffer.ts
-  var LoomWireBuffer = class extends WireBuffer {
-    constructor(wrapped, context) {
-      super(1);
-      this.mWrapped = wrapped;
-      this.mContext = context;
-    }
-    getRemapContext() {
-      return this.mContext;
-    }
-    // ---- ID-typed reads (the remapping hooks) ----
-    declareId() {
-      return this.mContext.declareId(this.mWrapped.readInt());
-    }
-    readId() {
-      return this.mContext.resolveId(this.mWrapped.readInt());
-    }
-    readNanIdBits() {
-      return this.mContext.resolveNanIdBits(this.mWrapped.readInt());
-    }
-    readLongNanId() {
-      return this.mContext.resolveLongNanId(this.mWrapped.readLong());
-    }
-    // ---- Delegation ----
-    getBuffer() {
-      return this.mWrapped.getBuffer();
-    }
-    getMaxSize() {
-      return this.mWrapped.getMaxSize();
-    }
-    getIndex() {
-      return this.mWrapped.getIndex();
-    }
-    setIndex(index) {
-      this.mWrapped.setIndex(index);
-    }
-    getSize() {
-      return this.mWrapped.getSize();
-    }
-    size() {
-      return this.mWrapped.size();
-    }
-    available() {
-      return this.mWrapped.available();
-    }
-    start(type) {
-      this.mWrapped.start(type);
-    }
-    startWithSize(type) {
-      this.mWrapped.startWithSize(type);
-    }
-    endWithSize() {
-      this.mWrapped.endWithSize();
-    }
-    reset(expectedSize) {
-      this.mWrapped.reset(expectedSize);
-    }
-    readOperationType() {
-      return this.mWrapped.readOperationType();
-    }
-    readBoolean() {
-      return this.mWrapped.readBoolean();
-    }
-    readByte() {
-      return this.mWrapped.readByte();
-    }
-    readShort() {
-      return this.mWrapped.readShort();
-    }
-    peekInt() {
-      return this.mWrapped.peekInt();
-    }
-    readInt() {
-      return this.mWrapped.readInt();
-    }
-    readLong() {
-      return this.mWrapped.readLong();
-    }
-    readFloat() {
-      return this.mWrapped.readFloat();
-    }
-    readDouble() {
-      return this.mWrapped.readDouble();
-    }
-    readBuffer() {
-      return this.mWrapped.readBuffer();
-    }
-    readBufferMax(maxSize) {
-      return this.mWrapped.readBufferMax(maxSize);
-    }
-    readUTF8() {
-      return this.mWrapped.readUTF8();
-    }
-    readUTF8Max(maxSize) {
-      return this.mWrapped.readUTF8Max(maxSize);
-    }
-    writeBoolean(value) {
-      this.mWrapped.writeBoolean(value);
-    }
-    writeByte(value) {
-      this.mWrapped.writeByte(value);
-    }
-    writeShort(value) {
-      this.mWrapped.writeShort(value);
-    }
-    writeInt(value) {
-      this.mWrapped.writeInt(value);
-    }
-    writeLong(value) {
-      this.mWrapped.writeLong(value);
-    }
-    writeFloat(value) {
-      this.mWrapped.writeFloat(value);
-    }
-    writeDouble(value) {
-      this.mWrapped.writeDouble(value);
-    }
-    writeBuffer(b) {
-      this.mWrapped.writeBuffer(b);
-    }
-    writeUTF8(content) {
-      this.mWrapped.writeUTF8(content);
-    }
-    cloneBytes() {
-      return this.mWrapped.cloneBytes();
-    }
-    setVersion(documentApiLevel, profiles) {
-      this.mWrapped.setVersion(documentApiLevel, profiles);
-    }
-    setValidOperationsFromSet(s) {
-      this.mWrapped.setValidOperationsFromSet(s);
-    }
-    moveBlock(beyond, insertLocation) {
-      this.mWrapped.moveBlock(beyond, insertLocation);
-    }
-  };
 
   // third_party/remote-compose-player/src/core/RemoteComposeBuffer.ts
   var VARIABLE_PROVIDERS = /* @__PURE__ */ new Set([
@@ -31842,6 +31949,8 @@ ${inner}`;
     constructor(paintContext, clock = SYSTEM_CLOCK) {
       super(clock);
       // Named variable tracking
+      // LOCAL (rc-players): `ids` is every variable declared with the name, since a value shared by
+      // several canvases is declared in each; `id` is the latest.
       this.namedVariables = /* @__PURE__ */ new Map();
       this.namedColorOverrides = /* @__PURE__ */ new Map();
       this.namedStringOverrides = /* @__PURE__ */ new Map();
@@ -31871,7 +31980,9 @@ ${inner}`;
     }
     // --- Variables ---
     loadVariableName(varName, varId, varType) {
-      this.namedVariables.set(varName, { id: varId, type: varType });
+      const known = this.namedVariables.get(varName);
+      const ids = known?.type === varType ? known.ids.add(varId) : /* @__PURE__ */ new Set([varId]);
+      this.namedVariables.set(varName, { id: varId, type: varType, ids });
       if (varType === 2) {
         const lookupName = varName.startsWith("color.") ? varName.substring(6) : varName;
         const defaultColor = getDefaultSystemColor(lookupName);
@@ -31884,9 +31995,12 @@ ${inner}`;
     getNamedVariables() {
       return this.namedVariables;
     }
+    idsOf(name) {
+      return this.namedVariables.get(name)?.ids ?? [];
+    }
     getVariableNameMap() {
       const map = /* @__PURE__ */ new Map();
-      this.namedVariables.forEach(({ id }, name) => map.set(id, name));
+      this.namedVariables.forEach(({ ids }, name) => ids.forEach((id) => map.set(id, name)));
       return map;
     }
     // --- Color ---
@@ -31895,8 +32009,7 @@ ${inner}`;
     }
     setNamedColorOverride(colorName, color) {
       this.namedColorOverrides.set(colorName, color);
-      const v = this.namedVariables.get(colorName);
-      if (v) this.mRemoteComposeState.overrideColor(v.id, color);
+      for (const id of this.idsOf(colorName)) this.mRemoteComposeState.overrideColor(id, color);
     }
     getColor(id) {
       return this.mRemoteComposeState.getColor(id);
@@ -31904,16 +32017,14 @@ ${inner}`;
     // --- String ---
     setNamedStringOverride(stringName, value) {
       this.namedStringOverrides.set(stringName, value);
-      const v = this.namedVariables.get(stringName);
-      if (v) {
-        this.mRemoteComposeState.overrideData(v.id, value);
-        this.canvasPaintContext.loadText(v.id, value);
+      for (const id of this.idsOf(stringName)) {
+        this.mRemoteComposeState.overrideData(id, value);
+        this.canvasPaintContext.loadText(id, value);
       }
     }
     clearNamedStringOverride(stringName) {
       this.namedStringOverrides.delete(stringName);
-      const v = this.namedVariables.get(stringName);
-      if (v) this.mRemoteComposeState.clearDataOverride(v.id);
+      for (const id of this.idsOf(stringName)) this.mRemoteComposeState.clearDataOverride(id);
     }
     // --- Boolean ---
     setNamedBooleanOverride(booleanName, value) {
@@ -31925,45 +32036,37 @@ ${inner}`;
     // --- Integer ---
     setNamedIntegerOverride(integerName, value) {
       this.namedIntegerOverrides.set(integerName, value);
-      const v = this.namedVariables.get(integerName);
-      if (v) this.mRemoteComposeState.overrideInteger(v.id, value);
+      for (const id of this.idsOf(integerName)) this.mRemoteComposeState.overrideInteger(id, value);
     }
     clearNamedIntegerOverride(integerName) {
       this.namedIntegerOverrides.delete(integerName);
-      const v = this.namedVariables.get(integerName);
-      if (v) this.mRemoteComposeState.clearIntegerOverride(v.id);
+      for (const id of this.idsOf(integerName)) this.mRemoteComposeState.clearIntegerOverride(id);
     }
     // --- Float ---
     setNamedFloatOverride(floatName, value) {
       this.namedFloatOverrides.set(floatName, value);
-      const v = this.namedVariables.get(floatName);
-      if (v) this.mRemoteComposeState.overrideFloat(v.id, value);
+      for (const id of this.idsOf(floatName)) this.mRemoteComposeState.overrideFloat(id, value);
     }
     clearNamedFloatOverride(floatName) {
       this.namedFloatOverrides.delete(floatName);
-      const v = this.namedVariables.get(floatName);
-      if (v) this.mRemoteComposeState.clearFloatOverride(v.id);
+      for (const id of this.idsOf(floatName)) this.mRemoteComposeState.clearFloatOverride(id);
     }
     // --- Long ---
     setNamedLong(_name, _value) {
     }
     // --- Data ---
     setNamedDataOverride(dataName, value) {
-      const v = this.namedVariables.get(dataName);
-      if (v) this.mRemoteComposeState.overrideData(v.id, value);
+      for (const id of this.idsOf(dataName)) this.mRemoteComposeState.overrideData(id, value);
     }
     clearNamedDataOverride(dataName) {
-      const v = this.namedVariables.get(dataName);
-      if (v) this.mRemoteComposeState.clearDataOverride(v.id);
+      for (const id of this.idsOf(dataName)) this.mRemoteComposeState.clearDataOverride(id);
     }
     /** A float array the document exports by name (DataListFloat), replaced by the host. */
     setNamedFloatArrayOverride(name, values) {
-      const v = this.namedVariables.get(name);
-      if (v) this.mRemoteComposeState.overrideFloatArray(v.id, values);
+      for (const id of this.idsOf(name)) this.mRemoteComposeState.overrideFloatArray(id, values);
     }
     clearNamedFloatArrayOverride(name) {
-      const v = this.namedVariables.get(name);
-      if (v) this.mRemoteComposeState.clearFloatArrayOverride(v.id);
+      for (const id of this.idsOf(name)) this.mRemoteComposeState.clearFloatArrayOverride(id);
     }
     // --- Collections & DataMaps ---
     addCollection(id, collection) {

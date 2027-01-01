@@ -17,6 +17,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcWireWriter
  * (`RcStructuredData`), and the one operation of a document's that needs them,
  * [RcOptimisticUpdate].
  */
+@ExperimentalRcReactiveData
 public object RcReactiveData : RcWireExtension {
   override val id: String = "ee.schimke.composeai.rcreactive"
 
@@ -31,6 +32,7 @@ public object RcReactiveData : RcWireExtension {
 }
 
 /** What the player says. */
+@ExperimentalRcReactiveData
 public sealed interface RcReactiveRequest {
   /**
    * Said first on each connection. [client] is a random number that stays the same as the player
@@ -84,6 +86,7 @@ public sealed interface RcReactiveRequest {
 }
 
 /** The list at [list] of [source], whose elements have their keys at [by]. */
+@ExperimentalRcReactiveData
 public data class RcReactiveList(
   val source: String,
   val list: List<RcDataStep>,
@@ -91,6 +94,7 @@ public data class RcReactiveList(
 )
 
 /** What the creator says. */
+@ExperimentalRcReactiveData
 public sealed interface RcReactiveReply {
   /**
    * Whether what the creator shows is live: false while it has lost its database. [lists] are those

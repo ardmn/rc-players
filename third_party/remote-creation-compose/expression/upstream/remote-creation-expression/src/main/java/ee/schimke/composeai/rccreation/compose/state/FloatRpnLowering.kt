@@ -683,9 +683,14 @@ internal sealed class SelectFloatCondition {
             if (condLit != null) {
                 return (if (condLit != 0) ifTrue else ifFalse).loweredOrReference(creationState)
             }
+            // LOCAL PATCH (rc-players): an integer expression can't read what a mesh or a particle
+            // binds; see `MeshExpressionLowering.kt`.
+            val condition =
+                if (creationState.meshExpressionLowering != null) bool.toFloatArithmetic()
+                else bool.intValue.toRemoteFloat()
             return combineToFloatArray(
                 creationState,
-                arrayOf(ifFalse, ifTrue, bool.intValue.toRemoteFloat()),
+                arrayOf(ifFalse, ifTrue, condition),
                 AnimatedFloatExpression.IFELSE,
             )
         }

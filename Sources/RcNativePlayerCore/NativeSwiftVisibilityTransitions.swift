@@ -74,9 +74,25 @@ struct NativeSwiftVisibilityTimeline: Equatable {
     let isDone: Bool
   }
 
-  /// The transition `elapsedMillis` after it began. Time before the start reads as the start.
-  func state(elapsedMillis rawElapsed: Float) -> State {
-    let elapsed = rawElapsed.isFinite ? max(rawElapsed, 0) : 0
+  /// Time before the start reads as the start.
+  private static func elapsed(_ rawElapsed: Float) -> Float {
+    rawElapsed.isFinite ? max(rawElapsed, 0) : 0
+  }
+
+  /// Whether the transition is over `elapsedMillis` after it began.
+  func isDone(elapsedMillis: Float) -> Bool {
+    let elapsed = Self.elapsed(elapsedMillis)
+    return switch sequence {
+    case NativeSwiftAnimationSequence.after:
+      elapsed >= spec.motionDuration + spec.visibilityDuration
+    case NativeSwiftAnimationSequence.before: elapsed >= spec.visibilityDuration
+    default: elapsed >= max(spec.motionDuration, spec.visibilityDuration)
+    }
+  }
+
+  /// The transition `elapsedMillis` after it began.
+  func state(elapsedMillis: Float) -> State {
+    let elapsed = Self.elapsed(elapsedMillis)
     let motion = spec.motionDuration
     let visibility = spec.visibilityDuration
     func eased(_ time: Float) -> Float {
@@ -88,7 +104,7 @@ struct NativeSwiftVisibilityTimeline: Equatable {
     }
     let phase: NativeSwiftVisibilityTransitionSnapshot.Phase
     let progress: Float
-    let isDone: Bool
+    let isDone = isDone(elapsedMillis: elapsedMillis)
     switch sequence {
     case NativeSwiftAnimationSequence.after:
       if elapsed < motion {
@@ -98,15 +114,12 @@ struct NativeSwiftVisibilityTimeline: Equatable {
         phase = .playing
         progress = eased(elapsed - motion)
       }
-      isDone = elapsed >= motion + visibility
     case NativeSwiftAnimationSequence.before:
       phase = .playing
       progress = eased(elapsed)
-      isDone = elapsed >= visibility
     default:
       phase = .playing
       progress = eased(elapsed)
-      isDone = elapsed >= max(motion, visibility)
     }
     let holdsSpace =
       !isEntering && sequence == NativeSwiftAnimationSequence.before && !isDone
@@ -292,8 +305,7 @@ struct NativeSwiftVisibilityTracker {
   func endsReportedTransition(by timeSeconds: TimeInterval) -> Bool {
     tracks.values.contains { track in
       guard let timeline = track.timeline, !timeline.isCustom else { return false }
-      return timeline.state(elapsedMillis: Float((timeSeconds - track.startSeconds) * 1_000))
-        .isDone
+      return timeline.isDone(elapsedMillis: Float((timeSeconds - track.startSeconds) * 1_000))
     }
   }
 
@@ -312,13 +324,15 @@ struct NativeSwiftVisibilityTracker {
   /// other is resolved again only once it is over (`endsReportedTransition(by:)`).
   mutating func observe(
     id: Int, visibility: Int, spec: NativeSwiftAnimationSpec?, specID: Int?,
-    timeSeconds: TimeInterval
+    timeSeconds: TimeInterval, willReplace: (Track?) -> Void
   ) -> (timeline: NativeSwiftVisibilityTimeline, state: NativeSwiftVisibilityTimeline.State)? {
     guard var track = tracks[id] else {
+      willReplace(nil)
       tracks[id] = Track(target: visibility)
       return nil
     }
     if visibility != track.target {
+      willReplace(track)
       let from = track.target
       track.target = visibility
       track.timeline = nil
@@ -329,16 +343,20 @@ struct NativeSwiftVisibilityTracker {
           spec: spec ?? .default, from: from, to: visibility)
         track.startSeconds = timeSeconds
       }
+      tracks[id] = track
     }
-    defer { tracks[id] = track }
     guard let timeline = track.timeline else { return nil }
     let state = timeline.state(elapsedMillis: Float((timeSeconds - track.startSeconds) * 1_000))
     guard !state.isDone else {
+      willReplace(track)
       track.timeline = nil
+      tracks[id] = track
       return nil
     }
     return (timeline, state)
   }
+
+  mutating func putBack(_ track: Track?, of id: Int) { tracks[id] = track }
 }
 
 /// The exits a container starts when its compositional layout hides a child it showed: a `FitBox`

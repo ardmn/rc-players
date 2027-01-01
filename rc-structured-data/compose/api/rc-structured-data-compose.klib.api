@@ -1,0 +1,72 @@
+// Klib ABI Dump
+// Targets: [iosArm64, iosSimulatorArm64, macosArm64, wasmJs]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <ee.schimke.composeai:rc-structured-data-compose>
+final class ee.schimke.composeai.rcdata.compose/RcDataDocument { // ee.schimke.composeai.rcdata.compose/RcDataDocument|null[0]
+    constructor <init>(kotlin/ByteArray, kotlin.collections/Map<kotlin/String, kotlin/ByteArray> = ..., kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataFormat> = ...) // ee.schimke.composeai.rcdata.compose/RcDataDocument.<init>|<init>(kotlin.ByteArray;kotlin.collections.Map<kotlin.String,kotlin.ByteArray>;kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataFormat>){}[0]
+
+    final val sourceFormats // ee.schimke.composeai.rcdata.compose/RcDataDocument.sourceFormats|{}sourceFormats[0]
+        final fun <get-sourceFormats>(): kotlin.collections/Map<kotlin/String, kotlin/String> // ee.schimke.composeai.rcdata.compose/RcDataDocument.sourceFormats.<get-sourceFormats>|<get-sourceFormats>(){}[0]
+    final val sources // ee.schimke.composeai.rcdata.compose/RcDataDocument.sources|{}sources[0]
+        final fun <get-sources>(): ee.schimke.composeai.rcdata.compose/RcDataSources // ee.schimke.composeai.rcdata.compose/RcDataDocument.sources.<get-sources>|<get-sources>(){}[0]
+
+    final fun data(kotlin/String): ee.schimke.composeai.rcdata/RcDataNode? // ee.schimke.composeai.rcdata.compose/RcDataDocument.data|data(kotlin.String){}[0]
+    final fun update(kotlin/String, ee.schimke.composeai.rcdata/RcDataNode?) // ee.schimke.composeai.rcdata.compose/RcDataDocument.update|update(kotlin.String;ee.schimke.composeai.rcdata.RcDataNode?){}[0]
+    final fun update(kotlin/String, kotlin/ByteArray) // ee.schimke.composeai.rcdata.compose/RcDataDocument.update|update(kotlin.String;kotlin.ByteArray){}[0]
+}
+
+final class ee.schimke.composeai.rcdata.compose/RcDataExtension : ee.schimke.composeai.rcplayer.compose/RcPlayerExtension { // ee.schimke.composeai.rcdata.compose/RcDataExtension|null[0]
+    constructor <init>(ee.schimke.composeai.rcdata.compose/RcDataSources, kotlin/Boolean = ..., kotlin/Function1<ee.schimke.composeai.rcdata/RcDataEvent, kotlin/Unit> = ...) // ee.schimke.composeai.rcdata.compose/RcDataExtension.<init>|<init>(ee.schimke.composeai.rcdata.compose.RcDataSources;kotlin.Boolean;kotlin.Function1<ee.schimke.composeai.rcdata.RcDataEvent,kotlin.Unit>){}[0]
+
+    final val wire // ee.schimke.composeai.rcdata.compose/RcDataExtension.wire|{}wire[0]
+        final fun <get-wire>(): ee.schimke.composeai.rcplayer.protocol/RcWireExtension // ee.schimke.composeai.rcdata.compose/RcDataExtension.wire.<get-wire>|<get-wire>(){}[0]
+
+    final fun connect(kotlin/Function1<kotlin/ByteArray, kotlin/Unit>): ee.schimke.composeai.rcplayer.compose/RcExtensionConnection // ee.schimke.composeai.rcdata.compose/RcDataExtension.connect|connect(kotlin.Function1<kotlin.ByteArray,kotlin.Unit>){}[0]
+    final fun createRewriter(ee.schimke.composeai.rcplayer.protocol/RcWireExtensions): ee.schimke.composeai.rcplayer.runtime/RcDocumentRewriter // ee.schimke.composeai.rcdata.compose/RcDataExtension.createRewriter|createRewriter(ee.schimke.composeai.rcplayer.protocol.RcWireExtensions){}[0]
+    final fun createSession(ee.schimke.composeai.rcplayer.protocol/RcDocument, ee.schimke.composeai.rcplayer.runtime/RcPlayerState): ee.schimke.composeai.rcplayer.compose/RcExtensionSession // ee.schimke.composeai.rcdata.compose/RcDataExtension.createSession|createSession(ee.schimke.composeai.rcplayer.protocol.RcDocument;ee.schimke.composeai.rcplayer.runtime.RcPlayerState){}[0]
+}
+
+final class ee.schimke.composeai.rcdata.compose/RcDataHold { // ee.schimke.composeai.rcdata.compose/RcDataHold|null[0]
+    final fun mayBeIn(ee.schimke.composeai.rcdata/RcDataRevision?) // ee.schimke.composeai.rcdata.compose/RcDataHold.mayBeIn|mayBeIn(ee.schimke.composeai.rcdata.RcDataRevision?){}[0]
+    final fun release(ee.schimke.composeai.rcdata/RcDataRevision? = ...) // ee.schimke.composeai.rcdata.compose/RcDataHold.release|release(ee.schimke.composeai.rcdata.RcDataRevision?){}[0]
+}
+
+final class ee.schimke.composeai.rcdata.compose/RcDataSources { // ee.schimke.composeai.rcdata.compose/RcDataSources|null[0]
+    constructor <init>(kotlin.collections/Map<kotlin/String, kotlin/ByteArray> = ..., kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataFormat> = ...) // ee.schimke.composeai.rcdata.compose/RcDataSources.<init>|<init>(kotlin.collections.Map<kotlin.String,kotlin.ByteArray>;kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataFormat>){}[0]
+
+    final val revisions // ee.schimke.composeai.rcdata.compose/RcDataSources.revisions|{}revisions[0]
+        final fun <get-revisions>(): kotlin.collections/Map<kotlin/String, ee.schimke.composeai.rcdata/RcDataRevision> // ee.schimke.composeai.rcdata.compose/RcDataSources.revisions.<get-revisions>|<get-revisions>(){}[0]
+    final val sourceFormats // ee.schimke.composeai.rcdata.compose/RcDataSources.sourceFormats|{}sourceFormats[0]
+        final fun <get-sourceFormats>(): kotlin.collections/Map<kotlin/String, kotlin/String> // ee.schimke.composeai.rcdata.compose/RcDataSources.sourceFormats.<get-sourceFormats>|<get-sourceFormats>(){}[0]
+
+    final fun apply(ee.schimke.composeai.rcdata/RcDataUpdate): ee.schimke.composeai.rcdata/RcDataUpdateResult // ee.schimke.composeai.rcdata.compose/RcDataSources.apply|apply(ee.schimke.composeai.rcdata.RcDataUpdate){}[0]
+    final fun data(kotlin/String): ee.schimke.composeai.rcdata/RcDataNode? // ee.schimke.composeai.rcdata.compose/RcDataSources.data|data(kotlin.String){}[0]
+    final fun hold(kotlin/String, ee.schimke.composeai.rcdata/RcDataChange, kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep> = ...): ee.schimke.composeai.rcdata.compose/RcDataHold? // ee.schimke.composeai.rcdata.compose/RcDataSources.hold|hold(kotlin.String;ee.schimke.composeai.rcdata.RcDataChange;kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataStep>){}[0]
+    final fun hold(kotlin/String, kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataChange>, kotlin.collections/List<kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep>> = ..., kotlin/Function1<ee.schimke.composeai.rcdata/RcDataNode, kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataChange?>>): ee.schimke.composeai.rcdata.compose/RcDataHold? // ee.schimke.composeai.rcdata.compose/RcDataSources.hold|hold(kotlin.String;kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataChange>;kotlin.collections.List<kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataStep>>;kotlin.Function1<ee.schimke.composeai.rcdata.RcDataNode,kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataChange?>>){}[0]
+    final fun hold(kotlin/String, kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep>, ee.schimke.composeai.rcdata/RcDataScalar, kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep> = ...): ee.schimke.composeai.rcdata.compose/RcDataHold? // ee.schimke.composeai.rcdata.compose/RcDataSources.hold|hold(kotlin.String;kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataStep>;ee.schimke.composeai.rcdata.RcDataScalar;kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataStep>){}[0]
+    final fun update(kotlin/String, ee.schimke.composeai.rcdata/RcDataNode?) // ee.schimke.composeai.rcdata.compose/RcDataSources.update|update(kotlin.String;ee.schimke.composeai.rcdata.RcDataNode?){}[0]
+    final fun update(kotlin/String, kotlin/ByteArray) // ee.schimke.composeai.rcdata.compose/RcDataSources.update|update(kotlin.String;kotlin.ByteArray){}[0]
+    final fun write(kotlin/String, ee.schimke.composeai.rcdata/RcDataChange): kotlin/Boolean // ee.schimke.composeai.rcdata.compose/RcDataSources.write|write(kotlin.String;ee.schimke.composeai.rcdata.RcDataChange){}[0]
+
+    final object Companion { // ee.schimke.composeai.rcdata.compose/RcDataSources.Companion|null[0]
+        final val Formats // ee.schimke.composeai.rcdata.compose/RcDataSources.Companion.Formats|{}Formats[0]
+            final fun <get-Formats>(): kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataFormat> // ee.schimke.composeai.rcdata.compose/RcDataSources.Companion.Formats.<get-Formats>|<get-Formats>(){}[0]
+    }
+}
+
+final val ee.schimke.composeai.rcdata.compose/ee_schimke_composeai_rcdata_compose_RcDataDocument$stableprop // ee.schimke.composeai.rcdata.compose/ee_schimke_composeai_rcdata_compose_RcDataDocument$stableprop|#static{}ee_schimke_composeai_rcdata_compose_RcDataDocument$stableprop[0]
+final val ee.schimke.composeai.rcdata.compose/ee_schimke_composeai_rcdata_compose_RcDataExtension$stableprop // ee.schimke.composeai.rcdata.compose/ee_schimke_composeai_rcdata_compose_RcDataExtension$stableprop|#static{}ee_schimke_composeai_rcdata_compose_RcDataExtension$stableprop[0]
+final val ee.schimke.composeai.rcdata.compose/ee_schimke_composeai_rcdata_compose_RcDataHold$stableprop // ee.schimke.composeai.rcdata.compose/ee_schimke_composeai_rcdata_compose_RcDataHold$stableprop|#static{}ee_schimke_composeai_rcdata_compose_RcDataHold$stableprop[0]
+final val ee.schimke.composeai.rcdata.compose/ee_schimke_composeai_rcdata_compose_RcDataSources$stableprop // ee.schimke.composeai.rcdata.compose/ee_schimke_composeai_rcdata_compose_RcDataSources$stableprop|#static{}ee_schimke_composeai_rcdata_compose_RcDataSources$stableprop[0]
+
+final fun (ee.schimke.composeai.rcplayer.runtime/RcExtensionValues).ee.schimke.composeai.rcdata.compose/setData(ee.schimke.composeai.rcdata/RcDataValue, ee.schimke.composeai.rcdata/RcDataNode?) // ee.schimke.composeai.rcdata.compose/setData|setData@ee.schimke.composeai.rcplayer.runtime.RcExtensionValues(ee.schimke.composeai.rcdata.RcDataValue;ee.schimke.composeai.rcdata.RcDataNode?){}[0]
+final fun (ee.schimke.composeai.rcplayer.runtime/RcPlayerState).ee.schimke.composeai.rcdata.compose/dataScalar(kotlin/Int, ee.schimke.composeai.rcdata/RcDataType): ee.schimke.composeai.rcdata/RcDataScalar // ee.schimke.composeai.rcdata.compose/dataScalar|dataScalar@ee.schimke.composeai.rcplayer.runtime.RcPlayerState(kotlin.Int;ee.schimke.composeai.rcdata.RcDataType){}[0]
+final fun ee.schimke.composeai.rcdata.compose/RcDataPlayer(ee.schimke.composeai.rcdata.compose/RcDataDocument, androidx.compose.ui/Modifier?, ee.schimke.composeai.rcplayer.compose/RcPlayerTheme?, kotlin/Function1<ee.schimke.composeai.rcplayer.runtime/RcPlayerEvent, kotlin/Unit>?, kotlin/Function1<ee.schimke.composeai.rcdata/RcDataEvent, kotlin/Unit>?, androidx.compose.runtime/Composer?, kotlin/Int, kotlin/Int) // ee.schimke.composeai.rcdata.compose/RcDataPlayer|RcDataPlayer(ee.schimke.composeai.rcdata.compose.RcDataDocument;androidx.compose.ui.Modifier?;ee.schimke.composeai.rcplayer.compose.RcPlayerTheme?;kotlin.Function1<ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent,kotlin.Unit>?;kotlin.Function1<ee.schimke.composeai.rcdata.RcDataEvent,kotlin.Unit>?;androidx.compose.runtime.Composer?;kotlin.Int;kotlin.Int){}[0]
+final fun ee.schimke.composeai.rcdata.compose/ee_schimke_composeai_rcdata_compose_RcDataDocument$stableprop_getter(): kotlin/Int // ee.schimke.composeai.rcdata.compose/ee_schimke_composeai_rcdata_compose_RcDataDocument$stableprop_getter|ee_schimke_composeai_rcdata_compose_RcDataDocument$stableprop_getter(){}[0]
+final fun ee.schimke.composeai.rcdata.compose/ee_schimke_composeai_rcdata_compose_RcDataExtension$stableprop_getter(): kotlin/Int // ee.schimke.composeai.rcdata.compose/ee_schimke_composeai_rcdata_compose_RcDataExtension$stableprop_getter|ee_schimke_composeai_rcdata_compose_RcDataExtension$stableprop_getter(){}[0]
+final fun ee.schimke.composeai.rcdata.compose/ee_schimke_composeai_rcdata_compose_RcDataHold$stableprop_getter(): kotlin/Int // ee.schimke.composeai.rcdata.compose/ee_schimke_composeai_rcdata_compose_RcDataHold$stableprop_getter|ee_schimke_composeai_rcdata_compose_RcDataHold$stableprop_getter(){}[0]
+final fun ee.schimke.composeai.rcdata.compose/ee_schimke_composeai_rcdata_compose_RcDataSources$stableprop_getter(): kotlin/Int // ee.schimke.composeai.rcdata.compose/ee_schimke_composeai_rcdata_compose_RcDataSources$stableprop_getter|ee_schimke_composeai_rcdata_compose_RcDataSources$stableprop_getter(){}[0]
