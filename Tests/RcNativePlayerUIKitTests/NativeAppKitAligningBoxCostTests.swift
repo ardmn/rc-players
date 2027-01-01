@@ -225,10 +225,8 @@
       return WrapperDocument(items: [column])
     }
 
-    @Test(arguments: WrapperScene.measureVersions)
-    func aHiddenFitBoxInABoxThatMovesAndWidensChangesItsFrameOnce(measureVersion: Int) throws {
-      var document = hidingFitBox
-      document.measureVersion = measureVersion
+    @Test func aHiddenFitBoxInABoxThatMovesAndWidensChangesItsFrameOnce() throws {
+      let document = hidingFitBox
       let player = try WrapperPlayer(document)
       try #require(player.viewCount(of: Scene.box) == 0)
       let fitBox = try #require(player.views(of: [Scene.sibling])[Scene.sibling])

@@ -244,7 +244,7 @@ public struct NativeSwiftNodeSnapshot: Sendable {
   @_spi(RemoteComposeController) public internal(set) var onlyHoldsChildren = false
   #if os(macOS)
     /// Whether this is a box with sizes and paddings only, no host component inside and no value
-    /// bound to it. The same in every frame of a document.
+    /// bound to it, in measure version 5. The same in every frame of a document.
     @_spi(RemoteComposeController) public internal(set) var mayOnlyAlign = false
   #endif
   public let componentID: Int

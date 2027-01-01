@@ -70,13 +70,17 @@
       return try WrapperPlayer(document).viewCount(of: Scene.box)
     }
 
+    /// An older document may place a box farther than AppKit's frames reach.
     @Test(arguments: Sizing.allCases, WrapperScene.measureVersions)
-    func aBoxThatOnlySizesHasNoView(sizing: Sizing, measureVersion: Int) throws {
+    func aBoxThatOnlySizesHasAViewOnlyInAnOlderDocument(
+      sizing: Sizing, measureVersion: Int
+    ) throws {
       let box = Scene.aligning(Scene.box, .center, sizing.modifiers, [Scene.painted()])
 
-      #expect(
-        try viewCount(in: [Scene.inContainer(.row, [], [box])], measureVersion: measureVersion)
-          == 0)
+      let count = try viewCount(
+        in: [Scene.inContainer(.row, [], [box])], measureVersion: measureVersion)
+
+      #expect(count == (measureVersion == NativeSwiftMeasureVersion.compositional ? 0 : 1))
     }
 
     @Test(arguments: BoxAlignment.all)
@@ -140,8 +144,7 @@
     }
 
     /// A box that starts to draw gets a new view from the update, with the box it holds.
-    @Test(arguments: WrapperScene.measureVersions)
-    func aBoxInsideAReplacedBoxHasNoView(measureVersion: Int) throws {
+    @Test func aBoxInsideAReplacedBoxHasNoView() throws {
       let notYet: Float = 1_000_000
       let inner = Scene.aligning(
         Scene.secondBox, .center, [Scene.size(Scene.childSize)], [Scene.painted()])
@@ -154,7 +157,7 @@
       var document = WrapperScene.document(
         [Scene.inContainer([outer])],
         write: .float(variable: WrapperVariables.drawStart, newValue: 0),
-        back: WrapperScene.hiding.1, measureVersion: measureVersion)
+        back: WrapperScene.hiding.1)
       document.floats[WrapperVariables.drawStart] = notYet
       let player = try WrapperPlayer(document)
       let first = try #require(player.views(of: [Scene.box])[Scene.box])

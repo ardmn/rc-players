@@ -56,7 +56,8 @@
       let before = try WrapperReplay(document, timeSeconds: 0)
       let after = try WrapperReplay.pressing(.tap, at: WrapperScene.toggleMiddle, in: document)
 
-      #expect(try WrapperPlayer(document).viewCount(of: Scene.box) == 0)
+      let keepsItsView = measureVersion < NativeSwiftMeasureVersion.compositional
+      #expect(try WrapperPlayer(document).viewCount(of: Scene.box) == (keepsItsView ? 1 : 0))
       #expect(before.measuredValue == place.before)
       #expect(after.measuredValue == place.after)
     }

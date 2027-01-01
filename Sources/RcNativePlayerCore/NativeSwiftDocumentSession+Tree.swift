@@ -375,7 +375,9 @@ extension NativeSwiftDocumentSession {
     snapshot.onlyHoldsChildren =
       node.onlyHoldsChildren && !document.boundComponentIDs.contains(node.componentID)
     #if os(macOS)
-      snapshot.mayOnlyAlign = node.mayOnlyAlign
+      // Before version 5 a place may lie past what AppKit holds, and a child's place is read from it.
+      snapshot.mayOnlyAlign =
+        node.mayOnlyAlign && measureVersion >= NativeSwiftMeasureVersion.compositional
     #endif
     snapshot.presentedVisibility = presentedVisibility ?? visibility
     snapshot.alignBy = node.alignByWord.flatMap { word -> Float? in

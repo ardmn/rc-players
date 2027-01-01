@@ -3783,9 +3783,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     let distance = CGPoint(x: frame.minX - leftOut.frame.minX, y: frame.minY - leftOut.frame.minY)
     let engine = NativeLayoutEngine(context: layoutContext)
     let bounds = CGRect(origin: .zero, size: frame.size)
-    let measurement =
-      engine.usesCompositionalMeasure(layoutNode)
-      ? engine.committedMeasurement(of: self, in: bounds) : Self.noMeasurement
+    let measurement = engine.committedMeasurement(of: self, in: bounds)
     let last = leftOut.arrangedFrom
     leftOut.arrangedFrom = measurement
     if let last, leftOut.frame.size == frame.size, Self.placesTheSame(last, measurement) {
@@ -3799,16 +3797,11 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       return
     }
     leftOut.frame = frame
-    let arrangement =
-      measurement === Self.noMeasurement ? engine.arrange(self, in: bounds)
-      : engine.arrangeCompositional(self, in: bounds, from: measurement)
+    let arrangement = engine.arrangeCompositional(self, in: bounds, from: measurement)
     layoutContentFrame = arrangement.contentFrame
     prepareStructuralChildren()
     apply(arrangement, movedBy: distance, in: document)
   }
-
-  private static let noMeasurement = NativeCompositionalMeasurement(
-    size: .zero, contentFrame: .zero, isSelfHidden: false, children: [], scroll: nil)
 
   private static func placesTheSame(
     _ old: NativeCompositionalMeasurement, _ new: NativeCompositionalMeasurement
