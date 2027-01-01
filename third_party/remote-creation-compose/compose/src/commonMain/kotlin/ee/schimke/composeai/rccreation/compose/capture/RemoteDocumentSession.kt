@@ -5,12 +5,6 @@ import androidx.compose.runtime.Composition
 import androidx.compose.runtime.CompositionContext
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.snapshots.Snapshot
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalInspectionMode
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import ee.schimke.composeai.rccreation.common.Profile
 import ee.schimke.composeai.rccreation.common.RcPlatformProfiles
 import ee.schimke.composeai.rccreation.common.RcRenderJournal
@@ -23,6 +17,7 @@ import ee.schimke.composeai.rccreation.compose.layout.RemoteComposeNode
 import ee.schimke.composeai.rccreation.compose.layout.RemoteLayoutDirection
 import ee.schimke.composeai.rccreation.compose.layout.RemoteRootNode
 import ee.schimke.composeai.rccreation.compose.layout.RenderedPart
+import ee.schimke.composeai.rccreation.compose.layout.WrittenParts
 import ee.schimke.composeai.rccreation.compose.state.RemoteBoolean
 import ee.schimke.composeai.rccreation.compose.text.platformUses24HourTime
 import kotlin.concurrent.Volatile
@@ -44,14 +39,15 @@ public class RemoteDocumentSession(
     private val creationDisplayInfo: RemoteCreationDisplayInfo,
     parent: CompositionContext,
     private val remoteDensity: RemoteDensity = RemoteDensity.from(creationDisplayInfo),
-    private val layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+    private val layoutDirection: RemoteLayoutDirection = RemoteLayoutDirection.Ltr,
     /**
      * Who the documents are for: it answers what a component asks (`currentProfileSupports…`).
      * [render] writes into the writer it is handed; make that one with `profile.create` for a
      * writer that keeps to the profile.
      */
     public val profile: Profile = RcPlatformProfiles.ANDROIDX,
-    encodePng: ((ImageBitmap) -> ByteArray?)? = null,
+    /** What a UI toolkit adds, as for [captureCommonRemoteDocument]. */
+    private val platform: RemoteCapturePlatform = RemoteCapturePlatform.None,
 ) {
     /** The session of rc-creation-compose 3.0.0: [supportedOperations] stood in for a profile. */
     @Deprecated("Pass a Profile.")
@@ -59,16 +55,16 @@ public class RemoteDocumentSession(
         creationDisplayInfo: RemoteCreationDisplayInfo,
         parent: CompositionContext,
         remoteDensity: RemoteDensity = RemoteDensity.from(creationDisplayInfo),
-        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+        layoutDirection: RemoteLayoutDirection = RemoteLayoutDirection.Ltr,
         supportedOperations: Set<Int>,
-        encodePng: ((ImageBitmap) -> ByteArray?)? = null,
+        platform: RemoteCapturePlatform = RemoteCapturePlatform.None,
     ) : this(
         creationDisplayInfo,
         parent,
         remoteDensity,
         layoutDirection,
         legacyProfile(supportedOperations),
-        encodePng,
+        platform,
     )
 
     private val rootNode = RemoteRootNode()
@@ -84,10 +80,14 @@ public class RemoteDocumentSession(
             profile = profile,
             writer = compositionWriter,
             remoteDensity = remoteDensity,
-            layoutDirection = layoutDirection.toRemoteLayoutDirection(),
-            platformImageProvider =
-                encodePng?.let { SessionPngImageProvider(it) } ?: NoOpPlatformImageProvider,
+            layoutDirection = layoutDirection,
+            platform = EncodeOncePlatform(platform),
         )
+
+    init {
+        composition.observeContainers(creationState)
+    }
+
     // KMP (rc-players): the composition writer as the document interface, put back after a render.
     private val compositionDocument = creationState.document
 
@@ -208,11 +208,12 @@ public class RemoteDocumentSession(
     /** LOCAL PATCH (rc-players): the [RemoteDocumentWriter.partFormat] parts were recorded in. */
     private var partFormat: Any? = null
 
+    /** LOCAL PATCH (rc-players): what the parts of a [render] read and write. */
+    private val journal = RcRenderJournal()
+
     /** LOCAL PATCH (rc-players): how many components the last [render] copied. */
     public var reusedComponentCount: Int = 0
         private set
-
-    private val journal = RcRenderJournal()
 
     /** Applier change count, so a host can skip [render] when nothing was applied. */
     public val changeCount: Long
@@ -224,15 +225,9 @@ public class RemoteDocumentSession(
                 LocalRemoteComposeCreationState provides creationState,
                 LocalRemoteDensity provides remoteDensity,
                 LocalIs24HourFormat provides RemoteBoolean(platformUses24HourTime()),
-                LocalDensity provides
-                    Density(creationDisplayInfo.density, creationDisplayInfo.fontScale),
-                LocalInspectionMode provides creationDisplayInfo.isInspectionMode,
-                LocalLayoutDirection provides layoutDirection,
-                // As upstream's Android capture: follows a nested LocalLayoutDirection.
-                LocalRemoteLayoutDirection providesComputed
-                    {
-                        LocalLayoutDirection.currentValue.toRemoteLayoutDirection()
-                    },
+                LocalRemoteLayoutDirection provides layoutDirection,
+                // Last, so a toolkit's own layout direction is the one that counts.
+                *platform.locals(creationDisplayInfo, layoutDirection).toTypedArray(),
                 content = content,
             )
         }
@@ -243,9 +238,23 @@ public class RemoteDocumentSession(
         check(compositionWriter.encodeToByteArray().size == compositionWriterSize) {
             "The document was written to during composition"
         }
+        try {
+            renderInto(writer)
+        } finally {
+            changedWhileRendering.store(null)
+            creationState.document = compositionDocument
+            (writer as? RemoteDocumentWriter)?.journal = null
+            creationState.journal = null
+            // They lead to the canvas, and so to the document and its parts.
+            journal.releaseOwners()
+        }
+        return writer
+    }
+
+    private fun renderInto(writer: RemoteWriter) {
         val state = creationState
         // KMP (rc-players): the document interface over the fork's writer.
-        state.document = RemoteComposeWriterAdapter(writer) { state.lastComponentId }
+        state.document = state.adapt(writer)
         state.clearDocumentCaches()
         state.resetComponentIds()
         // Changes applied from here on are seen by this render or held for it.
@@ -295,6 +304,7 @@ public class RemoteDocumentSession(
         if (reuse) {
             fun atBoundary() =
                 document.atPartBoundary && state.atPartBoundary && remoteCanvas.flushed
+            val writtenParts = WrittenParts(document)
             remoteCanvas.parts = RenderedPart.Renderer { node, render ->
                 val part = node.part
                 if (node.compositeKey == 0L) {
@@ -305,7 +315,7 @@ public class RemoteDocumentSession(
                         atBoundary() &&
                         journal.replay(part.recorded)
                 ) {
-                    document.writePart(part.body, part.global)
+                    writtenParts.copy(part)
                     val read = part.reads
                     for (i in read.indices step 2) {
                         val value = read[i]!!
@@ -322,7 +332,8 @@ public class RemoteDocumentSession(
                     render()
                 } else {
                     node.part = null
-                    val mark = document.partMark
+                    val start = document.partMark
+                    val partsBefore = writtenParts.count
                     val logStart = readLog.size
                     journal.open()
                     var recorded: RcRenderJournal.Recorded? = null
@@ -332,12 +343,11 @@ public class RemoteDocumentSession(
                         recorded = journal.close()
                     }
                     if (recorded != null && atBoundary()) {
-                        val (body, global) = document.bytesSince(mark)
                         node.part =
-                            RenderedPart(
+                            writtenParts.keep(
                                 recorded,
-                                body,
-                                global,
+                                start,
+                                partsBefore,
                                 readLog.subList(logStart, readLog.size).toTypedArray(),
                             )
                     }
@@ -366,13 +376,8 @@ public class RemoteDocumentSession(
             if (snapshot.hasPendingChanges()) snapshot.apply().check()
             renderInputs = RenderInputs(reads, emptySet(), readers)
         } finally {
-            changedWhileRendering.store(null)
             snapshot.dispose()
-            creationState.document = compositionDocument
-            document?.journal = null
-            state.journal = null
         }
-        return writer
     }
 
     /** Marks each node whose subtree holds a changed node, itself included. */
@@ -425,35 +430,24 @@ public class RemoteDocumentSession(
         val writes: Set<Any>,
         val readers: Map<Any, Set<RemoteComposeNode>>,
     )
-
-    /**
-     * Bitmaps written inline as PNG into whichever writer the current render uses, as
-     * [captureCommonRemoteDocument] does. Bitmap ids are resolved during render, never during
-     * composition. The encoding is kept per image across renders, because a live session re-renders
-     * on every edit and a PNG encode costs far more than the rest of a render.
-     */
-    private inner class SessionPngImageProvider(
-        private val encodePng: (ImageBitmap) -> ByteArray?,
-    ) : PlatformImageProvider {
-        private val encoded = HashMap<ImageBitmap, ByteArray?>()
-
-        private fun png(image: ImageBitmap): ByteArray? =
-            encoded.getOrPut(image) { encodePng(image) }
-
-        private val writer: RemoteDocumentWriter?
-            get() = creationState.document as? RemoteDocumentWriter
-
-        override fun addBitmap(image: ImageBitmap): Int =
-            png(image)?.let { writer?.addBitmapPng(it, image.width, image.height) } ?: -1
-
-        override fun addNamedBitmap(name: String, image: ImageBitmap): Int =
-            png(image)?.let { writer?.addNamedBitmapPng(name, it, image.width, image.height) } ?: -1
-    }
 }
 
-// KMP (rc-players): upstream's is private to its Android capture; the common captures share it.
-internal fun LayoutDirection.toRemoteLayoutDirection(): RemoteLayoutDirection =
-    when (this) {
-        LayoutDirection.Ltr -> RemoteLayoutDirection.Ltr
-        LayoutDirection.Rtl -> RemoteLayoutDirection.Rtl
+/**
+ * [platform], asked once for each image: a live session re-renders on every edit, and a PNG encode
+ * costs far more than the rest of a render.
+ */
+private class EncodeOncePlatform(private val platform: RemoteCapturePlatform) :
+    RemoteCapturePlatform by platform {
+    private val encoded = HashMap<Any, RemotePngImage?>()
+
+    override fun encodePng(image: Any): RemotePngImage? {
+        if (image !in encoded) {
+            // Copied: the encoder may write its next image into the same array.
+            encoded[image] =
+                platform.encodePng(image)?.let {
+                    RemotePngImage(it.bytes.copyOf(), it.width, it.height)
+                }
+        }
+        return encoded[image]
     }
+}

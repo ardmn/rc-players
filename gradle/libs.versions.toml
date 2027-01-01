@@ -43,8 +43,8 @@ tapmoc = "0.5.0"
 # behaviour inside the daemon sandbox; those two tests are the acceptance check for any bump here,
 # not just a green build.
 #
-# 4.19-beta-1 is the first release that runs JUnit Jupiter classes (`org.robolectric:junit-platform`,
-# experimental). Only tests use Robolectric here; nothing published depends on it.
+# Only tests use Robolectric here, through TestBalloon's Robolectric suites; nothing published
+# depends on it.
 robolectric = "4.19-beta-1"
 # Robolectric's Android 15, 16 and 17 platforms: the launcher tests play on the platform's own player.
 robolectric-sdk35 = "15-robolectric-14663667-2-i7"
@@ -189,13 +189,17 @@ kotlinx-coroutines = "1.11.0"
 # `rc-widget/wear-live` content collects with it on Android.
 androidx-lifecycle = "2.11.1"
 kotlinx-datetime = "0.8.0"
+# Formats localised text on a desktop JVM, which has no ICU of its own (`:rc-localised-text-compose`).
+icu4j = "78.3"
 kotlinx-serialization = "1.13.0"
 okio = "3.18.2"
+# The typed JSON binding of the structured data sample (`rc-structured-data/sample`).
+moshi = "1.15.2"
 # JUnit 4: what the tests built on its rules (Compose's `createAndroidComposeRule`, AndroidX's own)
 # compile against. They run on JUnit 6's vintage engine.
 junit = "4.13.2"
 junit-jupiter = "6.1.3"
-testballoon = "1.2.1"
+testballoon = "1.2.2-Beta1"
 truth = "1.4.5"
 maven-publish = "0.37.0"
 
@@ -226,6 +230,11 @@ composeai-contracts = "3.52.0"
 # every module to the version it is actually published at for that release.
 composeai-preview-daemon = "3.30.8"
 
+# Room, and the bundled SQLite of the same train: only rc-reactive-data's sample uses them.
+ksp = "2.3.16"
+room3 = "3.0.3"
+sqlite = "2.7.1"
+
 [libraries]
 grpc-api = { module = "io.grpc:grpc-api", version.ref = "grpc" }
 grpc-stub = { module = "io.grpc:grpc-stub", version.ref = "grpc" }
@@ -237,6 +246,8 @@ grpc-binder = { module = "io.grpc:grpc-binder", version.ref = "grpc" }
 remote-generator-annotation = { module = "androidx.annotation:annotation", version = "1.11.0" }
 remote-generator-javapoet = { module = "com.squareup:javapoet", version = "1.13.0" }
 remote-generator-json = { module = "org.json:json", version = "20231013" }
+# The jq that `rcq` runs its queries with.
+jackson-jq = { module = "net.thisptr:jackson-jq", version = "1.6.5" }
 remote-generator-jspecify = { module = "org.jspecify:jspecify", version = "1.0.1" }
 remote-generator-kotlinpoet = { module = "com.squareup:kotlinpoet", version = "2.5.0" }
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
@@ -260,7 +271,6 @@ composeai-data-fonts-google = { module = "ee.schimke.composeai:data-fonts-google
 composeai-data-layoutinspector-connector = { module = "ee.schimke.composeai:data-layoutinspector-connector" }
 
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
-robolectric-junit-platform = { module = "org.robolectric:junit-platform", version.ref = "robolectric" }
 robolectric-sdk35 = { module = "org.robolectric:android-all-instrumented", version.ref = "robolectric-sdk35" }
 robolectric-sdk36 = { module = "org.robolectric:android-all-instrumented", version.ref = "robolectric-sdk36" }
 robolectric-sdk37 = { module = "org.robolectric:android-all-instrumented", version.ref = "robolectric-sdk37" }
@@ -318,8 +328,11 @@ androidx-core = { module = "androidx.core:core", version.ref = "androidx-core" }
 wear-compose-remote-material3 = { module = "androidx.wear.compose.remote:remote-material3", version.ref = "wear-compose-remote" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinx-coroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinx-coroutines" }
+icu4j = { module = "com.ibm.icu:icu4j", version.ref = "icu4j" }
 kotlinx-datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.ref = "kotlinx-datetime" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinx-serialization" }
+kotlinx-serialization-protobuf = { module = "org.jetbrains.kotlinx:kotlinx-serialization-protobuf", version.ref = "kotlinx-serialization" }
+moshi-kotlin = { module = "com.squareup.moshi:moshi-kotlin", version.ref = "moshi" }
 okio = { module = "com.squareup.okio:okio", version.ref = "okio" }
 ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4" }
 ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }
@@ -338,12 +351,14 @@ junit = { module = "junit:junit", version.ref = "junit" }
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit-jupiter" }
 junit-jupiter-engine = { module = "org.junit.jupiter:junit-jupiter-engine" }
 junit-vintage-engine = { module = "org.junit.vintage:junit-vintage-engine" }
+testballoon-integration-robolectric = { module = "de.infix.testBalloon:testBalloon-integration-robolectric", version.ref = "testballoon" }
+opentest4j = { module = "org.opentest4j:opentest4j", version = "1.3.0" }
 testballoon-framework-core = { module = "de.infix.testBalloon:testBalloon-framework-core", version.ref = "testballoon" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
 truth = { module = "com.google.truth:truth", version.ref = "truth" }
 # AndroidX's own tests of `remote-creation-expression`, carried in
 # `third_party/remote-creation-compose/expression`.
-test-parameter-injector = { module = "com.google.testparameterinjector:test-parameter-injector", version = "1.25" }
+test-parameter-injector = { module = "com.google.testparameterinjector:test-parameter-injector", version = "1.26" }
 # ASM — used by `:daemon:harness`'s `S3_5RecompileSaveLoopRealModeTest` to mint two
 # `.class` files with the same FQN (`ee.schimke.composeai.daemon.MutableSquare`) but different
 # bytecode at test time. The B2.0 disposable user-classloader test asserts that the daemon
@@ -351,7 +366,12 @@ test-parameter-injector = { module = "com.google.testparameterinjector:test-para
 # files the test can't differentiate "stale" from "fresh".
 asm = { module = "org.ow2.asm:asm", version = "9.11.1" }
 
+room3-compiler = { module = "androidx.room3:room3-compiler", version.ref = "room3" }
+room3-runtime = { module = "androidx.room3:room3-runtime", version.ref = "room3" }
+sqlite-bundled = { module = "androidx.sqlite:sqlite-bundled", version.ref = "sqlite" }
+
 [plugins]
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 android-application = { id = "com.android.application", version.ref = "agp" }
 android-library = { id = "com.android.library", version.ref = "agp" }
 androidx-baselineprofile = { id = "androidx.baselineprofile", version.ref = "androidx-benchmark" }

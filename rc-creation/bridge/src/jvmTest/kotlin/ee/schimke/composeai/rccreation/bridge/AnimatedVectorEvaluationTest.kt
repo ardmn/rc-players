@@ -2,6 +2,7 @@ package ee.schimke.composeai.rccreation.bridge
 
 import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rccreation.common.RemoteDocumentWriter
+import ee.schimke.composeai.rccreation.compose.capture.RemoteCapturePlatform
 import ee.schimke.composeai.rccreation.compose.capture.RemoteComposeWriterAdapter
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 import ee.schimke.composeai.rccreation.compose.vector.RemoteAnimatedVector
@@ -412,7 +413,9 @@ private fun drawn(bytes: ByteArray): Drawn {
 /** `RemoteAnimatedVector.draw(writer, progress)`: evaluated as it is written. */
 private fun written(vector: RemoteAnimatedVector, progress: Float): Drawn {
   val writer = RemoteDocumentWriter(48, 48)
-  writer.root { vector.draw(RemoteComposeWriterAdapter(this), progress) }
+  writer.root {
+    vector.draw(RemoteComposeWriterAdapter(this, RemoteCapturePlatform.None), progress)
+  }
   return drawn(writer.encodeToByteArray())
 }
 

@@ -94,9 +94,9 @@ public fun interface RcComponentCoordinatesListener {
   ) {}
 
   /**
-   * The component gained a [click] the host can run, as a tap on it would: its click and
-   * single-click actions, in document order. Long and double clicks are not included; they have no
-   * single-action equivalent.
+   * The component gained a [click] the host can run: its click and single-click actions, innermost
+   * first when it has only clicks, else in document order. Long and double clicks are not included;
+   * they have no single-action equivalent.
    *
    * Paired with [onClickActionRemoved] for the same [click]. A component can be composed more than
    * once at a time — while a new document replaces the old, say — so a component can hold several

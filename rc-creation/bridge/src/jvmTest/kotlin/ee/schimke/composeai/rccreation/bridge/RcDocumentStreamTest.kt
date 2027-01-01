@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import de.infix.testBalloon.framework.core.testSuite
+import ee.schimke.composeai.rccreation.compose.capture.ComposeUiCapturePlatform
 import ee.schimke.composeai.rccreation.compose.capture.RemoteCreationDisplayInfo
 import ee.schimke.composeai.rccreation.compose.layout.RemoteBox
 import ee.schimke.composeai.rccreation.compose.layout.RemoteColumn
@@ -106,6 +107,7 @@ val RcDocumentStreamTest by testSuite {
         rcDocumentStream(
           RemoteCreationDisplayInfo(400, 300, 160),
           upstream = upstream.receiveAsFlow(),
+          platform = ComposeUiCapturePlatform(),
         ) {
           val display = LocalRcStreamDisplay.current
           val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale

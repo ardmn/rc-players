@@ -35,14 +35,14 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Rule
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
+import de.infix.testBalloon.framework.core.JUnit4RulesContext
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testSuite
+import de.infix.testBalloon.integration.robolectric.RobolectricTestSuiteContent
+import de.infix.testBalloon.integration.robolectric.robolectric
+import de.infix.testBalloon.integration.robolectric.robolectricTestSuite
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * Minimal standard-Compose reduction of the missing tinted vector in the embedded render lane.
@@ -53,120 +53,141 @@ import org.robolectric.annotation.GraphicsMode
  * paint (`ComposeLocalPaint.color == 0`); framework `android.graphics.Paint`, used by the View
  * player, defaults to opaque black instead.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "xhdpi")
-class ComposePathColorFilterRobolectricReproTest {
+val ComposePathColorFilterRobolectricReproTest by testSuite {
+    robolectricTestSuite<ComposePathColorFilterRobolectricReproTestContent>(
+        "API 34",
+        testConfig =
+            TestConfig.robolectric {
+                sdk = 34
+                qualifiers = "xhdpi"
+            },
+    )
+}
 
-    @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
+internal class ComposePathColorFilterRobolectricReproTestContent :
+    RobolectricTestSuiteContent({
+        testFixture {
+            object : JUnit4RulesContext() {
+                val composeRule = rule(createAndroidComposeRule<ComponentActivity>())
 
-    @Test
-    fun srcInTintRequiresAnOpaqueSourceColor() {
-        composeRule.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(1f)) {
-                Canvas(Modifier.size(WIDTH.dp, HEIGHT.dp)) {
-                    drawRect(BACKGROUND)
-
-                    // Control: the same path painted directly with the desired color.
-                    translate(left = LEFT_X, top = TOP_Y) { drawPath(star(), color = TINT) }
-
-                    // Control: SrcIn tint works under Robolectric when there is opaque source
-                    // content.
-                    translate(left = RIGHT_X, top = TOP_Y) {
-                        drawPath(
-                            path = star(),
-                            color = Color.Black,
-                            colorFilter = ColorFilter.tint(TINT, BlendMode.SrcIn),
-                        )
-                    }
-
-                    // Exact reduction of the former embedded-player input. ComposeLocalPaint
-                    // started at
-                    // ARGB 0, making the source fully transparent; SrcIn therefore had no pixels to
-                    // tint.
-                    translate(left = TRANSPARENT_X, top = TOP_Y) {
-                        drawPath(
-                            path = star(),
-                            color = Color.Transparent,
-                            colorFilter = ColorFilter.tint(TINT, BlendMode.SrcIn),
-                        )
+                fun drawActivityToBitmap(width: Int, height: Int): Bitmap {
+                    val root = composeRule.activity.findViewById<ViewGroup>(android.R.id.content)
+                    root.measure(
+                        MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY),
+                    )
+                    root.layout(0, 0, width, height)
+                    return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
+                        root.draw(AndroidCanvas(it))
                     }
                 }
             }
-        }
-        composeRule.waitForIdle()
+        } asContextForEach
+            {
+                test("src in tint requires an opaque source color") {
+                    composeRule.setContent {
+                        CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                            Canvas(Modifier.size(WIDTH.dp, HEIGHT.dp)) {
+                                drawRect(BACKGROUND)
 
-        val bitmap = drawActivityToBitmap(WIDTH, HEIGHT)
-        val directPixels = bitmap.countPixelsNear(TINT, 0, WIDTH / 3)
-        val tintedPixels = bitmap.countPixelsNear(TINT, WIDTH / 3, 2 * WIDTH / 3)
-        val transparentPixels = bitmap.countPixelsNear(TINT, 2 * WIDTH / 3, WIDTH)
+                                // Control: the same path painted directly with the desired color.
+                                translate(left = LEFT_X, top = TOP_Y) {
+                                    drawPath(star(), color = TINT)
+                                }
 
-        assertTrue("control path did not render: direct=$directPixels", directPixels > 100)
-        assertTrue(
-            "opaque ColorFilter.tint(..., SrcIn) path did not render: tinted=$tintedPixels",
-            tintedPixels > 100,
-        )
-        assertEquals(
-            "transparent SrcIn source unexpectedly produced tinted pixels",
-            0,
-            transparentPixels,
-        )
+                                // Control: SrcIn tint works under Robolectric when there is opaque
+                                // source content.
+                                translate(left = RIGHT_X, top = TOP_Y) {
+                                    drawPath(
+                                        path = star(),
+                                        color = Color.Black,
+                                        colorFilter = ColorFilter.tint(TINT, BlendMode.SrcIn),
+                                    )
+                                }
 
-        // This is the semantic mismatch between the two RC renderers, independent of Compose
-        // drawing.
-        assertEquals(0xff000000.toInt(), android.graphics.Paint().color)
-    }
+                                // Exact reduction of the former embedded-player input.
+                                // ComposeLocalPaint started at ARGB 0, making the source fully
+                                // transparent; SrcIn therefore had no pixels to tint.
+                                translate(left = TRANSPARENT_X, top = TOP_Y) {
+                                    drawPath(
+                                        path = star(),
+                                        color = Color.Transparent,
+                                        colorFilter = ColorFilter.tint(TINT, BlendMode.SrcIn),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    composeRule.waitForIdle()
 
-    private fun drawActivityToBitmap(width: Int, height: Int): Bitmap {
-        val root = composeRule.activity.findViewById<ViewGroup>(android.R.id.content)
-        root.measure(
-            MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
-            MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY),
-        )
-        root.layout(0, 0, width, height)
-        return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
-            root.draw(AndroidCanvas(it))
-        }
-    }
+                    val bitmap = drawActivityToBitmap(WIDTH, HEIGHT)
+                    val directPixels = bitmap.countPixelsNear(TINT, 0, WIDTH / 3)
+                    val tintedPixels = bitmap.countPixelsNear(TINT, WIDTH / 3, 2 * WIDTH / 3)
+                    val transparentPixels = bitmap.countPixelsNear(TINT, 2 * WIDTH / 3, WIDTH)
 
-    private fun Bitmap.countPixelsNear(color: Color, minX: Int, maxX: Int): Int {
-        val expected = color.toArgb()
-        return (0 until height).sumOf { y ->
-            (minX until maxX).count { x ->
-                val actual = getPixel(x, y)
-                channelDistance(actual, expected) <= 12
+                    assertTrue(
+                        directPixels > 100,
+                        "control path did not render: direct=$directPixels",
+                    )
+                    assertTrue(
+                        tintedPixels > 100,
+                        "opaque ColorFilter.tint(..., SrcIn) path did not render: tinted=$tintedPixels",
+                    )
+                    assertEquals(
+                        0,
+                        transparentPixels,
+                        "transparent SrcIn source unexpectedly produced tinted pixels",
+                    )
+
+                    // This is the semantic mismatch between the two RC renderers, independent of
+                    // Compose drawing.
+                    assertEquals(0xff000000.toInt(), android.graphics.Paint().color)
+                }
             }
+    })
+
+private const val WIDTH = 192
+
+private const val HEIGHT = 48
+
+private const val LEFT_X = 20f
+
+private const val RIGHT_X = 84f
+
+private const val TRANSPARENT_X = 148f
+
+private const val TOP_Y = 12f
+
+private val BACKGROUND by lazy { Color(0xff332e3c) }
+
+private val TINT by lazy { Color(0xffcac4d0) }
+
+private fun Bitmap.countPixelsNear(color: Color, minX: Int, maxX: Int): Int {
+    val expected = color.toArgb()
+    return (0 until height).sumOf { y ->
+        (minX until maxX).count { x ->
+            val actual = getPixel(x, y)
+            channelDistance(actual, expected) <= 12
         }
-    }
-
-    private fun channelDistance(a: Int, b: Int): Int =
-        kotlin.math.abs(android.graphics.Color.red(a) - android.graphics.Color.red(b)) +
-            kotlin.math.abs(android.graphics.Color.green(a) - android.graphics.Color.green(b)) +
-            kotlin.math.abs(android.graphics.Color.blue(a) - android.graphics.Color.blue(b))
-
-    private fun star() =
-        Path().apply {
-            moveTo(12f, 2f)
-            lineTo(15.09f, 8.26f)
-            lineTo(22f, 9.27f)
-            lineTo(17f, 14.14f)
-            lineTo(18.18f, 21.02f)
-            lineTo(12f, 17.77f)
-            lineTo(5.82f, 21.02f)
-            lineTo(7f, 14.14f)
-            lineTo(2f, 9.27f)
-            lineTo(8.91f, 8.26f)
-            close()
-        }
-
-    private companion object {
-        const val WIDTH = 192
-        const val HEIGHT = 48
-        const val LEFT_X = 20f
-        const val RIGHT_X = 84f
-        const val TRANSPARENT_X = 148f
-        const val TOP_Y = 12f
-        val BACKGROUND = Color(0xff332e3c)
-        val TINT = Color(0xffcac4d0)
     }
 }
+
+private fun channelDistance(a: Int, b: Int): Int =
+    kotlin.math.abs(android.graphics.Color.red(a) - android.graphics.Color.red(b)) +
+        kotlin.math.abs(android.graphics.Color.green(a) - android.graphics.Color.green(b)) +
+        kotlin.math.abs(android.graphics.Color.blue(a) - android.graphics.Color.blue(b))
+
+private fun star() =
+    Path().apply {
+        moveTo(12f, 2f)
+        lineTo(15.09f, 8.26f)
+        lineTo(22f, 9.27f)
+        lineTo(17f, 14.14f)
+        lineTo(18.18f, 21.02f)
+        lineTo(12f, 17.77f)
+        lineTo(5.82f, 21.02f)
+        lineTo(7f, 14.14f)
+        lineTo(2f, 9.27f)
+        lineTo(8.91f, 8.26f)
+        close()
+    }

@@ -28,8 +28,11 @@ import ee.schimke.composeai.rcplayer.protocol.RcFloatFunctionDefine
 import ee.schimke.composeai.rcplayer.protocol.RcFloatList
 import ee.schimke.composeai.rcplayer.protocol.RcIntegerConstant
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
+import ee.schimke.composeai.rcplayer.protocol.RcMacroDefine
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
+import ee.schimke.composeai.rcplayer.protocol.RcPathAppend
+import ee.schimke.composeai.rcplayer.protocol.RcPathCreate
 import ee.schimke.composeai.rcplayer.protocol.RcPathData
 import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
@@ -182,6 +185,32 @@ val DeclarationPlacementTest by testSuite {
     }
     assertTrue(operations.at<RcCanvasLayout>() < operations.at<RcFloatFunctionDefine>())
     assertTrue(operations.at<RcFloatFunctionDefine>() < operations.at<RcFloatExpression>())
+  }
+
+  /**
+   * A path the player builds is started again by each use of a pattern, even at a constant point:
+   * started once, ahead of the template, it would keep what the uses before it added.
+   */
+  test("a path built in a pattern is started in it") {
+    val operations = written {
+      root {
+        startCanvas(RemoteModifierData())
+        val pattern = nextId()
+        val parameter = nextId()
+        definePattern(pattern, intArrayOf(parameter))
+        val path = pathCreate(0f, 0f)
+        pathAppendLineTo(path, Utils.asNan(parameter), 5f)
+        drawPath(path)
+        endPatternDefine()
+        endCanvas()
+      }
+    }
+    val define = operations.filterIsInstance<RcMacroDefine>().single()
+    val body = RcDocumentCodec.decodeOperations(define.body)
+    assertEquals(
+      listOf(RcPathCreate::class, RcPathAppend::class),
+      body.map { it::class }.take(2),
+    )
   }
 
   /**

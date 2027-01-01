@@ -1,3 +1,4 @@
+// test-only: begin
 package ee.schimke.composeai.buildlogic
 
 import org.gradle.api.Project
@@ -37,3 +38,4 @@ internal fun Project.configureJUnit() {
     }
   }
 }
+// test-only: end

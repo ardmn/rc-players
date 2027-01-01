@@ -10,18 +10,17 @@ import androidx.compose.remote.core.RemoteComposeState
 import androidx.compose.remote.core.RemoteContext
 import androidx.compose.remote.core.operations.Theme
 import androidx.compose.remote.core.operations.paint.PaintBundle
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 
 /**
  * The Swift writer's padded canvas, played by AndroidX. `RemoteCanvasSizeFixtureTests.swift` keeps
  * the fixture equal to what the writer produces.
  */
-class RccreationPaddedCanvasTest {
+val RccreationPaddedCanvasTest by testSuite {
 
   /** A 24x40 frame with 3 of padding leaves an 18x34 content box. */
-  @Test
-  fun aPaddedCanvasDrawsWithItsContentSize() {
+  test("a padded canvas draws with its content size") {
     val drawn = paint("/rccreation-padded-canvas.rc")
 
     assertEquals(
@@ -33,38 +32,36 @@ class RccreationPaddedCanvasTest {
       actual = drawn,
     )
   }
-
-  private fun paint(resource: String): List<Drawn> {
-    val buffer =
-      requireNotNull(javaClass.getResourceAsStream(resource)).use {
-        RemoteComposeBuffer.fromInputStream(it)
-      }
-    val context = StateContext(state = RemoteComposeState())
-    val recorder = RecordingPaintContext(context = context)
-    context.mWidth = DOCUMENT_SIDE
-    context.mHeight = DOCUMENT_SIDE
-    context.setPaintContext(recorder)
-    CoreDocument().apply {
-      initFromBuffer(buffer)
-      initializeContext(context)
-      paint(context, Theme.UNSPECIFIED)
-    }
-    return recorder.drawn
-  }
-
-  private companion object {
-    const val DOCUMENT_SIDE = 100f
-  }
 }
 
-private sealed interface Drawn {
+private const val DOCUMENT_SIDE = 100f
+
+private fun paint(resource: String): List<Drawn> {
+  val buffer =
+    requireNotNull(object {}.javaClass.getResourceAsStream(resource)).use {
+      RemoteComposeBuffer.fromInputStream(it)
+    }
+  val context = StateContext(state = RemoteComposeState())
+  val recorder = RecordingPaintContext(context = context)
+  context.mWidth = DOCUMENT_SIDE
+  context.mHeight = DOCUMENT_SIDE
+  context.setPaintContext(recorder)
+  CoreDocument().apply {
+    initFromBuffer(buffer)
+    initializeContext(context)
+    paint(context, Theme.UNSPECIFIED)
+  }
+  return recorder.drawn
+}
+
+internal sealed interface Drawn {
   data class Rect(val left: Float, val top: Float, val right: Float, val bottom: Float) : Drawn
 
   data class Circle(val centerX: Float, val centerY: Float, val radius: Float) : Drawn
 }
 
 /** Records the rects and circles painted, in their canvas's coordinates; ignores the rest. */
-private class RecordingPaintContext(context: RemoteContext) : PaintContext(context) {
+internal open class RecordingPaintContext(context: RemoteContext) : PaintContext(context) {
   val drawn = mutableListOf<Drawn>()
 
   override fun drawRect(left: Float, top: Float, right: Float, bottom: Float) {

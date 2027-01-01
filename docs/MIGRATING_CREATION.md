@@ -157,6 +157,12 @@ Wear containers, …); the second is generated from the first.
 An app can hold both bindings: CMP-typed cards played in-app by `rc-player-embedded`, and
 AndroidX-typed launcher or Wear widgets.
 
+The same split holds for what rc-players adds to creation itself: particles, impulses, texture
+atlases, 2D meshes and runtime shaders. They are in `rc-creation-compose`, and in
+`rc-creation-androidx` for content on AndroidX's library, where only the package differs
+(`ee.schimke.composeai.rccreation.compose.layout` is `ee.schimke.composeai.rccreation.androidx.layout`).
+See [`design/RC_CREATION_BINDINGS.md`](design/RC_CREATION_BINDINGS.md).
+
 ## 5. Generated Kotlin: `toRemoteComposeKotlin`
 
 `rc-player-edit`'s decompiler writes rc-players' imports by default now. Ask for AndroidX's when
@@ -391,3 +397,45 @@ size values naming it, the legacy border, the level 6 header, and for a launcher
 A density behaviour, scroll directions, a path winding rule or a glyph spacing below the level that
 reads it are refused in `violations`, as the writer refuses them. The list, with where each is
 written and checked, is `docs/design/VERSION_QUIRKS.md`.
+
+## 9. Compose UI in a module of its own, and native Linux
+
+`rc-creation-compose` and `rc-creation-bridge` no longer depend on Compose UI, as AndroidX's common
+creation module does not. What needs it is in `rc-creation-compose-ui`, in the same packages, so
+imports stay as they are. `rc-player-embedded`, `rc-creation-wear-material3` and
+`rc-widget-creation` bring it with them; anything else that uses it has to add it:
+
+```kotlin
+implementation("ee.schimke.composeai:rc-creation-compose-ui")
+```
+
+| Before | After |
+| --- | --- |
+| `RemoteColor(Color)`, `Color.rc`, `Dp.asRdp()`, `TextStyle.toRemoteTextStyle()`, `RemoteImageBitmap(ImageBitmap)`, `ImageVector.toRemoteImageVector()` and the other conversions, from `rc-creation-compose` | The same functions, from `rc-creation-compose-ui` |
+| `captureCommonRemoteDocument(…, encodePng = …)` | The same call, from `rc-creation-compose-ui`. It has no default for `encodePng` there: without it the call is `rc-creation-compose`'s |
+| `captureCommonRemoteDocument(…) { LocalDensity.current }`, or any Compose UI composition local read in content | Pass `platform = ComposeUiCapturePlatform()`: without a platform the capture provides none, and `LocalDensity.current` throws |
+| `layoutDirection = LayoutDirection.Rtl` in a capture or `RemoteDocumentSession` | `RemoteLayoutDirection.Rtl` |
+| `encodePng = …` in `RemoteDocumentSession`, `rcDocumentStream`, `rcDocumentHost` and `RcCompositionDriver` | `platform = ComposeUiCapturePlatform(encodePng)` |
+| `PlatformImageProvider`, and `platformImageProvider = …` in `captureCommonRemoteDocumentInto` and `RemoteComposeCaptureState` | Removed: pass `platform = ComposeUiCapturePlatform(encodePng)`, which now also encodes the pictures |
+| `RemoteComposeCreationState.addBitmap(image)`, `addNamedBitmap(name, image)` | `document.addBitmap(image)`, `document.addNamedBitmap(name, image)`, as in AndroidX. They return a `RemoteBitmapId`; its `id` is the `Int` |
+| `RemoteComposeWriterAdapter(writer) { … }` | `RemoteComposeWriterAdapter(writer, platform) { … }`; `RemoteCapturePlatform.None` drops a toolkit's images |
+| Your own `RemoteWriter` | Also implements `addBitmapPng` and `addNamedBitmapPng`, which write a PNG file (`PngBytes`) and return the bitmap's id |
+| `RcHostBridge.color(name) { Color }` and `HostContent(…)`, members | Extensions in `ee.schimke.composeai.rcplayer.embedded` (`rc-player-embedded`); `argb(name) { Int }` is the member |
+
+A picture that is already encoded needs no UI toolkit: `RemoteImageBitmap(RemotePngImage(bytes,
+width, height))`.
+
+The modules that create, edit and stream documents now also build for native Linux (`linuxX64`,
+`linuxArm64`): `rc-creation-writer`, `-expression`, `-compose`, `-foundation` and `-bridge`, and
+`rc-player-trace`, `-protocol`, `-runtime`, `-edit` and `-edit-stream`. Compose UI is not published
+for Linux, so nothing there draws one:
+
+```kotlin
+val bytes = captureCommonRemoteDocument(RemoteCreationDisplayInfo(400, 300, 160)) {
+  RemoteText(LocalRcHostBridge.current.text("title") { "Untitled" })
+}
+val edited =
+  RcDocumentCodec.decode(bytes)
+    .hardcodeNamedValues(mapOf("title" to RcHardcodedValue.Text("Made on Linux")))
+val file = RcDocumentCodec.encode(edited)
+```

@@ -242,6 +242,36 @@ val RcDocumentHostActionsTest by
       }
     }
 
+    /** A player still busy with an earlier message when the content fails gets `End(error)` too. */
+    test("a slow player gets the end of a single players stream when a handler throws") {
+      withTimeout(60_000) {
+        val upstream = Channel<RcStreamMessage.Upstream>(Channel.UNLIMITED)
+        val receiver = RcStreamReceiver()
+        val failing = CompletableDeferred<Unit>()
+        val result = runCatching {
+          rcDocumentStream(display, upstream.receiveAsFlow()) {
+              LocalRcHostBridge.current.action("fail") {
+                failing.complete(Unit)
+                error("the handler failed")
+              }
+              RemoteText("Ready".rs)
+            }
+            .collect { message ->
+              val update = receiver.receive(message)
+              update.upstream.forEach { upstream.send(it) }
+              receiver.ack(update)?.let { upstream.send(it) }
+              if (message is RcStreamMessage.Document) {
+                upstream.send(event("fail"))
+                failing.await()
+                delay(200)
+              }
+            }
+        }
+        assertIs<IllegalStateException>(result.exceptionOrNull())
+        assertEquals(RcStreamMessage.END_ERROR, receiver.endReason)
+      }
+    }
+
     /**
      * Actions across resumption: a player that leaves and comes back with the version it holds taps
      * as before, and so does one following a creator restarted from what it saved, whose content

@@ -3,10 +3,10 @@ package ee.schimke.composeai.rccreation.bridge
 import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Recomposer
-import androidx.compose.ui.graphics.ImageBitmap
 import ee.schimke.composeai.rccreation.common.CreationDisplayInfo
 import ee.schimke.composeai.rccreation.common.Profile
 import ee.schimke.composeai.rccreation.common.RemoteDocumentWriter
+import ee.schimke.composeai.rccreation.compose.capture.RemoteCapturePlatform
 import ee.schimke.composeai.rccreation.compose.capture.RemoteCreationDisplayInfo
 import ee.schimke.composeai.rccreation.compose.capture.RemoteDensity
 import ee.schimke.composeai.rccreation.compose.capture.RemoteDocumentSession
@@ -33,6 +33,7 @@ import kotlinx.coroutines.withContext
  * again as soon as it does, and rendered twice. The recomposer, and so the content's effects, are
  * children of [scope]: an effect that throws fails it.
  *
+ * @param platform what a UI toolkit adds to the content, as for [rcDocumentStream].
  * @param keyed whether components keep the ids `LocalKeyedComponentIds` gives them. A render then
  *   copies the components that did not change, and says which did ([RcRenderedVersion.captured]).
  *   The content has to provide the local itself.
@@ -45,7 +46,7 @@ public class RcCompositionDriver(
   private val scope: CoroutineScope,
   private val display: RemoteCreationDisplayInfo,
   private val profile: Profile,
-  encodePng: ((ImageBitmap) -> ByteArray?)? = null,
+  platform: RemoteCapturePlatform = RemoteCapturePlatform.None,
   private val keyed: Boolean = false,
   remoteDensity: RemoteDensity = RemoteDensity.from(display),
   private val takeFrame: () -> Boolean = { true },
@@ -61,7 +62,7 @@ public class RcCompositionDriver(
         recomposer,
         remoteDensity = remoteDensity,
         profile = profile,
-        encodePng = encodePng,
+        platform = platform,
       )
       .also { it.reuseUnchangedComponents = keyed }
 

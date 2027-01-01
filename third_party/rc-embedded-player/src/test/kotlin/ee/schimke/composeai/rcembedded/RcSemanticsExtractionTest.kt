@@ -31,16 +31,15 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
+import de.infix.testBalloon.framework.core.JUnit4RulesContext
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testSuite
+import de.infix.testBalloon.integration.robolectric.RobolectricTestSuiteContent
+import de.infix.testBalloon.integration.robolectric.robolectric
+import de.infix.testBalloon.integration.robolectric.robolectricTestSuite
 import ee.schimke.composeai.rcembedded.player.ExperimentalRemoteDocumentPlayer
 import java.io.File
 import kotlinx.serialization.json.Json
-import org.junit.Assume.assumeTrue
-import org.junit.Rule
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /**
  * Does the **SVG export** get anything to work with when a Remote Compose document is played by the
@@ -64,129 +63,149 @@ import org.robolectric.annotation.GraphicsMode
  *
  * Skips unless a staged catalog is present (`rc.embedded.input`), like the render harnesses.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "xhdpi")
-class RcSemanticsExtractionTest {
+val RcSemanticsExtractionTest by
+    testSuite(testConfig = RenderLane.staged) {
+        robolectricTestSuite<RcSemanticsExtractionTestContent>(
+            "API 34",
+            testConfig =
+                TestConfig.robolectric {
+                    sdk = 34
+                    qualifiers = "xhdpi"
+                },
+        )
+    }
 
-    @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
+internal class RcSemanticsExtractionTestContent :
+    RobolectricTestSuiteContent({
+        testFixture {
+            object : JUnit4RulesContext() {
+                val composeRule = rule(createAndroidComposeRule<ComponentActivity>())
 
-    @Test
-    fun embeddedPlayerExposesDocumentStructureToTheSemanticsTree() {
-        val entry = firstTextBearingDocument()
-        assumeTrue("no staged catalog — nothing to inspect", entry != null)
-        val (id, width, height, bytes) = entry!!
+                fun capture(width: Int, height: Int, content: @Composable () -> Unit): Captured {
+                    composeRule.setContent {
+                        val density = LocalDensity.current
+                        Box(
+                            Modifier.size(
+                                with(density) { width.toDp() },
+                                with(density) { height.toDp() },
+                            ),
+                        ) {
+                            content()
+                        }
+                    }
+                    composeRule.waitForIdle()
 
-        val embedded =
-            capture(width, height) {
-                ExperimentalRemoteDocumentPlayer(
-                    document = remember { RemoteDocument(bytes) },
-                    modifier = Modifier.fillMaxSize(),
-                )
+                    val texts = mutableListOf<String>()
+                    var count = 0
+                    fun walk(node: SemanticsNode) {
+                        count++
+                        node.config.getOrNull(SemanticsProperties.Text)?.forEach {
+                            texts += it.text
+                        }
+                        node.config.getOrNull(SemanticsProperties.ContentDescription)?.forEach {
+                            texts += it
+                        }
+                        node.children.forEach(::walk)
+                    }
+                    walk(composeRule.onRoot().fetchSemanticsNode())
+                    return Captured(count, texts)
+                }
             }
+        } asContextForEach
+            {
+                test("embedded player exposes document structure to the semantics tree") {
+                    val (id, width, height, bytes) =
+                        checkNotNull(firstTextBearingDocument()) { "no staged document holds text" }
 
-        val report = buildString {
-            appendLine("document: $id  (${width}x${height})")
-            appendLine(
-                "embedded player: ${embedded.nodes} semantics nodes, ${embedded.texts.size} text node(s)",
-            )
-            embedded.texts.take(12).forEach { appendLine("  text: $it") }
-        }
-        System.getProperty(REPORT_PROPERTY)?.let { File("$it.embedded").writeText(report) }
-        println(report)
+                    val embedded =
+                        capture(width, height) {
+                            ExperimentalRemoteDocumentPlayer(
+                                document = remember { RemoteDocument(bytes) },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
 
-        // Assert on *text*, not node count. Node count is not the discriminator — both players
-        // report
-        // two nodes for this document (root + player). What differs, and what the SVG export
-        // actually
-        // consumes, is whether the document's strings reach the semantics tree: the embedded player
-        // surfaces them, the View player surfaces none (see the control test below). Without them
-        // `compose-figma.svg` can only raster the text instead of emitting `<text>`.
-        assert(embedded.texts.isNotEmpty()) {
-            "embedded player surfaced no text to the semantics tree — the SVG export would have to " +
-                "raster this document's strings rather than emit <text>"
-        }
-    }
+                    val report = buildString {
+                        appendLine("document: $id  (${width}x${height})")
+                        appendLine(
+                            "embedded player: ${embedded.nodes} semantics nodes, ${embedded.texts.size} text node(s)",
+                        )
+                        embedded.texts.take(12).forEach { appendLine("  text: $it") }
+                    }
+                    System.getProperty(REPORT_PROPERTY)?.let {
+                        File("$it.embedded").writeText(report)
+                    }
+                    println(report)
 
-    @Test
-    fun viewPlayerCollapsesToAnOpaqueNode() {
-        // The control. `RemoteComposePlayer` is an Android `View` behind `AndroidView`, so Compose
-        // sees
-        // one leaf and the SVG export has no text or structure to work with — it can only fall back
-        // to
-        // a raster. Recorded rather than asserted-against-a-number so the comparison stays readable
-        // if
-        // AndroidView's own semantics change.
-        val entry = firstTextBearingDocument()
-        assumeTrue("no staged catalog — nothing to inspect", entry != null)
-        val (id, width, height, bytes) = entry!!
+                    // Assert on *text*, not node count. Node count is not the discriminator — both
+                    // players report two nodes for this document (root + player). What differs, and
+                    // what the SVG export actually consumes, is whether the document's strings
+                    // reach the semantics tree: the embedded player surfaces them, the View player
+                    // surfaces none (see the control test below). Without them `compose-figma.svg`
+                    // can only raster the text instead of emitting `<text>`.
+                    assert(embedded.texts.isNotEmpty()) {
+                        "embedded player surfaced no text to the semantics tree — the SVG export would have to " +
+                            "raster this document's strings rather than emit <text>"
+                    }
+                }
 
-        val view =
-            capture(width, height) {
-                val document = remember { RemoteDocument(bytes) }
-                RemoteDocumentPlayer(
-                    document = document.document,
-                    documentWidth = width,
-                    documentHeight = height,
-                )
+                test("view player collapses to an opaque node") {
+                    // The control. `RemoteComposePlayer` is an Android `View` behind `AndroidView`,
+                    // so Compose sees one leaf and the SVG export has no text or structure to work
+                    // with — it can only fall back to a raster. Recorded rather than
+                    // asserted-against-a-number so the comparison stays readable if AndroidView's
+                    // own semantics change.
+                    val (id, width, height, bytes) =
+                        checkNotNull(firstTextBearingDocument()) { "no staged document holds text" }
+
+                    val view =
+                        capture(width, height) {
+                            val document = remember { RemoteDocument(bytes) }
+                            RemoteDocumentPlayer(
+                                document = document.document,
+                                documentWidth = width,
+                                documentHeight = height,
+                            )
+                        }
+
+                    val report = buildString {
+                        appendLine("document: $id  (${width}x${height})")
+                        appendLine(
+                            "view player: ${view.nodes} semantics nodes, ${view.texts.size} text node(s)",
+                        )
+                        view.texts.take(12).forEach { appendLine("  text: $it") }
+                    }
+                    System.getProperty(REPORT_PROPERTY)?.let { File("$it.view").writeText(report) }
+                    println(report)
+                }
             }
+    })
 
-        val report = buildString {
-            appendLine("document: $id  (${width}x${height})")
-            appendLine(
-                "view player: ${view.nodes} semantics nodes, ${view.texts.size} text node(s)",
-            )
-            view.texts.take(12).forEach { appendLine("  text: $it") }
-        }
-        System.getProperty(REPORT_PROPERTY)?.let { File("$it.view").writeText(report) }
-        println(report)
-    }
+private data class TextDocument(
+    val id: String,
+    val width: Int,
+    val height: Int,
+    val bytes: ByteArray,
+)
 
-    private data class Doc(val id: String, val width: Int, val height: Int, val bytes: ByteArray)
+private data class Captured(val nodes: Int, val texts: List<String>)
 
-    private data class Captured(val nodes: Int, val texts: List<String>)
+private const val INPUT_PROPERTY = "rc.embedded.input"
 
-    private fun capture(width: Int, height: Int, content: @Composable () -> Unit): Captured {
-        composeRule.setContent {
-            val density = LocalDensity.current
-            Box(Modifier.size(with(density) { width.toDp() }, with(density) { height.toDp() })) {
-                content()
-            }
-        }
-        composeRule.waitForIdle()
+private const val REPORT_PROPERTY = "rc.semantics.report"
 
-        val texts = mutableListOf<String>()
-        var count = 0
-        fun walk(node: SemanticsNode) {
-            count++
-            node.config.getOrNull(SemanticsProperties.Text)?.forEach { texts += it.text }
-            node.config.getOrNull(SemanticsProperties.ContentDescription)?.forEach { texts += it }
-            node.children.forEach(::walk)
-        }
-        walk(composeRule.onRoot().fetchSemanticsNode())
-        return Captured(count, texts)
-    }
-
-    private fun firstTextBearingDocument(): Doc? {
-        val dir =
-            System.getProperty(INPUT_PROPERTY)?.let(::File)?.takeIf { it.isDirectory }
-                ?: return null
-        val manifest = File(dir, "manifest.json").takeIf { it.isFile } ?: return null
-        // Prefer a text-heavy card: its structure is what an SVG export most obviously benefits
-        // from.
-        val entries =
-            Json.decodeFromString<List<RcEmbeddedRenderHarness.Entry>>(manifest.readText())
-        val pick =
-            entries.firstOrNull { it.id.contains("TitleCardRemote") }
-                ?: entries.firstOrNull { it.id.contains("Text") }
-                ?: entries.firstOrNull()
-                ?: return null
-        val rc = File(dir, "${pick.id}.rc").takeIf { it.isFile } ?: return null
-        return Doc(pick.id, pick.width, pick.height, rc.readBytes())
-    }
-
-    private companion object {
-        const val INPUT_PROPERTY = "rc.embedded.input"
-        const val REPORT_PROPERTY = "rc.semantics.report"
-    }
+private fun firstTextBearingDocument(): TextDocument? {
+    val dir =
+        System.getProperty(INPUT_PROPERTY)?.let(::File)?.takeIf { it.isDirectory } ?: return null
+    val manifest = File(dir, "manifest.json").takeIf { it.isFile } ?: return null
+    // Prefer a text-heavy card: its structure is what an SVG export most obviously benefits
+    // from.
+    val entries = Json.decodeFromString<List<RenderLane.Entry>>(manifest.readText())
+    val pick =
+        entries.firstOrNull { it.id.contains("TitleCardRemote") }
+            ?: entries.firstOrNull { it.id.contains("Text") }
+            ?: entries.firstOrNull()
+            ?: return null
+    val rc = File(dir, "${pick.id}.rc").takeIf { it.isFile } ?: return null
+    return TextDocument(pick.id, pick.width, pick.height, rc.readBytes())
 }

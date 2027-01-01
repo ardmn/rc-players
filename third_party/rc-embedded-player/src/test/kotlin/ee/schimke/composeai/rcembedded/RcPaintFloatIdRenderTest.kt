@@ -30,15 +30,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.JUnit4RulesContext
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testSuite
+import de.infix.testBalloon.integration.robolectric.RobolectricTestSuiteContent
+import de.infix.testBalloon.integration.robolectric.robolectric
+import de.infix.testBalloon.integration.robolectric.robolectricTestSuite
 import ee.schimke.composeai.rcembedded.player.ExperimentalRemoteDocumentPlayer
 import ee.schimke.composeai.rcembedded.player.resources.RemoteImageSupport
-import org.junit.Assert.assertTrue
-import org.junit.Rule
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
+import kotlin.test.assertTrue
 
 /**
  * A paint-bundle float that is a **variable reference** must be resolved, not read as a number.
@@ -64,84 +64,92 @@ import org.robolectric.annotation.GraphicsMode
  * Asserted on pixels, like [RcDerivedColorRenderTest], because NaN is invisible at every level
  * above the raster: the bundle decodes, the op applies, the draw runs, and only the ink is wrong.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "xhdpi")
-class RcPaintFloatIdRenderTest {
+val RcPaintFloatIdRenderTest by testSuite {
+    robolectricTestSuite<RcPaintFloatIdRenderTestContent>(
+        "API 34",
+        testConfig =
+            TestConfig.robolectric {
+                sdk = 34
+                qualifiers = "xhdpi"
+            },
+    )
+}
 
-    @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
+internal class RcPaintFloatIdRenderTestContent :
+    RobolectricTestSuiteContent({
+        testFixture {
+            object : JUnit4RulesContext() {
+                val composeRule = rule(createAndroidComposeRule<ComponentActivity>())
 
-    @Test
-    fun anArcWhoseStrokeWidthIsAVariableDrawsAtThatWidth() {
-        val ink = ink(render("ArcProgressRemote-454x400.rc", width = 454, height = 400))
-        // 239 was the defect — a one-pixel arc, which is what a NaN width degenerates to. The View,
-        // JS
-        // and CMP players all draw ~2734 from these bytes. The floor is set an order of magnitude
-        // above
-        // the hairline and well below the reference so it fails on the defect and not on
-        // antialiasing.
-        assertTrue(
-            "the arc drew $ink ink pixels — a hairline, which is what Stroke(width = NaN) rasterises " +
-                "to when the strokeWidth word is a NaN-boxed id read as a literal float",
-            ink > 1000,
-        )
-    }
+                fun render(fixture: String, width: Int, height: Int): Bitmap {
+                    val bytes =
+                        checkNotNull(
+                                object {}.javaClass.getResourceAsStream("/rc-fixtures/$fixture"),
+                            ) {
+                                "missing fixture /rc-fixtures/$fixture"
+                            }
+                            .use { it.readBytes() }
 
-    @Test
-    fun anArcWhoseStrokeWidthIsALiteralStillDrawsAtThatWidth() {
-        val ink = ink(render("CircularProgressRemote-384x384.rc", width = 384, height = 384))
-        // The other branch of the same word: this document writes its stroke width as a constant,
-        // and
-        // it drew correctly throughout the defect. Resolving unconditionally — treating every word
-        // as
-        // an id — would take this to zero, so it is the half of the pair that can only fail from
-        // overreach.
-        assertTrue("the constant-width arc drew $ink ink pixels", ink > 1000)
-    }
+                    composeRule.setContent {
+                        val documentDensity = Density(DENSITY, LocalDensity.current.fontScale)
+                        CompositionLocalProvider(LocalDensity provides documentDensity) {
+                            Box(
+                                Modifier.size(
+                                    with(documentDensity) { width.toDp() },
+                                    with(documentDensity) { height.toDp() },
+                                ),
+                            ) {
+                                RemoteImageSupport.enableEncodedImageReferences()
+                                ExperimentalRemoteDocumentPlayer(
+                                    document = RemoteDocument(bytes),
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                        }
+                    }
+                    composeRule.waitForIdle()
 
-    private fun ink(bitmap: Bitmap): Int =
-        (0 until bitmap.width).sumOf { x ->
-            (0 until bitmap.height).count { y -> (bitmap.getPixel(x, y) ushr 24) > 8 }
-        }
-
-    private fun render(fixture: String, width: Int, height: Int): Bitmap {
-        val bytes =
-            checkNotNull(javaClass.getResourceAsStream("/rc-fixtures/$fixture")) {
-                    "missing fixture /rc-fixtures/$fixture"
-                }
-                .use { it.readBytes() }
-
-        composeRule.setContent {
-            val documentDensity = Density(DENSITY, LocalDensity.current.fontScale)
-            CompositionLocalProvider(LocalDensity provides documentDensity) {
-                Box(
-                    Modifier.size(
-                        with(documentDensity) { width.toDp() },
-                        with(documentDensity) { height.toDp() },
-                    ),
-                ) {
-                    RemoteImageSupport.enableEncodedImageReferences()
-                    ExperimentalRemoteDocumentPlayer(
-                        document = RemoteDocument(bytes),
-                        modifier = Modifier.fillMaxSize(),
+                    val root = composeRule.activity.findViewById<ViewGroup>(android.R.id.content)
+                    root.measure(
+                        MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY),
                     )
+                    root.layout(0, 0, width, height)
+                    return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
+                        root.draw(Canvas(it))
+                    }
                 }
             }
-        }
-        composeRule.waitForIdle()
+        } asContextForEach
+            {
+                test("an arc whose stroke width is a variable draws at that width") {
+                    val ink = ink(render("ArcProgressRemote-454x400.rc", width = 454, height = 400))
+                    // 239 was the defect — a one-pixel arc, which is what a NaN width degenerates
+                    // to. The View, JS and CMP players all draw ~2734 from these bytes. The floor
+                    // is set an order of magnitude above the hairline and well below the reference
+                    // so it fails on the defect and not on antialiasing.
+                    assertTrue(
+                        ink > 1000,
+                        "the arc drew $ink ink pixels — a hairline, which is what Stroke(width = NaN) rasterises " +
+                            "to when the strokeWidth word is a NaN-boxed id read as a literal float",
+                    )
+                }
 
-        val root = composeRule.activity.findViewById<ViewGroup>(android.R.id.content)
-        root.measure(
-            MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
-            MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY),
-        )
-        root.layout(0, 0, width, height)
-        return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
-            root.draw(Canvas(it))
-        }
-    }
+                test("an arc whose stroke width is a literal still draws at that width") {
+                    val ink =
+                        ink(render("CircularProgressRemote-384x384.rc", width = 384, height = 384))
+                    // The other branch of the same word: this document writes its stroke width as a
+                    // constant, and it drew correctly throughout the defect. Resolving
+                    // unconditionally — treating every word as an id — would take this to zero, so
+                    // it is the half of the pair that can only fail from overreach.
+                    assertTrue(ink > 1000, "the constant-width arc drew $ink ink pixels")
+                }
+            }
+    })
 
-    private companion object {
-        const val DENSITY = 2f
+private const val DENSITY = 2f
+
+private fun ink(bitmap: Bitmap): Int =
+    (0 until bitmap.width).sumOf { x ->
+        (0 until bitmap.height).count { y -> (bitmap.getPixel(x, y) ushr 24) > 8 }
     }
-}

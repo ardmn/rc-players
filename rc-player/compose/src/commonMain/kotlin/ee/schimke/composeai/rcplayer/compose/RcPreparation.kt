@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalDensity
+import ee.schimke.composeai.rcplayer.protocol.ExperimentalRcWireExtension
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
@@ -313,8 +314,20 @@ private class RcContentKey(
 public fun rememberRcPreparedDocument(
   bytes: ByteArray,
   preparation: RcPreparation = LocalRcPreparation.current,
+): RcPreparedDocument? = rememberRcPreparedDocument(bytes, RcPlayerExtensions.None, preparation)
+
+/**
+ * As above, for bytes that may use the operations of [extensions]: give the player that plays the
+ * document the same ones.
+ */
+@Composable
+@ExperimentalRcPlayerApi
+@ExperimentalRcWireExtension
+public fun rememberRcPreparedDocument(
+  bytes: ByteArray,
+  extensions: RcPlayerExtensions,
+  preparation: RcPreparation = LocalRcPreparation.current,
 ): RcPreparedDocument? {
-  val extensions = LocalRcPlayerExtensions.current
   return when (preparation) {
     RcPreparation.InComposition ->
       remember(bytes, extensions) { RcPreparedDocument(decodeCmpDocument(bytes, extensions)) }

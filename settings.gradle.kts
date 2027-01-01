@@ -183,7 +183,7 @@ include(":rc-player-compose")
 project(":rc-player-compose").projectDir = file("rc-player/compose")
 
 // The draft 3D operations (AndroidX ag/4108133, opcodes 110-120) as an opt-in player extension. Not
-// part of the default stack: a host adds `Rc3DExtension` to `LocalRcPlayerExtensions`.
+// part of the default stack: a host passes `Rc3DExtension` to the player.
 include(":rc-player-3d")
 
 project(":rc-player-3d").projectDir = file("rc-player/three-d")
@@ -204,6 +204,12 @@ project(":rc-player-stream-sample").projectDir = file("rc-player/stream-sample")
 include(":rc-creation-bridge")
 
 project(":rc-creation-bridge").projectDir = file("rc-creation/bridge")
+
+// What `:rc-creation-compose` adds to AndroidX's creation library, for AndroidX's own library:
+// generated from the same source (docs/design/RC_CREATION_BINDINGS.md).
+include(":rc-creation-androidx")
+
+project(":rc-creation-androidx").projectDir = file("rc-creation/androidx")
 
 // Build-only: compiles one source set against `:rc-creation-compose` and AndroidX's own
 // `remote-creation-compose` together, on Android and on the JVM, and checks the two share no class.
@@ -244,6 +250,133 @@ project(":rc-player-edit-stream-js").projectDir = file("rc-player/edit-stream-js
 include(":rc-player-edit-stream-js-dist")
 
 project(":rc-player-edit-stream-js-dist").projectDir = file("rc-player/edit-stream-js-dist")
+
+// What an extension can be built on beside the player's hooks, itself built on nothing but them:
+// containers that repeat over what the host holds. Not published. See docs/design/RC_OEM_EXTENSIONS.md.
+include(":rc-extension-expansion")
+
+project(":rc-extension-expansion").projectDir = file("rc-extensions/expansion")
+
+// An extension's operations written as built-in ones, for a player without the extension: what the
+// extensions' `edit` modules share. Not published. See docs/design/RC_EXTENSION_LOWERING.md.
+include(":rc-extension-lowering")
+
+project(":rc-extension-lowering").projectDir = file("rc-extensions/lowering")
+
+// Which parts of a document were on the screen, and for how long, as an extension: its operation, a
+// modifier that writes it, and the player's half. Published. See docs/design/RC_PART_VISIBILITY.md.
+include(":rc-part-visibility")
+
+project(":rc-part-visibility").projectDir = file("rc-extensions/part-visibility/core")
+
+include(":rc-part-visibility-edit")
+
+project(":rc-part-visibility-edit").projectDir = file("rc-extensions/part-visibility/edit")
+
+include(":rc-part-visibility-creation")
+
+project(":rc-part-visibility-creation").projectDir = file("rc-extensions/part-visibility/creation")
+
+include(":rc-part-visibility-compose")
+
+project(":rc-part-visibility-compose").projectDir = file("rc-extensions/part-visibility/compose")
+
+// Graphs of readings over time, as an AndroidX OEM extension: the operations, a recorder over the
+// creation library, a player, and a sample. Published, except the sample. See
+// docs/design/RC_TIME_SERIES.md.
+include(":rc-time-series")
+
+project(":rc-time-series").projectDir = file("rc-extensions/time-series/core")
+
+include(":rc-time-series-edit")
+
+project(":rc-time-series-edit").projectDir = file("rc-extensions/time-series/edit")
+
+include(":rc-time-series-creation")
+
+project(":rc-time-series-creation").projectDir = file("rc-extensions/time-series/creation")
+
+include(":rc-time-series-compose")
+
+project(":rc-time-series-compose").projectDir = file("rc-extensions/time-series/compose")
+
+include(":rc-time-series-sample")
+
+project(":rc-time-series-sample").projectDir = file("rc-extensions/time-series/sample")
+
+// Cameras and videos in a document, as an AndroidX OEM extension: the operations, creation and the
+// player's half. An experiment, published. See docs/design/RC_LIVE_MEDIA.md.
+include(":rc-live-media")
+
+project(":rc-live-media").projectDir = file("rc-extensions/live-media/core")
+
+include(":rc-live-media-edit")
+
+project(":rc-live-media-edit").projectDir = file("rc-extensions/live-media/edit")
+
+include(":rc-live-media-creation")
+
+project(":rc-live-media-creation").projectDir = file("rc-extensions/live-media/creation")
+
+include(":rc-live-media-compose")
+
+project(":rc-live-media-compose").projectDir = file("rc-extensions/live-media/compose")
+
+// Text in the reader's language, made on the player: times, durations, numbers with units, plurals.
+// Published. See docs/design/RC_LOCALISED_TEXT.md.
+include(":rc-localised-text")
+
+project(":rc-localised-text").projectDir = file("rc-extensions/localised-text/core")
+
+include(":rc-localised-text-edit")
+
+project(":rc-localised-text-edit").projectDir = file("rc-extensions/localised-text/edit")
+
+include(":rc-localised-text-creation")
+
+project(":rc-localised-text-creation").projectDir = file("rc-extensions/localised-text/creation")
+
+include(":rc-localised-text-compose")
+
+project(":rc-localised-text-compose").projectDir = file("rc-extensions/localised-text/compose")
+
+// Experimental operations that read JSON, protobuf and XML inside a document, as an AndroidX OEM
+// extension: the operations and the binder, a recorder over the creation library, a player, and a
+// sample. None of it is published. See docs/design/RC_STRUCTURED_DATA.md.
+include(":rc-structured-data")
+
+project(":rc-structured-data").projectDir = file("rc-structured-data/core")
+
+include(":rc-structured-data-creation")
+
+project(":rc-structured-data-creation").projectDir = file("rc-structured-data/creation")
+
+include(":rc-structured-data-compose")
+
+project(":rc-structured-data-compose").projectDir = file("rc-structured-data/compose")
+
+include(":rc-structured-data-sample")
+
+project(":rc-structured-data-sample").projectDir = file("rc-structured-data/sample")
+
+// A database's live queries in a document, over structured data: rows as keyed changes, mutations
+// that are pending, answered or refused, and whether it is all connected. It has no operations of its
+// own. None of it is published. See docs/design/RC_REACTIVE_DATA.md.
+include(":rc-reactive-data")
+
+project(":rc-reactive-data").projectDir = file("rc-reactive-data/core")
+
+include(":rc-reactive-data-creation")
+
+project(":rc-reactive-data-creation").projectDir = file("rc-reactive-data/creation")
+
+include(":rc-reactive-data-compose")
+
+project(":rc-reactive-data-compose").projectDir = file("rc-reactive-data/compose")
+
+include(":rc-reactive-data-sample")
+
+project(":rc-reactive-data-sample").projectDir = file("rc-reactive-data/sample")
 
 include(":rc-widget-core")
 
@@ -328,6 +461,21 @@ include(":rc-conformance")
 
 project(":rc-conformance").projectDir = file("rc-conformance")
 
+// The player-agnostic half, which another project can measure its own player with: the runner, the
+// corpus packed as a jar, and the TestBalloon suite over both. See
+// docs/design/RC_CONFORMANCE_SUITE.md.
+include(":rc-conformance-runner")
+
+project(":rc-conformance-runner").projectDir = file("rc-conformance/runner")
+
+include(":rc-conformance-testballoon")
+
+project(":rc-conformance-testballoon").projectDir = file("rc-conformance/testballoon")
+
+include(":rc-conformance-corpus")
+
+project(":rc-conformance-corpus").projectDir = file("rc-conformance/corpus")
+
 // Runnable examples of the host half of a custom component — see `rc-player/demos/build.gradle.kts`.
 include(":rc-player-demos")
 
@@ -365,6 +513,12 @@ project(":rc-creation-expression").projectDir =
 include(":rc-creation-compose")
 
 project(":rc-creation-compose").projectDir = file("third_party/remote-creation-compose/compose")
+
+// Compose UI's conversions and captures; the four above have no Compose UI.
+include(":rc-creation-compose-ui")
+
+project(":rc-creation-compose-ui").projectDir =
+  file("third_party/remote-creation-compose/compose-ui")
 
 include(":rc-creation-foundation")
 
@@ -423,6 +577,28 @@ include(":rc-player-aot-sample")
 
 project(":rc-player-aot-sample").projectDir = file("rc-player/aot-sample")
 
+// A sample, never published: a server, on the JVM or native Linux, whose documents are composed from
+// a SpacetimeDB database.
+include(":rc-creation-live-sample")
+
+project(":rc-creation-live-sample").projectDir = file("rc-creation/live-sample")
+
+// A sample, never published: a vendor's own operations, written by creation content on the JVM or
+// native Linux, and played by the Compose player (docs/design/RC_OEM_EXTENSIONS.md).
+include(":rc-creation-extension-sample")
+
+project(":rc-creation-extension-sample").projectDir = file("rc-creation/extension-sample")
+
+// Samples, never published: one file for each new feature, to read on its own and run in a window.
+include(":rc-feature-samples")
+
+project(":rc-feature-samples").projectDir = file("samples/features")
+
+// Unix-style command-line tools for documents and streams, as one native program. Not on Maven.
+include(":rc-tools")
+
+project(":rc-tools").projectDir = file("rc-tools")
+
 // Snapshot the project paths that carry ktfmt (every project except the root, which applies no
 // convention plugin) for the root build's `ktfmtCheckAll` / `ktfmtFormatAll` aggregate tasks. We
 // gather the paths here in settings — where every project is already known — and hand them to the
@@ -442,4 +618,3 @@ val ktfmtProjectPaths = buildList {
 }
 
 System.setProperty("composeai.ktfmtProjectPaths", ktfmtProjectPaths.joinToString(","))
-

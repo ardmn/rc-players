@@ -1,5 +1,5 @@
 // Klib ABI Dump
-// Targets: [iosArm64, iosSimulatorArm64, macosArm64, wasmJs]
+// Targets: [iosArm64, iosSimulatorArm64, linuxArm64, linuxX64, macosArm64, wasmJs]
 // Rendering settings:
 // - Signature version: 2
 // - Show manifest properties: true
@@ -17,8 +17,11 @@ abstract interface ee.schimke.composeai.rccreation.common/RemoteWriter { // ee.s
         abstract fun <get-rcPaint>(): ee.schimke.composeai.rccreation.common/RcPaint // ee.schimke.composeai.rccreation.common/RemoteWriter.rcPaint.<get-rcPaint>|<get-rcPaint>(){}[0]
     open val buffer // ee.schimke.composeai.rccreation.common/RemoteWriter.buffer|{}buffer[0]
         open fun <get-buffer>(): ee.schimke.composeai.rccreation.common/RemoteWriter // ee.schimke.composeai.rccreation.common/RemoteWriter.buffer.<get-buffer>|<get-buffer>(){}[0]
+    open val openExtensions // ee.schimke.composeai.rccreation.common/RemoteWriter.openExtensions|{}openExtensions[0]
+        open fun <get-openExtensions>(): kotlin/Int // ee.schimke.composeai.rccreation.common/RemoteWriter.openExtensions.<get-openExtensions>|<get-openExtensions>(){}[0]
 
     abstract fun addBitmapFont(kotlin.collections/List<ee.schimke.composeai.rccreation.common/BitmapFontGlyph>, kotlin.collections/Map<kotlin/String, kotlin/Short> = ...): kotlin/Int // ee.schimke.composeai.rccreation.common/RemoteWriter.addBitmapFont|addBitmapFont(kotlin.collections.List<ee.schimke.composeai.rccreation.common.BitmapFontGlyph>;kotlin.collections.Map<kotlin.String,kotlin.Short>){}[0]
+    abstract fun addBitmapPng(ee.schimke.composeai.rccreation.common/PngBytes, kotlin/Int, kotlin/Int): kotlin/Int // ee.schimke.composeai.rccreation.common/RemoteWriter.addBitmapPng|addBitmapPng(ee.schimke.composeai.rccreation.common.PngBytes;kotlin.Int;kotlin.Int){}[0]
     abstract fun addBitmapUrl(kotlin/String, kotlin/Int = ..., kotlin/Int = ...): kotlin/Int // ee.schimke.composeai.rccreation.common/RemoteWriter.addBitmapUrl|addBitmapUrl(kotlin.String;kotlin.Int;kotlin.Int){}[0]
     abstract fun addClipPath(kotlin/Int) // ee.schimke.composeai.rccreation.common/RemoteWriter.addClipPath|addClipPath(kotlin.Int){}[0]
     abstract fun addColor(kotlin/Int): kotlin/Int // ee.schimke.composeai.rccreation.common/RemoteWriter.addColor|addColor(kotlin.Int){}[0]
@@ -42,6 +45,7 @@ abstract interface ee.schimke.composeai.rccreation.common/RemoteWriter { // ee.s
     abstract fun addMesh2D(kotlin/Int, kotlin/Int, kotlin/Int, kotlin/FloatArray? = ..., kotlin/FloatArray? = ..., kotlin/FloatArray? = ..., kotlin/FloatArray? = ..., kotlin/FloatArray? = ..., kotlin/FloatArray? = ..., kotlin/FloatArray? = ..., kotlin/FloatArray? = ..., kotlin/FloatArray? = ..., kotlin/Int = ..., kotlin/Float? = ...): kotlin/Int // ee.schimke.composeai.rccreation.common/RemoteWriter.addMesh2D|addMesh2D(kotlin.Int;kotlin.Int;kotlin.Int;kotlin.FloatArray?;kotlin.FloatArray?;kotlin.FloatArray?;kotlin.FloatArray?;kotlin.FloatArray?;kotlin.FloatArray?;kotlin.FloatArray?;kotlin.FloatArray?;kotlin.FloatArray?;kotlin.Int;kotlin.Float?){}[0]
     abstract fun addMesh2DValues(kotlin/IntArray, kotlin/FloatArray, kotlin/FloatArray? = ..., kotlin/IntArray? = ..., kotlin/Boolean = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ...): kotlin/Int // ee.schimke.composeai.rccreation.common/RemoteWriter.addMesh2DValues|addMesh2DValues(kotlin.IntArray;kotlin.FloatArray;kotlin.FloatArray?;kotlin.IntArray?;kotlin.Boolean;kotlin.Int;kotlin.Int;kotlin.Int){}[0]
     abstract fun addMutableText(kotlin/String): kotlin/Int // ee.schimke.composeai.rccreation.common/RemoteWriter.addMutableText|addMutableText(kotlin.String){}[0]
+    abstract fun addNamedBitmapPng(kotlin/String, ee.schimke.composeai.rccreation.common/PngBytes, kotlin/Int, kotlin/Int): kotlin/Int // ee.schimke.composeai.rccreation.common/RemoteWriter.addNamedBitmapPng|addNamedBitmapPng(kotlin.String;ee.schimke.composeai.rccreation.common.PngBytes;kotlin.Int;kotlin.Int){}[0]
     abstract fun addNamedBitmapUrl(kotlin/String, kotlin/String): kotlin/Int // ee.schimke.composeai.rccreation.common/RemoteWriter.addNamedBitmapUrl|addNamedBitmapUrl(kotlin.String;kotlin.String){}[0]
     abstract fun addNamedColor(kotlin/String, kotlin/Int): kotlin/Int // ee.schimke.composeai.rccreation.common/RemoteWriter.addNamedColor|addNamedColor(kotlin.String;kotlin.Int){}[0]
     abstract fun addNamedFloat(kotlin/String, kotlin/Float): kotlin/Float // ee.schimke.composeai.rccreation.common/RemoteWriter.addNamedFloat|addNamedFloat(kotlin.String;kotlin.Float){}[0]
@@ -126,6 +130,7 @@ abstract interface ee.schimke.composeai.rccreation.common/RemoteWriter { // ee.s
     abstract fun reserveFloatVariable(): kotlin/Float // ee.schimke.composeai.rccreation.common/RemoteWriter.reserveFloatVariable|reserveFloatVariable(){}[0]
     abstract fun restore() // ee.schimke.composeai.rccreation.common/RemoteWriter.restore|restore(){}[0]
     abstract fun rotate(kotlin/Float, kotlin/Float, kotlin/Float) // ee.schimke.composeai.rccreation.common/RemoteWriter.rotate|rotate(kotlin.Float;kotlin.Float;kotlin.Float){}[0]
+    abstract fun runAction(kotlin.collections/List<ee.schimke.composeai.rccreation.common/RemoteActionData>) // ee.schimke.composeai.rccreation.common/RemoteWriter.runAction|runAction(kotlin.collections.List<ee.schimke.composeai.rccreation.common.RemoteActionData>){}[0]
     abstract fun save() // ee.schimke.composeai.rccreation.common/RemoteWriter.save|save(){}[0]
     abstract fun scale(kotlin/Float, kotlin/Float, kotlin/Float, kotlin/Float) // ee.schimke.composeai.rccreation.common/RemoteWriter.scale|scale(kotlin.Float;kotlin.Float;kotlin.Float;kotlin.Float){}[0]
     abstract fun setArrayValue(kotlin/Int, kotlin/Float, kotlin/Float) // ee.schimke.composeai.rccreation.common/RemoteWriter.setArrayValue|setArrayValue(kotlin.Int;kotlin.Float;kotlin.Float){}[0]
@@ -162,10 +167,14 @@ abstract interface ee.schimke.composeai.rccreation.common/RemoteWriter { // ee.s
     open fun beginGlobal() // ee.schimke.composeai.rccreation.common/RemoteWriter.beginGlobal|beginGlobal(){}[0]
     open fun conditionalOperations(kotlin/Int, kotlin/Float, kotlin/Float, kotlin/Function0<kotlin/Unit>) // ee.schimke.composeai.rccreation.common/RemoteWriter.conditionalOperations|conditionalOperations(kotlin.Int;kotlin.Float;kotlin.Float;kotlin.Function0<kotlin.Unit>){}[0]
     open fun dataIdScope(kotlin/Long) // ee.schimke.composeai.rccreation.common/RemoteWriter.dataIdScope|dataIdScope(kotlin.Long){}[0]
+    open fun declareInExtension(kotlin/Int, kotlin/Function0<kotlin/Unit>) // ee.schimke.composeai.rccreation.common/RemoteWriter.declareInExtension|declareInExtension(kotlin.Int;kotlin.Function0<kotlin.Unit>){}[0]
     open fun drawComponentToBitmap(kotlin/Int) // ee.schimke.composeai.rccreation.common/RemoteWriter.drawComponentToBitmap|drawComponentToBitmap(kotlin.Int){}[0]
     open fun drawComponentToBitmap(kotlin/Int, kotlin/Int) // ee.schimke.composeai.rccreation.common/RemoteWriter.drawComponentToBitmap|drawComponentToBitmap(kotlin.Int;kotlin.Int){}[0]
     open fun drawTextRun(kotlin/String, kotlin/Int, kotlin/Int, kotlin/Int, kotlin/Int, kotlin/Float, kotlin/Float, kotlin/Boolean) // ee.schimke.composeai.rccreation.common/RemoteWriter.drawTextRun|drawTextRun(kotlin.String;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Float;kotlin.Float;kotlin.Boolean){}[0]
+    open fun endExtension() // ee.schimke.composeai.rccreation.common/RemoteWriter.endExtension|endExtension(){}[0]
     open fun endGlobal() // ee.schimke.composeai.rccreation.common/RemoteWriter.endGlobal|endGlobal(){}[0]
+    open fun extensionOperation(ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation, kotlin.collections/Set<kotlin/Int> = ...) // ee.schimke.composeai.rccreation.common/RemoteWriter.extensionOperation|extensionOperation(ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation;kotlin.collections.Set<kotlin.Int>){}[0]
+    open fun extensionOperation(ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation, kotlin.collections/Set<kotlin/Int>, kotlin.collections/List<ee.schimke.composeai.rcplayer.protocol/RcOperation>) // ee.schimke.composeai.rccreation.common/RemoteWriter.extensionOperation|extensionOperation(ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation;kotlin.collections.Set<kotlin.Int>;kotlin.collections.List<ee.schimke.composeai.rcplayer.protocol.RcOperation>){}[0]
     open fun impulse(kotlin/Float, kotlin/Float, kotlin/Function0<kotlin/Unit>) // ee.schimke.composeai.rccreation.common/RemoteWriter.impulse|impulse(kotlin.Float;kotlin.Float;kotlin.Function0<kotlin.Unit>){}[0]
     open fun impulseProcess(kotlin/Function0<kotlin/Unit>) // ee.schimke.composeai.rccreation.common/RemoteWriter.impulseProcess|impulseProcess(kotlin.Function0<kotlin.Unit>){}[0]
     open fun isRetired(kotlin/Int): kotlin/Boolean // ee.schimke.composeai.rccreation.common/RemoteWriter.isRetired|isRetired(kotlin.Int){}[0]
@@ -173,11 +182,20 @@ abstract interface ee.schimke.composeai.rccreation.common/RemoteWriter { // ee.s
     open fun particlesComparison(kotlin/Float, kotlin/Short, kotlin/Float, kotlin/Float, kotlin/FloatArray?, kotlin/Array<kotlin/FloatArray>?, kotlin/Array<kotlin/FloatArray>?, kotlin/Function0<kotlin/Unit>?) // ee.schimke.composeai.rccreation.common/RemoteWriter.particlesComparison|particlesComparison(kotlin.Float;kotlin.Short;kotlin.Float;kotlin.Float;kotlin.FloatArray?;kotlin.Array<kotlin.FloatArray>?;kotlin.Array<kotlin.FloatArray>?;kotlin.Function0<kotlin.Unit>?){}[0]
     open fun particlesComparison(kotlin/Float, kotlin/Short, kotlin/Float, kotlin/Float, kotlin/FloatArray?, kotlin/Array<kotlin/FloatArray>?, kotlin/Function0<kotlin/Unit>?) // ee.schimke.composeai.rccreation.common/RemoteWriter.particlesComparison|particlesComparison(kotlin.Float;kotlin.Short;kotlin.Float;kotlin.Float;kotlin.FloatArray?;kotlin.Array<kotlin.FloatArray>?;kotlin.Function0<kotlin.Unit>?){}[0]
     open fun particlesLoop(kotlin/Float, kotlin/FloatArray?, kotlin/Array<kotlin/FloatArray>, kotlin/Function0<kotlin/Unit>) // ee.schimke.composeai.rccreation.common/RemoteWriter.particlesLoop|particlesLoop(kotlin.Float;kotlin.FloatArray?;kotlin.Array<kotlin.FloatArray>;kotlin.Function0<kotlin.Unit>){}[0]
+    open fun pathAppend(kotlin/Int, kotlin/FloatArray...) // ee.schimke.composeai.rccreation.common/RemoteWriter.pathAppend|pathAppend(kotlin.Int;kotlin.FloatArray...){}[0]
+    open fun pathAppendClose(kotlin/Int) // ee.schimke.composeai.rccreation.common/RemoteWriter.pathAppendClose|pathAppendClose(kotlin.Int){}[0]
+    open fun pathAppendLineTo(kotlin/Int, kotlin/Float, kotlin/Float) // ee.schimke.composeai.rccreation.common/RemoteWriter.pathAppendLineTo|pathAppendLineTo(kotlin.Int;kotlin.Float;kotlin.Float){}[0]
+    open fun pathAppendMoveTo(kotlin/Int, kotlin/Float, kotlin/Float) // ee.schimke.composeai.rccreation.common/RemoteWriter.pathAppendMoveTo|pathAppendMoveTo(kotlin.Int;kotlin.Float;kotlin.Float){}[0]
+    open fun pathAppendQuadTo(kotlin/Int, kotlin/Float, kotlin/Float, kotlin/Float, kotlin/Float) // ee.schimke.composeai.rccreation.common/RemoteWriter.pathAppendQuadTo|pathAppendQuadTo(kotlin.Int;kotlin.Float;kotlin.Float;kotlin.Float;kotlin.Float){}[0]
+    open fun pathCreate(kotlin/Float, kotlin/Float): kotlin/Int // ee.schimke.composeai.rccreation.common/RemoteWriter.pathCreate|pathCreate(kotlin.Float;kotlin.Float){}[0]
     open fun rotate(kotlin/Float) // ee.schimke.composeai.rccreation.common/RemoteWriter.rotate|rotate(kotlin.Float){}[0]
     open fun scale(kotlin/Float, kotlin/Float) // ee.schimke.composeai.rccreation.common/RemoteWriter.scale|scale(kotlin.Float;kotlin.Float){}[0]
     open fun setColorName(kotlin/Int, kotlin/String) // ee.schimke.composeai.rccreation.common/RemoteWriter.setColorName|setColorName(kotlin.Int;kotlin.String){}[0]
     open fun setFloatName(kotlin/Int, kotlin/String) // ee.schimke.composeai.rccreation.common/RemoteWriter.setFloatName|setFloatName(kotlin.Int;kotlin.String){}[0]
     open fun setStringName(kotlin/Int, kotlin/String) // ee.schimke.composeai.rccreation.common/RemoteWriter.setStringName|setStringName(kotlin.Int;kotlin.String){}[0]
+    open fun startExtension(ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation, kotlin.collections/Set<kotlin/Int> = ...) // ee.schimke.composeai.rccreation.common/RemoteWriter.startExtension|startExtension(ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation;kotlin.collections.Set<kotlin.Int>){}[0]
+    open fun startLoop(kotlin/Float): kotlin/Float // ee.schimke.composeai.rccreation.common/RemoteWriter.startLoop|startLoop(kotlin.Float){}[0]
+    open fun startLoopVar(kotlin/Float, kotlin/Float, kotlin/Float): kotlin/Float // ee.schimke.composeai.rccreation.common/RemoteWriter.startLoopVar|startLoopVar(kotlin.Float;kotlin.Float;kotlin.Float){}[0]
     open fun textCreateId(kotlin/String): kotlin/Int // ee.schimke.composeai.rccreation.common/RemoteWriter.textCreateId|textCreateId(kotlin.String){}[0]
 
     final object Companion { // ee.schimke.composeai.rccreation.common/RemoteWriter.Companion|null[0]
@@ -186,6 +204,22 @@ abstract interface ee.schimke.composeai.rccreation.common/RemoteWriter { // ee.s
 }
 
 sealed interface ee.schimke.composeai.rccreation.common/RemoteActionData { // ee.schimke.composeai.rccreation.common/RemoteActionData|null[0]
+    final class Extension : ee.schimke.composeai.rccreation.common/RemoteActionData { // ee.schimke.composeai.rccreation.common/RemoteActionData.Extension|null[0]
+        constructor <init>(ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation, kotlin.collections/Set<kotlin/Int> = ...) // ee.schimke.composeai.rccreation.common/RemoteActionData.Extension.<init>|<init>(ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation;kotlin.collections.Set<kotlin.Int>){}[0]
+
+        final val operation // ee.schimke.composeai.rccreation.common/RemoteActionData.Extension.operation|{}operation[0]
+            final fun <get-operation>(): ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation // ee.schimke.composeai.rccreation.common/RemoteActionData.Extension.operation.<get-operation>|<get-operation>(){}[0]
+        final val reads // ee.schimke.composeai.rccreation.common/RemoteActionData.Extension.reads|{}reads[0]
+            final fun <get-reads>(): kotlin.collections/Set<kotlin/Int> // ee.schimke.composeai.rccreation.common/RemoteActionData.Extension.reads.<get-reads>|<get-reads>(){}[0]
+
+        final fun component1(): ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation // ee.schimke.composeai.rccreation.common/RemoteActionData.Extension.component1|component1(){}[0]
+        final fun component2(): kotlin.collections/Set<kotlin/Int> // ee.schimke.composeai.rccreation.common/RemoteActionData.Extension.component2|component2(){}[0]
+        final fun copy(ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation = ..., kotlin.collections/Set<kotlin/Int> = ...): ee.schimke.composeai.rccreation.common/RemoteActionData.Extension // ee.schimke.composeai.rccreation.common/RemoteActionData.Extension.copy|copy(ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation;kotlin.collections.Set<kotlin.Int>){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rccreation.common/RemoteActionData.Extension.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // ee.schimke.composeai.rccreation.common/RemoteActionData.Extension.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // ee.schimke.composeai.rccreation.common/RemoteActionData.Extension.toString|toString(){}[0]
+    }
+
     final class FloatChange : ee.schimke.composeai.rccreation.common/RemoteActionData { // ee.schimke.composeai.rccreation.common/RemoteActionData.FloatChange|null[0]
         constructor <init>(kotlin/Int, kotlin/Float) // ee.schimke.composeai.rccreation.common/RemoteActionData.FloatChange.<init>|<init>(kotlin.Int;kotlin.Float){}[0]
 
@@ -527,6 +561,22 @@ sealed interface ee.schimke.composeai.rccreation.common/RemoteModifierOperation 
         final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rccreation.common/RemoteModifierOperation.CollapsiblePriority.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // ee.schimke.composeai.rccreation.common/RemoteModifierOperation.CollapsiblePriority.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // ee.schimke.composeai.rccreation.common/RemoteModifierOperation.CollapsiblePriority.toString|toString(){}[0]
+    }
+
+    final class Extension : ee.schimke.composeai.rccreation.common/RemoteModifierOperation { // ee.schimke.composeai.rccreation.common/RemoteModifierOperation.Extension|null[0]
+        constructor <init>(ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation, kotlin.collections/Set<kotlin/Int> = ...) // ee.schimke.composeai.rccreation.common/RemoteModifierOperation.Extension.<init>|<init>(ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation;kotlin.collections.Set<kotlin.Int>){}[0]
+
+        final val operation // ee.schimke.composeai.rccreation.common/RemoteModifierOperation.Extension.operation|{}operation[0]
+            final fun <get-operation>(): ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation // ee.schimke.composeai.rccreation.common/RemoteModifierOperation.Extension.operation.<get-operation>|<get-operation>(){}[0]
+        final val reads // ee.schimke.composeai.rccreation.common/RemoteModifierOperation.Extension.reads|{}reads[0]
+            final fun <get-reads>(): kotlin.collections/Set<kotlin/Int> // ee.schimke.composeai.rccreation.common/RemoteModifierOperation.Extension.reads.<get-reads>|<get-reads>(){}[0]
+
+        final fun component1(): ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation // ee.schimke.composeai.rccreation.common/RemoteModifierOperation.Extension.component1|component1(){}[0]
+        final fun component2(): kotlin.collections/Set<kotlin/Int> // ee.schimke.composeai.rccreation.common/RemoteModifierOperation.Extension.component2|component2(){}[0]
+        final fun copy(ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation = ..., kotlin.collections/Set<kotlin/Int> = ...): ee.schimke.composeai.rccreation.common/RemoteModifierOperation.Extension // ee.schimke.composeai.rccreation.common/RemoteModifierOperation.Extension.copy|copy(ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation;kotlin.collections.Set<kotlin.Int>){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rccreation.common/RemoteModifierOperation.Extension.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // ee.schimke.composeai.rccreation.common/RemoteModifierOperation.Extension.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // ee.schimke.composeai.rccreation.common/RemoteModifierOperation.Extension.toString|toString(){}[0]
     }
 
     final class GraphicsLayer : ee.schimke.composeai.rccreation.common/RemoteModifierOperation { // ee.schimke.composeai.rccreation.common/RemoteModifierOperation.GraphicsLayer|null[0]
@@ -974,6 +1024,8 @@ final class ee.schimke.composeai.rccreation.common/AnimatedFloatExpression { // 
             final fun <get-MOD>(): kotlin/Float // ee.schimke.composeai.rccreation.common/AnimatedFloatExpression.Companion.MOD.<get-MOD>|<get-MOD>(){}[0]
         final val MUL // ee.schimke.composeai.rccreation.common/AnimatedFloatExpression.Companion.MUL|{}MUL[0]
             final fun <get-MUL>(): kotlin/Float // ee.schimke.composeai.rccreation.common/AnimatedFloatExpression.Companion.MUL.<get-MUL>|<get-MUL>(){}[0]
+        final val NOISE_FROM // ee.schimke.composeai.rccreation.common/AnimatedFloatExpression.Companion.NOISE_FROM|{}NOISE_FROM[0]
+            final fun <get-NOISE_FROM>(): kotlin/Float // ee.schimke.composeai.rccreation.common/AnimatedFloatExpression.Companion.NOISE_FROM.<get-NOISE_FROM>|<get-NOISE_FROM>(){}[0]
         final val NOP // ee.schimke.composeai.rccreation.common/AnimatedFloatExpression.Companion.NOP|{}NOP[0]
             final fun <get-NOP>(): kotlin/Float // ee.schimke.composeai.rccreation.common/AnimatedFloatExpression.Companion.NOP.<get-NOP>|<get-NOP>(){}[0]
         final val PINGPONG // ee.schimke.composeai.rccreation.common/AnimatedFloatExpression.Companion.PINGPONG|{}PINGPONG[0]
@@ -1318,6 +1370,16 @@ final class ee.schimke.composeai.rccreation.common/PaintBundle { // ee.schimke.c
     }
 }
 
+final class ee.schimke.composeai.rccreation.common/PngBytes { // ee.schimke.composeai.rccreation.common/PngBytes|null[0]
+    constructor <init>(kotlin/ByteArray) // ee.schimke.composeai.rccreation.common/PngBytes.<init>|<init>(kotlin.ByteArray){}[0]
+
+    final val bytes // ee.schimke.composeai.rccreation.common/PngBytes.bytes|{}bytes[0]
+        final fun <get-bytes>(): kotlin/ByteArray // ee.schimke.composeai.rccreation.common/PngBytes.bytes.<get-bytes>|<get-bytes>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rccreation.common/PngBytes.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rccreation.common/PngBytes.hashCode|hashCode(){}[0]
+}
+
 final class ee.schimke.composeai.rccreation.common/Profile { // ee.schimke.composeai.rccreation.common/Profile|null[0]
     constructor <init>(kotlin/Int, kotlin/Int, ee.schimke.composeai.rccreation.common/Profile.SupportedOperationsProvider?, ee.schimke.composeai.rccreation.common/RemoteComposeWriterFactory) // ee.schimke.composeai.rccreation.common/Profile.<init>|<init>(kotlin.Int;kotlin.Int;ee.schimke.composeai.rccreation.common.Profile.SupportedOperationsProvider?;ee.schimke.composeai.rccreation.common.RemoteComposeWriterFactory){}[0]
     constructor <init>(kotlin/Int, kotlin/Int, ee.schimke.composeai.rccreation.common/RemoteComposeWriterFactory) // ee.schimke.composeai.rccreation.common/Profile.<init>|<init>(kotlin.Int;kotlin.Int;ee.schimke.composeai.rccreation.common.RemoteComposeWriterFactory){}[0]
@@ -1333,6 +1395,7 @@ final class ee.schimke.composeai.rccreation.common/Profile { // ee.schimke.compo
 
     final fun create(ee.schimke.composeai.rccreation.common/CreationDisplayInfo, kotlin/Any?): ee.schimke.composeai.rccreation.common/RemoteWriter // ee.schimke.composeai.rccreation.common/Profile.create|create(ee.schimke.composeai.rccreation.common.CreationDisplayInfo;kotlin.Any?){}[0]
     final fun toString(): kotlin/String // ee.schimke.composeai.rccreation.common/Profile.toString|toString(){}[0]
+    final fun withVendorExtensions(): ee.schimke.composeai.rccreation.common/Profile // ee.schimke.composeai.rccreation.common/Profile.withVendorExtensions|withVendorExtensions(){}[0]
 
     abstract fun interface SupportedOperationsProvider { // ee.schimke.composeai.rccreation.common/Profile.SupportedOperationsProvider|null[0]
         abstract fun getSupportedOperations(): kotlin.collections/Set<kotlin/Int> // ee.schimke.composeai.rccreation.common/Profile.SupportedOperationsProvider.getSupportedOperations|getSupportedOperations(){}[0]
@@ -1343,7 +1406,11 @@ final class ee.schimke.composeai.rccreation.common/RcPaint { // ee.schimke.compo
     constructor <init>(ee.schimke.composeai.rccreation.common/RemoteWriter) // ee.schimke.composeai.rccreation.common/RcPaint.<init>|<init>(ee.schimke.composeai.rccreation.common.RemoteWriter){}[0]
 
     final fun commit() // ee.schimke.composeai.rccreation.common/RcPaint.commit|commit(){}[0]
+    final fun setAntiAlias(kotlin/Boolean): ee.schimke.composeai.rccreation.common/RcPaint // ee.schimke.composeai.rccreation.common/RcPaint.setAntiAlias|setAntiAlias(kotlin.Boolean){}[0]
+    final fun setBlendMode(kotlin/Int): ee.schimke.composeai.rccreation.common/RcPaint // ee.schimke.composeai.rccreation.common/RcPaint.setBlendMode|setBlendMode(kotlin.Int){}[0]
     final fun setColor(kotlin/Int): ee.schimke.composeai.rccreation.common/RcPaint // ee.schimke.composeai.rccreation.common/RcPaint.setColor|setColor(kotlin.Int){}[0]
+    final fun setColorId(kotlin/Int): ee.schimke.composeai.rccreation.common/RcPaint // ee.schimke.composeai.rccreation.common/RcPaint.setColorId|setColorId(kotlin.Int){}[0]
+    final fun setLinearGradient(kotlin/Float, kotlin/Float, kotlin/Float, kotlin/Float, kotlin/IntArray, kotlin/FloatArray?, kotlin/Int): ee.schimke.composeai.rccreation.common/RcPaint // ee.schimke.composeai.rccreation.common/RcPaint.setLinearGradient|setLinearGradient(kotlin.Float;kotlin.Float;kotlin.Float;kotlin.Float;kotlin.IntArray;kotlin.FloatArray?;kotlin.Int){}[0]
     final fun setStrokeCap(kotlin/Int): ee.schimke.composeai.rccreation.common/RcPaint // ee.schimke.composeai.rccreation.common/RcPaint.setStrokeCap|setStrokeCap(kotlin.Int){}[0]
     final fun setStrokeJoin(kotlin/Int): ee.schimke.composeai.rccreation.common/RcPaint // ee.schimke.composeai.rccreation.common/RcPaint.setStrokeJoin|setStrokeJoin(kotlin.Int){}[0]
     final fun setStrokeWidth(kotlin/Float): ee.schimke.composeai.rccreation.common/RcPaint // ee.schimke.composeai.rccreation.common/RcPaint.setStrokeWidth|setStrokeWidth(kotlin.Float){}[0]
@@ -1365,6 +1432,7 @@ final class ee.schimke.composeai.rccreation.common/RcRenderJournal { // ee.schim
     final fun open() // ee.schimke.composeai.rccreation.common/RcRenderJournal.open|open(){}[0]
     final fun read(kotlin/Int, kotlin/Any?, kotlin/Any?) // ee.schimke.composeai.rccreation.common/RcRenderJournal.read|read(kotlin.Int;kotlin.Any?;kotlin.Any?){}[0]
     final fun register(ee.schimke.composeai.rccreation.common/RcRenderJournal.Owner, kotlin/IntArray...) // ee.schimke.composeai.rccreation.common/RcRenderJournal.register|register(ee.schimke.composeai.rccreation.common.RcRenderJournal.Owner;kotlin.IntArray...){}[0]
+    final fun releaseOwners() // ee.schimke.composeai.rccreation.common/RcRenderJournal.releaseOwners|releaseOwners(){}[0]
     final fun replay(ee.schimke.composeai.rccreation.common/RcRenderJournal.Recorded): kotlin/Boolean // ee.schimke.composeai.rccreation.common/RcRenderJournal.replay|replay(ee.schimke.composeai.rccreation.common.RcRenderJournal.Recorded){}[0]
     final fun uncacheable(kotlin/String) // ee.schimke.composeai.rccreation.common/RcRenderJournal.uncacheable|uncacheable(kotlin.String){}[0]
     final fun write(kotlin/Int, kotlin/Any?, kotlin/Any?) // ee.schimke.composeai.rccreation.common/RcRenderJournal.write|write(kotlin.Int;kotlin.Any?;kotlin.Any?){}[0]
@@ -1430,6 +1498,8 @@ final class ee.schimke.composeai.rccreation.common/RcRenderJournal { // ee.schim
             final fun <get-WRITER_LAST_COMPONENT_ID>(): kotlin/Int // ee.schimke.composeai.rccreation.common/RcRenderJournal.Companion.WRITER_LAST_COMPONENT_ID.<get-WRITER_LAST_COMPONENT_ID>|<get-WRITER_LAST_COMPONENT_ID>(){}[0]
         final const val WRITER_NAMED_IDS // ee.schimke.composeai.rccreation.common/RcRenderJournal.Companion.WRITER_NAMED_IDS|{}WRITER_NAMED_IDS[0]
             final fun <get-WRITER_NAMED_IDS>(): kotlin/Int // ee.schimke.composeai.rccreation.common/RcRenderJournal.Companion.WRITER_NAMED_IDS.<get-WRITER_NAMED_IDS>|<get-WRITER_NAMED_IDS>(){}[0]
+        final const val WRITER_NEXT_ARRAY_ID // ee.schimke.composeai.rccreation.common/RcRenderJournal.Companion.WRITER_NEXT_ARRAY_ID|{}WRITER_NEXT_ARRAY_ID[0]
+            final fun <get-WRITER_NEXT_ARRAY_ID>(): kotlin/Int // ee.schimke.composeai.rccreation.common/RcRenderJournal.Companion.WRITER_NEXT_ARRAY_ID.<get-WRITER_NEXT_ARRAY_ID>|<get-WRITER_NEXT_ARRAY_ID>(){}[0]
         final const val WRITER_NEXT_COMPONENT_ID // ee.schimke.composeai.rccreation.common/RcRenderJournal.Companion.WRITER_NEXT_COMPONENT_ID|{}WRITER_NEXT_COMPONENT_ID[0]
             final fun <get-WRITER_NEXT_COMPONENT_ID>(): kotlin/Int // ee.schimke.composeai.rccreation.common/RcRenderJournal.Companion.WRITER_NEXT_COMPONENT_ID.<get-WRITER_NEXT_COMPONENT_ID>|<get-WRITER_NEXT_COMPONENT_ID>(){}[0]
         final const val WRITER_NEXT_DATA_ID // ee.schimke.composeai.rccreation.common/RcRenderJournal.Companion.WRITER_NEXT_DATA_ID|{}WRITER_NEXT_DATA_ID[0]
@@ -1469,6 +1539,8 @@ final class ee.schimke.composeai.rccreation.common/RemoteDocumentWriter : ee.sch
         final fun <get-componentIdForCache>(): kotlin/Int // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.componentIdForCache.<get-componentIdForCache>|<get-componentIdForCache>(){}[0]
     final val documentApiLevel // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.documentApiLevel|{}documentApiLevel[0]
         final fun <get-documentApiLevel>(): kotlin/Int // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.documentApiLevel.<get-documentApiLevel>|<get-documentApiLevel>(){}[0]
+    final val openExtensions // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.openExtensions|{}openExtensions[0]
+        final fun <get-openExtensions>(): kotlin/Int // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.openExtensions.<get-openExtensions>|<get-openExtensions>(){}[0]
     final val partFormat // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.partFormat|{}partFormat[0]
         final fun <get-partFormat>(): kotlin/Any // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.partFormat.<get-partFormat>|<get-partFormat>(){}[0]
     final val partMark // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.partMark|{}partMark[0]
@@ -1481,6 +1553,7 @@ final class ee.schimke.composeai.rccreation.common/RemoteDocumentWriter : ee.sch
         final fun <set-journal>(ee.schimke.composeai.rccreation.common/RcRenderJournal?) // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.journal.<set-journal>|<set-journal>(ee.schimke.composeai.rccreation.common.RcRenderJournal?){}[0]
 
     final fun addBitmapFont(kotlin.collections/List<ee.schimke.composeai.rccreation.common/BitmapFontGlyph>, kotlin.collections/Map<kotlin/String, kotlin/Short>): kotlin/Int // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.addBitmapFont|addBitmapFont(kotlin.collections.List<ee.schimke.composeai.rccreation.common.BitmapFontGlyph>;kotlin.collections.Map<kotlin.String,kotlin.Short>){}[0]
+    final fun addBitmapPng(ee.schimke.composeai.rccreation.common/PngBytes, kotlin/Int, kotlin/Int): kotlin/Int // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.addBitmapPng|addBitmapPng(ee.schimke.composeai.rccreation.common.PngBytes;kotlin.Int;kotlin.Int){}[0]
     final fun addBitmapPng(kotlin/ByteArray, kotlin/Int, kotlin/Int): kotlin/Int // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.addBitmapPng|addBitmapPng(kotlin.ByteArray;kotlin.Int;kotlin.Int){}[0]
     final fun addBitmapUrl(kotlin/String, kotlin/Int, kotlin/Int): kotlin/Int // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.addBitmapUrl|addBitmapUrl(kotlin.String;kotlin.Int;kotlin.Int){}[0]
     final fun addClipPath(kotlin/Int) // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.addClipPath|addClipPath(kotlin.Int){}[0]
@@ -1505,6 +1578,7 @@ final class ee.schimke.composeai.rccreation.common/RemoteDocumentWriter : ee.sch
     final fun addMesh2D(kotlin/Int, kotlin/Int, kotlin/Int, kotlin/FloatArray?, kotlin/FloatArray?, kotlin/FloatArray?, kotlin/FloatArray?, kotlin/FloatArray?, kotlin/FloatArray?, kotlin/FloatArray?, kotlin/FloatArray?, kotlin/FloatArray?, kotlin/Int, kotlin/Float?): kotlin/Int // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.addMesh2D|addMesh2D(kotlin.Int;kotlin.Int;kotlin.Int;kotlin.FloatArray?;kotlin.FloatArray?;kotlin.FloatArray?;kotlin.FloatArray?;kotlin.FloatArray?;kotlin.FloatArray?;kotlin.FloatArray?;kotlin.FloatArray?;kotlin.FloatArray?;kotlin.Int;kotlin.Float?){}[0]
     final fun addMesh2DValues(kotlin/IntArray, kotlin/FloatArray, kotlin/FloatArray?, kotlin/IntArray?, kotlin/Boolean, kotlin/Int, kotlin/Int, kotlin/Int): kotlin/Int // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.addMesh2DValues|addMesh2DValues(kotlin.IntArray;kotlin.FloatArray;kotlin.FloatArray?;kotlin.IntArray?;kotlin.Boolean;kotlin.Int;kotlin.Int;kotlin.Int){}[0]
     final fun addMutableText(kotlin/String): kotlin/Int // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.addMutableText|addMutableText(kotlin.String){}[0]
+    final fun addNamedBitmapPng(kotlin/String, ee.schimke.composeai.rccreation.common/PngBytes, kotlin/Int, kotlin/Int): kotlin/Int // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.addNamedBitmapPng|addNamedBitmapPng(kotlin.String;ee.schimke.composeai.rccreation.common.PngBytes;kotlin.Int;kotlin.Int){}[0]
     final fun addNamedBitmapPng(kotlin/String, kotlin/ByteArray, kotlin/Int, kotlin/Int): kotlin/Int // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.addNamedBitmapPng|addNamedBitmapPng(kotlin.String;kotlin.ByteArray;kotlin.Int;kotlin.Int){}[0]
     final fun addNamedBitmapUrl(kotlin/String, kotlin/String): kotlin/Int // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.addNamedBitmapUrl|addNamedBitmapUrl(kotlin.String;kotlin.String){}[0]
     final fun addNamedColor(kotlin/String, kotlin/Int): kotlin/Int // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.addNamedColor|addNamedColor(kotlin.String;kotlin.Int){}[0]
@@ -1523,6 +1597,7 @@ final class ee.schimke.composeai.rccreation.common/RemoteDocumentWriter : ee.sch
     final fun beginGlobal() // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.beginGlobal|beginGlobal(){}[0]
     final fun bitmapAttribute(kotlin/Int, kotlin/Short): kotlin/Float // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.bitmapAttribute|bitmapAttribute(kotlin.Int;kotlin.Short){}[0]
     final fun bitmapTextMeasure(kotlin/Int, kotlin/Int, kotlin/Int, kotlin/Float): kotlin/Float // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.bitmapTextMeasure|bitmapTextMeasure(kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Float){}[0]
+    final fun bytesBetween(kotlin/Long, kotlin/Long): kotlin/Pair<kotlin/ByteArray, kotlin/ByteArray> // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.bytesBetween|bytesBetween(kotlin.Long;kotlin.Long){}[0]
     final fun bytesSince(kotlin/Long): kotlin/Pair<kotlin/ByteArray, kotlin/ByteArray> // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.bytesSince|bytesSince(kotlin.Long){}[0]
     final fun callFloatFunction(kotlin/Int, kotlin/FloatArray...) // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.callFloatFunction|callFloatFunction(kotlin.Int;kotlin.FloatArray...){}[0]
     final fun checkAndClearForceSendingNewPaint(): kotlin/Boolean // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.checkAndClearForceSendingNewPaint|checkAndClearForceSendingNewPaint(){}[0]
@@ -1536,6 +1611,7 @@ final class ee.schimke.composeai.rccreation.common/RemoteDocumentWriter : ee.sch
     final fun createParticles(kotlin/FloatArray, kotlin/Array<kotlin/FloatArray>, kotlin/Int): kotlin/Float // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.createParticles|createParticles(kotlin.FloatArray;kotlin.Array<kotlin.FloatArray>;kotlin.Int){}[0]
     final fun createTextFromFloat(kotlin/Float, kotlin/Short, kotlin/Short, kotlin/Int): kotlin/Int // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.createTextFromFloat|createTextFromFloat(kotlin.Float;kotlin.Short;kotlin.Short;kotlin.Int){}[0]
     final fun dataIdScope(kotlin/Long) // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.dataIdScope|dataIdScope(kotlin.Long){}[0]
+    final fun declareInExtension(kotlin/Int, kotlin/Function0<kotlin/Unit>) // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.declareInExtension|declareInExtension(kotlin.Int;kotlin.Function0<kotlin.Unit>){}[0]
     final fun definePattern(kotlin/Int, kotlin/IntArray) // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.definePattern|definePattern(kotlin.Int;kotlin.IntArray){}[0]
     final fun drawArc(kotlin/Float, kotlin/Float, kotlin/Float, kotlin/Float, kotlin/Float, kotlin/Float) // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.drawArc|drawArc(kotlin.Float;kotlin.Float;kotlin.Float;kotlin.Float;kotlin.Float;kotlin.Float){}[0]
     final fun drawBitmap(kotlin/Int, kotlin/Float, kotlin/Float, kotlin/Float, kotlin/Float, kotlin/Int) // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.drawBitmap|drawBitmap(kotlin.Int;kotlin.Float;kotlin.Float;kotlin.Float;kotlin.Float;kotlin.Int){}[0]
@@ -1566,6 +1642,7 @@ final class ee.schimke.composeai.rccreation.common/RemoteDocumentWriter : ee.sch
     final fun endColumn() // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.endColumn|endColumn(){}[0]
     final fun endConditionalOperations() // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.endConditionalOperations|endConditionalOperations(){}[0]
     final fun endCustom() // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.endCustom|endCustom(){}[0]
+    final fun endExtension() // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.endExtension|endExtension(){}[0]
     final fun endFitBox() // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.endFitBox|endFitBox(){}[0]
     final fun endFloatFunction() // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.endFloatFunction|endFloatFunction(){}[0]
     final fun endFlow() // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.endFlow|endFlow(){}[0]
@@ -1578,6 +1655,8 @@ final class ee.schimke.composeai.rccreation.common/RemoteDocumentWriter : ee.sch
     final fun endRow() // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.endRow|endRow(){}[0]
     final fun endStateLayout() // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.endStateLayout|endStateLayout(){}[0]
     final fun endTextComponent() // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.endTextComponent|endTextComponent(){}[0]
+    final fun extensionOperation(ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation, kotlin.collections/Set<kotlin/Int>) // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.extensionOperation|extensionOperation(ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation;kotlin.collections.Set<kotlin.Int>){}[0]
+    final fun extensionOperation(ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation, kotlin.collections/Set<kotlin/Int>, kotlin.collections/List<ee.schimke.composeai.rcplayer.protocol/RcOperation>) // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.extensionOperation|extensionOperation(ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation;kotlin.collections.Set<kotlin.Int>;kotlin.collections.List<ee.schimke.composeai.rcplayer.protocol.RcOperation>){}[0]
     final fun floatExpression(kotlin/FloatArray, kotlin/FloatArray?): kotlin/Float // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.floatExpression|floatExpression(kotlin.FloatArray;kotlin.FloatArray?){}[0]
     final fun floatExpression(kotlin/FloatArray...): kotlin/Float // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.floatExpression|floatExpression(kotlin.FloatArray...){}[0]
     final fun getColorAttribute(kotlin/Int, kotlin/Short): kotlin/Float // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.getColorAttribute|getColorAttribute(kotlin.Int;kotlin.Short){}[0]
@@ -1594,10 +1673,14 @@ final class ee.schimke.composeai.rccreation.common/RemoteDocumentWriter : ee.sch
     final fun matrixFromMesh2D(kotlin/Int, kotlin/Float, kotlin/Float, kotlin/Int) // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.matrixFromMesh2D|matrixFromMesh2D(kotlin.Int;kotlin.Float;kotlin.Float;kotlin.Int){}[0]
     final fun nextId(): kotlin/Int // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.nextId|nextId(){}[0]
     final fun particlesLoopEnd() // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.particlesLoopEnd|particlesLoopEnd(){}[0]
+    final fun pathAppend(kotlin/Int, kotlin/FloatArray...) // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.pathAppend|pathAppend(kotlin.Int;kotlin.FloatArray...){}[0]
+    final fun pathCreate(kotlin/Float, kotlin/Float): kotlin/Int // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.pathCreate|pathCreate(kotlin.Float;kotlin.Float){}[0]
     final fun reserveFloatVariable(): kotlin/Float // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.reserveFloatVariable|reserveFloatVariable(){}[0]
+    final fun reservePart(kotlin/Long) // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.reservePart|reservePart(kotlin.Long){}[0]
     final fun restore() // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.restore|restore(){}[0]
     final fun root(kotlin/Function1<ee.schimke.composeai.rccreation.common/RemoteDocumentWriter, kotlin/Unit>) // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.root|root(kotlin.Function1<ee.schimke.composeai.rccreation.common.RemoteDocumentWriter,kotlin.Unit>){}[0]
     final fun rotate(kotlin/Float, kotlin/Float, kotlin/Float) // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.rotate|rotate(kotlin.Float;kotlin.Float;kotlin.Float){}[0]
+    final fun runAction(kotlin.collections/List<ee.schimke.composeai.rccreation.common/RemoteActionData>) // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.runAction|runAction(kotlin.collections.List<ee.schimke.composeai.rccreation.common.RemoteActionData>){}[0]
     final fun save() // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.save|save(){}[0]
     final fun scale(kotlin/Float, kotlin/Float, kotlin/Float, kotlin/Float) // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.scale|scale(kotlin.Float;kotlin.Float;kotlin.Float;kotlin.Float){}[0]
     final fun setArrayValue(kotlin/Int, kotlin/Float, kotlin/Float) // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.setArrayValue|setArrayValue(kotlin.Int;kotlin.Float;kotlin.Float){}[0]
@@ -1610,6 +1693,7 @@ final class ee.schimke.composeai.rccreation.common/RemoteDocumentWriter : ee.sch
     final fun startCollapsibleRow(ee.schimke.composeai.rccreation.common/RemoteModifierData, kotlin/Int, kotlin/Int) // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.startCollapsibleRow|startCollapsibleRow(ee.schimke.composeai.rccreation.common.RemoteModifierData;kotlin.Int;kotlin.Int){}[0]
     final fun startColumn(ee.schimke.composeai.rccreation.common/RemoteModifierData, kotlin/Int, kotlin/Int) // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.startColumn|startColumn(ee.schimke.composeai.rccreation.common.RemoteModifierData;kotlin.Int;kotlin.Int){}[0]
     final fun startCustom(ee.schimke.composeai.rccreation.common/RemoteModifierData, kotlin/Int, kotlin.collections/List<ee.schimke.composeai.rccreation.common/Custom.CustomProperty>) // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.startCustom|startCustom(ee.schimke.composeai.rccreation.common.RemoteModifierData;kotlin.Int;kotlin.collections.List<ee.schimke.composeai.rccreation.common.Custom.CustomProperty>){}[0]
+    final fun startExtension(ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation, kotlin.collections/Set<kotlin/Int>) // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.startExtension|startExtension(ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation;kotlin.collections.Set<kotlin.Int>){}[0]
     final fun startFitBox(ee.schimke.composeai.rccreation.common/RemoteModifierData, kotlin/Int, kotlin/Int) // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.startFitBox|startFitBox(ee.schimke.composeai.rccreation.common.RemoteModifierData;kotlin.Int;kotlin.Int){}[0]
     final fun startFlow(ee.schimke.composeai.rccreation.common/RemoteModifierData, kotlin/Int, kotlin/Int, kotlin/Int, kotlin/Int) // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.startFlow|startFlow(ee.schimke.composeai.rccreation.common.RemoteModifierData;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int){}[0]
     final fun startLoop(kotlin/Int, kotlin/Float, kotlin/Float, kotlin/Float) // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.startLoop|startLoop(kotlin.Int;kotlin.Float;kotlin.Float;kotlin.Float){}[0]

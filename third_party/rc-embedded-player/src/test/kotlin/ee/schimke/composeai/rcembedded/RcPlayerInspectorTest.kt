@@ -28,19 +28,18 @@ import androidx.compose.ui.platform.isDebugInspectorInfoEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.JUnit4RulesContext
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testSuite
+import de.infix.testBalloon.integration.robolectric.RobolectricTestSuiteContent
+import de.infix.testBalloon.integration.robolectric.robolectric
+import de.infix.testBalloon.integration.robolectric.robolectricTestSuite
 import ee.schimke.composeai.rcembedded.player.RcPlayer
 import ee.schimke.composeai.rcembedded.player.RcPlayerState
 import ee.schimke.composeai.rcembedded.player.inspectable.RcPlayerInspector
-import org.junit.After
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
-import org.junit.Rule
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 /**
  * The inspection seam, exercised through a **composed** player.
@@ -50,69 +49,87 @@ import org.robolectric.annotation.GraphicsMode
  * laid-out component tree back out of the Compose layout tree. With it off the player attaches
  * nothing. A host that wants the player's actions passes its own `onAction` / `onNamedAction`.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "xhdpi")
-class RcPlayerInspectorTest {
+val RcPlayerInspectorTest by testSuite {
+    robolectricTestSuite<RcPlayerInspectorTestContent>(
+        "API 34",
+        testConfig =
+            TestConfig.robolectric {
+                sdk = 34
+                qualifiers = "xhdpi"
+            },
+    )
+}
 
-    @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
+internal class RcPlayerInspectorTestContent :
+    RobolectricTestSuiteContent({
+        testFixture {
+            object : JUnit4RulesContext() {
+                val composeRule = rule(createAndroidComposeRule<ComponentActivity>())
 
-    @After
-    fun disableInspectorInfo() {
-        isDebugInspectorInfoEnabled = false
-    }
-
-    private fun render(fixture: String, inspect: Boolean): RcPlayerState {
-        val bytes =
-            checkNotNull(javaClass.getResourceAsStream("/rc-fixtures/$fixture")) {
-                    "missing fixture /rc-fixtures/$fixture"
+                fun disableInspectorInfo() {
+                    isDebugInspectorInfoEnabled = false
                 }
-                .use { it.readBytes() }
-        isDebugInspectorInfoEnabled = inspect
-        val state = RcPlayerState(RemoteDocument(bytes).document)
-        composeRule.setContent {
-            val documentDensity = Density(DENSITY, LocalDensity.current.fontScale)
-            CompositionLocalProvider(LocalDensity provides documentDensity) {
-                Box(
-                    Modifier.size(
-                        with(documentDensity) { WIDTH.toDp() },
-                        with(documentDensity) { HEIGHT.toDp() },
-                    ),
-                ) {
-                    RcPlayer(state = state, modifier = Modifier.fillMaxSize())
+
+                fun render(fixture: String, inspect: Boolean): RcPlayerState {
+                    val bytes =
+                        checkNotNull(
+                                object {}.javaClass.getResourceAsStream("/rc-fixtures/$fixture"),
+                            ) {
+                                "missing fixture /rc-fixtures/$fixture"
+                            }
+                            .use { it.readBytes() }
+                    isDebugInspectorInfoEnabled = inspect
+                    val state = RcPlayerState(RemoteDocument(bytes).document)
+                    composeRule.setContent {
+                        val documentDensity = Density(DENSITY, LocalDensity.current.fontScale)
+                        CompositionLocalProvider(LocalDensity provides documentDensity) {
+                            Box(
+                                Modifier.size(
+                                    with(documentDensity) { WIDTH.toDp() },
+                                    with(documentDensity) { HEIGHT.toDp() },
+                                ),
+                            ) {
+                                RcPlayer(state = state, modifier = Modifier.fillMaxSize())
+                            }
+                        }
+                    }
+                    composeRule.waitForIdle()
+                    return state
                 }
             }
-        }
-        composeRule.waitForIdle()
-        return state
-    }
+        } closeWith
+            {
+                disableInspectorInfo()
+            } asContextForEach
+            {
+                test("the inspector captures the laid out tree from a composed player") {
+                    val state = render("ImageBackgroundRemoteButton-454x200.rc", inspect = true)
 
-    @Test
-    fun theInspectorCapturesTheLaidOutTreeFromAComposedPlayer() {
-        val state = render("ImageBackgroundRemoteButton-454x200.rc", inspect = true)
+                    val tree =
+                        RcPlayerInspector.captureTreeSnapshot(
+                            composeRule.onRoot(useUnmergedTree = true).fetchSemanticsNode(),
+                            state,
+                        )
 
-        val tree =
-            RcPlayerInspector.captureTreeSnapshot(
-                composeRule.onRoot(useUnmergedTree = true).fetchSemanticsNode(),
-                state,
-            )
+                    assertTrue(tree.isNotEmpty(), "the inspector captured no tree at all")
+                    val root = tree.first()
+                    assertTrue(
+                        root.width > 0f && root.height > 0f,
+                        "root geometry is not laid out: $root",
+                    )
+                    assertEquals(false, root.isGone, "root node should not be reported gone")
+                    // Every node carries a real id, kind and visibility, which is what the corpus's
+                    // tree assertion reads.
+                    tree.forEach { node ->
+                        assertTrue(node.kind.isNotEmpty(), "node has no kind: $node")
+                        assertNotNull(node.visibility)
+                    }
+                }
+            }
+    })
 
-        assertTrue("the inspector captured no tree at all", tree.isNotEmpty())
-        val root = tree.first()
-        assertTrue("root geometry is not laid out: $root", root.width > 0f && root.height > 0f)
-        assertEquals("root node should not be reported gone", false, root.isGone)
-        // Every node carries a real id, kind and visibility, which is what the corpus's tree
-        // assertion
-        // reads.
-        tree.forEach { node ->
-            assertTrue("node has no kind: $node", node.kind.isNotEmpty())
-            assertNotNull(node.visibility)
-        }
-    }
+private const val WIDTH = 454
 
-    private companion object {
-        const val WIDTH = 454
-        const val HEIGHT = 200
-        const val DENSITY = 1f
-    }
-}
+private const val HEIGHT = 200
+
+private const val DENSITY = 1f

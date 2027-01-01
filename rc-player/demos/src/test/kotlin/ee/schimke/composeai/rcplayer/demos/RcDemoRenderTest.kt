@@ -14,20 +14,21 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.disable
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.compose.RcComposePlayer
 import ee.schimke.composeai.rcplayer.compose.RcCustomComponentRegistry
 import ee.schimke.composeai.rcplayer.compose.RcSpannableString
 import java.io.File
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import org.jetbrains.skia.Image
 
 /** The demos are the regression tests for the two directions a custom component runs in. */
-class RcDemoRenderTest {
-  @OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
-  @Test
-  fun spannableStringCarriesItsTwoLinksAndTheDocumentColour() =
+@OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
+val RcDemoRenderTest by testSuite {
+  test("spannable string carries its two links and the document colour") {
     runSkikoComposeUiTest(size = Size(360f, 96f), density = Density(1f)) {
       // Register a renderer that draws exactly what the player's would, and keeps the annotated
       // string it built — the spans are the interesting half and they are not readable from pixels.
@@ -61,10 +62,9 @@ class RcDemoRenderTest {
       for (y in 0 until 96) for (x in 0 until 360) if (pixels[x, y].red < 0.4f) dark++
       assertTrue(dark > 200, "the resolved document colour draws text, dark pixels = $dark")
     }
+  }
 
-  @OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
-  @Test
-  fun editingTheTextFieldWritesBackIntoTheDocument() =
+  test("editing the text field writes back into the document") {
     runSkikoComposeUiTest(size = Size(360f, 150f), density = Density(1f)) {
       setContent { RcEditableTextDemo() }
       waitForIdle()
@@ -92,11 +92,14 @@ class RcDemoRenderTest {
         "and nothing is still showing the old value",
       )
     }
+  }
 
-  @OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
-  @Test
-  fun writeDemoRenders() {
-    val target = System.getenv("RC_DEMO_RENDERS") ?: return
+  // For `scripts/check-native-uikit-custom-components.sh`, which says where to.
+  val target = System.getenv("RC_DEMO_RENDERS")
+  test(
+    "write demo renders",
+    testConfig = if (target != null) TestConfig else TestConfig.disable(),
+  ) {
     File(target).mkdirs()
     capture("$target/spannable-string.png", height = 96f) { RcSpannableStringDemo() }
     capture("$target/editable-text.png", height = 150f) { RcEditableTextDemo() }
@@ -104,27 +107,27 @@ class RcDemoRenderTest {
       RcEditableTextDemo()
     }
   }
-
-  @OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
-  private fun capture(
-    path: String,
-    height: Float,
-    type: String? = null,
-    content: @androidx.compose.runtime.Composable () -> Unit,
-  ) =
-    // Density 1, deliberately: these documents are authored in device pixels (a legacy header), so
-    // at any other density the host half of a custom component — which styles in `dp` and `sp`,
-    // because that is what a host writes — would be sized against a box the document sized in
-    // pixels. The mismatch is the document's to declare, not something to paper over here.
-    runSkikoComposeUiTest(size = Size(360f, height), density = Density(1f)) {
-      setContent { content() }
-      waitForIdle()
-      if (type != null) {
-        onNode(hasSetTextAction()).performTextClearance()
-        onNode(hasSetTextAction()).performTextInput(type)
-        waitForIdle()
-      }
-      val bitmap = onRoot().captureToImage().asSkiaBitmap()
-      File(path).writeBytes(Image.makeFromBitmap(bitmap).encodeToData()!!.bytes)
-    }
 }
+
+@OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
+private fun capture(
+  path: String,
+  height: Float,
+  type: String? = null,
+  content: @androidx.compose.runtime.Composable () -> Unit,
+) =
+  // Density 1, deliberately: these documents are authored in device pixels (a legacy header), so
+  // at any other density the host half of a custom component — which styles in `dp` and `sp`,
+  // because that is what a host writes — would be sized against a box the document sized in
+  // pixels. The mismatch is the document's to declare, not something to paper over here.
+  runSkikoComposeUiTest(size = Size(360f, height), density = Density(1f)) {
+    setContent { content() }
+    waitForIdle()
+    if (type != null) {
+      onNode(hasSetTextAction()).performTextClearance()
+      onNode(hasSetTextAction()).performTextInput(type)
+      waitForIdle()
+    }
+    val bitmap = onRoot().captureToImage().asSkiaBitmap()
+    File(path).writeBytes(Image.makeFromBitmap(bitmap).encodeToData()!!.bytes)
+  }

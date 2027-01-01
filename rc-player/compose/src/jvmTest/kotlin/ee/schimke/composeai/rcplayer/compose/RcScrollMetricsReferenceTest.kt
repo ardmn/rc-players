@@ -202,6 +202,7 @@ private fun runDocument(
         typefaces = RcTypefaceLoader.Default,
         systemColors = { null },
         customComponents = RcCustomComponentRegistry.Empty,
+        extensions = RcPlayerExtensions.None,
         onStateChanged = onStateChanged,
       )
     }

@@ -10,6 +10,7 @@ plugins {
     id("org.jetbrains.kotlin.multiplatform")
     id("com.android.kotlin.multiplatform.library")
     id("composeai.maven-publishing")
+    id("composeai.testballoon-conventions")
     alias(libs.plugins.compose.multiplatform)
     id("org.jetbrains.kotlin.plugin.compose")
 }
@@ -36,6 +37,7 @@ kotlin {
             dependencies {
                 api(project(":rc-creation-foundation"))
                 api(project(":rc-creation-compose"))
+                api(project(":rc-creation-compose-ui"))
                 @Suppress("DEPRECATION") api(compose.runtime)
                 @Suppress("DEPRECATION") api(compose.ui)
             }

@@ -52,6 +52,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
 import ee.schimke.composeai.rcplayer.protocol.RcVisibilityModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWireWriter
+import ee.schimke.composeai.rcplayer.protocol.startsContainer
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -548,7 +549,7 @@ private class LayerCapture(
       val op = settled[i]
       // A size still measured is of a component that isn't in the picture.
       return unconditional[i] &&
-        op.opcode !in RcOpcodes.CONTAINER_STARTS &&
+        !op.startsContainer &&
         op.definedIds() != null &&
         op !is RcComponentValue
     }
@@ -782,34 +783,44 @@ private val DOCUMENT_SIZE: Set<Int> = setOf(RcHeader.DOC_WIDTH, RcHeader.DOC_HEI
 /** Whether this sets a paint that does more than draw over what is there, or one not known here. */
 private fun RcOperation.blendsWithWhatIsBehind(): Boolean {
   if (this !is RcPaintData) return false
+  val commands = commands() ?: return true
+  return commands.any {
+    words[it] and 0xffff == PAINT_BLEND_MODE && words[it] ushr 16 != BLEND_SRC_OVER
+  }
+}
+
+/** Where in the words each command is, its operands after it; null when one is not known here. */
+internal fun RcPaintData.commands(): List<Int>? {
+  val commands = ArrayList<Int>()
   var at = 0
   while (at < words.size) {
+    commands += at
     val command = words[at++]
     val packed = command ushr 16
     when (command and 0xffff) {
-      PAINT_BLEND_MODE -> if (packed != BLEND_SRC_OVER) return true
+      PAINT_BLEND_MODE,
       in PAINT_WITHOUT_OPERANDS -> Unit
       in PAINT_WITH_AN_OPERAND -> at++
       PAINT_TEXTURE -> at += 3
       PAINT_FONT_AXIS -> at += packed * 2
       PAINT_PATH_EFFECT -> at += packed
       PAINT_GRADIENT -> {
-        val colors = (words.getOrNull(at) ?: return true) and 0xff
-        val stops = words.getOrNull(at + 1 + colors) ?: return true
-        if (stops != 0 && stops != colors) return true
+        val colors = (words.getOrNull(at) ?: return null) and 0xff
+        val stops = words.getOrNull(at + 1 + colors) ?: return null
+        if (stops != 0 && stops != colors) return null
         val geometry =
           when (packed) {
             GRADIENT_LINEAR -> 5
             GRADIENT_RADIAL -> 4
             GRADIENT_SWEEP -> 2
-            else -> return true
+            else -> return null
           }
         at += 2 + colors + stops + geometry
       }
-      else -> return true
+      else -> return null
     }
   }
-  return at > words.size
+  return commands.takeIf { at == words.size }
 }
 
 /** Whether a player lays out only some of what this holds, by a state or by the room there is. */
@@ -876,7 +887,7 @@ private val ON_THE_COMPONENT: Set<Int> =
  * font, a list. One that is a container goes with its content.
  */
 private fun RcOperation.isKeptDefinition(): Boolean =
-  isPlainValue() || definedIds() != null && opcode !in RcOpcodes.CONTAINER_STARTS
+  isPlainValue() || definedIds() != null && !startsContainer
 
 /** Whether this is a position that changes when component [moved], this one or around it, moves. */
 private fun RcComponentValue.isMovedWith(moved: Int): Boolean =
@@ -962,7 +973,7 @@ private const val PAINT_ALPHA: Int = 12
 private const val PAINT_COLOR_FILTER: Int = 13
 private const val PAINT_ANTI_ALIAS: Int = 14
 private const val PAINT_STROKE_JOIN: Int = 15
-private const val PAINT_TYPEFACE: Int = 16
+internal const val PAINT_TYPEFACE: Int = 16
 private const val PAINT_FILTER_BITMAP: Int = 17
 private const val PAINT_BLEND_MODE: Int = 18
 private const val PAINT_COLOR_ID: Int = 19

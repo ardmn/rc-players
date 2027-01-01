@@ -23,17 +23,17 @@ import androidx.compose.remote.core.RemoteComposeBuffer
 import androidx.compose.remote.core.VariableProvider
 import androidx.compose.remote.core.operations.layout.Container
 import androidx.compose.remote.core.operations.layout.LayoutComponent
-import androidx.test.ext.junit.runners.AndroidJUnit4
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testSuite
+import de.infix.testBalloon.integration.robolectric.RobolectricTestSuiteContent
+import de.infix.testBalloon.integration.robolectric.robolectric
+import de.infix.testBalloon.integration.robolectric.robolectricTestSuite
 import ee.schimke.composeai.rcembedded.player.doc.buildComputedOpIndex
 import ee.schimke.composeai.rcembedded.player.doc.getOperationsList
 import ee.schimke.composeai.rcembedded.player.resources.RemoteImageSupport
 import java.io.ByteArrayInputStream
 import java.io.File
 import kotlinx.serialization.json.Json
-import org.junit.Assume.assumeTrue
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.annotation.Config
 
 /**
  * Diagnostic for the embedded player's dropped dynamic-colour shapes (compose-ai-tools#3936, defect
@@ -56,73 +56,77 @@ import org.robolectric.annotation.Config
  * The report defaults to this module's `build/reports/dynamic-color-diag.txt`; the staged input is
  * never mutated.
  */
-@RunWith(AndroidJUnit4::class)
-@Config(sdk = [35])
-class DynamicColorDiagTest {
+val DynamicColorDiagTest by
+    testSuite(testConfig = RenderLane.staged) {
+        robolectricTestSuite<DynamicColorDiagTestContent>(
+            "API 35",
+            testConfig = TestConfig.robolectric { sdk = 35 },
+        )
+    }
 
-    @Test
-    fun reportDynamicColourChain() {
-        val configuredDir =
-            System.getProperty("rc.embedded.input")?.let(::File)?.takeIf { it.isDirectory }
-        assumeTrue("no rc.embedded.input staged", configuredDir != null)
-        val dir = checkNotNull(configuredDir)
-        val manifest = File(dir, "manifest.json")
-        assumeTrue("no manifest.json staged", manifest.isFile)
-        val output = File(checkNotNull(System.getProperty("rc.dynamic-color.report")))
-        output.parentFile?.mkdirs()
+internal class DynamicColorDiagTestContent :
+    RobolectricTestSuiteContent({
+        test("report dynamic colour chain") {
+            val dir = File(checkNotNull(System.getProperty("rc.embedded.input")))
+            val manifest = File(dir, "manifest.json")
+            val output = File(checkNotNull(System.getProperty("rc.dynamic-color.report")))
+            output.parentFile?.mkdirs()
 
-        val entries =
-            Json.decodeFromString<List<RcEmbeddedRenderHarness.Entry>>(manifest.readText())
+            val entries = Json.decodeFromString<List<RenderLane.Entry>>(manifest.readText())
 
-        val report = StringBuilder()
-        entries
-            .sortedBy { it.id }
-            .forEach { entry ->
-                val rc = File(dir, "${entry.id}.rc")
-                require(rc.isFile) { "manifest document has no staged input: ${entry.id}" }
-                RemoteImageSupport.enableEncodedImageReferences()
-                val document =
-                    CoreDocument(RemoteClock.SYSTEM).apply {
-                        ByteArrayInputStream(rc.readBytes()).use {
-                            initFromBuffer(RemoteComposeBuffer.fromInputStream(it))
+            val report = StringBuilder()
+            entries
+                .sortedBy { it.id }
+                .forEach { entry ->
+                    val rc = File(dir, "${entry.id}.rc")
+                    require(rc.isFile) { "manifest document has no staged input: ${entry.id}" }
+                    RemoteImageSupport.enableEncodedImageReferences()
+                    val document =
+                        CoreDocument(RemoteClock.SYSTEM).apply {
+                            ByteArrayInputStream(rc.readBytes()).use {
+                                initFromBuffer(RemoteComposeBuffer.fromInputStream(it))
+                            }
+                        }
+                    val index = buildComputedOpIndex(document.getOperationsList())
+
+                    // Where every op of interest actually sits: top level, inside a container, or
+                    // only reachable through a component's canvas operations.
+                    val located = LinkedHashMap<String, MutableList<Pair<Int?, String>>>()
+                    fun visit(ops: Collection<Operation>, path: String) {
+                        for (op in ops) {
+                            val name = op.javaClass.simpleName
+                            if (name.startsWith("Color")) {
+                                val id = (op as? VariableProvider)?.id
+                                located.getOrPut(name) { mutableListOf() }.add(id to path)
+                            }
+                            if (op is Container) visit(op.getList(), "$path/container")
+                            if (op is LayoutComponent) {
+                                op.getCanvasOperations()?.let {
+                                    visit(listOf(it), "$path/canvasOps")
+                                }
+                            }
                         }
                     }
-                val index = buildComputedOpIndex(document.getOperationsList())
+                    visit(document.getOperationsList(), "root")
 
-                // Where every op of interest actually sits: top level, inside a container, or only
-                // reachable through a component's canvas operations.
-                val located = LinkedHashMap<String, MutableList<Pair<Int?, String>>>()
-                fun visit(ops: Collection<Operation>, path: String) {
-                    for (op in ops) {
-                        val name = op.javaClass.simpleName
-                        if (name.startsWith("Color")) {
-                            val id = (op as? VariableProvider)?.id
-                            located.getOrPut(name) { mutableListOf() }.add(id to path)
-                        }
-                        if (op is Container) visit(op.getList(), "$path/container")
-                        if (op is LayoutComponent) {
-                            op.getCanvasOperations()?.let { visit(listOf(it), "$path/canvasOps") }
-                        }
-                    }
-                }
-                visit(document.getOperationsList(), "root")
-
-                report.appendLine("=== ${entry.id}")
-                report.appendLine(
-                    "  computed-op index size = ${index.size}; ids = ${buildList { index.forEachKey { add(it) } }.sorted()}",
-                )
-                located.forEach { (name, operations) ->
+                    report.appendLine("=== ${entry.id}")
                     report.appendLine(
-                        "  $name -> " +
-                            operations.joinToString { (id, path) -> "id=${id ?: "none"}@$path" },
+                        "  computed-op index size = ${index.size}; ids = ${buildList { index.forEachKey { add(it) } }.sorted()}",
+                    )
+                    located.forEach { (name, operations) ->
+                        report.appendLine(
+                            "  $name -> " +
+                                operations.joinToString { (id, path) ->
+                                    "id=${id ?: "none"}@$path"
+                                },
+                        )
+                    }
+                    report.appendLine(
+                        "  indexed op types = ${sortedSetOf<String>().also { types -> index.forEachValue { types.add(it.javaClass.simpleName) } }}",
                     )
                 }
-                report.appendLine(
-                    "  indexed op types = ${sortedSetOf<String>().also { types -> index.forEachValue { types.add(it.javaClass.simpleName) } }}",
-                )
-            }
-        // Written to a file rather than stdout: Gradle does not surface test stdout here, and the
-        // point of a diagnostic is that its output survives the harness.
-        output.writeText(report.toString())
-    }
-}
+            // Written to a file rather than stdout: Gradle does not surface test stdout here, and
+            // the point of a diagnostic is that its output survives the harness.
+            output.writeText(report.toString())
+        }
+    })

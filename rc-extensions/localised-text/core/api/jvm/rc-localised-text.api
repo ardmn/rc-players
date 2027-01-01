@@ -1,0 +1,535 @@
+public abstract interface annotation class ee/schimke/composeai/rclocalised/ExperimentalRcLocalisedText : java/lang/annotation/Annotation {
+}
+
+public final class ee/schimke/composeai/rclocalised/RcDateFields : java/lang/Enum {
+	public static final field Day Lee/schimke/composeai/rclocalised/RcDateFields;
+	public static final field DayWeekday Lee/schimke/composeai/rclocalised/RcDateFields;
+	public static final field Month Lee/schimke/composeai/rclocalised/RcDateFields;
+	public static final field MonthDay Lee/schimke/composeai/rclocalised/RcDateFields;
+	public static final field MonthDayWeekday Lee/schimke/composeai/rclocalised/RcDateFields;
+	public static final field Weekday Lee/schimke/composeai/rclocalised/RcDateFields;
+	public static final field Year Lee/schimke/composeai/rclocalised/RcDateFields;
+	public static final field YearMonth Lee/schimke/composeai/rclocalised/RcDateFields;
+	public static final field YearMonthDay Lee/schimke/composeai/rclocalised/RcDateFields;
+	public static final field YearMonthDayWeekday Lee/schimke/composeai/rclocalised/RcDateFields;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lee/schimke/composeai/rclocalised/RcDateFields;
+	public static fun values ()[Lee/schimke/composeai/rclocalised/RcDateFields;
+}
+
+public final class ee/schimke/composeai/rclocalised/RcDateLength : java/lang/Enum {
+	public static final field Long Lee/schimke/composeai/rclocalised/RcDateLength;
+	public static final field Medium Lee/schimke/composeai/rclocalised/RcDateLength;
+	public static final field Short Lee/schimke/composeai/rclocalised/RcDateLength;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lee/schimke/composeai/rclocalised/RcDateLength;
+	public static fun values ()[Lee/schimke/composeai/rclocalised/RcDateLength;
+}
+
+public final class ee/schimke/composeai/rclocalised/RcDateTime : ee/schimke/composeai/rclocalised/RcLocalisedOperation {
+	public fun <init> (ILee/schimke/composeai/rclocalised/RcInstant;Lee/schimke/composeai/rclocalised/RcTimeFormat;I)V
+	public final fun component1 ()I
+	public final fun component2 ()Lee/schimke/composeai/rclocalised/RcInstant;
+	public final fun component3 ()Lee/schimke/composeai/rclocalised/RcTimeFormat;
+	public final fun component4 ()I
+	public final fun copy (ILee/schimke/composeai/rclocalised/RcInstant;Lee/schimke/composeai/rclocalised/RcTimeFormat;I)Lee/schimke/composeai/rclocalised/RcDateTime;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rclocalised/RcDateTime;ILee/schimke/composeai/rclocalised/RcInstant;Lee/schimke/composeai/rclocalised/RcTimeFormat;IILjava/lang/Object;)Lee/schimke/composeai/rclocalised/RcDateTime;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun expand (Lee/schimke/composeai/rcplayer/protocol/RcExtensionBody;)V
+	public fun getCodec ()Lee/schimke/composeai/rcplayer/protocol/RcOperationCodec;
+	public fun getDeclaredIds ()Ljava/util/Set;
+	public fun getExtensionId ()Ljava/lang/String;
+	public final fun getFormat ()Lee/schimke/composeai/rclocalised/RcTimeFormat;
+	public final fun getInstant ()Lee/schimke/composeai/rclocalised/RcInstant;
+	public fun getOpcode ()I
+	public fun getOpensContainer ()Z
+	public fun getOutId ()I
+	public final fun getZoneId ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rclocalised/RcDuration : ee/schimke/composeai/rclocalised/RcLocalisedOperation {
+	public synthetic fun <init> (IILee/schimke/composeai/rclocalised/RcTextWidth;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2-tGZKRUM ()I
+	public final fun component3 ()Lee/schimke/composeai/rclocalised/RcTextWidth;
+	public final fun component4 ()I
+	public final fun copy-eKGE0N0 (IILee/schimke/composeai/rclocalised/RcTextWidth;I)Lee/schimke/composeai/rclocalised/RcDuration;
+	public static synthetic fun copy-eKGE0N0$default (Lee/schimke/composeai/rclocalised/RcDuration;IILee/schimke/composeai/rclocalised/RcTextWidth;IILjava/lang/Object;)Lee/schimke/composeai/rclocalised/RcDuration;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun expand (Lee/schimke/composeai/rcplayer/protocol/RcExtensionBody;)V
+	public fun getCodec ()Lee/schimke/composeai/rcplayer/protocol/RcOperationCodec;
+	public fun getDeclaredIds ()Ljava/util/Set;
+	public fun getExtensionId ()Ljava/lang/String;
+	public final fun getMaxUnits ()I
+	public fun getOpcode ()I
+	public fun getOpensContainer ()Z
+	public fun getOutId ()I
+	public final fun getSeconds-tGZKRUM ()I
+	public final fun getWidth ()Lee/schimke/composeai/rclocalised/RcTextWidth;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rclocalised/RcDurationBetween : ee/schimke/composeai/rclocalised/RcLocalisedOperation {
+	public fun <init> (ILee/schimke/composeai/rclocalised/RcInstant;Lee/schimke/composeai/rclocalised/RcInstant;Lee/schimke/composeai/rclocalised/RcTextWidth;I)V
+	public final fun component1 ()I
+	public final fun component2 ()Lee/schimke/composeai/rclocalised/RcInstant;
+	public final fun component3 ()Lee/schimke/composeai/rclocalised/RcInstant;
+	public final fun component4 ()Lee/schimke/composeai/rclocalised/RcTextWidth;
+	public final fun component5 ()I
+	public final fun copy (ILee/schimke/composeai/rclocalised/RcInstant;Lee/schimke/composeai/rclocalised/RcInstant;Lee/schimke/composeai/rclocalised/RcTextWidth;I)Lee/schimke/composeai/rclocalised/RcDurationBetween;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rclocalised/RcDurationBetween;ILee/schimke/composeai/rclocalised/RcInstant;Lee/schimke/composeai/rclocalised/RcInstant;Lee/schimke/composeai/rclocalised/RcTextWidth;IILjava/lang/Object;)Lee/schimke/composeai/rclocalised/RcDurationBetween;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun expand (Lee/schimke/composeai/rcplayer/protocol/RcExtensionBody;)V
+	public fun getCodec ()Lee/schimke/composeai/rcplayer/protocol/RcOperationCodec;
+	public fun getDeclaredIds ()Ljava/util/Set;
+	public final fun getEnd ()Lee/schimke/composeai/rclocalised/RcInstant;
+	public fun getExtensionId ()Ljava/lang/String;
+	public final fun getMaxUnits ()I
+	public fun getOpcode ()I
+	public fun getOpensContainer ()Z
+	public fun getOutId ()I
+	public final fun getStart ()Lee/schimke/composeai/rclocalised/RcInstant;
+	public final fun getWidth ()Lee/schimke/composeai/rclocalised/RcTextWidth;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rclocalised/RcGrouping : java/lang/Enum {
+	public static final field Auto Lee/schimke/composeai/rclocalised/RcGrouping;
+	public static final field Min2 Lee/schimke/composeai/rclocalised/RcGrouping;
+	public static final field Never Lee/schimke/composeai/rclocalised/RcGrouping;
+	public final fun appliesTo (D)Z
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lee/schimke/composeai/rclocalised/RcGrouping;
+	public static fun values ()[Lee/schimke/composeai/rclocalised/RcGrouping;
+}
+
+public abstract interface class ee/schimke/composeai/rclocalised/RcInstant {
+}
+
+public final class ee/schimke/composeai/rclocalised/RcInstant$Fixed : ee/schimke/composeai/rclocalised/RcInstant {
+	public fun <init> (J)V
+	public final fun component1 ()J
+	public final fun copy (J)Lee/schimke/composeai/rclocalised/RcInstant$Fixed;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rclocalised/RcInstant$Fixed;JILjava/lang/Object;)Lee/schimke/composeai/rclocalised/RcInstant$Fixed;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEpochMillis ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rclocalised/RcInstant$Iso : ee/schimke/composeai/rclocalised/RcInstant {
+	public fun <init> (I)V
+	public final fun component1 ()I
+	public final fun copy (I)Lee/schimke/composeai/rclocalised/RcInstant$Iso;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rclocalised/RcInstant$Iso;IILjava/lang/Object;)Lee/schimke/composeai/rclocalised/RcInstant$Iso;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getId ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rclocalised/RcInstant$Millis : ee/schimke/composeai/rclocalised/RcInstant {
+	public fun <init> (I)V
+	public final fun component1 ()I
+	public final fun copy (I)Lee/schimke/composeai/rclocalised/RcInstant$Millis;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rclocalised/RcInstant$Millis;IILjava/lang/Object;)Lee/schimke/composeai/rclocalised/RcInstant$Millis;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getId ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rclocalised/RcInstant$Now : ee/schimke/composeai/rclocalised/RcInstant {
+	public static final field INSTANCE Lee/schimke/composeai/rclocalised/RcInstant$Now;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rclocalised/RcInstant$Seconds : ee/schimke/composeai/rclocalised/RcInstant {
+	public fun <init> (I)V
+	public final fun component1 ()I
+	public final fun copy (I)Lee/schimke/composeai/rclocalised/RcInstant$Seconds;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rclocalised/RcInstant$Seconds;IILjava/lang/Object;)Lee/schimke/composeai/rclocalised/RcInstant$Seconds;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getId ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class ee/schimke/composeai/rclocalised/RcLocalisedOperation : ee/schimke/composeai/rcplayer/protocol/RcExtensionOperation {
+	public abstract fun getCodec ()Lee/schimke/composeai/rcplayer/protocol/RcOperationCodec;
+	public fun getDeclaredIds ()Ljava/util/Set;
+	public fun getExtensionId ()Ljava/lang/String;
+	public fun getOpcode ()I
+	public abstract fun getOutId ()I
+}
+
+public final class ee/schimke/composeai/rclocalised/RcLocalisedOperation$DefaultImpls {
+	public static fun expand (Lee/schimke/composeai/rclocalised/RcLocalisedOperation;Lee/schimke/composeai/rcplayer/protocol/RcExtensionBody;)V
+	public static fun getDeclaredIds (Lee/schimke/composeai/rclocalised/RcLocalisedOperation;)Ljava/util/Set;
+	public static fun getExtensionId (Lee/schimke/composeai/rclocalised/RcLocalisedOperation;)Ljava/lang/String;
+	public static fun getOpcode (Lee/schimke/composeai/rclocalised/RcLocalisedOperation;)I
+	public static fun getOpensContainer (Lee/schimke/composeai/rclocalised/RcLocalisedOperation;)Z
+}
+
+public final class ee/schimke/composeai/rclocalised/RcLocalisedText : ee/schimke/composeai/rcplayer/protocol/RcWireExtension {
+	public static final field INSTANCE Lee/schimke/composeai/rclocalised/RcLocalisedText;
+	public static final field VENDOR_ID I
+	public fun getCodecs ()Ljava/util/List;
+	public fun getId ()Ljava/lang/String;
+	public final fun getOPCODES ()Lkotlin/ranges/IntRange;
+	public fun getVersion ()I
+}
+
+public final class ee/schimke/composeai/rclocalised/RcNumber : ee/schimke/composeai/rclocalised/RcLocalisedOperation {
+	public synthetic fun <init> (IILjava/lang/String;Lee/schimke/composeai/rclocalised/RcTextWidth;Lee/schimke/composeai/rclocalised/RcNumberFormat;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2-tGZKRUM ()I
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Lee/schimke/composeai/rclocalised/RcTextWidth;
+	public final fun component5 ()Lee/schimke/composeai/rclocalised/RcNumberFormat;
+	public final fun copy-ijxt-XA (IILjava/lang/String;Lee/schimke/composeai/rclocalised/RcTextWidth;Lee/schimke/composeai/rclocalised/RcNumberFormat;)Lee/schimke/composeai/rclocalised/RcNumber;
+	public static synthetic fun copy-ijxt-XA$default (Lee/schimke/composeai/rclocalised/RcNumber;IILjava/lang/String;Lee/schimke/composeai/rclocalised/RcTextWidth;Lee/schimke/composeai/rclocalised/RcNumberFormat;ILjava/lang/Object;)Lee/schimke/composeai/rclocalised/RcNumber;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun expand (Lee/schimke/composeai/rcplayer/protocol/RcExtensionBody;)V
+	public fun getCodec ()Lee/schimke/composeai/rcplayer/protocol/RcOperationCodec;
+	public fun getDeclaredIds ()Ljava/util/Set;
+	public fun getExtensionId ()Ljava/lang/String;
+	public final fun getFormat ()Lee/schimke/composeai/rclocalised/RcNumberFormat;
+	public fun getOpcode ()I
+	public fun getOpensContainer ()Z
+	public fun getOutId ()I
+	public final fun getUnit ()Ljava/lang/String;
+	public final fun getValue-tGZKRUM ()I
+	public final fun getWidth ()Lee/schimke/composeai/rclocalised/RcTextWidth;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rclocalised/RcNumberFormat {
+	public static final field Companion Lee/schimke/composeai/rclocalised/RcNumberFormat$Companion;
+	public fun <init> ()V
+	public fun <init> (IIILee/schimke/composeai/rclocalised/RcGrouping;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (IIILee/schimke/composeai/rclocalised/RcGrouping;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun component4 ()Lee/schimke/composeai/rclocalised/RcGrouping;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun copy (IIILee/schimke/composeai/rclocalised/RcGrouping;Ljava/lang/String;Ljava/lang/String;)Lee/schimke/composeai/rclocalised/RcNumberFormat;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rclocalised/RcNumberFormat;IIILee/schimke/composeai/rclocalised/RcGrouping;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lee/schimke/composeai/rclocalised/RcNumberFormat;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getGrouping ()Lee/schimke/composeai/rclocalised/RcGrouping;
+	public final fun getMaximumFraction ()I
+	public final fun getMinimumFraction ()I
+	public final fun getMinimumInteger ()I
+	public final fun getPrefix ()Ljava/lang/String;
+	public final fun getSuffix ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rclocalised/RcNumberFormat$Companion {
+}
+
+public final class ee/schimke/composeai/rclocalised/RcNumberPattern {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lee/schimke/composeai/rclocalised/RcNumberPattern;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rclocalised/RcNumberPattern;Ljava/lang/String;ILjava/lang/Object;)Lee/schimke/composeai/rclocalised/RcNumberPattern;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFormat ()Lee/schimke/composeai/rclocalised/RcNumberFormat;
+	public final fun getPattern ()Ljava/lang/String;
+	public fun hashCode ()I
+	public final fun isPercent ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rclocalised/RcPlural : ee/schimke/composeai/rclocalised/RcLocalisedOperation {
+	public synthetic fun <init> (IILjava/lang/String;Ljava/util/Map;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2-tGZKRUM ()I
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/util/Map;
+	public final fun copy-eKGE0N0 (IILjava/lang/String;Ljava/util/Map;)Lee/schimke/composeai/rclocalised/RcPlural;
+	public static synthetic fun copy-eKGE0N0$default (Lee/schimke/composeai/rclocalised/RcPlural;IILjava/lang/String;Ljava/util/Map;ILjava/lang/Object;)Lee/schimke/composeai/rclocalised/RcPlural;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun expand (Lee/schimke/composeai/rcplayer/protocol/RcExtensionBody;)V
+	public fun getCodec ()Lee/schimke/composeai/rcplayer/protocol/RcOperationCodec;
+	public fun getDeclaredIds ()Ljava/util/Set;
+	public fun getExtensionId ()Ljava/lang/String;
+	public final fun getForms ()Ljava/util/Map;
+	public final fun getLanguage ()Ljava/lang/String;
+	public fun getOpcode ()I
+	public fun getOpensContainer ()Z
+	public fun getOutId ()I
+	public final fun getValue-tGZKRUM ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rclocalised/RcPluralCategory : java/lang/Enum {
+	public static final field Few Lee/schimke/composeai/rclocalised/RcPluralCategory;
+	public static final field Many Lee/schimke/composeai/rclocalised/RcPluralCategory;
+	public static final field One Lee/schimke/composeai/rclocalised/RcPluralCategory;
+	public static final field Other Lee/schimke/composeai/rclocalised/RcPluralCategory;
+	public static final field Two Lee/schimke/composeai/rclocalised/RcPluralCategory;
+	public static final field Zero Lee/schimke/composeai/rclocalised/RcPluralCategory;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lee/schimke/composeai/rclocalised/RcPluralCategory;
+	public static fun values ()[Lee/schimke/composeai/rclocalised/RcPluralCategory;
+}
+
+public final class ee/schimke/composeai/rclocalised/RcPluralRules {
+	public static final field FRACTION_DIGITS I
+	public static final field INSTANCE Lee/schimke/composeai/rclocalised/RcPluralRules;
+	public final fun category (Ljava/lang/String;D)Lee/schimke/composeai/rclocalised/RcPluralCategory;
+	public final fun getLANGUAGES ()Ljava/util/Set;
+}
+
+public final class ee/schimke/composeai/rclocalised/RcRelativeTime : ee/schimke/composeai/rclocalised/RcLocalisedOperation {
+	public fun <init> (ILee/schimke/composeai/rclocalised/RcInstant;Lee/schimke/composeai/rclocalised/RcTextWidth;I)V
+	public final fun component1 ()I
+	public final fun component2 ()Lee/schimke/composeai/rclocalised/RcInstant;
+	public final fun component3 ()Lee/schimke/composeai/rclocalised/RcTextWidth;
+	public final fun component4 ()I
+	public final fun copy (ILee/schimke/composeai/rclocalised/RcInstant;Lee/schimke/composeai/rclocalised/RcTextWidth;I)Lee/schimke/composeai/rclocalised/RcRelativeTime;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rclocalised/RcRelativeTime;ILee/schimke/composeai/rclocalised/RcInstant;Lee/schimke/composeai/rclocalised/RcTextWidth;IILjava/lang/Object;)Lee/schimke/composeai/rclocalised/RcRelativeTime;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun expand (Lee/schimke/composeai/rcplayer/protocol/RcExtensionBody;)V
+	public fun getCodec ()Lee/schimke/composeai/rcplayer/protocol/RcOperationCodec;
+	public final fun getDateAfterDays ()I
+	public fun getDeclaredIds ()Ljava/util/Set;
+	public fun getExtensionId ()Ljava/lang/String;
+	public final fun getInstant ()Lee/schimke/composeai/rclocalised/RcInstant;
+	public fun getOpcode ()I
+	public fun getOpensContainer ()Z
+	public fun getOutId ()I
+	public final fun getWidth ()Lee/schimke/composeai/rclocalised/RcTextWidth;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rclocalised/RcTextWidth : java/lang/Enum {
+	public static final field Long Lee/schimke/composeai/rclocalised/RcTextWidth;
+	public static final field Narrow Lee/schimke/composeai/rclocalised/RcTextWidth;
+	public static final field Short Lee/schimke/composeai/rclocalised/RcTextWidth;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lee/schimke/composeai/rclocalised/RcTextWidth;
+	public static fun values ()[Lee/schimke/composeai/rclocalised/RcTextWidth;
+}
+
+public final class ee/schimke/composeai/rclocalised/RcTimeBetween : ee/schimke/composeai/rclocalised/RcLocalisedOperation {
+	public fun <init> (ILee/schimke/composeai/rclocalised/RcInstant;Lee/schimke/composeai/rclocalised/RcInstant;Lee/schimke/composeai/rclocalised/RcTimeUnit;)V
+	public final fun component1 ()I
+	public final fun component2 ()Lee/schimke/composeai/rclocalised/RcInstant;
+	public final fun component3 ()Lee/schimke/composeai/rclocalised/RcInstant;
+	public final fun component4 ()Lee/schimke/composeai/rclocalised/RcTimeUnit;
+	public final fun copy (ILee/schimke/composeai/rclocalised/RcInstant;Lee/schimke/composeai/rclocalised/RcInstant;Lee/schimke/composeai/rclocalised/RcTimeUnit;)Lee/schimke/composeai/rclocalised/RcTimeBetween;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rclocalised/RcTimeBetween;ILee/schimke/composeai/rclocalised/RcInstant;Lee/schimke/composeai/rclocalised/RcInstant;Lee/schimke/composeai/rclocalised/RcTimeUnit;ILjava/lang/Object;)Lee/schimke/composeai/rclocalised/RcTimeBetween;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun expand (Lee/schimke/composeai/rcplayer/protocol/RcExtensionBody;)V
+	public fun getCodec ()Lee/schimke/composeai/rcplayer/protocol/RcOperationCodec;
+	public fun getDeclaredIds ()Ljava/util/Set;
+	public final fun getEnd ()Lee/schimke/composeai/rclocalised/RcInstant;
+	public fun getExtensionId ()Ljava/lang/String;
+	public fun getOpcode ()I
+	public fun getOpensContainer ()Z
+	public fun getOutId ()I
+	public final fun getStart ()Lee/schimke/composeai/rclocalised/RcInstant;
+	public final fun getUnit ()Lee/schimke/composeai/rclocalised/RcTimeUnit;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rclocalised/RcTimeFields : ee/schimke/composeai/rclocalised/RcTimeFormat {
+	public static final field Companion Lee/schimke/composeai/rclocalised/RcTimeFields$Companion;
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lee/schimke/composeai/rclocalised/RcTimeFields;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rclocalised/RcTimeFields;Ljava/lang/String;ILjava/lang/Object;)Lee/schimke/composeai/rclocalised/RcTimeFields;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getSkeleton ()Ljava/lang/String;
+	public fun hashCode ()I
+	public final fun plus (Lee/schimke/composeai/rclocalised/RcTimeFields;)Lee/schimke/composeai/rclocalised/RcTimeFields;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rclocalised/RcTimeFields$Companion {
+	public final fun getDate ()Lee/schimke/composeai/rclocalised/RcTimeFields;
+	public final fun getLongDate ()Lee/schimke/composeai/rclocalised/RcTimeFields;
+	public final fun getLongWeekday ()Lee/schimke/composeai/rclocalised/RcTimeFields;
+	public final fun getMonthDay ()Lee/schimke/composeai/rclocalised/RcTimeFields;
+	public final fun getNumericDate ()Lee/schimke/composeai/rclocalised/RcTimeFields;
+	public final fun getTime ()Lee/schimke/composeai/rclocalised/RcTimeFields;
+	public final fun getWeekday ()Lee/schimke/composeai/rclocalised/RcTimeFields;
+	public final fun of (Lee/schimke/composeai/rclocalised/RcDateFields;Lee/schimke/composeai/rclocalised/RcTimePrecision;Lee/schimke/composeai/rclocalised/RcZoneStyle;Lee/schimke/composeai/rclocalised/RcDateLength;ZLee/schimke/composeai/rclocalised/RcYearStyle;)Lee/schimke/composeai/rclocalised/RcTimeFields;
+	public static synthetic fun of$default (Lee/schimke/composeai/rclocalised/RcTimeFields$Companion;Lee/schimke/composeai/rclocalised/RcDateFields;Lee/schimke/composeai/rclocalised/RcTimePrecision;Lee/schimke/composeai/rclocalised/RcZoneStyle;Lee/schimke/composeai/rclocalised/RcDateLength;ZLee/schimke/composeai/rclocalised/RcYearStyle;ILjava/lang/Object;)Lee/schimke/composeai/rclocalised/RcTimeFields;
+	public final fun split (Ljava/lang/String;)Ljava/util/List;
+}
+
+public abstract interface class ee/schimke/composeai/rclocalised/RcTimeFormat {
+}
+
+public final class ee/schimke/composeai/rclocalised/RcTimePattern : ee/schimke/composeai/rclocalised/RcTimeFormat {
+	public static final field Companion Lee/schimke/composeai/rclocalised/RcTimePattern$Companion;
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lee/schimke/composeai/rclocalised/RcTimePattern;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rclocalised/RcTimePattern;Ljava/lang/String;ILjava/lang/Object;)Lee/schimke/composeai/rclocalised/RcTimePattern;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getParts ()Ljava/util/List;
+	public final fun getPattern ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rclocalised/RcTimePattern$Companion {
+}
+
+public abstract interface class ee/schimke/composeai/rclocalised/RcTimePattern$Part {
+}
+
+public final class ee/schimke/composeai/rclocalised/RcTimePattern$Part$Field : ee/schimke/composeai/rclocalised/RcTimePattern$Part {
+	public fun <init> (CI)V
+	public final fun component1 ()C
+	public final fun component2 ()I
+	public final fun copy (CI)Lee/schimke/composeai/rclocalised/RcTimePattern$Part$Field;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rclocalised/RcTimePattern$Part$Field;CIILjava/lang/Object;)Lee/schimke/composeai/rclocalised/RcTimePattern$Part$Field;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLength ()I
+	public final fun getSymbol ()C
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rclocalised/RcTimePattern$Part$Literal : ee/schimke/composeai/rclocalised/RcTimePattern$Part {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lee/schimke/composeai/rclocalised/RcTimePattern$Part$Literal;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rclocalised/RcTimePattern$Part$Literal;Ljava/lang/String;ILjava/lang/Object;)Lee/schimke/composeai/rclocalised/RcTimePattern$Part$Literal;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rclocalised/RcTimePhase : ee/schimke/composeai/rclocalised/RcLocalisedOperation {
+	public static final field AFTER I
+	public static final field BEFORE I
+	public static final field Companion Lee/schimke/composeai/rclocalised/RcTimePhase$Companion;
+	public static final field DURING I
+	public fun <init> (ILee/schimke/composeai/rclocalised/RcInstant;Lee/schimke/composeai/rclocalised/RcInstant;)V
+	public final fun component1 ()I
+	public final fun component2 ()Lee/schimke/composeai/rclocalised/RcInstant;
+	public final fun component3 ()Lee/schimke/composeai/rclocalised/RcInstant;
+	public final fun copy (ILee/schimke/composeai/rclocalised/RcInstant;Lee/schimke/composeai/rclocalised/RcInstant;)Lee/schimke/composeai/rclocalised/RcTimePhase;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rclocalised/RcTimePhase;ILee/schimke/composeai/rclocalised/RcInstant;Lee/schimke/composeai/rclocalised/RcInstant;ILjava/lang/Object;)Lee/schimke/composeai/rclocalised/RcTimePhase;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun expand (Lee/schimke/composeai/rcplayer/protocol/RcExtensionBody;)V
+	public fun getCodec ()Lee/schimke/composeai/rcplayer/protocol/RcOperationCodec;
+	public fun getDeclaredIds ()Ljava/util/Set;
+	public final fun getEnd ()Lee/schimke/composeai/rclocalised/RcInstant;
+	public fun getExtensionId ()Ljava/lang/String;
+	public fun getOpcode ()I
+	public fun getOpensContainer ()Z
+	public fun getOutId ()I
+	public final fun getStart ()Lee/schimke/composeai/rclocalised/RcInstant;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rclocalised/RcTimePhase$Companion {
+}
+
+public final class ee/schimke/composeai/rclocalised/RcTimePrecision : java/lang/Enum {
+	public static final field Hour Lee/schimke/composeai/rclocalised/RcTimePrecision;
+	public static final field Minute Lee/schimke/composeai/rclocalised/RcTimePrecision;
+	public static final field MinuteOptional Lee/schimke/composeai/rclocalised/RcTimePrecision;
+	public static final field Second Lee/schimke/composeai/rclocalised/RcTimePrecision;
+	public static final field Subsecond1 Lee/schimke/composeai/rclocalised/RcTimePrecision;
+	public static final field Subsecond2 Lee/schimke/composeai/rclocalised/RcTimePrecision;
+	public static final field Subsecond3 Lee/schimke/composeai/rclocalised/RcTimePrecision;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lee/schimke/composeai/rclocalised/RcTimePrecision;
+	public static fun values ()[Lee/schimke/composeai/rclocalised/RcTimePrecision;
+}
+
+public final class ee/schimke/composeai/rclocalised/RcTimeRange : ee/schimke/composeai/rclocalised/RcLocalisedOperation {
+	public fun <init> (ILee/schimke/composeai/rclocalised/RcInstant;Lee/schimke/composeai/rclocalised/RcInstant;Lee/schimke/composeai/rclocalised/RcTimeFields;I)V
+	public final fun component1 ()I
+	public final fun component2 ()Lee/schimke/composeai/rclocalised/RcInstant;
+	public final fun component3 ()Lee/schimke/composeai/rclocalised/RcInstant;
+	public final fun component4 ()Lee/schimke/composeai/rclocalised/RcTimeFields;
+	public final fun component5 ()I
+	public final fun copy (ILee/schimke/composeai/rclocalised/RcInstant;Lee/schimke/composeai/rclocalised/RcInstant;Lee/schimke/composeai/rclocalised/RcTimeFields;I)Lee/schimke/composeai/rclocalised/RcTimeRange;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rclocalised/RcTimeRange;ILee/schimke/composeai/rclocalised/RcInstant;Lee/schimke/composeai/rclocalised/RcInstant;Lee/schimke/composeai/rclocalised/RcTimeFields;IILjava/lang/Object;)Lee/schimke/composeai/rclocalised/RcTimeRange;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun expand (Lee/schimke/composeai/rcplayer/protocol/RcExtensionBody;)V
+	public fun getCodec ()Lee/schimke/composeai/rcplayer/protocol/RcOperationCodec;
+	public fun getDeclaredIds ()Ljava/util/Set;
+	public final fun getEnd ()Lee/schimke/composeai/rclocalised/RcInstant;
+	public fun getExtensionId ()Ljava/lang/String;
+	public final fun getFields ()Lee/schimke/composeai/rclocalised/RcTimeFields;
+	public fun getOpcode ()I
+	public fun getOpensContainer ()Z
+	public fun getOutId ()I
+	public final fun getStart ()Lee/schimke/composeai/rclocalised/RcInstant;
+	public final fun getZoneId ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rclocalised/RcTimeUnit : java/lang/Enum {
+	public static final field Companion Lee/schimke/composeai/rclocalised/RcTimeUnit$Companion;
+	public static final field Day Lee/schimke/composeai/rclocalised/RcTimeUnit;
+	public static final field Hour Lee/schimke/composeai/rclocalised/RcTimeUnit;
+	public static final field Minute Lee/schimke/composeai/rclocalised/RcTimeUnit;
+	public static final field Month Lee/schimke/composeai/rclocalised/RcTimeUnit;
+	public static final field Second Lee/schimke/composeai/rclocalised/RcTimeUnit;
+	public static final field Week Lee/schimke/composeai/rclocalised/RcTimeUnit;
+	public static final field Year Lee/schimke/composeai/rclocalised/RcTimeUnit;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getSeconds ()J
+	public static fun valueOf (Ljava/lang/String;)Lee/schimke/composeai/rclocalised/RcTimeUnit;
+	public static fun values ()[Lee/schimke/composeai/rclocalised/RcTimeUnit;
+}
+
+public final class ee/schimke/composeai/rclocalised/RcTimeUnit$Companion {
+	public final fun getOfDurations ()Ljava/util/List;
+}
+
+public final class ee/schimke/composeai/rclocalised/RcUnits {
+	public static final field INSTANCE Lee/schimke/composeai/rclocalised/RcUnits;
+	public static final field PERCENT Ljava/lang/String;
+	public final fun getALL ()Ljava/util/Set;
+	public final fun getSYMBOLS ()Ljava/util/Map;
+}
+
+public final class ee/schimke/composeai/rclocalised/RcYearStyle : java/lang/Enum {
+	public static final field Auto Lee/schimke/composeai/rclocalised/RcYearStyle;
+	public static final field Full Lee/schimke/composeai/rclocalised/RcYearStyle;
+	public static final field WithEra Lee/schimke/composeai/rclocalised/RcYearStyle;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lee/schimke/composeai/rclocalised/RcYearStyle;
+	public static fun values ()[Lee/schimke/composeai/rclocalised/RcYearStyle;
+}
+
+public final class ee/schimke/composeai/rclocalised/RcZoneStyle : java/lang/Enum {
+	public static final field GenericLong Lee/schimke/composeai/rclocalised/RcZoneStyle;
+	public static final field GenericShort Lee/schimke/composeai/rclocalised/RcZoneStyle;
+	public static final field LocalizedOffsetLong Lee/schimke/composeai/rclocalised/RcZoneStyle;
+	public static final field LocalizedOffsetShort Lee/schimke/composeai/rclocalised/RcZoneStyle;
+	public static final field SpecificLong Lee/schimke/composeai/rclocalised/RcZoneStyle;
+	public static final field SpecificShort Lee/schimke/composeai/rclocalised/RcZoneStyle;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lee/schimke/composeai/rclocalised/RcZoneStyle;
+	public static fun values ()[Lee/schimke/composeai/rclocalised/RcZoneStyle;
+}
+

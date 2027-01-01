@@ -7,6 +7,8 @@ plugins {
   id("composeai.android-conventions")
   id("com.android.application")
   id("org.jetbrains.kotlin.plugin.compose")
+  // After the Android plugin, which brings the module's Kotlin.
+  id("composeai.testballoon-conventions")
 }
 
 android {
@@ -32,8 +34,7 @@ dependencies {
   implementation(libs.xr.scenecore)
   implementation(libs.xr.arcore)
 
-  testImplementation(libs.junit)
-  testImplementation(kotlin("test-junit5"))
+  testImplementation(kotlin("test"))
 }
 
 kotlin {

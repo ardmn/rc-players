@@ -17,10 +17,10 @@
 package ee.schimke.composeai.rcembedded
 
 import androidx.compose.remote.creation.compose.state.AndroidSystemColorMap
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * The `ColorTheme` index → `android.R.color` name table exists twice, and the two copies must
@@ -38,81 +38,84 @@ import org.junit.Test
  * `android.R.color` field that holds it. The CMP table is read as source text, because that module
  * is not on this one's classpath.
  */
-class AndroidColorTableDriftTest {
+val AndroidColorTableDriftTest by testSuite {
+    val embedded = testFixture { embeddedNames() }
+    val cmp = testFixture { cmpNames() }
 
-    @Test
-    fun bothPlayersReadAnIndexAsTheSameResource() {
-        val colorNames = android.R.color::class.java.fields.associate { it.getInt(null) to it.name }
-        val embedded =
-            (0 until AndroidSystemColorMap.size).map { index ->
-                val id = AndroidSystemColorMap.getResourceId(index)
-                colorNames[id] ?: error("index $index maps to $id, which is no android.R.color")
-            }
-        val cmp =
-            names(
-                repoFile(
-                    "rc-player/protocol/src/commonMain/kotlin/ee/schimke/composeai/rcplayer/protocol/" +
-                        "RcAndroidSystemColors.kt",
-                ),
-                marker = "public val NAMES",
-                opener = "listOf(",
-                entry = Regex("\"([a-z0-9_]+)\""),
-            )
-
+    test("the two tables are as long as each other") {
         assertTrue(
+            embedded().size > 100,
             "AndroidX table looks empty — did AndroidSystemColorMap move?",
-            embedded.size > 100,
         )
-        assertEquals("the two tables disagree on their length", embedded.size, cmp.size)
-        embedded.indices.forEach { index ->
-            assertEquals(
-                "index $index names a different resource in each player",
-                embedded[index],
-                cmp[index],
-            )
-        }
+        assertEquals(embedded().size, cmp().size)
     }
 
-    /**
-     * The [entry] matches inside the `[opener]...)` that follows [marker]. Deliberately dumb: it
-     * reads the same characters a reviewer would, so a table edited in one file and not the other
-     * fails here rather than in a render.
-     */
-    private fun names(file: File, marker: String, opener: String, entry: Regex): List<String> {
-        val text = file.readText()
-        val start = text.indexOf(marker)
-        require(start >= 0) { "no `$marker` in ${file.path}" }
-        val open = text.indexOf(opener, start)
-        require(open >= 0) { "no $opener...) after `$marker` in ${file.path}" }
-        // Balanced scan rather than a closing-brace pattern: the two files indent their tables
-        // differently, and a test that only works at one indentation is a test that stops running
-        // the
-        // first time someone reformats.
-        var depth = 0
-        var close = -1
-        for (i in text.indices.drop(open + opener.length - 1)) {
-            when (text[i]) {
-                '(' -> depth++
-                ')' -> if (--depth == 0) close = i
-            }
-            if (close >= 0) break
+    for (index in 0 until AndroidSystemColorMap.size) {
+        test("both players read index $index as the same resource") {
+            assertEquals(embedded()[index], cmp().getOrNull(index))
         }
-        require(close > open) { "unbalanced $opener...) after `$marker` in ${file.path}" }
-        return entry.findAll(text.substring(open, close)).map { it.groupValues[1] }.toList()
     }
+}
 
-    /**
-     * Walk up from the working directory to the repository root. Gradle runs unit tests with the
-     * *module* directory as the working directory, and this test reads a file from a sibling
-     * module.
-     */
-    private fun repoFile(relative: String): File {
-        var dir: File? = File("").absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, relative)
-            if (candidate.isFile) return candidate
-            dir = dir.parentFile
-        }
-        throw AssertionError("could not locate $relative from ${File("").absolutePath}")
+/** AndroidX's table: the name of the resource that each index means. */
+private fun embeddedNames(): List<String> {
+    val colorNames = android.R.color::class.java.fields.associate { it.getInt(null) to it.name }
+    return (0 until AndroidSystemColorMap.size).map { index ->
+        val id = AndroidSystemColorMap.getResourceId(index)
+        colorNames[id] ?: error("index $index maps to $id, which is no android.R.color")
     }
+}
+
+/** The CMP player's table, read from its source. */
+private fun cmpNames(): List<String> =
+    names(
+        repoFile(
+            "rc-player/protocol/src/commonMain/kotlin/ee/schimke/composeai/rcplayer/protocol/" +
+                "RcAndroidSystemColors.kt",
+        ),
+        marker = "public val NAMES",
+        opener = "listOf(",
+        entry = Regex("\"([a-z0-9_]+)\""),
+    )
+
+/**
+ * The [entry] matches inside the `[opener]...)` that follows [marker]. Deliberately dumb: it reads
+ * the same characters a reviewer would, so a table edited in one file and not the other fails here
+ * rather than in a render.
+ */
+private fun names(file: File, marker: String, opener: String, entry: Regex): List<String> {
+    val text = file.readText()
+    val start = text.indexOf(marker)
+    require(start >= 0) { "no `$marker` in ${file.path}" }
+    val open = text.indexOf(opener, start)
+    require(open >= 0) { "no $opener...) after `$marker` in ${file.path}" }
+    // Balanced scan rather than a closing-brace pattern: the two files indent their tables
+    // differently, and a test that only works at one indentation is a test that stops running
+    // the
+    // first time someone reformats.
+    var depth = 0
+    var close = -1
+    for (i in text.indices.drop(open + opener.length - 1)) {
+        when (text[i]) {
+            '(' -> depth++
+            ')' -> if (--depth == 0) close = i
+        }
+        if (close >= 0) break
+    }
+    require(close > open) { "unbalanced $opener...) after `$marker` in ${file.path}" }
+    return entry.findAll(text.substring(open, close)).map { it.groupValues[1] }.toList()
+}
+
+/**
+ * Walk up from the working directory to the repository root. Gradle runs unit tests with the
+ * *module* directory as the working directory, and this test reads a file from a sibling module.
+ */
+private fun repoFile(relative: String): File {
+    var dir: File? = File("").absoluteFile
+    while (dir != null) {
+        val candidate = File(dir, relative)
+        if (candidate.isFile) return candidate
+        dir = dir.parentFile
+    }
+    throw AssertionError("could not locate $relative from ${File("").absolutePath}")
 }

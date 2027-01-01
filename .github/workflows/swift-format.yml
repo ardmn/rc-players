@@ -8,6 +8,7 @@ on:
       - '**/*.swift'
       - '.swift-format'
       - '.github/workflows/swift-format.yml'
+      - 'scripts/swift-container.sh'
 
 permissions:
   contents: read
@@ -27,20 +28,19 @@ jobs:
   # that does not parse fails the step either way.
   #
   # The official toolchain image rather than whatever Swift the runner image carries, so the
-  # formatter's version is chosen here and not by an image refresh. Pulled from AWS's mirror of
-  # the Docker official images: anonymous Docker Hub pulls are rate-limited per runner IP and
-  # fail the job outright when several Swift jobs start together.
+  # formatter's version is chosen here and not by an image refresh: `scripts/swift-container.sh`,
+  # which also tries another registry when one refuses the pull.
   swift-format:
     name: swift-format
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    container: public.ecr.aws/docker/library/swift:6.4-noble
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Lint the native Swift player
         run: |
+          scripts/swift-container.sh <<'EOF'
           swift format lint \
             --configuration .swift-format \
             --recursive \
@@ -58,3 +58,4 @@ jobs:
             Tests/RcNativePlayerTestDocuments \
             Tests/RcNativePlayerUIKitTests \
             Tests/RcComposePlayerSwiftUITests
+          EOF

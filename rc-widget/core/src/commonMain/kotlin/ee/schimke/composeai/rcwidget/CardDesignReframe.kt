@@ -23,6 +23,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcRowLayout
 import ee.schimke.composeai.rcplayer.protocol.RcStateLayout
 import ee.schimke.composeai.rcplayer.protocol.RcSystemVariables
 import ee.schimke.composeai.rcplayer.protocol.RcVisibilityModifier
+import ee.schimke.composeai.rcplayer.protocol.startsContainer
 
 /**
  * A card design's own surface made into the Wear widget container
@@ -139,7 +140,7 @@ internal object CardDesignReframe {
         if (operations[closed].isLayout()) closedLayout = true
         return@forEachIndexed
       }
-      if (operation.opcode in RcOpcodes.CONTAINER_STARTS) open.addLast(index)
+      if (operation.startsContainer) open.addLast(index)
       if (!operation.isLayout()) return@forEachIndexed
       val run = modifierRun(operations, index)
       val clip =
@@ -189,10 +190,10 @@ internal object CardDesignReframe {
   private fun containerEnd(operations: List<RcOperation>, start: Int): Int? {
     var depth = 0
     for (index in start until operations.size) {
-      val opcode = operations[index].opcode
+      val operation = operations[index]
       when {
-        opcode == RcOpcodes.CONTAINER_END -> if (--depth == 0) return index
-        opcode in RcOpcodes.CONTAINER_STARTS -> depth++
+        operation.opcode == RcOpcodes.CONTAINER_END -> if (--depth == 0) return index
+        operation.startsContainer -> depth++
       }
     }
     return null

@@ -25,6 +25,7 @@ rc-players' own.
 | `:rc-creation-writer` | `ee.schimke.composeai.rccreation.common` | **Fork.** `RemoteWriter` and the common byte writer. |
 | `:rc-creation-expression` | `ee.schimke.composeai.rccreation.compose` (`state`, and the parts of `capture`, `layout` and `text` AndroidX keeps there) | **Fork.** AndroidX `remote-creation-expression`: remote state types, expressions, the creation state. |
 | `:rc-creation-compose` | `ee.schimke.composeai.rccreation.compose` | **Fork.** AndroidX `remote-creation-compose`: `@RemoteComposable` creation, with marked local patches only ([PROVENANCE](../../third_party/remote-creation-compose/PROVENANCE.md)). |
+| `:rc-creation-compose-ui` | `ee.schimke.composeai.rccreation.compose` | **Fork.** Its Compose UI side: conversions from `Color`, `TextStyle`, `ImageBitmap` and the rest, and captures of content that uses Compose UI. The other creation modules have no Compose UI. |
 | `:rc-creation-foundation` | `ee.schimke.composeai.rccreation.foundation` | **Fork.** AndroidX Remote Compose `foundation`. |
 | `:rc-creation-bridge` | `ee.schimke.composeai.rccreation.bridge` | **Layer.** rc-players' own creation API: the host bridge contract and explicit component ids. |
 | `:rc-player-embedded` | `ee.schimke.composeai.rcplayer.embedded` | **Layer.** `RcLiveBridge` and `RcEmbeddedPlayer`; the only module that knows both creation and the player. |
@@ -99,7 +100,9 @@ differences are, the plan and its state, and the feedback for AndroidX.
 
 Creation does not depend on the player, and the player does not depend on creation.
 
-Targets are the player's own: JVM, Android, iOS, macOS and Wasm. The port's legacy JVM writer
+Targets are the player's own: JVM, Android, iOS, macOS and Wasm. The creation modules without Compose
+UI, this layer included, and the modules that read, edit and stream documents also build for native
+Linux (x64 and arm64), where a server can create and edit documents without a JVM. The port's legacy JVM writer
 (`vendor/remote-core`, about 340 Java files) and its AndroidX `remote-creation` Android integration
 are not carried. Every target, Android included, captures through the common `RemoteWriter`.
 `remote-material3` stays in remote-m3-catalog; it is that repository's component catalog, and it
@@ -111,9 +114,12 @@ Each creation-side declaration already has a player-side input with the same nam
 
 | Creation declares | Document mode | Live mode | Player input it reaches |
 | --- | --- | --- | --- |
-| `bridge.float/color/text/boolean(name) { value }` | named variable, default = value read during composition | same named variable; later values go to the player directly | `namedValues: SnapshotStateMap` |
+| `bridge.float/argb/text/boolean(name) { value }` | named variable, default = value read during composition | same named variable; later values go to the player directly | `namedValues: SnapshotStateMap` |
 | `bridge.action(name) { handler }` | `hostAction(name)` | same, and `handler` runs | `onEvent` → `HostNamedAction` |
 | `bridge.HostContent(name, modifier, fallback) { content }` | `fallback` (remote content) | a `LAYOUT_CUSTOM` slot drawing `content` (real Compose) | `customComponents` |
+
+`HostContent`, and `color` for a Compose UI `Color`, are extensions in `rc-player-embedded`: a bridge
+that draws Compose UI is an `RcUiHostBridge`, and any other writes the fallback.
 
 `RcHostBridge` is the interface. `RcDocumentBridge` (the default for `LocalRcHostBridge`) is
 document mode, and `RcLiveBridge` is live mode.

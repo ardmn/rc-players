@@ -1,0 +1,93 @@
+// Klib ABI Dump
+// Targets: [iosArm64, iosSimulatorArm64, macosArm64, wasmJs]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <ee.schimke.composeai:rc-live-media-creation>
+final class ee.schimke.composeai.rcmedia.creation/RemoteMedia { // ee.schimke.composeai.rcmedia.creation/RemoteMedia|null[0]
+    final val pictureAgeSeconds // ee.schimke.composeai.rcmedia.creation/RemoteMedia.pictureAgeSeconds|{}pictureAgeSeconds[0]
+        final fun <get-pictureAgeSeconds>(): ee.schimke.composeai.rccreation.compose.state/RemoteInt // ee.schimke.composeai.rcmedia.creation/RemoteMedia.pictureAgeSeconds.<get-pictureAgeSeconds>|<get-pictureAgeSeconds>(){}[0]
+    final val status // ee.schimke.composeai.rcmedia.creation/RemoteMedia.status|{}status[0]
+        final fun <get-status>(): ee.schimke.composeai.rccreation.compose.state/RemoteInt // ee.schimke.composeai.rcmedia.creation/RemoteMedia.status.<get-status>|<get-status>(){}[0]
+
+    final fun isStatus(ee.schimke.composeai.rcmedia/RcMediaStatus): ee.schimke.composeai.rccreation.compose.state/RemoteBoolean // ee.schimke.composeai.rcmedia.creation/RemoteMedia.isStatus|isStatus(ee.schimke.composeai.rcmedia.RcMediaStatus){}[0]
+}
+
+final class ee.schimke.composeai.rcmedia.creation/RemoteMediaButton { // ee.schimke.composeai.rcmedia.creation/RemoteMediaButton|null[0]
+    constructor <init>(ee.schimke.composeai.rccreation.compose.state/RemoteBoolean, ee.schimke.composeai.rccreation.compose.action/RemoteAction) // ee.schimke.composeai.rcmedia.creation/RemoteMediaButton.<init>|<init>(ee.schimke.composeai.rccreation.compose.state.RemoteBoolean;ee.schimke.composeai.rccreation.compose.action.RemoteAction){}[0]
+
+    final val isEnabled // ee.schimke.composeai.rcmedia.creation/RemoteMediaButton.isEnabled|{}isEnabled[0]
+        final fun <get-isEnabled>(): ee.schimke.composeai.rccreation.compose.state/RemoteBoolean // ee.schimke.composeai.rcmedia.creation/RemoteMediaButton.isEnabled.<get-isEnabled>|<get-isEnabled>(){}[0]
+    final val onClick // ee.schimke.composeai.rcmedia.creation/RemoteMediaButton.onClick|{}onClick[0]
+        final fun <get-onClick>(): ee.schimke.composeai.rccreation.compose.action/RemoteAction // ee.schimke.composeai.rcmedia.creation/RemoteMediaButton.onClick.<get-onClick>|<get-onClick>(){}[0]
+}
+
+final class ee.schimke.composeai.rcmedia.creation/RemoteMediaControls { // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls|null[0]
+    final val artist // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.artist|{}artist[0]
+        final fun <get-artist>(): ee.schimke.composeai.rccreation.compose.state/RemoteString // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.artist.<get-artist>|<get-artist>(){}[0]
+    final val bufferedPositionSeconds // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.bufferedPositionSeconds|{}bufferedPositionSeconds[0]
+        final fun <get-bufferedPositionSeconds>(): ee.schimke.composeai.rccreation.compose.state/RemoteFloat // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.bufferedPositionSeconds.<get-bufferedPositionSeconds>|<get-bufferedPositionSeconds>(){}[0]
+    final val durationSeconds // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.durationSeconds|{}durationSeconds[0]
+        final fun <get-durationSeconds>(): ee.schimke.composeai.rccreation.compose.state/RemoteFloat // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.durationSeconds.<get-durationSeconds>|<get-durationSeconds>(){}[0]
+    final val isShuffling // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.isShuffling|{}isShuffling[0]
+        final fun <get-isShuffling>(): ee.schimke.composeai.rccreation.compose.state/RemoteBoolean // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.isShuffling.<get-isShuffling>|<get-isShuffling>(){}[0]
+    final val mute // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.mute|{}mute[0]
+        final fun <get-mute>(): ee.schimke.composeai.rcmedia.creation/RemoteMediaButton // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.mute.<get-mute>|<get-mute>(){}[0]
+    final val next // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.next|{}next[0]
+        final fun <get-next>(): ee.schimke.composeai.rcmedia.creation/RemoteMediaButton // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.next.<get-next>|<get-next>(){}[0]
+    final val playPause // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.playPause|{}playPause[0]
+        final fun <get-playPause>(): ee.schimke.composeai.rcmedia.creation/RemoteMediaButton // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.playPause.<get-playPause>|<get-playPause>(){}[0]
+    final val playbackState // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.playbackState|{}playbackState[0]
+        final fun <get-playbackState>(): ee.schimke.composeai.rccreation.compose.state/RemoteInt // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.playbackState.<get-playbackState>|<get-playbackState>(){}[0]
+    final val positionSeconds // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.positionSeconds|{}positionSeconds[0]
+        final fun <get-positionSeconds>(): ee.schimke.composeai.rccreation.compose.state/RemoteFloat // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.positionSeconds.<get-positionSeconds>|<get-positionSeconds>(){}[0]
+    final val previous // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.previous|{}previous[0]
+        final fun <get-previous>(): ee.schimke.composeai.rcmedia.creation/RemoteMediaButton // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.previous.<get-previous>|<get-previous>(){}[0]
+    final val repeat // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.repeat|{}repeat[0]
+        final fun <get-repeat>(): ee.schimke.composeai.rcmedia.creation/RemoteMediaButton // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.repeat.<get-repeat>|<get-repeat>(){}[0]
+    final val repeatMode // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.repeatMode|{}repeatMode[0]
+        final fun <get-repeatMode>(): ee.schimke.composeai.rccreation.compose.state/RemoteInt // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.repeatMode.<get-repeatMode>|<get-repeatMode>(){}[0]
+    final val seekBack // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.seekBack|{}seekBack[0]
+        final fun <get-seekBack>(): ee.schimke.composeai.rcmedia.creation/RemoteMediaButton // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.seekBack.<get-seekBack>|<get-seekBack>(){}[0]
+    final val seekBackSeconds // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.seekBackSeconds|{}seekBackSeconds[0]
+        final fun <get-seekBackSeconds>(): ee.schimke.composeai.rccreation.compose.state/RemoteFloat // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.seekBackSeconds.<get-seekBackSeconds>|<get-seekBackSeconds>(){}[0]
+    final val seekForward // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.seekForward|{}seekForward[0]
+        final fun <get-seekForward>(): ee.schimke.composeai.rcmedia.creation/RemoteMediaButton // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.seekForward.<get-seekForward>|<get-seekForward>(){}[0]
+    final val seekForwardSeconds // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.seekForwardSeconds|{}seekForwardSeconds[0]
+        final fun <get-seekForwardSeconds>(): ee.schimke.composeai.rccreation.compose.state/RemoteFloat // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.seekForwardSeconds.<get-seekForwardSeconds>|<get-seekForwardSeconds>(){}[0]
+    final val showPlay // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.showPlay|{}showPlay[0]
+        final fun <get-showPlay>(): ee.schimke.composeai.rccreation.compose.state/RemoteBoolean // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.showPlay.<get-showPlay>|<get-showPlay>(){}[0]
+    final val shuffle // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.shuffle|{}shuffle[0]
+        final fun <get-shuffle>(): ee.schimke.composeai.rcmedia.creation/RemoteMediaButton // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.shuffle.<get-shuffle>|<get-shuffle>(){}[0]
+    final val speed // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.speed|{}speed[0]
+        final fun <get-speed>(): ee.schimke.composeai.rccreation.compose.state/RemoteFloat // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.speed.<get-speed>|<get-speed>(){}[0]
+    final val title // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.title|{}title[0]
+        final fun <get-title>(): ee.schimke.composeai.rccreation.compose.state/RemoteString // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.title.<get-title>|<get-title>(){}[0]
+    final val volume // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.volume|{}volume[0]
+        final fun <get-volume>(): ee.schimke.composeai.rccreation.compose.state/RemoteFloat // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.volume.<get-volume>|<get-volume>(){}[0]
+
+    final fun command(ee.schimke.composeai.rcmedia/RcMediaCommand, ee.schimke.composeai.rccreation.compose.state/RemoteFloat? = ...): ee.schimke.composeai.rccreation.compose.action/RemoteAction // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.command|command(ee.schimke.composeai.rcmedia.RcMediaCommand;ee.schimke.composeai.rccreation.compose.state.RemoteFloat?){}[0]
+    final fun customBoolean(kotlin/String): ee.schimke.composeai.rccreation.compose.state/RemoteBoolean // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.customBoolean|customBoolean(kotlin.String){}[0]
+    final fun customButton(kotlin/String, kotlin.collections/Map<kotlin/String, ee.schimke.composeai.rccreation.compose.state/RemoteValue<*>> = ...): ee.schimke.composeai.rcmedia.creation/RemoteMediaButton // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.customButton|customButton(kotlin.String;kotlin.collections.Map<kotlin.String,ee.schimke.composeai.rccreation.compose.state.RemoteValue<*>>){}[0]
+    final fun customFloat(kotlin/String): ee.schimke.composeai.rccreation.compose.state/RemoteFloat // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.customFloat|customFloat(kotlin.String){}[0]
+    final fun customInt(kotlin/String): ee.schimke.composeai.rccreation.compose.state/RemoteInt // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.customInt|customInt(kotlin.String){}[0]
+    final fun customString(kotlin/String): ee.schimke.composeai.rccreation.compose.state/RemoteString // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.customString|customString(kotlin.String){}[0]
+    final fun isEnabled(ee.schimke.composeai.rcmedia/RcMediaCommand): ee.schimke.composeai.rccreation.compose.state/RemoteBoolean // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.isEnabled|isEnabled(ee.schimke.composeai.rcmedia.RcMediaCommand){}[0]
+    final fun isPlaybackState(ee.schimke.composeai.rcmedia/RcMediaPlaybackState): ee.schimke.composeai.rccreation.compose.state/RemoteBoolean // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.isPlaybackState|isPlaybackState(ee.schimke.composeai.rcmedia.RcMediaPlaybackState){}[0]
+    final fun isRepeatMode(ee.schimke.composeai.rcmedia/RcMediaRepeatMode): ee.schimke.composeai.rccreation.compose.state/RemoteBoolean // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.isRepeatMode|isRepeatMode(ee.schimke.composeai.rcmedia.RcMediaRepeatMode){}[0]
+    final fun seekTo(ee.schimke.composeai.rccreation.compose.state/RemoteFloat): ee.schimke.composeai.rccreation.compose.action/RemoteAction // ee.schimke.composeai.rcmedia.creation/RemoteMediaControls.seekTo|seekTo(ee.schimke.composeai.rccreation.compose.state.RemoteFloat){}[0]
+}
+
+final val ee.schimke.composeai.rcmedia.creation/ee_schimke_composeai_rcmedia_creation_RemoteMedia$stableprop // ee.schimke.composeai.rcmedia.creation/ee_schimke_composeai_rcmedia_creation_RemoteMedia$stableprop|#static{}ee_schimke_composeai_rcmedia_creation_RemoteMedia$stableprop[0]
+final val ee.schimke.composeai.rcmedia.creation/ee_schimke_composeai_rcmedia_creation_RemoteMediaButton$stableprop // ee.schimke.composeai.rcmedia.creation/ee_schimke_composeai_rcmedia_creation_RemoteMediaButton$stableprop|#static{}ee_schimke_composeai_rcmedia_creation_RemoteMediaButton$stableprop[0]
+final val ee.schimke.composeai.rcmedia.creation/ee_schimke_composeai_rcmedia_creation_RemoteMediaControls$stableprop // ee.schimke.composeai.rcmedia.creation/ee_schimke_composeai_rcmedia_creation_RemoteMediaControls$stableprop|#static{}ee_schimke_composeai_rcmedia_creation_RemoteMediaControls$stableprop[0]
+
+final fun (ee.schimke.composeai.rccreation.compose.layout/RemoteDrawScope).ee.schimke.composeai.rcmedia.creation/drawMedia(ee.schimke.composeai.rcmedia.creation/RemoteMedia, ee.schimke.composeai.rcmedia/RcMediaScale = ..., ee.schimke.composeai.rccreation.compose.state/RemotePaint? = ...) // ee.schimke.composeai.rcmedia.creation/drawMedia|drawMedia@ee.schimke.composeai.rccreation.compose.layout.RemoteDrawScope(ee.schimke.composeai.rcmedia.creation.RemoteMedia;ee.schimke.composeai.rcmedia.RcMediaScale;ee.schimke.composeai.rccreation.compose.state.RemotePaint?){}[0]
+final fun ee.schimke.composeai.rcmedia.creation/RemoteMediaPicture(ee.schimke.composeai.rcmedia.creation/RemoteMedia, ee.schimke.composeai.rccreation.compose.modifier/RemoteModifier?, ee.schimke.composeai.rcmedia/RcMediaScale?, kotlin/Function2<androidx.compose.runtime/Composer, kotlin/Int, kotlin/Unit>?, androidx.compose.runtime/Composer?, kotlin/Int, kotlin/Int) // ee.schimke.composeai.rcmedia.creation/RemoteMediaPicture|RemoteMediaPicture(ee.schimke.composeai.rcmedia.creation.RemoteMedia;ee.schimke.composeai.rccreation.compose.modifier.RemoteModifier?;ee.schimke.composeai.rcmedia.RcMediaScale?;kotlin.Function2<androidx.compose.runtime.Composer,kotlin.Int,kotlin.Unit>?;androidx.compose.runtime.Composer?;kotlin.Int;kotlin.Int){}[0]
+final fun ee.schimke.composeai.rcmedia.creation/ee_schimke_composeai_rcmedia_creation_RemoteMedia$stableprop_getter(): kotlin/Int // ee.schimke.composeai.rcmedia.creation/ee_schimke_composeai_rcmedia_creation_RemoteMedia$stableprop_getter|ee_schimke_composeai_rcmedia_creation_RemoteMedia$stableprop_getter(){}[0]
+final fun ee.schimke.composeai.rcmedia.creation/ee_schimke_composeai_rcmedia_creation_RemoteMediaButton$stableprop_getter(): kotlin/Int // ee.schimke.composeai.rcmedia.creation/ee_schimke_composeai_rcmedia_creation_RemoteMediaButton$stableprop_getter|ee_schimke_composeai_rcmedia_creation_RemoteMediaButton$stableprop_getter(){}[0]
+final fun ee.schimke.composeai.rcmedia.creation/ee_schimke_composeai_rcmedia_creation_RemoteMediaControls$stableprop_getter(): kotlin/Int // ee.schimke.composeai.rcmedia.creation/ee_schimke_composeai_rcmedia_creation_RemoteMediaControls$stableprop_getter|ee_schimke_composeai_rcmedia_creation_RemoteMediaControls$stableprop_getter(){}[0]
+final fun ee.schimke.composeai.rcmedia.creation/rememberRemoteMedia(ee.schimke.composeai.rccreation.compose.state/RemoteString, ee.schimke.composeai.rccreation.compose.state/RemoteBoolean?, androidx.compose.runtime/Composer?, kotlin/Int, kotlin/Int): ee.schimke.composeai.rcmedia.creation/RemoteMedia // ee.schimke.composeai.rcmedia.creation/rememberRemoteMedia|rememberRemoteMedia(ee.schimke.composeai.rccreation.compose.state.RemoteString;ee.schimke.composeai.rccreation.compose.state.RemoteBoolean?;androidx.compose.runtime.Composer?;kotlin.Int;kotlin.Int){}[0]
+final fun ee.schimke.composeai.rcmedia.creation/rememberRemoteMediaControls(ee.schimke.composeai.rcmedia.creation/RemoteMedia, androidx.compose.runtime/Composer?, kotlin/Int): ee.schimke.composeai.rcmedia.creation/RemoteMediaControls // ee.schimke.composeai.rcmedia.creation/rememberRemoteMediaControls|rememberRemoteMediaControls(ee.schimke.composeai.rcmedia.creation.RemoteMedia;androidx.compose.runtime.Composer?;kotlin.Int){}[0]

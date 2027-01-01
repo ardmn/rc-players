@@ -6,10 +6,6 @@ import Foundation
   import RcNativePlayerCore
 #endif
 
-#if canImport(AppKit) && !targetEnvironment(macCatalyst)
-  import AppKit
-#endif
-
 /// Resource limits applied before UIKit or Core Graphics decodes document-controlled bytes.
 public struct RemoteComposeNativeResourceLimits: Equatable, Sendable {
   public var maximumResourceBytes: Int
@@ -219,17 +215,31 @@ private enum NativeUIKitImageScaleType {
 
 /// Where `ImageScaling` puts a bitmap in its destination, for the UIKit and AppKit renderers.
 enum NativeImageGeometry {
+  /// The part of a picture drawn over `whole` that is seen in `shown`, as shares of its width and
+  /// height.
+  static func part(of whole: CGRect, in shown: CGRect) -> CGRect {
+    CGRect(
+      x: (shown.minX - whole.minX) / whole.width, y: (shown.minY - whole.minY) / whole.height,
+      width: shown.width / whole.width, height: shown.height / whole.height)
+  }
+
   /// AndroidX's `ImageScaling.adjustDrawToType` (ImageScaling.java:134-232): sizes and offsets cast
   /// as its `int` math does, in `CGFloat` so a huge value neither traps nor wraps; aspects compared
   /// on the unrounded destination, as its `float` math does. Non-finite input gives `.zero`.
+  ///
+  /// Without `cutsToWholePixels` nothing is cast: a caller that measures in points would lose a
+  /// whole point. A length of the destination within `roomRounding` of a whole one is cast to it.
   static func destination(
     source: CGRect,
     destination: CGRect,
     scaleType: Int,
-    scaleFactor: CGFloat
+    scaleFactor: CGFloat,
+    cutsToWholePixels: Bool = true,
+    roomRounding: CGFloat = 0
   ) -> CGRect {
     // Java's `(int)` cast: toward zero, saturating at the `Int32` bounds, NaN to 0.
     func truncatedToInt32(_ value: CGFloat) -> CGFloat {
+      guard cutsToWholePixels else { return value }
       guard !value.isNaN else { return 0 }
 
       return min(max(value.rounded(.towardZero), CGFloat(Int32.min)), CGFloat(Int32.max))
@@ -245,8 +255,12 @@ enum NativeImageGeometry {
     else { return .zero }
     let sourceWidth = truncatedToInt32(source.width)
     let sourceHeight = truncatedToInt32(source.height)
-    let destinationWidth = truncatedToInt32(destination.width)
-    let destinationHeight = truncatedToInt32(destination.height)
+    func roomLength(_ length: CGFloat) -> CGFloat {
+      let whole = length.rounded()
+      return truncatedToInt32(abs(length - whole) <= roomRounding ? whole : length)
+    }
+    let destinationWidth = roomLength(destination.width)
+    let destinationHeight = roomLength(destination.height)
     guard sourceWidth > 0, sourceHeight > 0, destinationWidth >= 0, destinationHeight >= 0
     else { return .zero }
     var width = destinationWidth
@@ -305,25 +319,6 @@ enum NativeImageGeometry {
     return result
   }
 }
-
-#if canImport(AppKit) && !targetEnvironment(macCatalyst)
-  /// NSImageView has no proportional-fill mode. Apply the shared crop geometry and clip it to
-  /// the component's bounds. NSImageView still owns layout and accessibility.
-  final class NativeMacCroppedImageView: NSImageView {
-    override func draw(_ dirtyRect: NSRect) {
-      guard let image, let context = NSGraphicsContext.current?.cgContext else { return }
-      let target = NativeImageGeometry.destination(
-        source: CGRect(origin: .zero, size: image.size), destination: bounds,
-        scaleType: NativeUIKitImageScaleType.crop, scaleFactor: 1)
-      context.saveGState()
-      context.clip(to: bounds)
-      image.draw(
-        in: target, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true,
-        hints: nil)
-      context.restoreGState()
-    }
-  }
-#endif
 
 /// Process-wide ownership of fonts registered for native document resources.
 ///

@@ -1,5 +1,5 @@
 // Klib ABI Dump
-// Targets: [iosArm64, iosSimulatorArm64, macosArm64, wasmJs]
+// Targets: [iosArm64, iosSimulatorArm64, linuxArm64, linuxX64, macosArm64, wasmJs]
 // Rendering settings:
 // - Signature version: 2
 // - Show manifest properties: true
@@ -95,9 +95,22 @@ abstract interface <#A: ee.schimke.composeai.rcplayer.protocol/RcOperation> ee.s
     abstract fun encode(ee.schimke.composeai.rcplayer.protocol/RcWireWriter, #A) // ee.schimke.composeai.rcplayer.protocol/RcOperationCodec.encode|encode(ee.schimke.composeai.rcplayer.protocol.RcWireWriter;1:0){}[0]
 }
 
+abstract interface ee.schimke.composeai.rcplayer.protocol/RcExtensionBody { // ee.schimke.composeai.rcplayer.protocol/RcExtensionBody|null[0]
+    abstract fun play() // ee.schimke.composeai.rcplayer.protocol/RcExtensionBody.play|play(){}[0]
+    abstract fun repeat(kotlin.collections/Map<kotlin/Int, kotlin/Int> = ...) // ee.schimke.composeai.rcplayer.protocol/RcExtensionBody.repeat|repeat(kotlin.collections.Map<kotlin.Int,kotlin.Int>){}[0]
+}
+
 abstract interface ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation : ee.schimke.composeai.rcplayer.protocol/RcOperation { // ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation|null[0]
     abstract val extensionId // ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation.extensionId|{}extensionId[0]
         abstract fun <get-extensionId>(): kotlin/String // ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation.extensionId.<get-extensionId>|<get-extensionId>(){}[0]
+    open val codec // ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation.codec|{}codec[0]
+        open fun <get-codec>(): ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<out ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation>? // ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation.codec.<get-codec>|<get-codec>(){}[0]
+    open val declaredIds // ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation.declaredIds|{}declaredIds[0]
+        open fun <get-declaredIds>(): kotlin.collections/Set<kotlin/Int> // ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation.declaredIds.<get-declaredIds>|<get-declaredIds>(){}[0]
+    open val opensContainer // ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation.opensContainer|{}opensContainer[0]
+        open fun <get-opensContainer>(): kotlin/Boolean // ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation.opensContainer.<get-opensContainer>|<get-opensContainer>(){}[0]
+
+    open fun expand(ee.schimke.composeai.rcplayer.protocol/RcExtensionBody) // ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation.expand|expand(ee.schimke.composeai.rcplayer.protocol.RcExtensionBody){}[0]
 }
 
 abstract interface ee.schimke.composeai.rcplayer.protocol/RcWireExtension { // ee.schimke.composeai.rcplayer.protocol/RcWireExtension|null[0]
@@ -105,6 +118,8 @@ abstract interface ee.schimke.composeai.rcplayer.protocol/RcWireExtension { // e
         abstract fun <get-codecs>(): kotlin.collections/List<ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<out ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation>> // ee.schimke.composeai.rcplayer.protocol/RcWireExtension.codecs.<get-codecs>|<get-codecs>(){}[0]
     abstract val id // ee.schimke.composeai.rcplayer.protocol/RcWireExtension.id|{}id[0]
         abstract fun <get-id>(): kotlin/String // ee.schimke.composeai.rcplayer.protocol/RcWireExtension.id.<get-id>|<get-id>(){}[0]
+    open val version // ee.schimke.composeai.rcplayer.protocol/RcWireExtension.version|{}version[0]
+        open fun <get-version>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcWireExtension.version.<get-version>|<get-version>(){}[0]
 }
 
 abstract interface ee.schimke.composeai.rcplayer.protocol/RcWireScanSink { // ee.schimke.composeai.rcplayer.protocol/RcWireScanSink|null[0]
@@ -2772,6 +2787,7 @@ final class ee.schimke.composeai.rcplayer.protocol/RcIdRemapper { // ee.schimke.
     final fun resolve(kotlin/Int): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcIdRemapper.resolve|resolve(kotlin.Int){}[0]
 
     final object Companion { // ee.schimke.composeai.rcplayer.protocol/RcIdRemapper.Companion|null[0]
+        final fun allocating(kotlin.collections/Map<kotlin/Int, kotlin/Int> = ..., kotlin/Function1<kotlin/Int, kotlin/Int>): ee.schimke.composeai.rcplayer.protocol/RcIdRemapper // ee.schimke.composeai.rcplayer.protocol/RcIdRemapper.Companion.allocating|allocating(kotlin.collections.Map<kotlin.Int,kotlin.Int>;kotlin.Function1<kotlin.Int,kotlin.Int>){}[0]
         final fun expanding(kotlin.collections/Map<kotlin/Int, kotlin/Int> = ..., kotlin.collections/Set<kotlin/Int> = ...): ee.schimke.composeai.rcplayer.protocol/RcIdRemapper // ee.schimke.composeai.rcplayer.protocol/RcIdRemapper.Companion.expanding|expanding(kotlin.collections.Map<kotlin.Int,kotlin.Int>;kotlin.collections.Set<kotlin.Int>){}[0]
     }
 }
@@ -3158,8 +3174,12 @@ final class ee.schimke.composeai.rcplayer.protocol/RcMacroDefine : ee.schimke.co
     final val parameterIds // ee.schimke.composeai.rcplayer.protocol/RcMacroDefine.parameterIds|{}parameterIds[0]
         final fun <get-parameterIds>(): kotlin.collections/List<kotlin/Int> // ee.schimke.composeai.rcplayer.protocol/RcMacroDefine.parameterIds.<get-parameterIds>|<get-parameterIds>(){}[0]
 
+    final var extensions // ee.schimke.composeai.rcplayer.protocol/RcMacroDefine.extensions|{}extensions[0]
+        final fun <get-extensions>(): ee.schimke.composeai.rcplayer.protocol/RcWireExtensions // ee.schimke.composeai.rcplayer.protocol/RcMacroDefine.extensions.<get-extensions>|<get-extensions>(){}[0]
+
     final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcplayer.protocol/RcMacroDefine.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcMacroDefine.hashCode|hashCode(){}[0]
+    final fun with(ee.schimke.composeai.rcplayer.protocol/RcWireExtensions): ee.schimke.composeai.rcplayer.protocol/RcMacroDefine // ee.schimke.composeai.rcplayer.protocol/RcMacroDefine.with|with(ee.schimke.composeai.rcplayer.protocol.RcWireExtensions){}[0]
 }
 
 final class ee.schimke.composeai.rcplayer.protocol/RcMacroForEach : ee.schimke.composeai.rcplayer.protocol/RcOperation { // ee.schimke.composeai.rcplayer.protocol/RcMacroForEach|null[0]
@@ -4977,6 +4997,9 @@ final class ee.schimke.composeai.rcplayer.protocol/RcWireExtensions { // ee.schi
     final object Companion { // ee.schimke.composeai.rcplayer.protocol/RcWireExtensions.Companion|null[0]
         final val None // ee.schimke.composeai.rcplayer.protocol/RcWireExtensions.Companion.None|{}None[0]
             final fun <get-None>(): ee.schimke.composeai.rcplayer.protocol/RcWireExtensions // ee.schimke.composeai.rcplayer.protocol/RcWireExtensions.Companion.None.<get-None>|<get-None>(){}[0]
+
+        final fun of(kotlin.collections/Iterable<ee.schimke.composeai.rcplayer.protocol/RcOperation>): ee.schimke.composeai.rcplayer.protocol/RcWireExtensions // ee.schimke.composeai.rcplayer.protocol/RcWireExtensions.Companion.of|of(kotlin.collections.Iterable<ee.schimke.composeai.rcplayer.protocol.RcOperation>){}[0]
+        final fun of(kotlin.collections/Iterable<ee.schimke.composeai.rcplayer.protocol/RcOperation>, ee.schimke.composeai.rcplayer.protocol/RcWireExtensions): ee.schimke.composeai.rcplayer.protocol/RcWireExtensions // ee.schimke.composeai.rcplayer.protocol/RcWireExtensions.Companion.of|of(kotlin.collections.Iterable<ee.schimke.composeai.rcplayer.protocol.RcOperation>;ee.schimke.composeai.rcplayer.protocol.RcWireExtensions){}[0]
     }
 }
 
@@ -5324,6 +5347,7 @@ final object ee.schimke.composeai.rcplayer.protocol/RcDocumentCodec { // ee.schi
     final fun decode(kotlin/ByteArray, ee.schimke.composeai.rcplayer.protocol/RcWireExtensions, ee.schimke.composeai.rcplayer.protocol/RcWireLimits = ...): ee.schimke.composeai.rcplayer.protocol/RcDocument // ee.schimke.composeai.rcplayer.protocol/RcDocumentCodec.decode|decode(kotlin.ByteArray;ee.schimke.composeai.rcplayer.protocol.RcWireExtensions;ee.schimke.composeai.rcplayer.protocol.RcWireLimits){}[0]
     final fun decode(kotlin/ByteArray, ee.schimke.composeai.rcplayer.protocol/RcWireLimits = ...): ee.schimke.composeai.rcplayer.protocol/RcDocument // ee.schimke.composeai.rcplayer.protocol/RcDocumentCodec.decode|decode(kotlin.ByteArray;ee.schimke.composeai.rcplayer.protocol.RcWireLimits){}[0]
     final fun decode(kotlin/ByteArray, ee.schimke.composeai.rcplayer.protocol/RcWireLimits, kotlin/Int, kotlin/Int): ee.schimke.composeai.rcplayer.protocol/RcDocument // ee.schimke.composeai.rcplayer.protocol/RcDocumentCodec.decode|decode(kotlin.ByteArray;ee.schimke.composeai.rcplayer.protocol.RcWireLimits;kotlin.Int;kotlin.Int){}[0]
+    final fun decodeOperations(kotlin/ByteArray, ee.schimke.composeai.rcplayer.protocol/RcWireExtensions, ee.schimke.composeai.rcplayer.protocol/RcWireLimits = ..., ee.schimke.composeai.rcplayer.protocol/RcIdRemapper? = ..., ee.schimke.composeai.rcplayer.protocol/RcOperationBudget = ...): kotlin.collections/List<ee.schimke.composeai.rcplayer.protocol/RcOperation> // ee.schimke.composeai.rcplayer.protocol/RcDocumentCodec.decodeOperations|decodeOperations(kotlin.ByteArray;ee.schimke.composeai.rcplayer.protocol.RcWireExtensions;ee.schimke.composeai.rcplayer.protocol.RcWireLimits;ee.schimke.composeai.rcplayer.protocol.RcIdRemapper?;ee.schimke.composeai.rcplayer.protocol.RcOperationBudget){}[0]
     final fun decodeOperations(kotlin/ByteArray, ee.schimke.composeai.rcplayer.protocol/RcWireLimits = ..., ee.schimke.composeai.rcplayer.protocol/RcIdRemapper? = ...): kotlin.collections/List<ee.schimke.composeai.rcplayer.protocol/RcOperation> // ee.schimke.composeai.rcplayer.protocol/RcDocumentCodec.decodeOperations|decodeOperations(kotlin.ByteArray;ee.schimke.composeai.rcplayer.protocol.RcWireLimits;ee.schimke.composeai.rcplayer.protocol.RcIdRemapper?){}[0]
     final fun decodeOperations(kotlin/ByteArray, ee.schimke.composeai.rcplayer.protocol/RcWireLimits = ..., ee.schimke.composeai.rcplayer.protocol/RcIdRemapper? = ..., ee.schimke.composeai.rcplayer.protocol/RcOperationBudget): kotlin.collections/List<ee.schimke.composeai.rcplayer.protocol/RcOperation> // ee.schimke.composeai.rcplayer.protocol/RcDocumentCodec.decodeOperations|decodeOperations(kotlin.ByteArray;ee.schimke.composeai.rcplayer.protocol.RcWireLimits;ee.schimke.composeai.rcplayer.protocol.RcIdRemapper?;ee.schimke.composeai.rcplayer.protocol.RcOperationBudget){}[0]
     final fun encode(ee.schimke.composeai.rcplayer.protocol/RcDocument): kotlin/ByteArray // ee.schimke.composeai.rcplayer.protocol/RcDocumentCodec.encode|encode(ee.schimke.composeai.rcplayer.protocol.RcDocument){}[0]
@@ -5331,7 +5355,26 @@ final object ee.schimke.composeai.rcplayer.protocol/RcDocumentCodec { // ee.schi
     final fun encodeOperation(ee.schimke.composeai.rcplayer.protocol/RcWireWriter, ee.schimke.composeai.rcplayer.protocol/RcOperation) // ee.schimke.composeai.rcplayer.protocol/RcDocumentCodec.encodeOperation|encodeOperation(ee.schimke.composeai.rcplayer.protocol.RcWireWriter;ee.schimke.composeai.rcplayer.protocol.RcOperation){}[0]
     final fun encodeOperation(ee.schimke.composeai.rcplayer.protocol/RcWireWriter, ee.schimke.composeai.rcplayer.protocol/RcOperation, ee.schimke.composeai.rcplayer.protocol/RcWireExtensions) // ee.schimke.composeai.rcplayer.protocol/RcDocumentCodec.encodeOperation|encodeOperation(ee.schimke.composeai.rcplayer.protocol.RcWireWriter;ee.schimke.composeai.rcplayer.protocol.RcOperation;ee.schimke.composeai.rcplayer.protocol.RcWireExtensions){}[0]
     final fun isBuiltIn(kotlin/Int): kotlin/Boolean // ee.schimke.composeai.rcplayer.protocol/RcDocumentCodec.isBuiltIn|isBuiltIn(kotlin.Int){}[0]
+    final fun scan(kotlin/ByteArray, ee.schimke.composeai.rcplayer.protocol/RcWireScanSink, ee.schimke.composeai.rcplayer.protocol/RcWireExtensions, kotlin/Int = ..., kotlin/Int = ..., ee.schimke.composeai.rcplayer.protocol/RcWireLimits = ...) // ee.schimke.composeai.rcplayer.protocol/RcDocumentCodec.scan|scan(kotlin.ByteArray;ee.schimke.composeai.rcplayer.protocol.RcWireScanSink;ee.schimke.composeai.rcplayer.protocol.RcWireExtensions;kotlin.Int;kotlin.Int;ee.schimke.composeai.rcplayer.protocol.RcWireLimits){}[0]
     final fun scan(kotlin/ByteArray, ee.schimke.composeai.rcplayer.protocol/RcWireScanSink, kotlin/Int = ..., kotlin/Int = ..., ee.schimke.composeai.rcplayer.protocol/RcWireLimits = ...) // ee.schimke.composeai.rcplayer.protocol/RcDocumentCodec.scan|scan(kotlin.ByteArray;ee.schimke.composeai.rcplayer.protocol.RcWireScanSink;kotlin.Int;kotlin.Int;ee.schimke.composeai.rcplayer.protocol.RcWireLimits){}[0]
+}
+
+final object ee.schimke.composeai.rcplayer.protocol/RcExtendedOpcode { // ee.schimke.composeai.rcplayer.protocol/RcExtendedOpcode|null[0]
+    final const val ESCAPE // ee.schimke.composeai.rcplayer.protocol/RcExtendedOpcode.ESCAPE|{}ESCAPE[0]
+        final fun <get-ESCAPE>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcExtendedOpcode.ESCAPE.<get-ESCAPE>|<get-ESCAPE>(){}[0]
+    final const val MAX_LOCAL_ID // ee.schimke.composeai.rcplayer.protocol/RcExtendedOpcode.MAX_LOCAL_ID|{}MAX_LOCAL_ID[0]
+        final fun <get-MAX_LOCAL_ID>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcExtendedOpcode.MAX_LOCAL_ID.<get-MAX_LOCAL_ID>|<get-MAX_LOCAL_ID>(){}[0]
+    final const val MAX_VENDOR_ID // ee.schimke.composeai.rcplayer.protocol/RcExtendedOpcode.MAX_VENDOR_ID|{}MAX_VENDOR_ID[0]
+        final fun <get-MAX_VENDOR_ID>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcExtendedOpcode.MAX_VENDOR_ID.<get-MAX_VENDOR_ID>|<get-MAX_VENDOR_ID>(){}[0]
+    final const val MIN_VENDOR_ID // ee.schimke.composeai.rcplayer.protocol/RcExtendedOpcode.MIN_VENDOR_ID|{}MIN_VENDOR_ID[0]
+        final fun <get-MIN_VENDOR_ID>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcExtendedOpcode.MIN_VENDOR_ID.<get-MIN_VENDOR_ID>|<get-MIN_VENDOR_ID>(){}[0]
+    final const val PROFILE_OEM // ee.schimke.composeai.rcplayer.protocol/RcExtendedOpcode.PROFILE_OEM|{}PROFILE_OEM[0]
+        final fun <get-PROFILE_OEM>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcExtendedOpcode.PROFILE_OEM.<get-PROFILE_OEM>|<get-PROFILE_OEM>(){}[0]
+
+    final fun isExtended(kotlin/Int): kotlin/Boolean // ee.schimke.composeai.rcplayer.protocol/RcExtendedOpcode.isExtended|isExtended(kotlin.Int){}[0]
+    final fun localId(kotlin/Int): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcExtendedOpcode.localId|localId(kotlin.Int){}[0]
+    final fun of(kotlin/Int, kotlin/Int): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcExtendedOpcode.of|of(kotlin.Int;kotlin.Int){}[0]
+    final fun vendorId(kotlin/Int): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcExtendedOpcode.vendorId|vendorId(kotlin.Int){}[0]
 }
 
 final object ee.schimke.composeai.rcplayer.protocol/RcHostNames { // ee.schimke.composeai.rcplayer.protocol/RcHostNames|null[0]
@@ -5361,6 +5404,10 @@ final object ee.schimke.composeai.rcplayer.protocol/RcInput { // ee.schimke.comp
         final fun <get-CHOICE>(): kotlin/String // ee.schimke.composeai.rcplayer.protocol/RcInput.CHOICE.<get-CHOICE>|<get-CHOICE>(){}[0]
     final const val CHROME // ee.schimke.composeai.rcplayer.protocol/RcInput.CHROME|{}CHROME[0]
         final fun <get-CHROME>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcInput.CHROME.<get-CHROME>|<get-CHROME>(){}[0]
+    final const val CONTAINER_COLOR // ee.schimke.composeai.rcplayer.protocol/RcInput.CONTAINER_COLOR|{}CONTAINER_COLOR[0]
+        final fun <get-CONTAINER_COLOR>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcInput.CONTAINER_COLOR.<get-CONTAINER_COLOR>|<get-CONTAINER_COLOR>(){}[0]
+    final const val CONTENT_COLOR // ee.schimke.composeai.rcplayer.protocol/RcInput.CONTENT_COLOR|{}CONTENT_COLOR[0]
+        final fun <get-CONTENT_COLOR>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcInput.CONTENT_COLOR.<get-CONTENT_COLOR>|<get-CONTENT_COLOR>(){}[0]
     final const val ENABLED // ee.schimke.composeai.rcplayer.protocol/RcInput.ENABLED|{}ENABLED[0]
         final fun <get-ENABLED>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcInput.ENABLED.<get-ENABLED>|<get-ENABLED>(){}[0]
     final const val KEY // ee.schimke.composeai.rcplayer.protocol/RcInput.KEY|{}KEY[0]
@@ -5968,6 +6015,9 @@ final object ee.schimke.composeai.rcplayer.protocol/RcWireProfiles { // ee.schim
     final const val ANDROIDX_EXPERIMENTAL // ee.schimke.composeai.rcplayer.protocol/RcWireProfiles.ANDROIDX_EXPERIMENTAL|{}ANDROIDX_EXPERIMENTAL[0]
         final fun <get-ANDROIDX_EXPERIMENTAL>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcWireProfiles.ANDROIDX_EXPERIMENTAL.<get-ANDROIDX_EXPERIMENTAL>|<get-ANDROIDX_EXPERIMENTAL>(){}[0]
 }
+
+final val ee.schimke.composeai.rcplayer.protocol/startsContainer // ee.schimke.composeai.rcplayer.protocol/startsContainer|@ee.schimke.composeai.rcplayer.protocol.RcOperation{}startsContainer[0]
+    final fun (ee.schimke.composeai.rcplayer.protocol/RcOperation).<get-startsContainer>(): kotlin/Boolean // ee.schimke.composeai.rcplayer.protocol/startsContainer.<get-startsContainer>|<get-startsContainer>@ee.schimke.composeai.rcplayer.protocol.RcOperation(){}[0]
 
 final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.composeai.rcplayer.protocol/referencesContinuousSystemVariable(): kotlin/Boolean // ee.schimke.composeai.rcplayer.protocol/referencesContinuousSystemVariable|referencesContinuousSystemVariable@ee.schimke.composeai.rcplayer.protocol.RcDocument(){}[0]
 final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.composeai.rcplayer.protocol/referencesMovingSystemVariable(): kotlin/Boolean // ee.schimke.composeai.rcplayer.protocol/referencesMovingSystemVariable|referencesMovingSystemVariable@ee.schimke.composeai.rcplayer.protocol.RcDocument(){}[0]

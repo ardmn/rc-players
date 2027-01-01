@@ -8,6 +8,8 @@ import ee.schimke.composeai.rcplayer.editstream.RcStreamMessage.Hello
 import ee.schimke.composeai.rcplayer.editstream.RcStreamMessage.Resync
 import ee.schimke.composeai.rcplayer.editstream.RcStreamMessage.Start
 import ee.schimke.composeai.rcplayer.editstream.RcStreamMessage.Upstream
+import ee.schimke.composeai.rcplayer.protocol.ExperimentalRcWireExtension
+import ee.schimke.composeai.rcplayer.protocol.RcWireExtensions
 import ee.schimke.composeai.rcplayer.protocol.RcWireLimits
 import kotlin.random.Random
 
@@ -30,7 +32,46 @@ public data class RcStreamOptions(
   val keyframeEvery: Int = 30,
   /** How many derived changesets to keep, by (from, to), for players on the same version. */
   val changesetCacheSize: Int = 16,
-)
+  /**
+   * The vendors' operations the versions may use. Each player's [RcStreamReceiver] needs the same
+   * ones; see [RcWireIndex.of].
+   */
+  @property:ExperimentalRcWireExtension val extensions: RcWireExtensions = RcWireExtensions.None,
+) {
+  // As published before [extensions], for binaries built against that.
+  @Deprecated("Use the constructor with extensions", level = DeprecationLevel.HIDDEN)
+  public constructor(
+    ringSize: Int = 64,
+    historyBytes: Int = 1 shl 20,
+    maxInFlight: Int = 2,
+    keyframeEvery: Int = 30,
+    changesetCacheSize: Int = 16,
+  ) : this(
+    ringSize,
+    historyBytes,
+    maxInFlight,
+    keyframeEvery,
+    changesetCacheSize,
+    RcWireExtensions.None,
+  )
+
+  @Deprecated("Use the copy with extensions", level = DeprecationLevel.HIDDEN)
+  public fun copy(
+    ringSize: Int = this.ringSize,
+    historyBytes: Int = this.historyBytes,
+    maxInFlight: Int = this.maxInFlight,
+    keyframeEvery: Int = this.keyframeEvery,
+    changesetCacheSize: Int = this.changesetCacheSize,
+  ): RcStreamOptions =
+    RcStreamOptions(
+      ringSize,
+      historyBytes,
+      maxInFlight,
+      keyframeEvery,
+      changesetCacheSize,
+      extensions,
+    )
+}
 
 /**
  * The creator's end of a stream, shared by every player of it: the newest version, the versions
@@ -90,7 +131,7 @@ public class RcStreamSource(
    * (nothing for a sender that is waiting on acks; it catches up from its next ack).
    */
   public fun publish(document: ByteArray): Map<RcStreamSender, List<Downstream>> =
-    publish(RcWireIndex.of(document))
+    publish(RcWireIndex.of(document, options.extensions))
 
   /** [publish], for a version already indexed. */
   public fun publish(document: RcWireIndex): Map<RcStreamSender, List<Downstream>> =
@@ -103,7 +144,8 @@ public class RcStreamSource(
   public fun publish(
     document: ByteArray,
     captured: RcCapturedChanges?,
-  ): Map<RcStreamSender, List<Downstream>> = publish(RcWireIndex.of(document), captured)
+  ): Map<RcStreamSender, List<Downstream>> =
+    publish(RcWireIndex.of(document, options.extensions), captured)
 
   /** [publish], for a version already indexed, with what the creator saw change. */
   public fun publish(
@@ -373,7 +415,7 @@ public class RcStreamSource(
       require(version == SAVED_VERSION.toLong()) { "Saved RC stream version $version" }
       val source = RcStreamSource(options, stream = r.u64())
       if (r.varint() == 0L) return source
-      val base = RcWireIndex.of(r.bytes(), limits)
+      val base = RcWireIndex.of(r.bytes(), options.extensions, limits)
       source.restart(base)
       source.latest = base
       val table = RcSlotTable.of(base)

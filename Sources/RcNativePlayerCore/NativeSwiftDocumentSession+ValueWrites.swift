@@ -18,13 +18,17 @@ extension NativeSwiftDocumentSession {
   /// Ends the settle of `id` for a float write of `value`, which AndroidX's `overrideFloat` makes
   /// an override, and `apply` adopts, only when it changes the value the id holds.
   func endSettleOnFloatOverride(of id: Int, value: Float?) {
-    if value != floats[id] { scrollSettles.end(of: id) }
+    if scrollSettles.isSettling, value != floats[id] { scrollSettles.end(of: id) }
   }
 
   /// Both numeric views of a float write, without ending a settle: the settle's own writes.
   func writeFloatViews(variableID: Int, value: Float) {
-    floats[variableID] = value
-    integers[variableID] = RcFloatConversion.integerView(value)
+    let integer = RcFloatConversion.integerView(value)
+    let replacedFloat = floats.updateValue(value, forKey: variableID)
+    let replacedInteger = integers.updateValue(integer, forKey: variableID)
+    if replacedFloat?.bitPattern != value.bitPattern || replacedInteger != integer {
+      writeUndo.replaced(number: variableID, float: replacedFloat, integer: replacedInteger)
+    }
   }
 
   /// A float write that claims a system id so the clock stops overwriting it
@@ -41,7 +45,9 @@ extension NativeSwiftDocumentSession {
   }
 
   func claimIfSystem(_ id: Int) {
-    if NativeSwiftSystemVariables.isSystem(id) { claimedSystemIDs.insert(id) }
+    if NativeSwiftSystemVariables.isSystem(id), claimedSystemIDs.insert(id).inserted {
+      writeUndo.claimed(systemID: id)
+    }
   }
 
   /// Writes the integer and its float unless the id already holds it; returns whether it changed
@@ -49,8 +55,9 @@ extension NativeSwiftDocumentSession {
   @discardableResult
   func setInteger(_ id: Int, _ value: Int) -> Bool {
     guard integers[id] != value else { return false }
-    integers[id] = value
-    floats[id] = Float(value)
+    let replacedInteger = integers.updateValue(value, forKey: id)
+    let replacedFloat = floats.updateValue(Float(value), forKey: id)
+    writeUndo.replaced(number: id, float: replacedFloat, integer: replacedInteger)
     return true
   }
 
@@ -86,7 +93,7 @@ extension NativeSwiftDocumentSession {
   /// A document colour write, skipped where a host set the colour (`RcPlayerState.setColor`).
   func setColor(_ id: Int, _ argb: UInt32) {
     guard !hostSetColors.contains(id) else { return }
-    colors[id] = argb
+    writeUndo.replaced(color: id, colors.updateValue(argb, forKey: id))
   }
 
   /// An integer expression's input: the integer, else an unclaimed system id's truncated float

@@ -1,0 +1,221 @@
+public final class ee/schimke/composeai/rccreation/androidx/layout/RemoteImpulseScope {
+	public static final field $stable I
+	public final fun process (Lkotlin/jvm/functions/Function0;)V
+}
+
+public final class ee/schimke/composeai/rccreation/androidx/layout/RemoteMesh2DKt {
+	public static final fun drawMesh2D (Landroidx/compose/remote/creation/compose/layout/RemoteCanvas;IILee/schimke/composeai/rccreation/androidx/layout/RemoteMeshLayout;Landroidx/compose/remote/creation/compose/state/RemoteImageBitmap;Landroidx/compose/remote/creation/compose/state/RemotePaint;Landroidx/compose/remote/creation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function1;)V
+	public static final fun drawMesh2D (Landroidx/compose/remote/creation/compose/layout/RemoteDrawScope;IILee/schimke/composeai/rccreation/androidx/layout/RemoteMeshLayout;Landroidx/compose/remote/creation/compose/state/RemoteImageBitmap;Landroidx/compose/remote/creation/compose/state/RemotePaint;Landroidx/compose/remote/creation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function1;)V
+	public static synthetic fun drawMesh2D$default (Landroidx/compose/remote/creation/compose/layout/RemoteCanvas;IILee/schimke/composeai/rccreation/androidx/layout/RemoteMeshLayout;Landroidx/compose/remote/creation/compose/state/RemoteImageBitmap;Landroidx/compose/remote/creation/compose/state/RemotePaint;Landroidx/compose/remote/creation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+	public static synthetic fun drawMesh2D$default (Landroidx/compose/remote/creation/compose/layout/RemoteDrawScope;IILee/schimke/composeai/rccreation/androidx/layout/RemoteMeshLayout;Landroidx/compose/remote/creation/compose/state/RemoteImageBitmap;Landroidx/compose/remote/creation/compose/state/RemotePaint;Landroidx/compose/remote/creation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+}
+
+public final class ee/schimke/composeai/rccreation/androidx/layout/RemoteMesh2DScope {
+	public static final field $stable I
+	public final fun color (Landroidx/compose/remote/creation/compose/state/RemoteColor;)V
+	public final fun getAlpha ()Landroidx/compose/remote/creation/compose/state/RemoteFloat;
+	public final fun getBlue ()Landroidx/compose/remote/creation/compose/state/RemoteFloat;
+	public final fun getGreen ()Landroidx/compose/remote/creation/compose/state/RemoteFloat;
+	public final fun getRed ()Landroidx/compose/remote/creation/compose/state/RemoteFloat;
+	public final fun getTexU ()Landroidx/compose/remote/creation/compose/state/RemoteFloat;
+	public final fun getTexV ()Landroidx/compose/remote/creation/compose/state/RemoteFloat;
+	public final fun getU ()Landroidx/compose/remote/creation/compose/state/RemoteFloat;
+	public final fun getV ()Landroidx/compose/remote/creation/compose/state/RemoteFloat;
+	public final fun getX ()Landroidx/compose/remote/creation/compose/state/RemoteFloat;
+	public final fun getY ()Landroidx/compose/remote/creation/compose/state/RemoteFloat;
+	public final fun rgb (Landroidx/compose/remote/creation/compose/state/RemoteFloat;Landroidx/compose/remote/creation/compose/state/RemoteFloat;Landroidx/compose/remote/creation/compose/state/RemoteFloat;)V
+	public final fun rgba (Landroidx/compose/remote/creation/compose/state/RemoteFloat;Landroidx/compose/remote/creation/compose/state/RemoteFloat;Landroidx/compose/remote/creation/compose/state/RemoteFloat;Landroidx/compose/remote/creation/compose/state/RemoteFloat;)V
+	public final fun setAlpha (Landroidx/compose/remote/creation/compose/state/RemoteFloat;)V
+	public final fun setBlue (Landroidx/compose/remote/creation/compose/state/RemoteFloat;)V
+	public final fun setGreen (Landroidx/compose/remote/creation/compose/state/RemoteFloat;)V
+	public final fun setRed (Landroidx/compose/remote/creation/compose/state/RemoteFloat;)V
+	public final fun setTexU (Landroidx/compose/remote/creation/compose/state/RemoteFloat;)V
+	public final fun setTexV (Landroidx/compose/remote/creation/compose/state/RemoteFloat;)V
+	public final fun setX (Landroidx/compose/remote/creation/compose/state/RemoteFloat;)V
+	public final fun setY (Landroidx/compose/remote/creation/compose/state/RemoteFloat;)V
+	public final fun texUv (Landroidx/compose/remote/creation/compose/state/RemoteFloat;Landroidx/compose/remote/creation/compose/state/RemoteFloat;)V
+	public final fun xy (Landroidx/compose/remote/creation/compose/state/RemoteFloat;Landroidx/compose/remote/creation/compose/state/RemoteFloat;)V
+}
+
+public final class ee/schimke/composeai/rccreation/androidx/layout/RemoteMeshColorKt {
+	public static final fun color-4WTKRHQ (Lee/schimke/composeai/rccreation/androidx/layout/RemoteMesh2DScope;J)V
+}
+
+public final class ee/schimke/composeai/rccreation/androidx/layout/RemoteMeshLayout : java/lang/Enum {
+	public static final field Fan Lee/schimke/composeai/rccreation/androidx/layout/RemoteMeshLayout;
+	public static final field Grid Lee/schimke/composeai/rccreation/androidx/layout/RemoteMeshLayout;
+	public static final field Polar Lee/schimke/composeai/rccreation/androidx/layout/RemoteMeshLayout;
+	public static final field Ring Lee/schimke/composeai/rccreation/androidx/layout/RemoteMeshLayout;
+	public static final field Strip Lee/schimke/composeai/rccreation/androidx/layout/RemoteMeshLayout;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lee/schimke/composeai/rccreation/androidx/layout/RemoteMeshLayout;
+	public static fun values ()[Lee/schimke/composeai/rccreation/androidx/layout/RemoteMeshLayout;
+}
+
+public final class ee/schimke/composeai/rccreation/androidx/layout/RemoteParticle {
+	public static final field $stable I
+	public final fun getAlpha ()Landroidx/compose/remote/creation/compose/state/RemoteFloat;
+	public final fun getCenterX ()Landroidx/compose/remote/creation/compose/state/RemoteFloat;
+	public final fun getCenterY ()Landroidx/compose/remote/creation/compose/state/RemoteFloat;
+	public final fun getColor ()Landroidx/compose/remote/creation/compose/state/RemoteColor;
+	public final fun getHeight ()Landroidx/compose/remote/creation/compose/state/RemoteFloat;
+	public final fun getRotationDegrees ()Landroidx/compose/remote/creation/compose/state/RemoteFloat;
+	public final fun getSpriteIndex ()Landroidx/compose/remote/creation/compose/state/RemoteFloat;
+	public final fun getWidth ()Landroidx/compose/remote/creation/compose/state/RemoteFloat;
+	public final fun setAlpha (Landroidx/compose/remote/creation/compose/state/RemoteFloat;)V
+	public final fun setCenterX (Landroidx/compose/remote/creation/compose/state/RemoteFloat;)V
+	public final fun setCenterY (Landroidx/compose/remote/creation/compose/state/RemoteFloat;)V
+	public final fun setColor (Landroidx/compose/remote/creation/compose/state/RemoteColor;)V
+	public final fun setHeight (Landroidx/compose/remote/creation/compose/state/RemoteFloat;)V
+	public final fun setRotationDegrees (Landroidx/compose/remote/creation/compose/state/RemoteFloat;)V
+	public final fun setSpriteIndex (Landroidx/compose/remote/creation/compose/state/RemoteFloat;)V
+	public final fun setWidth (Landroidx/compose/remote/creation/compose/state/RemoteFloat;)V
+}
+
+public class ee/schimke/composeai/rccreation/androidx/layout/RemoteParticleData {
+	public static final field $stable I
+	public fun <init> ()V
+	protected final fun remoteFloat (F)Lee/schimke/composeai/rccreation/androidx/layout/RemoteParticleProperty;
+	public static synthetic fun remoteFloat$default (Lee/schimke/composeai/rccreation/androidx/layout/RemoteParticleData;FILjava/lang/Object;)Lee/schimke/composeai/rccreation/androidx/layout/RemoteParticleProperty;
+}
+
+public final class ee/schimke/composeai/rccreation/androidx/layout/RemoteParticleEmitter {
+	public static final field $stable I
+	public fun <init> (FLandroidx/compose/remote/creation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function3;)V
+	public synthetic fun <init> (FLandroidx/compose/remote/creation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function3;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getIntensity ()Landroidx/compose/remote/creation/compose/state/RemoteFloat;
+	public final fun getOnSpawn ()Lkotlin/jvm/functions/Function3;
+	public final fun getParticlesPerSecond ()F
+}
+
+public final class ee/schimke/composeai/rccreation/androidx/layout/RemoteParticleInitScope {
+	public static final field $stable I
+	public final fun getIndex ()Landroidx/compose/remote/creation/compose/state/RemoteFloat;
+	public final fun random ()Landroidx/compose/remote/creation/compose/state/RemoteFloat;
+}
+
+public final class ee/schimke/composeai/rccreation/androidx/layout/RemoteParticleProperty {
+	public static final field $stable I
+	public final fun getValue (Ljava/lang/Object;Lkotlin/reflect/KProperty;)Landroidx/compose/remote/creation/compose/state/RemoteFloat;
+	public final fun setValue (Ljava/lang/Object;Lkotlin/reflect/KProperty;Landroidx/compose/remote/creation/compose/state/RemoteFloat;)V
+}
+
+public abstract interface annotation class ee/schimke/composeai/rccreation/androidx/layout/RemoteParticleScopeMarker : java/lang/annotation/Annotation {
+}
+
+public final class ee/schimke/composeai/rccreation/androidx/layout/RemoteParticleSpawnScope {
+	public static final field $stable I
+	public final fun getContainerSize ()Landroidx/compose/remote/creation/compose/layout/RemoteSize;
+	public final fun getSpawnCount ()I
+	public final fun getSpawnIndex ()Landroidx/compose/remote/creation/compose/state/RemoteFloat;
+	public final fun random ()Landroidx/compose/remote/creation/compose/state/RemoteFloat;
+	public final fun random (FF)Landroidx/compose/remote/creation/compose/state/RemoteFloat;
+	public final fun random (Landroidx/compose/remote/creation/compose/state/RemoteFloat;Landroidx/compose/remote/creation/compose/state/RemoteFloat;)Landroidx/compose/remote/creation/compose/state/RemoteFloat;
+}
+
+public final class ee/schimke/composeai/rccreation/androidx/layout/RemoteParticleSystem {
+	public static final field $stable I
+	public final fun component1 ()Landroidx/compose/remote/creation/compose/state/RemoteFloat;
+	public final fun component2 ()Landroidx/compose/remote/creation/compose/state/RemoteFloat;
+	public final fun component3 ()Landroidx/compose/remote/creation/compose/state/RemoteFloat;
+	public final fun component4 ()Landroidx/compose/remote/creation/compose/state/RemoteFloat;
+	public final fun component5 ()Landroidx/compose/remote/creation/compose/state/RemoteFloat;
+	public final fun get (I)Landroidx/compose/remote/creation/compose/state/RemoteFloat;
+	public final fun getCount ()I
+	public final fun getVariables ()Ljava/util/List;
+}
+
+public final class ee/schimke/composeai/rccreation/androidx/layout/RemoteParticleUpdateScope {
+	public static final field $stable I
+	public final fun deactivateIf (Landroidx/compose/remote/creation/compose/state/RemoteBoolean;)V
+	public final fun getContainerSize ()Landroidx/compose/remote/creation/compose/layout/RemoteSize;
+	public final fun getDeltaTime ()Landroidx/compose/remote/creation/compose/state/RemoteFloat;
+}
+
+public final class ee/schimke/composeai/rccreation/androidx/layout/RemoteParticlesKt {
+	public static final fun createParticles (Landroidx/compose/remote/creation/compose/layout/RemoteCanvas;ILkotlin/jvm/functions/Function1;)Lee/schimke/composeai/rccreation/androidx/layout/RemoteParticleSystem;
+	public static final fun createParticles (Landroidx/compose/remote/creation/compose/layout/RemoteDrawScope;ILkotlin/jvm/functions/Function1;)Lee/schimke/composeai/rccreation/androidx/layout/RemoteParticleSystem;
+	public static final fun impulse (Landroidx/compose/remote/creation/compose/layout/RemoteCanvas;Landroidx/compose/remote/creation/compose/state/RemoteFloat;Landroidx/compose/remote/creation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function1;)V
+	public static final fun impulse (Landroidx/compose/remote/creation/compose/layout/RemoteDrawScope;Landroidx/compose/remote/creation/compose/state/RemoteFloat;Landroidx/compose/remote/creation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function1;)V
+	public static final fun particlesComparison (Landroidx/compose/remote/creation/compose/layout/RemoteCanvas;Lee/schimke/composeai/rccreation/androidx/layout/RemoteParticleSystem;Landroidx/compose/remote/creation/compose/state/RemoteFloat;Ljava/util/List;Landroidx/compose/remote/creation/compose/state/RemoteFloat;Landroidx/compose/remote/creation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function0;)V
+	public static final fun particlesComparison (Landroidx/compose/remote/creation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/androidx/layout/RemoteParticleSystem;Landroidx/compose/remote/creation/compose/state/RemoteFloat;Ljava/util/List;Landroidx/compose/remote/creation/compose/state/RemoteFloat;Landroidx/compose/remote/creation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function1;)V
+	public static synthetic fun particlesComparison$default (Landroidx/compose/remote/creation/compose/layout/RemoteCanvas;Lee/schimke/composeai/rccreation/androidx/layout/RemoteParticleSystem;Landroidx/compose/remote/creation/compose/state/RemoteFloat;Ljava/util/List;Landroidx/compose/remote/creation/compose/state/RemoteFloat;Landroidx/compose/remote/creation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)V
+	public static synthetic fun particlesComparison$default (Landroidx/compose/remote/creation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/androidx/layout/RemoteParticleSystem;Landroidx/compose/remote/creation/compose/state/RemoteFloat;Ljava/util/List;Landroidx/compose/remote/creation/compose/state/RemoteFloat;Landroidx/compose/remote/creation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+	public static final fun particlesLoop (Landroidx/compose/remote/creation/compose/layout/RemoteCanvas;Lee/schimke/composeai/rccreation/androidx/layout/RemoteParticleSystem;Ljava/util/List;Landroidx/compose/remote/creation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function0;)V
+	public static final fun particlesLoop (Landroidx/compose/remote/creation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/androidx/layout/RemoteParticleSystem;Ljava/util/List;Landroidx/compose/remote/creation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function1;)V
+	public static synthetic fun particlesLoop$default (Landroidx/compose/remote/creation/compose/layout/RemoteCanvas;Lee/schimke/composeai/rccreation/androidx/layout/RemoteParticleSystem;Ljava/util/List;Landroidx/compose/remote/creation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)V
+	public static synthetic fun particlesLoop$default (Landroidx/compose/remote/creation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/androidx/layout/RemoteParticleSystem;Ljava/util/List;Landroidx/compose/remote/creation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+}
+
+public final class ee/schimke/composeai/rccreation/androidx/layout/RemoteParticlesState {
+	public static final field $stable I
+	public static final field Companion Lee/schimke/composeai/rccreation/androidx/layout/RemoteParticlesState$Companion;
+	public static final field MaxOverlappingBursts I
+	public fun <init> (ILkotlin/jvm/functions/Function0;)V
+	public final fun getMaxParticles ()I
+	public final fun spawn (IFLkotlin/jvm/functions/Function3;)Landroidx/compose/remote/creation/compose/action/RemoteAction;
+}
+
+public final class ee/schimke/composeai/rccreation/androidx/layout/RemoteParticlesState$Companion {
+}
+
+public final class ee/schimke/composeai/rccreation/androidx/layout/RemoteParticlesStateKt {
+	public static final fun RemoteParticlesState (I)Lee/schimke/composeai/rccreation/androidx/layout/RemoteParticlesState;
+	public static final fun drawParticles-QT1_nVo (Landroidx/compose/remote/creation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/androidx/layout/RemoteParticlesState;Lee/schimke/composeai/rccreation/androidx/layout/RemoteTextureAtlas;ILee/schimke/composeai/rccreation/androidx/layout/RemoteParticleEmitter;Lkotlin/jvm/functions/Function3;)V
+	public static synthetic fun drawParticles-QT1_nVo$default (Landroidx/compose/remote/creation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/androidx/layout/RemoteParticlesState;Lee/schimke/composeai/rccreation/androidx/layout/RemoteTextureAtlas;ILee/schimke/composeai/rccreation/androidx/layout/RemoteParticleEmitter;Lkotlin/jvm/functions/Function3;ILjava/lang/Object;)V
+	public static final fun particles-QT1_nVo (Landroidx/compose/remote/creation/compose/modifier/RemoteModifier;Lee/schimke/composeai/rccreation/androidx/layout/RemoteParticlesState;Lee/schimke/composeai/rccreation/androidx/layout/RemoteTextureAtlas;ILee/schimke/composeai/rccreation/androidx/layout/RemoteParticleEmitter;Lkotlin/jvm/functions/Function3;)Landroidx/compose/remote/creation/compose/modifier/RemoteModifier;
+	public static synthetic fun particles-QT1_nVo$default (Landroidx/compose/remote/creation/compose/modifier/RemoteModifier;Lee/schimke/composeai/rccreation/androidx/layout/RemoteParticlesState;Lee/schimke/composeai/rccreation/androidx/layout/RemoteTextureAtlas;ILee/schimke/composeai/rccreation/androidx/layout/RemoteParticleEmitter;Lkotlin/jvm/functions/Function3;ILjava/lang/Object;)Landroidx/compose/remote/creation/compose/modifier/RemoteModifier;
+}
+
+public final class ee/schimke/composeai/rccreation/androidx/layout/RemoteSpriteDrawScope : ee/schimke/composeai/rccreation/androidx/AndroidxInternals$DrawScope {
+	public static final field $stable I
+	public fun getHeight ()Landroidx/compose/remote/creation/compose/state/RemoteFloat;
+	public final fun getTint ()Landroidx/compose/remote/creation/compose/state/RemotePaint;
+	public fun getWidth ()Landroidx/compose/remote/creation/compose/state/RemoteFloat;
+}
+
+public final class ee/schimke/composeai/rccreation/androidx/layout/RemoteTextureAtlas {
+	public static final field $stable I
+	public final fun getSpriteCount ()I
+}
+
+public final class ee/schimke/composeai/rccreation/androidx/layout/RemoteTextureAtlasKt {
+	public static final fun RemoteTextureAtlas (Lkotlin/jvm/functions/Function1;)Lee/schimke/composeai/rccreation/androidx/layout/RemoteTextureAtlas;
+}
+
+public final class ee/schimke/composeai/rccreation/androidx/layout/RemoteTextureAtlasScope {
+	public static final field $stable I
+	public final fun addImage (Landroidx/compose/remote/creation/compose/state/RemoteImageBitmap;)V
+	public final fun addSprite (Landroidx/compose/remote/creation/compose/layout/RemoteSize;Lkotlin/jvm/functions/Function1;)V
+	public static synthetic fun addSprite$default (Lee/schimke/composeai/rccreation/androidx/layout/RemoteTextureAtlasScope;Landroidx/compose/remote/creation/compose/layout/RemoteSize;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+}
+
+public final class ee/schimke/composeai/rccreation/androidx/shaders/RemoteRuntimeShader : androidx/compose/remote/creation/compose/shaders/RemoteShader {
+	public static final field $stable I
+	public fun <init> (Ljava/lang/String;Ljava/util/Map;Ljava/util/Map;)V
+	public fun apply (Landroidx/compose/remote/creation/compose/capture/RemoteComposeCreationState;Landroidx/compose/remote/document/RemotePaintWriter;)V
+	public final fun getFloatUniforms ()Ljava/util/Map;
+	public final fun getIntUniforms ()Ljava/util/Map;
+	public final fun getSource ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rccreation/androidx/shaders/RemoteRuntimeShaderBrush : ee/schimke/composeai/rccreation/androidx/AndroidxInternals$ShaderBrush {
+	public static final field $stable I
+	public fun <init> (Ljava/lang/String;Ljava/util/Map;Ljava/util/Map;Ljava/lang/String;)V
+	public final fun copy (Ljava/lang/String;Ljava/util/Map;Ljava/util/Map;Ljava/lang/String;)Lee/schimke/composeai/rccreation/androidx/shaders/RemoteRuntimeShaderBrush;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rccreation/androidx/shaders/RemoteRuntimeShaderBrush;Ljava/lang/String;Ljava/util/Map;Ljava/util/Map;Ljava/lang/String;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/androidx/shaders/RemoteRuntimeShaderBrush;
+	public fun createShader (Landroidx/compose/remote/creation/compose/layout/RemoteSize;)Landroidx/compose/remote/creation/compose/shaders/RemoteShader;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rccreation/androidx/shaders/RemoteRuntimeShaderKt {
+	public static final fun runtimeShader (Landroidx/compose/remote/creation/compose/shaders/RemoteBrush$Companion;Ljava/lang/String;Ljava/util/Map;Ljava/util/Map;Ljava/lang/String;)Landroidx/compose/remote/creation/compose/shaders/RemoteShaderBrush;
+	public static synthetic fun runtimeShader$default (Landroidx/compose/remote/creation/compose/shaders/RemoteBrush$Companion;Ljava/lang/String;Ljava/util/Map;Ljava/util/Map;Ljava/lang/String;ILjava/lang/Object;)Landroidx/compose/remote/creation/compose/shaders/RemoteShaderBrush;
+}
+
+public final class ee/schimke/composeai/rccreation/androidx/state/SeededRandomKt {
+	public static final fun seededRandom (Landroidx/compose/remote/creation/compose/state/RemoteFloat;F)Landroidx/compose/remote/creation/compose/state/RemoteFloat;
+}
+

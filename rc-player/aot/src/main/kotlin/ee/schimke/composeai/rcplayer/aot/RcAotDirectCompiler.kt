@@ -1633,8 +1633,9 @@ public object RcAotDirectCompiler {
         }
         chain.append("  }\n}")
       }
-      // The click blocks are containers beside `ordered`, applied together where the first was
-      // written (`pressHandlerPosition`), as the player's `applyPressHandlers` does.
+      // The click blocks are containers beside `ordered`, applied together at
+      // `pressHandlerPosition`. Unlike the player, a tap here runs every one, not just the
+      // innermost.
       fun clicks() {
         if (modifiers.clicks.isEmpty()) return
         // Long presses and double taps go through the player's multi-click dispatch; a single tap

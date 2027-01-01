@@ -31,7 +31,8 @@ public struct NativeSwiftNamedVariableDeclarations: Sendable {
   /// document declares none of them.
   public func declaredName(for name: String) -> String? {
     let user = "USER:\(name)"
-    let resolved = name.contains(":") || variables[user] == nil ? name : user
+    // The lookup first: it costs less than the search of the name.
+    let resolved = variables[user] == nil || name.contains(":") ? name : user
     return variables[resolved] != nil ? resolved : nil
   }
 

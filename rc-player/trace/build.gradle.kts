@@ -68,6 +68,8 @@ kotlin {
   iosArm64()
   iosSimulatorArm64()
   macosArm64()
+  linuxX64()
+  linuxArm64()
 
   @OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class) wasmJs { browser() }
 
@@ -111,7 +113,7 @@ composeAiMavenPublishing {
     artifactId = "rc-player-trace",
     displayName = "Remote Compose Player — Tracing",
     description =
-      "Multiplatform tracing facade for the Compose Multiplatform Remote Compose player: opens spans on androidx.tracing on the JVM and Android, the browser's User Timing API on wasmJs, and nothing on Apple targets.",
+      "Multiplatform tracing facade for the Compose Multiplatform Remote Compose player: opens spans on androidx.tracing on the JVM and Android, the browser's User Timing API on wasmJs, and nothing on Apple and Linux targets.",
   )
 }
 

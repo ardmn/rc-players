@@ -1,0 +1,417 @@
+animation_box_offset
+  frame_5 tree
+  frame_10 tree
+animation_state_3_states
+  frame_0 tree
+  frame_6 tree
+  frame_12 tree
+  frame_20 tree  # disputed: §20, What a StateLayout reports for panes that are not shown
+animation_state_row_to_column
+  frame_6 tree
+  frame_12 tree
+  frame_20 tree  # disputed: §20, What a StateLayout reports for panes that are not shown
+animation_state_transition
+  frame_6 tree
+  frame_12 tree
+  frame_20 tree  # disputed: §20, What a StateLayout reports for panes that are not shown
+canvas_draw_text_run_and_content  # disputed: §1, Twenty golds were written by the TypeScript player
+  initial ops:present
+expr_integer_bitwise_ops  # disputed: §4, `expr_integer_bitwise_ops` has no expressions
+  initial int 201
+  initial int 202
+  initial int 203
+  initial int 204
+  initial int 205
+  initial int 206
+  initial int 207
+  initial int 208
+expr_rpn_comprehensive_float_operators  # disputed: §1, Twenty golds were written by the TypeScript player
+  initial float 210
+  initial ops:present
+  plays
+interaction_click_button  # accepted: A StateLayout's outgoing pane cross-fades
+  step_0 tree
+interaction_swipe_scroll_decay  # accepted: Touch slop is kept
+  step_3 tree
+  step_4 tree
+  step_5 tree
+  step_6 tree
+interactivity_touch_down_up_cancel  # disputed: §1, Twenty golds were written by the TypeScript player
+  initial ops:present
+lean_animated_decorators
+  t_125 tree
+  t_150 tree
+  t_175 tree
+  t_250 tree
+lean_animation_geom
+  retarget_50 float g9_child_root_x
+  retarget_50 float g9_pos_x
+  retarget_75 float g11_child_root_x
+  retarget_75 float g11_pos_x
+  retarget_75 float g15_child_root_x
+  retarget_75 float g15_pos_x
+  retarget_100 float g44_child_root_x
+  retarget_100 float g44_pos_x
+  retarget_150 float g9_child_root_x
+  retarget_150 float g9_pos_x
+  retarget_150 float g38_child_root_x
+  retarget_150 float g38_pos_x
+  retarget_200 float g29_child_root_x
+  retarget_200 float g29_pos_x
+  retarget_300 float g39_child_root_x
+  retarget_300 float g39_pos_x
+  retarget_300 float g40_child_root_x
+  retarget_300 float g40_pos_x
+  retarget_300 float g48_child_root_x
+  retarget_300 float g48_pos_x
+  t_125 float g11_child_root_x
+  t_125 float g11_pos_x
+  t_250 float g38_child_root_x
+  t_250 float g38_pos_x
+  t_250 float g49_child_root_x
+  t_250 float g49_pos_x
+  t_400 float g42_child_root_x
+  t_400 float g42_pos_x
+lean_box  # accepted: Layout is in whole pixels
+  initial tree
+lean_collapsible_column  # accepted: Layout is in whole pixels
+  initial tree
+lean_density_2_0  # accepted: Layout is in whole pixels
+  initial tree
+lean_density_2_5  # accepted: Layout is in whole pixels
+  initial float dm0_rx
+  initial float dm1_rx
+  initial tree
+lean_depth3_tree_anim
+  hide_gp_600 tree
+  reenter_gp_700 tree
+  reenter_gp_900 tree
+  t_800 tree
+lean_easing_bounce
+  t_150 tree
+  t_180 tree
+  t_200 tree
+  t_250 tree
+  t_260 tree
+  t_290 tree
+  t_300 tree
+  t_350 tree
+  t_400 tree
+  t_420 tree
+  t_480 tree
+  t_500 tree
+  t_700 tree
+  t_850 tree
+  t_860 tree
+  t_900 tree
+  t_1050 tree
+lean_easing_overshoot
+  t_150 tree
+  t_200 tree
+  t_250 tree
+  t_290 tree
+  t_300 tree
+  t_350 tree
+  t_400 tree
+  t_480 tree
+  t_500 tree
+  t_600 tree
+  t_700 tree
+  t_850 tree
+  t_860 tree
+  t_900 tree
+  t_1050 tree
+lean_flow_0  # accepted: Layout is in whole pixels
+  initial tree
+lean_flow_1  # accepted: Layout is in whole pixels
+  initial tree
+lean_linear_column_0  # accepted: Layout is in whole pixels
+  initial tree
+lean_linear_column_1  # accepted: Layout is in whole pixels
+  initial tree
+lean_linear_row_0  # accepted: Layout is in whole pixels
+  initial tree
+lean_linear_row_1  # accepted: Layout is in whole pixels
+  initial tree
+lean_mod_chain_0  # accepted: Layout is in whole pixels
+  initial float c58_rx
+  initial float c104_rx
+lean_mod_chain_1  # accepted: Layout is in whole pixels
+  initial float c160_rx
+  initial float c165_rx
+  initial float c167_rx
+  initial float c180_ry
+lean_state_transition_first
+  t_125 float sf41_w
+  t_125 float sf41_y
+  t_125 float sf46_y
+  t_150 float sf4_h
+  t_150 float sf4_y
+  t_150 float sf12_w
+  t_150 float sf12_y
+  t_150 float sf43_h
+  t_150 float sf43_y
+  t_175 float sf15_h
+  t_200 float sf3_x
+  t_200 float sf3_y
+  t_200 float sf11_h
+  t_200 float sf11_w
+  t_200 float sf11_y
+  t_200 float sf18_h
+  t_200 float sf18_y
+  t_200 float sf35_x
+  t_200 float sf40_h
+  t_200 float sf40_w
+  t_200 float sf42_h
+  t_200 float sf42_x
+  t_200 float sf42_y
+  t_250 float sf9_h
+  t_250 float sf9_w
+  t_250 float sf9_y
+  t_250 float sf21_h
+  t_250 float sf21_w
+  t_250 float sf21_x
+  t_250 float sf48_h
+  t_300 float sf26_y
+  t_400 float sf44_h
+  t_400 float sf44_w
+  t_400 float sf44_x
+  t_400 float sf49_h
+  t_500 tree
+lean_state_transition_multi
+  sw2_125 float sm29_b2_h
+  sw2_125 float sm29_b2_x
+  sw2_125 float sm41_b2_w
+  sw2_125 float sm41_b2_x
+  sw2_150 float sm49_b2_y
+  sw2_175 float sm11_b2_h
+  sw2_175 float sm11_b2_y
+  sw2_175 float sm28_b2_h
+  sw2_175 float sm28_b2_y
+  sw2_200 float sm13_b2_y
+  sw2_250 float sm31_b2_h
+  sw2_250 float sm31_b2_w
+  sw2_250 float sm31_b2_y
+  sw2_250 float sm35_b2_w
+  sw2_300 float sm20_b2_y
+  sw2_300 float sm36_b2_x
+  sw2_400 float sm1_b2_y
+  sw2_400 float sm9_b2_h
+  sw2_400 float sm9_b2_w
+  sw2_400 float sm9_b2_x
+  sw2_400 float sm9_b2_y
+  sw2_400 float sm15_b2_h
+  sw2_400 float sm15_b2_y
+  sw2_400 float sm27_b2_h
+  sw2_400 float sm27_b2_w
+  sw2_400 float sm27_b2_x
+  sw2_400 float sm37_b2_x
+  sw2_400 float sm42_b2_w
+  sw2_400 float sm42_b2_x
+  sw2_400 float sm42_b2_y
+  t_125 float sm29_b1_h
+  t_125 float sm29_b1_x
+  t_125 float sm41_b1_w
+  t_125 float sm41_b1_x
+  t_150 float sm49_b1_y
+  t_170 float sm14_b2_x
+  t_170 float sm26_b2_y
+  t_175 float sm11_b1_h
+  t_175 float sm11_b1_y
+  t_175 float sm28_b1_h
+  t_175 float sm28_b1_y
+  t_175 float sm29_b2_h
+  t_175 float sm29_b2_w
+  t_175 float sm29_b2_x
+  t_175 float sm41_b2_h
+  t_175 float sm41_b2_w
+  t_175 float sm41_b2_x
+  t_190 float sm8_b2_x
+  t_200 float sm3_b2_h
+  t_200 float sm3_b2_y
+  t_200 float sm6_b2_h
+  t_200 float sm13_b1_y
+  t_200 float sm16_b2_x
+  t_200 float sm16_b2_y
+  t_200 float sm48_b2_w
+  t_200 float sm49_b2_h
+  t_200 float sm49_b2_y
+  t_225 float sm11_b2_h
+  t_225 float sm11_b2_x
+  t_225 float sm11_b2_y
+  t_225 float sm28_b2_h
+  t_225 float sm28_b2_w
+  t_225 float sm28_b2_y
+  t_240 float sm7_b2_y
+  t_240 float sm17_b2_x
+  t_240 float sm40_b2_y
+  t_250 float sm4_b2_h
+  t_250 float sm4_b2_w
+  t_250 float sm12_b2_x
+  t_250 float sm31_b1_h
+  t_250 float sm31_b1_w
+  t_250 float sm31_b1_y
+  t_250 float sm35_b1_w
+  t_300 float sm5_b2_w
+  t_300 float sm5_b2_x
+  t_300 float sm5_b2_y
+  t_300 float sm20_b1_y
+  t_300 float sm36_b1_x
+  t_350 float sm22_b2_h
+  t_350 float sm31_b2_h
+  t_350 float sm31_b2_w
+  t_350 float sm31_b2_y
+  t_350 float sm35_b2_h
+  t_350 float sm35_b2_w
+  t_400 float sm1_b1_y
+  t_400 float sm9_b1_h
+  t_400 float sm9_b1_w
+  t_400 float sm9_b1_x
+  t_400 float sm9_b1_y
+  t_400 float sm13_b2_w
+  t_400 float sm13_b2_x
+  t_400 float sm13_b2_y
+  t_400 float sm15_b1_h
+  t_400 float sm15_b1_y
+  t_400 float sm27_b1_h
+  t_400 float sm27_b1_w
+  t_400 float sm27_b1_x
+  t_400 float sm37_b1_x
+  t_400 float sm42_b1_w
+  t_400 float sm42_b1_x
+  t_400 float sm42_b1_y
+  t_460 float sm21_b2_y
+  t_500 float sm20_b2_h
+  t_500 float sm20_b2_x
+  t_500 float sm20_b2_y
+  t_500 float sm32_b2_w
+  t_500 float sm36_b2_w
+  t_500 float sm36_b2_x
+  t_600 float sm1_b2_h
+  t_600 float sm1_b2_y
+  t_600 float sm9_b2_h
+  t_600 float sm9_b2_w
+  t_600 float sm9_b2_x
+  t_600 float sm9_b2_y
+  t_600 float sm15_b2_h
+  t_600 float sm15_b2_x
+  t_600 float sm15_b2_y
+  t_600 float sm18_b2_h
+  t_600 float sm18_b2_w
+  t_600 float sm18_b2_x
+  t_600 float sm18_b2_y
+  t_600 float sm27_b2_h
+  t_600 float sm27_b2_w
+  t_600 float sm27_b2_x
+  t_600 float sm27_b2_y
+  t_600 float sm37_b2_w
+  t_600 float sm37_b2_x
+  t_600 float sm42_b2_h
+  t_600 float sm42_b2_w
+  t_600 float sm42_b2_x
+  t_600 float sm42_b2_y
+  t_800 tree
+modifier_marquee_ticker  # accepted: The marquee is Compose's `basicMarquee`
+  frame_30 tree
+  frame_60 tree
+  frame_90 tree
+  frame_150 tree
+  frame_240 tree
+modifier_multi_click
+  step_0 tree  # accepted: A single click waits for the double-tap timeout
+  step_2 tree  # accepted: A StateLayout's outgoing pane cross-fades
+  step_4 tree  # accepted: A StateLayout's outgoing pane cross-fades
+modifier_scroll
+  initial tree
+  resize_0 tree
+particle_attractor_radial_field  # disputed: §1, Twenty golds were written by the TypeScript player
+  initial ops:present
+particle_boundary_bounce  # disputed: §26, Particle golds accumulate where remote-core re-seeds
+  final particles
+  frame_1 particles
+  frame_2 particles
+  frame_3 particles
+  frame_4 particles
+  frame_5 particles
+  frame_6 particles
+  frame_7 particles
+  frame_8 particles
+particle_compare_conditional_respawn  # disputed: §1, Twenty golds were written by the TypeScript player
+  initial ops:present
+particle_deterministic_seeding  # disputed: §26, Particle golds accumulate where remote-core re-seeds
+  final particles
+  frame_1 particles
+  frame_2 particles
+particle_drag_damping  # disputed: §26, Particle golds accumulate where remote-core re-seeds
+  final particles
+  frame_1 particles
+  frame_2 particles
+  frame_3 particles
+  frame_4 particles
+  frame_5 particles
+  frame_6 particles
+  frame_7 particles
+particle_gravity_fountain  # disputed: §26, Particle golds accumulate where remote-core re-seeds
+  final particles
+  frame_1 particles
+  frame_2 particles
+  frame_3 particles
+  frame_4 particles
+  frame_5 particles
+  frame_6 particles
+  frame_7 particles
+  frame_8 particles
+particle_lifetime_decay  # disputed: §26, Particle golds accumulate where remote-core re-seeds
+  final particles
+  frame_1 particles
+  frame_2 particles
+  frame_3 particles
+  frame_4 particles
+  frame_5 particles
+  frame_6 particles
+particle_linear_drift  # disputed: §26, Particle golds accumulate where remote-core re-seeds
+  final particles
+  frame_1 particles
+  frame_2 particles
+  frame_3 particles
+  frame_4 particles
+  frame_5 particles
+particle_radial_burst  # disputed: §26, Particle golds accumulate where remote-core re-seeds
+  final particles
+  frame_1 particles
+  frame_2 particles
+  frame_3 particles
+  frame_4 particles
+  frame_5 particles
+  frame_6 particles
+particle_restart_threshold  # disputed: §26, Particle golds accumulate where remote-core re-seeds
+  final particles
+  frame_1 particles
+  frame_2 particles
+  frame_3 particles
+  frame_4 particles
+  frame_5 particles
+  frame_6 particles
+  frame_7 particles
+  frame_8 particles
+state_layout_expandable_card  # accepted: A StateLayout's outgoing pane cross-fades
+  step_0 tree
+state_layout_same_size_shared_element_switch  # disputed: §24, A shared element stamped with another box's geometry
+  initial tree
+  step_0 tree
+  step_1 tree
+state_layout_shared_element_across_states  # disputed: §20, What a StateLayout reports for panes that are not shown
+  step_1 tree
+state_layout_shared_element_nested_ids  # disputed: §24, A shared element stamped with another box's geometry
+  initial tree
+  step_0 tree
+  step_1 tree
+state_layout_state_switch  # accepted: A StateLayout's outgoing pane cross-fades
+  step_0 tree
+  step_2 tree
+  step_4 tree
+text_on_circle_stream_alignment  # disputed: §22, A text-on-circle that was never drawn
+  initial ops:total_glyphs
+  initial records:glyph_runs
+wire_component_value_and_custom_layout  # disputed: §1, Twenty golds were written by the TypeScript player
+  initial ops:present

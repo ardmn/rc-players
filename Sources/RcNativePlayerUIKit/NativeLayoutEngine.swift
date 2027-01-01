@@ -827,20 +827,23 @@ struct NativeLayoutEngine {
     let content = contentRect(of: node, in: bounds)
     result.containerIsHidden = node.visibility == NativeSwiftVisibility.gone
     let measured = fitBoxAlternativesAndSizes(of: item, in: content.size)
-    for alternative in measured {
-      // The reference ignores an alternative's own visibility modifier: it is the document's
-      // switch between alternatives, not something the box obeys.
-      result.visibilityChanges.append(
-        .init(
-          item: alternative.item, isHidden: true,
-          resetsAlpha: alternative.item.layoutNode.visibility != NativeSwiftVisibility.gone,
-          isFitBoxAlternative: true))
-    }
-    let fitting = measured.first {
+    let fitting = measured.firstIndex {
       $0.size.width <= content.width + 0.5 && $0.size.height <= content.height + 0.5
     }
     // A content that is switched off is the box's own switch: the box stays, its content does not.
-    guard Self.fitBoxContentVisible(item), let winner = fitting else {
+    let shown = Self.fitBoxContentVisible(item) ? fitting : nil
+    for (index, alternative) in measured.enumerated() {
+      // The reference ignores an alternative's own visibility modifier: it is the document's
+      // switch between alternatives, not something the box obeys. `INVISIBLE` starts at alpha 0, so
+      // unhiding alone would leave the shown one drawn at zero alpha.
+      result.visibilityChanges.append(
+        .init(
+          item: alternative.item, isHidden: index != shown,
+          resetsAlpha: index == shown
+            || alternative.item.layoutNode.visibility != NativeSwiftVisibility.gone,
+          isFitBoxAlternative: true))
+    }
+    guard let winner = shown.map({ measured[$0] }) else {
       // Nothing fits: the reference hides the box, background included. The alternative keeps the
       // geometry it would have had, which the corpus does not compare for a gone node.
       if let first = measured.first {
@@ -854,10 +857,6 @@ struct NativeLayoutEngine {
       if fitting == nil { result.containerIsHidden = true }
       return result
     }
-    // `INVISIBLE` starts at alpha 0, and the FitBox ignores an alternative's own visibility —
-    // unhiding alone would leave the winner drawn at zero alpha.
-    result.visibilityChanges.append(
-      .init(item: winner.item, isHidden: false, resetsAlpha: true, isFitBoxAlternative: true))
     result.placements.append(
       .init(
         item: winner.item,

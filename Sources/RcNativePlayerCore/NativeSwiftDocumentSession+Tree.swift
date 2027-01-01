@@ -164,7 +164,8 @@ extension NativeSwiftDocumentSession {
     if visibilityOverride == nil, node.visibilityID != nil,
       let (timeline, state) = visibilityTracker.observe(
         id: node.componentID, visibility: visibility, spec: node.animationSpec,
-        specID: node.animationSpecID, timeSeconds: timeSeconds)
+        specID: node.animationSpecID, timeSeconds: timeSeconds,
+        willReplace: { writeUndo.replaced(track: node.componentID, $0) })
     {
       presentedVisibility = timeline.presentedVisibility(
         state,
@@ -371,6 +372,8 @@ extension NativeSwiftDocumentSession {
       layoutComputes: node.layoutComputes.map { resolvedLayoutCompute($0, values: values) },
       visibilityTransition: visibilityTransition)
     snapshot.measureVersion = measureVersion
+    snapshot.onlyHoldsChildren =
+      node.onlyHoldsChildren && !document.boundComponentIDs.contains(node.componentID)
     snapshot.presentedVisibility = presentedVisibility ?? visibility
     snapshot.alignBy = node.alignByWord.flatMap { word -> Float? in
       guard node.kind == .text else { return 0 }

@@ -28,12 +28,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
@@ -127,11 +132,23 @@ public fun rcInputComponents(
     }
     val plain = component.integer(RcInput.CHROME) == 1
     val inset = if (plain) 0.dp else 8.dp
+    val content =
+      if (component.hasProperty(RcInput.CONTENT_COLOR))
+        Color(component.color(RcInput.CONTENT_COLOR))
+      else Color.Unspecified
+    val container =
+      when {
+        component.hasProperty(RcInput.CONTAINER_COLOR) ->
+          Color(component.color(RcInput.CONTAINER_COLOR))
+        content.isSpecified && content.luminance() > 0.5f -> Color(0xff202124)
+        else -> Color.White
+      }
+    val textStyle = TextStyle(color = content)
     Column(modifier.padding(inset)) {
-      if (!plain) BasicText(label)
+      if (!plain) BasicText(label, style = textStyle)
       if (!writable) {
-        BasicText(currentValue)
-        BasicText(if (!fieldEnabled) "Unavailable" else "Open in app to edit")
+        BasicText(currentValue, style = textStyle)
+        BasicText(if (!fieldEnabled) "Unavailable" else "Open in app to edit", style = textStyle)
       } else if (component.config == RcInput.TOGGLE) {
         Box(
           Modifier.semantics { contentDescription = label }
@@ -142,7 +159,7 @@ public fun rcInputComponents(
             )
             .padding(inset),
         ) {
-          BasicText(if (controlValue == "true") "On" else "Off")
+          BasicText(if (controlValue == "true") "On" else "Off", style = textStyle)
         }
       } else if (
         component.config == RcInput.RANGE &&
@@ -163,6 +180,7 @@ public fun rcInputComponents(
           minimum,
           maximum,
           step,
+          textStyle,
           change,
         )
       } else if (component.config == RcInput.CHOICE) {
@@ -176,6 +194,7 @@ public fun rcInputComponents(
           Modifier.semantics { contentDescription = label }
             .clickable { expanded = !expanded }
             .padding(inset),
+          style = textStyle,
         )
         if (expanded) {
           androidx.compose.ui.window.Popup(
@@ -183,7 +202,7 @@ public fun rcInputComponents(
             properties = androidx.compose.ui.window.PopupProperties(focusable = true),
           ) {
             Column(
-              Modifier.background(androidx.compose.ui.graphics.Color.White)
+              Modifier.background(container)
                 .heightIn(max = 240.dp)
                 .verticalScroll(androidx.compose.foundation.rememberScrollState()),
             ) {
@@ -199,6 +218,7 @@ public fun rcInputComponents(
                       }
                     }
                     .padding(12.dp),
+                  style = textStyle,
                 )
               }
             }
@@ -221,6 +241,8 @@ public fun rcInputComponents(
               onChange(inputKey, next.text)
             }
           },
+          textStyle = textStyle,
+          cursorBrush = SolidColor(content.takeOrElse { Color.Black }),
           singleLine = !multiline,
           keyboardOptions =
             KeyboardOptions(
@@ -242,11 +264,16 @@ public fun rcInputComponents(
         )
       }
       if (writable && !valid)
-        BasicText("Enter a valid value", Modifier.semantics { error("Enter a valid value") })
+        BasicText(
+          "Enter a valid value",
+          Modifier.semantics { error("Enter a valid value") },
+          style = textStyle,
+        )
       if (writable && action.isNotBlank())
         BasicText(
           component.text(RcInput.SUBMIT_LABEL, "Send").ifEmpty { "Send" },
           Modifier.clickable(onClick = submit).padding(inset),
+          style = textStyle,
         )
     }
   }
@@ -261,6 +288,7 @@ private fun RcRangeInput(
   minimum: Double,
   maximum: Double,
   step: Double,
+  textStyle: TextStyle,
   change: (String) -> Unit,
 ) {
   val currentChange by rememberUpdatedState(change)
@@ -273,7 +301,7 @@ private fun RcRangeInput(
   }
   val fraction = ((value - minimum) / (maximum - minimum)).coerceIn(0.0, 1.0).toFloat()
   Column {
-    BasicText(value.toString())
+    BasicText(value.toString(), style = textStyle)
     Canvas(
       Modifier.fillMaxWidth()
         .height(36.dp)
@@ -329,7 +357,11 @@ private fun RcRangeInput(
         Offset(size.width, size.height / 2),
         4.dp.toPx(),
       )
-      drawCircle(Color(0xff1565c0), 8.dp.toPx(), Offset(size.width * fraction, size.height / 2))
+      drawCircle(
+        textStyle.color.takeOrElse { Color(0xff1565c0) },
+        8.dp.toPx(),
+        Offset(size.width * fraction, size.height / 2),
+      )
     }
   }
 }

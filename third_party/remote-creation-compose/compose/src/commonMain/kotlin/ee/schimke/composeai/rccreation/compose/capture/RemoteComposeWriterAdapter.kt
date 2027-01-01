@@ -50,13 +50,15 @@ import ee.schimke.composeai.rccreation.document.RetiredIds
 // most of `RemoteComposeWriter`'s methods. What differs:
 //  - The component last recorded is the creation state's ([lastComponentId] is given it), as the
 //    Kotlin writer takes each component's id from its caller and keeps none of its own.
-//  - Layouts, text and images are recorded as the fork's `WriterOp`s (`CanvasOperationBuffer`) and
-//    written when the canvas flushes, never through these methods; they fail if called.
+//  - Layouts, text and image components are recorded as the fork's `WriterOp`s
+//    (`CanvasOperationBuffer`) and written when the canvas flushes, never through these methods;
+//    they fail if called.
 //  - What the Kotlin writer has no operation for fails if called: actions (written as the fork's
 //    `RemoteActionData`), `drawBitmapInt`, `drawBitmapTextAnchored` and two-point conical
 // gradients.
 public class RemoteComposeWriterAdapter(
     public val delegate: RemoteComposeWriter,
+    private val platform: RemoteCapturePlatform,
     private val lastComponentIdProvider: () -> Int = { -1 },
 ) : RemoteDocumentWriter, RetiredIds {
 
@@ -220,21 +222,25 @@ public class RemoteComposeWriterAdapter(
                 .toInt(),
         )
 
+    /**
+     * The writer answers with a colour expression's id as a `Short`, as upstream's does. A keyed id
+     * (a streamed document's) is 0x8000 or more, which a `Short` holds as a negative number.
+     */
+    private fun colorId(id: Short): RemoteColorId = RemoteColorId(id.toInt() and 0xffff)
+
     override fun addColorExpressionArgb(
         alpha: MaybeVariableFloat,
         red: MaybeVariableFloat,
         green: MaybeVariableFloat,
         blue: MaybeVariableFloat,
     ): RemoteColorId =
-        RemoteColorId(
-            delegate
-                .addColorExpression(
-                    alpha.floatValue,
-                    red.floatValue,
-                    green.floatValue,
-                    blue.floatValue,
-                )
-                .toInt(),
+        colorId(
+            delegate.addColorExpression(
+                alpha.floatValue,
+                red.floatValue,
+                green.floatValue,
+                blue.floatValue,
+            ),
         )
 
     override fun addColorExpressionHsv(
@@ -243,29 +249,29 @@ public class RemoteComposeWriterAdapter(
         saturation: MaybeVariableFloat,
         value: MaybeVariableFloat,
     ): RemoteColorId =
-        RemoteColorId(
-            delegate
-                .addColorExpression(
-                    alpha,
-                    hue.floatValue,
-                    saturation.floatValue,
-                    value.floatValue,
-                )
-                .toInt(),
+        colorId(
+            delegate.addColorExpression(
+                alpha,
+                hue.floatValue,
+                saturation.floatValue,
+                value.floatValue,
+            ),
         )
 
     override fun addColorTween(color1: Int, color2: Int, tween: MaybeVariableFloat): RemoteColorId =
-        RemoteColorId(delegate.addColorExpression(color1, color2, tween.floatValue).toInt())
+        colorId(delegate.addColorExpression(color1, color2, tween.floatValue))
 
     override fun addColorIdTween(
         colorId1: RemoteColorId,
         colorId2: RemoteColorId,
         tween: MaybeVariableFloat,
     ): RemoteColorId =
-        RemoteColorId(
-            delegate
-                .addColorExpression(colorId1.id.toShort(), colorId2.id.toShort(), tween.floatValue)
-                .toInt(),
+        colorId(
+            delegate.addColorExpression(
+                colorId1.id.toShort(),
+                colorId2.id.toShort(),
+                tween.floatValue,
+            ),
         )
 
     override fun getColorAttribute(baseColorId: RemoteColorId, attributeType: Int): RemoteFloatId =
@@ -369,12 +375,20 @@ public class RemoteComposeWriterAdapter(
 
     // ---- 6. Bitmaps, Bitmap Fonts & Paths ----
 
-    // KMP (rc-players): the fork's writer takes encoded images only; the host's encoder writes them
-    // (`RemoteComposeCreationState.addBitmap`).
-    override fun addBitmap(image: Any): RemoteBitmapId = notInForkWriter("addBitmap")
+    // KMP (rc-players): the fork's writer takes encoded images only, so the platform encodes them
+    // here; an image it cannot encode is dropped.
+    override fun addBitmap(image: Any): RemoteBitmapId =
+        RemoteBitmapId(
+            platform.pngOf(image)?.let { delegate.addBitmapPng(it.file, it.width, it.height) }
+                ?: DroppedBitmapId,
+        )
 
     override fun addNamedBitmap(name: String, image: Any): RemoteBitmapId =
-        notInForkWriter("addNamedBitmap")
+        RemoteBitmapId(
+            platform.pngOf(image)?.let {
+                delegate.addNamedBitmapPng(name, it.file, it.width, it.height)
+            } ?: DroppedBitmapId,
+        )
 
     override fun addBitmapUrl(url: String, width: Int, height: Int): RemoteBitmapId =
         RemoteBitmapId(delegate.addBitmapUrl(url, width, height))
@@ -1282,3 +1296,6 @@ internal class PaintBundleWriter(private val target: PaintBundle) : RemotePaintW
         )
     }
 }
+
+/** The id of a bitmap that could not be encoded: the document has none under it. */
+private const val DroppedBitmapId = -1

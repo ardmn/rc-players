@@ -28,13 +28,13 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
-import org.junit.Assert.assertEquals
-import org.junit.Rule
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
+import de.infix.testBalloon.framework.core.JUnit4RulesContext
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testSuite
+import de.infix.testBalloon.integration.robolectric.RobolectricTestSuiteContent
+import de.infix.testBalloon.integration.robolectric.robolectric
+import de.infix.testBalloon.integration.robolectric.robolectricTestSuite
+import kotlin.test.assertEquals
 
 /**
  * Verifies that the resolved Compose/Robolectric stack captures real pixels without a manual draw.
@@ -46,31 +46,43 @@ import org.robolectric.annotation.GraphicsMode
  * The render harnesses retain `View.draw(Canvas(bitmap))` to preserve their reference pixels.
  * Migrating those harnesses to `captureToImage()` requires a separate rendered comparison.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "xhdpi")
-class RobolectricCaptureToImageProbeTest {
-
-    @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
-
-    @Test
-    fun captureToImageDrawsRedBoxUnderRobolectric() {
-        composeRule.setContent { Box(Modifier.testTag(TAG).size(10.dp).background(Color.Red)) }
-        composeRule.waitForIdle()
-
-        val image = composeRule.onNodeWithTag(TAG).captureToImage()
-        // xhdpi is 2 pixels per dp: this also rejects a full-window or empty capture.
-        assertEquals(20, image.width)
-        assertEquals(20, image.height)
-        val pixels = image.toPixelMap()
-        for (y in 0 until image.height) {
-            for (x in 0 until image.width) {
-                assertEquals("pixel ($x, $y)", Color.Red, pixels[x, y])
-            }
-        }
-    }
-
-    private companion object {
-        const val TAG = "probe"
-    }
+val RobolectricCaptureToImageProbeTest by testSuite {
+    robolectricTestSuite<RobolectricCaptureToImageProbeTestContent>(
+        "API 34",
+        testConfig =
+            TestConfig.robolectric {
+                sdk = 34
+                qualifiers = "xhdpi"
+            },
+    )
 }
+
+internal class RobolectricCaptureToImageProbeTestContent :
+    RobolectricTestSuiteContent({
+        testFixture {
+            object : JUnit4RulesContext() {
+                val composeRule = rule(createAndroidComposeRule<ComponentActivity>())
+            }
+        } asContextForEach
+            {
+                test("capture to image draws red box under robolectric") {
+                    composeRule.setContent {
+                        Box(Modifier.testTag(TAG).size(10.dp).background(Color.Red))
+                    }
+                    composeRule.waitForIdle()
+
+                    val image = composeRule.onNodeWithTag(TAG).captureToImage()
+                    // xhdpi is 2 pixels per dp: this also rejects a full-window or empty capture.
+                    assertEquals(20, image.width)
+                    assertEquals(20, image.height)
+                    val pixels = image.toPixelMap()
+                    for (y in 0 until image.height) {
+                        for (x in 0 until image.width) {
+                            assertEquals(Color.Red, pixels[x, y], "pixel ($x, $y)")
+                        }
+                    }
+                }
+            }
+    })
+
+private const val TAG = "probe"

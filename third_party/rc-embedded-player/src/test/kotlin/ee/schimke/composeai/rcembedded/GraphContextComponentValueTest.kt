@@ -21,16 +21,17 @@ import androidx.compose.remote.core.operations.FloatExpression
 import androidx.compose.remote.core.operations.Utils
 import androidx.compose.remote.core.operations.utilities.AnimatedFloatExpression
 import androidx.compose.runtime.mutableFloatStateOf
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testSuite
+import de.infix.testBalloon.integration.robolectric.RobolectricTestSuiteContent
+import de.infix.testBalloon.integration.robolectric.robolectric
+import de.infix.testBalloon.integration.robolectric.robolectricTestSuite
 import ee.schimke.composeai.rcembedded.player.doc.GraphContext
 import ee.schimke.composeai.rcembedded.player.doc.GraphTimeState
 import ee.schimke.composeai.rcembedded.player.doc.SnapshotRemoteComposeState
 import ee.schimke.composeai.rcembedded.player.doc.TimeReadTracker
 import ee.schimke.composeai.rcembedded.player.doc.buildComputedOpIndex
-import org.junit.Assert.assertEquals
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
+import kotlin.test.assertEquals
 
 /**
  * An expression over a component's *measured* size must evaluate against that size.
@@ -47,82 +48,86 @@ import org.robolectric.annotation.Config
  */
 // `androidx.tracing` sections in the player call `android.os.Trace`, which the plain unit-test
 // android.jar does not implement.
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
-class GraphContextComponentValueTest {
+val GraphContextComponentValueTest by testSuite {
+    robolectricTestSuite<GraphContextComponentValueTestContent>(
+        "API 35",
+        testConfig = TestConfig.robolectric { sdk = 35 },
+    )
+}
 
-    @Test
-    fun anExpressionOverMeasuredSizeUsesTheMeasuredSize() {
-        val width = mutableFloatStateOf(TRACK_WIDTH)
-        val height = mutableFloatStateOf(TRACK_HEIGHT)
-        val graph = graphOverCircleRadius(mapOf(WIDTH_ID to width, HEIGHT_ID to height))
+internal class GraphContextComponentValueTestContent :
+    RobolectricTestSuiteContent({
+        test("an expression over measured size uses the measured size") {
+            val width = mutableFloatStateOf(TRACK_WIDTH)
+            val height = mutableFloatStateOf(TRACK_HEIGHT)
+            val graph = graphOverCircleRadius(mapOf(WIDTH_ID to width, HEIGHT_ID to height))
 
-        assertEquals(TRACK_HEIGHT / 2f, graph.getFloat(RADIUS_ID), TOLERANCE)
-    }
+            assertEquals(TRACK_HEIGHT / 2f, graph.getFloat(RADIUS_ID), TOLERANCE)
+        }
 
-    /**
-     * The map is read through Compose state, so a component that is measured again — a resize, or
-     * simply the first layout arriving after the initial composition — has to change the result. A
-     * radius captured once at 0 would leave the thumb square for the life of the document.
-     */
-    @Test
-    fun aResizeChangesTheResult() {
-        val width = mutableFloatStateOf(0f)
-        val height = mutableFloatStateOf(0f)
-        val graph = graphOverCircleRadius(mapOf(WIDTH_ID to width, HEIGHT_ID to height))
-        assertEquals("before layout", 0f, graph.getFloat(RADIUS_ID), TOLERANCE)
-
-        width.floatValue = TRACK_WIDTH
-        height.floatValue = TRACK_HEIGHT
-
-        assertEquals("after layout", TRACK_HEIGHT / 2f, graph.getFloat(RADIUS_ID), TOLERANCE)
-    }
-
-    /**
-     * With no component values wired in, the inputs are unresolvable and the radius is 0 — the
-     * behaviour that produced the square thumb. Kept as a test so the wiring in `RcPlayer` cannot
-     * be dropped silently: without it, this is what every player gets.
-     */
-    @Test
-    fun withoutTheComponentValuesTheRadiusCollapsesToZero() {
-        val graph = graphOverCircleRadius(componentValues = emptyMap())
-
-        assertEquals(0f, graph.getFloat(RADIUS_ID), TOLERANCE)
-    }
-
-    /** `min([WIDTH_ID], [HEIGHT_ID]) / 2` — the same RPN a switch's clip radius is recorded as. */
-    private fun graphOverCircleRadius(
-        componentValues: Map<Int, androidx.compose.runtime.State<Float>>,
-    ): GraphContext {
-        val radius =
-            FloatExpression(
-                RADIUS_ID,
-                floatArrayOf(
-                    Utils.asNan(WIDTH_ID),
-                    Utils.asNan(HEIGHT_ID),
-                    AnimatedFloatExpression.MIN,
-                    2f,
-                    AnimatedFloatExpression.DIV,
-                ),
-                null,
-            )
-        return GraphContext(
-                SnapshotRemoteComposeState(),
-                buildComputedOpIndex(listOf(radius)),
-                GraphTimeState(RemoteClock.SYSTEM, TimeReadTracker()),
-            )
-            .also { it.componentValues = componentValues }
-    }
-
-    private companion object {
-        const val WIDTH_ID = 44
-        const val HEIGHT_ID = 45
-        const val RADIUS_ID = 46
         /**
-         * The switch track's own dp size, so the expected radius is a number from a real document.
+         * The map is read through Compose state, so a component that is measured again — a resize,
+         * or simply the first layout arriving after the initial composition — has to change the
+         * result. A radius captured once at 0 would leave the thumb square for the life of the
+         * document.
          */
-        const val TRACK_WIDTH = 36f
-        const val TRACK_HEIGHT = 22f
-        const val TOLERANCE = 1e-4f
-    }
+        test("a resize changes the result") {
+            val width = mutableFloatStateOf(0f)
+            val height = mutableFloatStateOf(0f)
+            val graph = graphOverCircleRadius(mapOf(WIDTH_ID to width, HEIGHT_ID to height))
+            assertEquals(0f, graph.getFloat(RADIUS_ID), TOLERANCE, "before layout")
+
+            width.floatValue = TRACK_WIDTH
+            height.floatValue = TRACK_HEIGHT
+
+            assertEquals(TRACK_HEIGHT / 2f, graph.getFloat(RADIUS_ID), TOLERANCE, "after layout")
+        }
+
+        /**
+         * With no component values wired in, the inputs are unresolvable and the radius is 0 — the
+         * behaviour that produced the square thumb. Kept as a test so the wiring in `RcPlayer`
+         * cannot be dropped silently: without it, this is what every player gets.
+         */
+        test("without the component values the radius collapses to zero") {
+            val graph = graphOverCircleRadius(componentValues = emptyMap())
+
+            assertEquals(0f, graph.getFloat(RADIUS_ID), TOLERANCE)
+        }
+    })
+
+private const val WIDTH_ID = 44
+
+private const val HEIGHT_ID = 45
+
+private const val RADIUS_ID = 46
+
+/** The switch track's own dp size, so the expected radius is a number from a real document. */
+private const val TRACK_WIDTH = 36f
+
+private const val TRACK_HEIGHT = 22f
+
+private const val TOLERANCE = 1e-4f
+
+/** `min([WIDTH_ID], [HEIGHT_ID]) / 2` — the same RPN a switch's clip radius is recorded as. */
+private fun graphOverCircleRadius(
+    componentValues: Map<Int, androidx.compose.runtime.State<Float>>,
+): GraphContext {
+    val radius =
+        FloatExpression(
+            RADIUS_ID,
+            floatArrayOf(
+                Utils.asNan(WIDTH_ID),
+                Utils.asNan(HEIGHT_ID),
+                AnimatedFloatExpression.MIN,
+                2f,
+                AnimatedFloatExpression.DIV,
+            ),
+            null,
+        )
+    return GraphContext(
+            SnapshotRemoteComposeState(),
+            buildComputedOpIndex(listOf(radius)),
+            GraphTimeState(RemoteClock.SYSTEM, TimeReadTracker()),
+        )
+        .also { it.componentValues = componentValues }
 }

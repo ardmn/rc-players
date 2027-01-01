@@ -23,6 +23,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcStateLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextInputLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTheme
+import ee.schimke.composeai.rcplayer.protocol.startsContainer
 
 /**
  * One operation of a flat document, with the container body it opens.
@@ -72,7 +73,7 @@ internal fun operationTree(operations: List<RcOperation>): List<RcOperationNode>
 }
 
 private fun RcOperation.opensContainer(): Boolean =
-  opcode in RcOpcodes.CONTAINER_STARTS || (this is RcMacroDefine && body.isEmpty())
+  startsContainer || (this is RcMacroDefine && body.isEmpty())
 
 /**
  * Whether this operation is a layout component — the set the player's layout tree builds nodes

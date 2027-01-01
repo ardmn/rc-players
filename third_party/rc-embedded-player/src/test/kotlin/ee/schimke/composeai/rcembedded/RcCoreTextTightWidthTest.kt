@@ -34,16 +34,16 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.JUnit4RulesContext
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testSuite
+import de.infix.testBalloon.integration.robolectric.RobolectricTestSuiteContent
+import de.infix.testBalloon.integration.robolectric.robolectric
+import de.infix.testBalloon.integration.robolectric.robolectricTestSuite
 import ee.schimke.composeai.rcembedded.player.ExperimentalRemoteDocumentPlayer
 import kotlin.math.ceil
 import kotlin.math.floor
-import org.junit.Assert.assertEquals
-import org.junit.Rule
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
+import kotlin.test.assertEquals
 
 /**
  * A `CoreText` is as wide as its lines, as the core measures it, not as wide as Compose's intrinsic
@@ -61,110 +61,134 @@ import org.robolectric.annotation.GraphicsMode
  * The plain button (one label in a fixed-width button) must not move: its label centres to the same
  * pixel either way.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], qualifiers = "xhdpi")
-class RcCoreTextTightWidthTest {
+val RcCoreTextTightWidthTest by testSuite {
+    robolectricTestSuite<RcCoreTextTightWidthTestContent>(
+        "API 35",
+        testConfig =
+            TestConfig.robolectric {
+                sdk = 35
+                qualifiers = "xhdpi"
+            },
+    )
+}
 
-    @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
+internal class RcCoreTextTightWidthTestContent :
+    RobolectricTestSuiteContent({
+        testFixture {
+            object : JUnit4RulesContext() {
+                val composeRule = rule(createAndroidComposeRule<ComponentActivity>())
 
-    @Test
-    fun letterSpacedLabelIsSizedToItsLines() {
-        play("TonalRemoteButtonIcon-454x200.rc")
-
-        val label = textNode("Secondary label")
-        val tight = tightWidth(label.second)
-        assertEquals("the label's line ends at 198.43 px, so the core measures 199", 199, tight)
-
-        // `BasicText`'s own semantics bounds stay the paragraph's; the node the row measures is
-        // the narrowed one, so read it through the button that wraps it.
-        val button = buttonBounds()
-        assertEquals(
-            "the button should wrap 28 + 52 + 12 + the label as CoreText measures it + 28",
-            (28 + 52 + 12 + tight + 28).toFloat(),
-            button.width,
-        )
-        // Centred at 67.5, which Compose rounds up: where the CMP player puts it.
-        assertEquals(68f, button.left)
-        assertEquals("the label starts after the padding, icon and spacer", 160f, label.first.left)
-    }
-
-    @Test
-    fun plainButtonLabelDoesNotMove() {
-        play("TonalRemoteButton-454x200.rc")
-
-        val label = textNode("Primary label")
-        assertEquals(188, tightWidth(label.second))
-        // Centred in the fixed-width button: (288 - 188) / 2 = 50 now, round(49.5) = 50 before
-        // for the 189 px the unpatched player measured. The same pixel.
-        assertEquals(133f, label.first.left)
-        assertEquals(Rect(55f, 48f, 399f, 152f), buttonBounds())
-    }
-
-    private fun tightWidth(result: TextLayoutResult): Int {
-        var left = Float.MAX_VALUE
-        var right = 0f
-        for (line in 0 until result.lineCount) {
-            left = minOf(left, result.getLineLeft(line))
-            right = maxOf(right, result.getLineRight(line))
-        }
-        return ceil(right).toInt() - floor(left).toInt()
-    }
-
-    private fun textNode(text: String): Pair<Rect, TextLayoutResult> {
-        val node = composeRule.onNode(hasText(text), useUnmergedTree = true).fetchSemanticsNode()
-        val results = mutableListOf<TextLayoutResult>()
-        checkNotNull(node.config.getOrNull(SemanticsActions.GetTextLayoutResult)) {
-                "\"$text\" exposes no text layout"
-            }
-            .action
-            ?.invoke(results)
-        return node.boundsInRoot to results.single()
-    }
-
-    /** The button's click target, which carries its background and padding. */
-    private fun buttonBounds(): Rect =
-        composeRule
-            .onNode(hasClickAction(), useUnmergedTree = true)
-            .fetchSemanticsNode()
-            .boundsInRoot
-
-    private val document = mutableStateOf<ByteArray?>(null)
-
-    private fun play(fixture: String) {
-        val bytes =
-            checkNotNull(javaClass.getResourceAsStream("/rc-fixtures/$fixture")) {
-                    "missing fixture /rc-fixtures/$fixture"
+                fun textNode(text: String): Pair<Rect, TextLayoutResult> {
+                    val node =
+                        composeRule
+                            .onNode(hasText(text), useUnmergedTree = true)
+                            .fetchSemanticsNode()
+                    val results = mutableListOf<TextLayoutResult>()
+                    checkNotNull(node.config.getOrNull(SemanticsActions.GetTextLayoutResult)) {
+                            "\"$text\" exposes no text layout"
+                        }
+                        .action
+                        ?.invoke(results)
+                    return node.boundsInRoot to results.single()
                 }
-                .use { it.readBytes() }
-        composeRule.setContent {
-            val documentDensity = Density(DENSITY, LocalDensity.current.fontScale)
-            CompositionLocalProvider(LocalDensity provides documentDensity) {
-                Box(
-                    Modifier.size(
-                        with(documentDensity) { WIDTH.toDp() },
-                        with(documentDensity) { HEIGHT.toDp() },
-                    ),
-                ) {
-                    document.value?.let { current ->
-                        key(current) {
-                            ExperimentalRemoteDocumentPlayer(
-                                document = RemoteDocument(current),
-                                modifier = Modifier.fillMaxSize(),
-                            )
+
+                /** The button's click target, which carries its background and padding. */
+                fun buttonBounds(): Rect =
+                    composeRule
+                        .onNode(hasClickAction(), useUnmergedTree = true)
+                        .fetchSemanticsNode()
+                        .boundsInRoot
+
+                val document = mutableStateOf<ByteArray?>(null)
+
+                fun play(fixture: String) {
+                    val bytes =
+                        checkNotNull(
+                                object {}.javaClass.getResourceAsStream("/rc-fixtures/$fixture"),
+                            ) {
+                                "missing fixture /rc-fixtures/$fixture"
+                            }
+                            .use { it.readBytes() }
+                    composeRule.setContent {
+                        val documentDensity = Density(DENSITY, LocalDensity.current.fontScale)
+                        CompositionLocalProvider(LocalDensity provides documentDensity) {
+                            Box(
+                                Modifier.size(
+                                    with(documentDensity) { WIDTH.toDp() },
+                                    with(documentDensity) { HEIGHT.toDp() },
+                                ),
+                            ) {
+                                document.value?.let { current ->
+                                    key(current) {
+                                        ExperimentalRemoteDocumentPlayer(
+                                            document = RemoteDocument(current),
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
+                    composeRule.runOnIdle { document.value = bytes }
+                    composeRule.waitForIdle()
                 }
             }
-        }
-        composeRule.runOnIdle { document.value = bytes }
-        composeRule.waitForIdle()
-    }
+        } asContextForEach
+            {
+                test("letter spaced label is sized to its lines") {
+                    play("TonalRemoteButtonIcon-454x200.rc")
 
-    private companion object {
-        const val DENSITY = 2f
-        /** Both fixtures are 227x100dp at density 2. */
-        const val WIDTH = 454
-        const val HEIGHT = 200
+                    val label = textNode("Secondary label")
+                    val tight = tightWidth(label.second)
+                    assertEquals(
+                        199,
+                        tight,
+                        "the label's line ends at 198.43 px, so the core measures 199",
+                    )
+
+                    // `BasicText`'s own semantics bounds stay the paragraph's; the node the row
+                    // measures is the narrowed one, so read it through the button that wraps it.
+                    val button = buttonBounds()
+                    assertEquals(
+                        (28 + 52 + 12 + tight + 28).toFloat(),
+                        button.width,
+                        "the button should wrap 28 + 52 + 12 + the label as CoreText measures it + 28",
+                    )
+                    // Centred at 67.5, which Compose rounds up: where the CMP player puts it.
+                    assertEquals(68f, button.left)
+                    assertEquals(
+                        160f,
+                        label.first.left,
+                        "the label starts after the padding, icon and spacer",
+                    )
+                }
+
+                test("plain button label does not move") {
+                    play("TonalRemoteButton-454x200.rc")
+
+                    val label = textNode("Primary label")
+                    assertEquals(188, tightWidth(label.second))
+                    // Centred in the fixed-width button: (288 - 188) / 2 = 50 now, round(49.5) = 50
+                    // before for the 189 px the unpatched player measured. The same pixel.
+                    assertEquals(133f, label.first.left)
+                    assertEquals(Rect(55f, 48f, 399f, 152f), buttonBounds())
+                }
+            }
+    })
+
+private const val DENSITY = 2f
+
+/** Both fixtures are 227x100dp at density 2. */
+private const val WIDTH = 454
+
+private const val HEIGHT = 200
+
+private fun tightWidth(result: TextLayoutResult): Int {
+    var left = Float.MAX_VALUE
+    var right = 0f
+    for (line in 0 until result.lineCount) {
+        left = minOf(left, result.getLineLeft(line))
+        right = maxOf(right, result.getLineRight(line))
     }
+    return ceil(right).toInt() - floor(left).toInt()
 }

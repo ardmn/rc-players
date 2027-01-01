@@ -1,5 +1,8 @@
 package ee.schimke.composeai.rccreation.common
 
+import ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation
+import ee.schimke.composeai.rcplayer.protocol.RcOperation
+
 /**
  * Platform-neutral write surface consumed by the typed Creation Compose document program.
  *
@@ -140,6 +143,65 @@ public interface RemoteWriter {
 
   public fun endPatternForEach()
 
+  /**
+   * LOCAL PATCH (rc-players): writes a vendor's [operation]: one that draws, one that declares
+   * values ([RcExtensionOperation.declaredIds], each an id from [nextId]), or an action's. [reads]
+   * are the ids of the document's values it reads, which say where a declaration may go. It needs a
+   * codec of its own ([RcExtensionOperation.codec]).
+   *
+   * It is written behind a `Skip` that only a player which knows the vendor's operations passes,
+   * where the profile has one, so that the others leave it out rather than refuse the document. A
+   * value it declares is then undeclared to them, and reads as 0 or empty text.
+   */
+  public fun extensionOperation(
+    operation: RcExtensionOperation,
+    reads: Set<Int> = emptySet(),
+  ): Unit = throw UnsupportedOperationException("This writer writes no vendor's operations")
+
+  /**
+   * LOCAL PATCH (rc-players): as [extensionOperation], with a [fallback]: operations of the
+   * document's own, for a player that leaves [operation] out to run in its place. They may declare
+   * the ids [operation] does. [reads] are the ids that either reads.
+   *
+   * A profile that has no `Skip` can't hold both, and gets [operation] alone.
+   */
+  public fun extensionOperation(
+    operation: RcExtensionOperation,
+    reads: Set<Int>,
+    fallback: List<RcOperation>,
+  ): Unit = throw UnsupportedOperationException("This writer writes no vendor's operations")
+
+  /**
+   * LOCAL PATCH (rc-players): opens a vendor's container ([RcExtensionOperation.opensContainer]):
+   * what is written until [endExtension] is its body. The ids [operation] declares are the body's,
+   * as a for-each's item is, and what the body computes from them is computed in it.
+   *
+   * A player that does not know the operation plays the body as if it had been written with no
+   * container, unless the operation declares ids the body may read: it then leaves the body out
+   * too.
+   */
+  public fun startExtension(
+    operation: RcExtensionOperation,
+    reads: Set<Int> = emptySet(),
+  ): Unit = throw UnsupportedOperationException("This writer writes no vendor's operations")
+
+  /** LOCAL PATCH (rc-players): how many vendors' containers ([startExtension]) are open. */
+  public val openExtensions: Int
+    get() = 0
+
+  /**
+   * LOCAL PATCH (rc-players): what [content] declares belongs to the body of the open container
+   * that is [extension]th from the outside, though it reads nothing of it: each copy a player makes
+   * of that body then has one, as for a state each copy has of its own. With 0 it is no body's, and
+   * goes ahead of them all.
+   */
+  public fun declareInExtension(extension: Int, content: () -> Unit): Unit =
+    throw UnsupportedOperationException("This writer has no container to declare anything in")
+
+  /** LOCAL PATCH (rc-players): closes what [startExtension] opened. */
+  public fun endExtension(): Unit =
+    throw UnsupportedOperationException("This writer writes no vendor's operations")
+
   public fun conditionalOperations(type: Int, first: Float, second: Float)
 
   public fun endConditionalOperations()
@@ -191,6 +253,16 @@ public interface RemoteWriter {
 
   public fun startLoop(indexId: Int, from: Float, step: Float, until: Float)
 
+  /** [startLoop] with an index of its own, from 0 until [until]; returns the index. */
+  public fun startLoop(until: Float): Float = startLoopVar(0f, 1f, until)
+
+  /** [startLoop] with an index of its own, which it returns, as `RemoteComposeWriter`'s. */
+  public fun startLoopVar(from: Float, step: Float, until: Float): Float {
+    val index = nextId()
+    startLoop(index, from, step, until)
+    return Utils.asNan(index)
+  }
+
   public fun endLoop()
 
   /** A loop around [content], as `RemoteComposeWriter.loop`. */
@@ -234,6 +306,12 @@ public interface RemoteWriter {
 
   /** Closes an [impulse] or an [impulseProcess], as `RemoteComposeWriter.impulseEnd`. */
   public fun impulseEnd()
+
+  /**
+   * LOCAL PATCH (rc-players): writes a `RunAction` (opcode 236) of [actions], which a player runs
+   * each time it paints it. A player doesn't run host actions from one.
+   */
+  public fun runAction(actions: List<RemoteActionData>)
 
   /**
    * LOCAL PATCH (rc-players): defines a particle system, as `RemoteComposeWriter.createParticles`:
@@ -455,6 +533,12 @@ public interface RemoteWriter {
 
   public fun addNamedBitmapUrl(name: String, url: String): Int
 
+  /** Writes a PNG file, a picture of [width] x [height] pixels, and returns its id. */
+  public fun addBitmapPng(png: PngBytes, width: Int, height: Int): Int
+
+  /** [addBitmapPng], bound to [name] so a host can replace the picture. */
+  public fun addNamedBitmapPng(name: String, png: PngBytes, width: Int, height: Int): Int
+
   public fun createBitmap(width: Int, height: Int): Int
 
   /**
@@ -509,6 +593,30 @@ public interface RemoteWriter {
   public fun addNamedLong(name: String, initialValue: Long): Int
 
   public fun addPathData(pathData: FloatArray, winding: Int = 0): Int
+
+  /**
+   * `RemoteComposeWriter.pathCreate`: starts a path the player builds where this is written, at
+   * ([x], [y]), so that its points can be what a loop computes. Returns its id, for the
+   * `pathAppend…` functions and [drawPath].
+   */
+  public fun pathCreate(x: Float, y: Float): Int =
+    throw UnsupportedOperationException("This writer builds no paths on the player")
+
+  /** `PathAppend`: adds [data], in the form [addPathData] takes, to a [pathCreate] path. */
+  public fun pathAppend(pathId: Int, vararg data: Float): Unit =
+    throw UnsupportedOperationException("This writer builds no paths on the player")
+
+  public fun pathAppendMoveTo(pathId: Int, x: Float, y: Float): Unit =
+    pathAppend(pathId, Utils.asNan(PathMove), x, y)
+
+  // A command after the first starts with the point before it, which players do not read.
+  public fun pathAppendLineTo(pathId: Int, x: Float, y: Float): Unit =
+    pathAppend(pathId, Utils.asNan(PathLine), 0f, 0f, x, y)
+
+  public fun pathAppendQuadTo(pathId: Int, x1: Float, y1: Float, x2: Float, y2: Float): Unit =
+    pathAppend(pathId, Utils.asNan(PathQuadratic), 0f, 0f, x1, y1, x2, y2)
+
+  public fun pathAppendClose(pathId: Int): Unit = pathAppend(pathId, Utils.asNan(PathClose))
 
   /**
    * LOCAL PATCH (rc-players): writes `ShaderData` (`DATA_SHADER`), an AGSL runtime shader compiled
@@ -833,3 +941,12 @@ public object ComponentValue {
  * interface, so the carried text can stand.
  */
 public typealias RemoteComposeWriter = RemoteWriter
+
+// `PathAppend`'s commands, which `PathData`'s are too.
+private const val PathMove = 10
+
+private const val PathLine = 11
+
+private const val PathQuadratic = 12
+
+private const val PathClose = 15

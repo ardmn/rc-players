@@ -132,12 +132,16 @@
         for command in node.commands {
           try budget.recordCommand(
             pathElementCount: command.path.count, strings: command.typesetStrings, limits: limits)
-          try budget.validateNumbers(
-            command.geometryValues.map(Double.init)
-              + [Double(command.strokeWidth), Double(command.alpha)]
-              + command.typesetTextSizes.map(Double.init)
-              + command.path.flatMap { $0.values.map(Double.init) },
-            componentID: node.componentID, field: "draw", limits: limits)
+          // Group by group: Swift 6.1 cannot type-check the sum of all four after `map`.
+          func validate(_ numbers: [Float]) throws {
+            try budget.validateNumbers(
+              numbers.map(Double.init), componentID: node.componentID, field: "draw",
+              limits: limits)
+          }
+          try validate(command.geometryValues)
+          try validate([command.strokeWidth, command.alpha])
+          try validate(command.typesetTextSizes)
+          try validate(command.path.flatMap(\.values))
         }
         if let custom = node.custom {
           try budget.recordWork(custom.properties.count, limits: limits)
@@ -373,6 +377,9 @@
     var semanticComponentID: Int { componentID }
     var isSemanticallyVisible: Bool { visibility == NativeSwiftVisibility.visible }
     var semanticChildren: [NativeNode] { children }
+    var semanticZIndex: Float {
+      layout.measureVersion >= NativeSwiftMeasureVersion.compositional ? Float(zIndex) : 0
+    }
   }
 
   /// The accessibility policy reads each component as it is displayed rather than as the document
@@ -388,6 +395,7 @@
       !isHidden && (node.isSemanticallyVisible || ignoresOwnVisibility)
     }
     var semanticChildren: [NativeComponentView] { componentChildren }
+    var semanticZIndex: Float { node.semanticZIndex }
   }
 
   struct NativeCustomComponent: Equatable {
@@ -410,7 +418,7 @@
     let kind: Int
     let values: [CGFloat]
     let color: UIColor
-    let alpha: CGFloat
+    var alpha: CGFloat
     let strokeWidth: CGFloat
     let isStroke: Bool
     let strokeCap: NativeSwiftStrokeCap
@@ -492,8 +500,9 @@
     init(text snapshot: NativeSwiftTextSnapshot) {
       kind = 17
       values = [0, CGFloat(snapshot.size), -1, -1, 0, 0]
-      color = UIColor(remoteComposeARGB: snapshot.colorARGB)
-      alpha = 1
+      // UIKit does not fade emoji by the colour of the text, so the label draws at this alpha.
+      color = UIColor(remoteComposeARGB: snapshot.colorARGB | 0xff00_0000)
+      alpha = CGFloat(snapshot.colorARGB >> 24) / 255
       strokeWidth = 1
       isStroke = false
       strokeCap = .butt
@@ -1039,9 +1048,7 @@
           else {
             return nil
           }
-          return NativeImageView(
-            image: image, draw: draw, alpha: command.alpha,
-            filterQuality: command.filterQuality)
+          return NativeImageView(image: image, draw: draw, alpha: command.alpha)
         } : []
       customView = node.custom.flatMap {
         NativeCustomComponentView(
@@ -1251,9 +1258,7 @@
         label.update(command: command, fontNames: fontNames)
       }
       zip(imageViews, local.images).forEach { imageView, item in
-        imageView.update(
-          image: item.image, draw: item.draw, alpha: item.alpha,
-          filterQuality: item.filterQuality)
+        imageView.update(image: item.image, draw: item.draw, alpha: item.alpha)
       }
       if let custom = next.custom { customView?.update(custom) }
       zip(componentChildren, next.children).forEach { child, childNode in
@@ -1277,7 +1282,7 @@
       images: [Int: UIImage]
     ) -> (
       drawing: [NativeDrawCommand], text: [NativeDrawCommand],
-      images: [(image: UIImage, draw: NativeImageDraw, alpha: CGFloat, filterQuality: Int?)]
+      images: [(image: UIImage, draw: NativeImageDraw, alpha: CGFloat)]
     ) {
       let promotesText = node.kind == .text
       let promotesImage = node.kind == .image
@@ -1289,11 +1294,11 @@
       let imageItems =
         promotesImage
         ? node.commands.compactMap {
-          command -> (UIImage, NativeImageDraw, CGFloat, Int?)? in
+          command -> (UIImage, NativeImageDraw, CGFloat)? in
           guard command.kind == NativeSwiftDrawKind.bitmap, let draw = command.image,
             let image = images[draw.imageID]
           else { return nil }
-          return (image, draw, command.alpha, command.filterQuality)
+          return (image, draw, command.alpha)
         } : []
       return (drawing, text, imageItems)
     }
@@ -1303,16 +1308,14 @@
       // visibility modifier is GONE, and a displayed button has to be reachable by VoiceOver rather
       // than filtered out by the modifier the box deliberately ignored.
       guard !isHidden, alpha > 0.01 else { return [] }
+      let owner: [Any] = semanticElement.map { $0.isAccessibilityElement ? [$0] : [] } ?? []
+      if semanticElement != nil, semanticDescriptor?.hidesDescendants == true { return owner }
       let descendants = componentChildren.flatMap(\.accessibilityOrder)
       let local: [Any] =
         textLabels.filter(\.isAccessibilityElement).map { $0 as Any }
         + imageViews.filter(\.isAccessibilityElement).map { $0 as Any }
         + (customView.map { [$0 as Any] } ?? [])
-      guard let semanticElement, let descriptor = semanticBehavior?.descriptor else {
-        return local + descendants
-      }
-      let owner = semanticElement.isAccessibilityElement ? [semanticElement] : []
-      return descriptor.hidesDescendants ? owner : owner + local + descendants
+      return owner + local + descendants
     }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
@@ -1496,7 +1499,13 @@
             bounds: bounds, documentScale: documentScale,
             layoutDensityScale: layoutDensityScale, layoutDirection: layoutDirection)
         }
-      case .image: imageViews.forEach { $0.frame = bounds }
+      case .image:
+        // Only measure version 5 tells a component's box inside its padding.
+        let isScaled = layoutEngine.usesCompositionalMeasure(node.layout)
+        let box =
+          isScaled
+          ? layoutEngine.committedMeasurement(of: self, in: bounds).contentFrame : bounds
+        imageViews.forEach { $0.place(in: box, isScaled: isScaled) }
       case .custom: customView?.frame = bounds
       // Rows, columns, flows, boxes, FitBoxes and the root: the shared engine decides, this view
       // only writes the result onto its children.
@@ -1709,7 +1718,7 @@
         label.apply(documentScale: documentScale, layoutDensityScale: layoutDensityScale)
         return label.preferredSize(maximumWidth: available.width)
       case .image:
-        return imageViews.first?.image?.size ?? .zero
+        return imageViews.first?.picture.size ?? .zero
       case .custom:
         // A registered custom view can change its fitting size independently of the decoded node
         // (asynchronous content and internal state are both normal), which is why the engine never
@@ -1879,7 +1888,7 @@
     private func makeSemanticElement() -> NativeSemanticElement? {
       guard let behavior = semanticBehavior else { return nil }
       let element = NativeSemanticElement(
-        owner: self, kind: behavior.descriptor.elementKind, componentID: behavior.componentID)
+        owner: self, kind: behavior.state.elementKind, componentID: behavior.componentID)
       configure(element, behavior: behavior)
       return element
     }
@@ -1895,38 +1904,38 @@
     private func configure(
       _ element: NativeSemanticElement, behavior: NativeAccessibilityBehavior
     ) {
-      let descriptor = behavior.descriptor
+      let state = behavior.state
       let onGesture = onGesture
       let action: ((Int) -> Void)? =
         behavior.activatesTap ? { componentID in onGesture(componentID, .tap, nil) } : nil
-      element.kind = descriptor.elementKind
+      element.kind = state.elementKind
       element.componentID = behavior.componentID
       element.action = action
       // An image never gated activation on enablement; every control-backed kind did.
-      element.requiresEnabledToActivate = descriptor.elementKind != .image
-      element.isEnabled = descriptor.isEnabled
+      element.requiresEnabledToActivate = state.elementKind != .image
+      element.isEnabled = state.isEnabled
       let label = resolvedSemanticLabel
-      let traits = Self.accessibilityTraits(for: descriptor)
+      let traits = Self.accessibilityTraits(for: state)
       element.isAccessibilityElement =
-        label != nil || descriptor.stateDescription != nil || !traits.isEmpty || action != nil
+        label != nil || state.stateDescription != nil || !traits.isEmpty || action != nil
       element.accessibilityLabel = label
-      element.accessibilityValue = descriptor.stateDescription
+      element.accessibilityValue = state.stateDescription
       element.accessibilityTraits = traits
       element.accessibilityIdentifier =
-        "rc-native-\(String(describing: descriptor.elementKind))-\(node.componentID)"
+        "rc-native-\(String(describing: state.elementKind))-\(node.componentID)"
     }
 
     private static func accessibilityTraits(
-      for descriptor: NativeAccessibilityDescriptor
+      for state: NativeAccessibilityState
     ) -> UIAccessibilityTraits {
       var traits: UIAccessibilityTraits
-      switch descriptor.elementKind {
+      switch state.elementKind {
       case .button, .checkbox, .toggle, .radioButton, .tab, .dropdownList: traits = .button
       case .image: traits = .image
       case .picker, .carousel, .generic: traits = []
       }
-      if descriptor.isClickable { traits.insert(.button) }
-      if !descriptor.isEnabled { traits.insert(.notEnabled) }
+      if state.isClickable { traits.insert(.button) }
+      if !state.isEnabled { traits.insert(.notEnabled) }
       return traits
     }
   }
@@ -1988,58 +1997,6 @@
       guard !requiresEnabledToActivate || isEnabled, let action else { return false }
       action(componentID)
       return true
-    }
-  }
-
-  final class NativeImageView: UIImageView {
-    private var drawCommand: NativeImageDraw
-    private var filterQuality: Int?
-
-    init(image: UIImage, draw: NativeImageDraw, alpha: CGFloat, filterQuality: Int?) {
-      drawCommand = draw
-      self.filterQuality = filterQuality
-      super.init(image: image)
-      self.alpha = alpha
-      clipsToBounds = true
-      contentMode = .redraw
-      isAccessibilityElement = draw.contentDescription != nil
-      accessibilityLabel = draw.contentDescription
-      accessibilityIdentifier = "rc-native-image-\(draw.imageID)"
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) {
-      fatalError("init(coder:) is not supported")
-    }
-
-    func update(
-      image: UIImage, draw: NativeImageDraw, alpha: CGFloat, filterQuality: Int?
-    ) {
-      guard
-        self.image !== image || drawCommand != draw || self.alpha != alpha
-          || self.filterQuality != filterQuality
-      else { return }
-      self.image = image
-      drawCommand = draw
-      self.filterQuality = filterQuality
-      self.alpha = alpha
-      isAccessibilityElement = draw.contentDescription != nil
-      accessibilityLabel = draw.contentDescription
-      accessibilityIdentifier = "rc-native-image-\(draw.imageID)"
-      setNeedsDisplay()
-    }
-
-    override func draw(_ rect: CGRect) {
-      guard let image else { return }
-      let source = CGRect(origin: .zero, size: image.size)
-      let destination = NativeImageGeometry.destination(
-        source: source,
-        destination: bounds,
-        scaleType: drawCommand.scaleType,
-        scaleFactor: drawCommand.scaleFactor)
-      UIGraphicsGetCurrentContext()?.interpolationQuality =
-        NativeTexturePolicy.interpolationQuality(forFilterQuality: filterQuality)
-      image.draw(in: destination)
     }
   }
 
@@ -2197,8 +2154,7 @@
       for command: NativeDrawCommand,
       font: UIFont,
       scale: CGFloat,
-      layoutDirection: UIUserInterfaceLayoutDirection,
-      keepingColorAlpha: Bool = false
+      layoutDirection: UIUserInterfaceLayoutDirection
     ) -> NSAttributedString {
       let paragraph = NSMutableParagraphStyle()
       paragraph.alignment = alignment(
@@ -2212,12 +2168,9 @@
       paragraph.lineBreakMode =
         command.textStyle.maxLines > 1
         ? .byWordWrapping : lineBreakMode(command.textStyle.overflow)
-      // The paint alpha replaces the colour's unless the context already carries it.
-      let color =
-        keepingColorAlpha ? command.color : command.color.withAlphaComponent(command.alpha)
       var attributes: [NSAttributedString.Key: Any] = [
         .font: font,
-        .foregroundColor: color,
+        .foregroundColor: command.color,
         .paragraphStyle: paragraph,
         .kern: command.textStyle.letterSpacing * font.pointSize,
       ]
@@ -2228,7 +2181,7 @@
         attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
       }
       if command.isStroke {
-        attributes[.strokeColor] = color
+        attributes[.strokeColor] = command.color
         attributes[.strokeWidth] = NativeTextOnCircle.outlineStrokeWidth(
           strokeWidth: command.strokeWidth, pointSize: font.pointSize)
       }

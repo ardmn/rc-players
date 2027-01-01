@@ -1,6 +1,7 @@
 package ee.schimke.composeai.rcplayer.editstream
 
 import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
+import ee.schimke.composeai.rcplayer.protocol.RcWireExtensions
 import ee.schimke.composeai.rcplayer.protocol.RcWireIdField
 import ee.schimke.composeai.rcplayer.protocol.RcWireLimits
 
@@ -36,6 +37,10 @@ public class RcSlotTable private constructor(arena: ByteArray, capacity: Int) {
   /** What the document was scanned under: every operation a changeset writes is held to it too. */
   private val limits: RcWireLimits
     get() = origin?.limits ?: RcWireLimits()
+
+  /** The vendors' operations the document was scanned with; a changeset may write more of them. */
+  private val extensions: RcWireExtensions
+    get() = origin?.extensions ?: RcWireExtensions.None
 
   /** [bytes] as [apply] wrote them to check the changeset, until the table next changes. */
   private var written: ByteArray? = null
@@ -132,19 +137,17 @@ public class RcSlotTable private constructor(arena: ByteArray, capacity: Int) {
           touched()
         }
         RcChangeset.INSERT -> {
-          require(n <= r.remaining()) { "Insert past the changeset's end" }
-          val slots = scan(changeset, r.position, r.position + n)
-          r.position += n
+          val from = r.skip(n)
+          val slots = scan(changeset, from, from + n)
           insertSlots(c, slots)
           c += slots.size
           grow(heads, slots.size)
           touched()
         }
         RcChangeset.UPDATE -> {
-          require(n <= r.remaining()) { "Update past the changeset's end" }
           require(c < parentEnd()) { "Update past the group's end" }
-          val slots = scan(changeset, r.position, r.position + n, head = true)
-          r.position += n
+          val from = r.skip(n)
+          val slots = scan(changeset, from, from + n, head = true)
           require(slots.size == 1) { "An update is one operation, not ${slots.size}" }
           val p = physical(c)
           starts[p] = slots[0].start
@@ -156,15 +159,17 @@ public class RcSlotTable private constructor(arena: ByteArray, capacity: Int) {
         RcChangeset.PATCH -> {
           val prefix = r.varint()
           val suffix = r.varint()
-          require(n <= r.remaining()) { "Patch past the changeset's end" }
+          val from = r.skip(n)
           require(c < parentEnd()) { "Patch past the group's end" }
           val p = physical(c)
-          require(prefix + suffix <= lengths[p]) { "Patch keeps more than the operation" }
+          // Each on its own: a negative count, or two whose sum overflows, would pass as a sum.
+          require(prefix in 0..lengths[p] && suffix in 0..lengths[p] - prefix) {
+            "Patch keeps more than the operation"
+          }
           val op = ByteArray(prefix + n + suffix)
           arena.copyInto(op, 0, starts[p], starts[p] + prefix)
-          changeset.copyInto(op, prefix, r.position, r.position + n)
+          changeset.copyInto(op, prefix, from, from + n)
           arena.copyInto(op, prefix + n, starts[p] + lengths[p] - suffix, starts[p] + lengths[p])
-          r.position += n
           val slots = scan(op, 0, op.size, head = true)
           require(slots.size == 1) { "A patch makes one operation, not ${slots.size}" }
           starts[p] = slots[0].start
@@ -218,7 +223,7 @@ public class RcSlotTable private constructor(arena: ByteArray, capacity: Int) {
   public fun index(): RcWireIndex {
     val from = origin
     val bytes = written ?: bytes()
-    val builder = RcWireIndex.Builder(bytes, operationCount, limits)
+    val builder = RcWireIndex.Builder(bytes, operationCount, limits, extensions)
     var at = 0
     var i = 0
     while (i < operationCount) {
@@ -297,7 +302,7 @@ public class RcSlotTable private constructor(arena: ByteArray, capacity: Int) {
   /** [from, to) of [source], whole operations, appended to the arena as slots with their sizes. */
   private fun scan(source: ByteArray, from: Int, to: Int, head: Boolean = false): List<Slot> {
     val fragment = source.copyOfRange(from, to)
-    val index = RcWireIndex.of(fragment, limits)
+    val index = RcWireIndex.of(fragment, extensions, limits)
     val tree = RcGroupTree(index, head)
     val base = append(fragment)
     return List(index.operationCount) {
@@ -425,7 +430,7 @@ public class RcSlotTable private constructor(arena: ByteArray, capacity: Int) {
  */
 internal fun RcWireIndex.remapped(remap: RcIdRemap): RcWireIndex {
   val out = bytes.copyOf()
-  val builder = RcWireIndex.Builder(out, operationCount, limits)
+  val builder = RcWireIndex.Builder(out, operationCount, limits, extensions)
   builder.copyRun(this, 0, operationCount, 0)
   for (k in 0 until operationCount) {
     var changed = false

@@ -53,6 +53,16 @@ prefix to use — it is always `agent/`. If a session hands you a `claude/…` b
 **PR title only** — release-please reads that. The [`PR Title`](.github/workflows/pr-title.yml)
 workflow checks it.
 
+**Never mark a change as breaking without asking first.** A `!` before the colon (`feat!:`,
+`fix(creation)!:`) or a `BREAKING CHANGE:` footer makes release-please start a new major version. Use
+one only after the maintainer (`yschimke`) has said yes to it for that change. A changed ABI dump is
+not a yes.
+
+- First look for a compatible way: keep the old signature as an overload, or deprecate it.
+- If the break can't be avoided, ask before opening the PR. Say what breaks, for whom, and why.
+- Until there is a yes, use the plain type (`feat:`, `fix:`) and describe the break in the PR body
+  in ordinary words, without the `BREAKING CHANGE` marker.
+
 ### Run the formatter before committing
 
 CI's `format` job runs `./gradlew ktfmtCheckAll` and it is a hard gate — `ktfmtCheck` aborts on the
@@ -81,21 +91,33 @@ on every target it has:
 - `val RcFooTest by testSuite { test("what it does") { … } }`, asserting with `kotlin.test`.
 - Never loop over cases inside a test, where the first failure hides the rest: loop around `test`,
   so each case is a test with its own name. An expensive setup the cases share is a `testFixture`.
-- Helpers are private top-level functions; only state a test changes goes in a fixture
-  (`testFixture { object { … } } asContextForEach { … }`).
+- Only state a test changes goes in a fixture (`testFixture { object { … } } asContextForEach { … }`),
+  with the helpers that work on that state, such as one that draws with the fixture's Compose rule.
+  Every other helper is a private top-level function.
 - A test has a minute unless its `testConfig` says otherwise, and runs in a `TestScope`: don't call
   `runTest` inside one (on Wasm its failure is lost).
+- A suite that touches UIKit takes `testConfig = TestConfig.onMainThread()` (`rc-player/compose`'s
+  `iosTest`). TestBalloon runs tests on other threads, and `Dispatchers.Main` hangs there.
 - Select one with a trailing wildcard: `--tests '*RcFooTest*'`.
+- A Robolectric test is a `robolectricTestSuite<RcFooTestContent>("API 35", testConfig =
+  TestConfig.robolectric { sdk = 35 })` inside the suite, with its tests in
+  `class RcFooTestContent : RobolectricTestSuiteContent({ … })`, in a module that adds
+  `libs.testballoon.integration.robolectric`. JUnit 4 rules go in a fixture:
+  `testFixture { object : JUnit4RulesContext() { val rule = rule(createAndroidComposeRule<…>()) } }`.
+  The application is new for each test, so read it inside one. Don't read a file-level value while
+  registering tests, which would set the file's suites up again inside Robolectric's sandbox: put it
+  in an `object`.
 
-### JUnit 6 runs the rest
+### What stays on JUnit
 
-`build-logic`'s `configureJUnit()` puts every test task on the JUnit Platform, where JUnit classes
-and suites run side by side. These stay JUnit: Robolectric tests, as
-`@ExtendWith(RobolectricExtension::class)` classes (TestBalloon does not support this Robolectric
-yet); the tests of vendored code; and the render harnesses that `scripts/` select by class and
-method name. A class that needs a JUnit 4 rule (Compose's `createAndroidComposeRule`, AndroidX's own
-tests) imports `org.junit.Test`, not `kotlin.test.Test`, and its module adds
-`libs.junit.vintage.engine`; with `kotlin.test.Test` the wrong engine picks it up.
+New tests are TestBalloon suites, the render harnesses in `scripts/` included. Only these stay on
+JUnit: the tests copied from upstream in `third_party/`, which keep upstream's text, and the device
+tests and benchmarks, which AndroidX's runner starts. `build-logic`'s `configureJUnit()` puts every
+test task on the JUnit Platform, where both run side by side. A JUnit class that needs a JUnit 4
+rule imports `org.junit.Test`, not `kotlin.test.Test`, which the wrong engine picks up.
+
+A harness that a script runs takes `testConfig = if (staged) TestConfig else TestConfig.disable()`,
+so that an ordinary run reports it as skipped.
 
 ### Never hand-edit `Package.swift`'s `url` or `checksum`
 

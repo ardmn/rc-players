@@ -3,8 +3,8 @@ name: Release
 # Publishes the players for a given tag: the five Maven artifacts to Maven Central, the Wasm bundle
 # to npm and onto the GitHub Release (`rc-player-wasm-<version>.zip`, which is how a Gradle build
 # gets it), and the Apple XCFramework plus native UIKit package onto the GitHub Release, with
-# `Package.swift` rewritten to describe the shared binary framework, and the macOS and Linux desktop
-# viewers.
+# `Package.swift` rewritten to describe the shared binary framework, the macOS and Linux desktop
+# viewers, and the command line tools.
 #
 # Entry points:
 #   - workflow_call: called from release-please.yml after release-please merges the release PR and
@@ -142,13 +142,13 @@ jobs:
       # Which of the eight coordinates this release actually uploads.
       #
       # `maven-publish-plan.sh` compares each module's inputs against the tag it last published at,
-      # propagates to dependents, and resolves every uncertainty to "publish": Central refuses a
+      # propagates to dependents that can see the change, and resolves every uncertainty to "publish": Central refuses a
       # second upload of a version, so an unnecessary publish costs quota while a wrongly-skipped
       # one is unrepairable. Over v1.54.0..v1.63.0 these rules would have published 57 of 152
       # module-publications.
       #
-      # A module's inputs are its own directory plus every project in its transitive dependency
-      # closure, unpublished ones included, and any directory outside its own that it packages
+      # A module's inputs are its own directory plus every unpublished project it depends on, the
+      # published ones it does more than link to, and any directory outside its own that it packages
       # (#512): `remote-compose-player-js-dist` republishes when `third_party/remote-compose-player/`
       # changes. `.github/scripts/test-maven-publish-plan.sh`
       # holds those rules to fixtures in CI.
@@ -190,6 +190,7 @@ jobs:
       # does not publish can never be swept in by task-name matching — and it now filters them by
       # the plan. `:bom` goes up whenever any module does, and not at all on an empty plan.
       - name: Publish
+        id: publish
         env:
           ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
           ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
@@ -208,6 +209,24 @@ jobs:
           # variable and kills the step. That is how v1.64.0 died — before Gradle started, with
           # every other job of the release already green.
           ./gradlew publishPlayers -Pcomposeai.reproducibleKlibs=true ${PLAN_ARGS[@]+"${PLAN_ARGS[@]}"}
+
+      # Counted from the bundle the build sent, so Maven Central isn't asked. The comment on the
+      # release PR is `maven-upload-comment`'s, in release-please.yml, which holds none of these secrets.
+      - name: Report what was uploaded
+        id: upload-report
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        env:
+          OUTCOME: ${{ steps.publish.outcome }}
+        run: python3 .github/scripts/maven-upload-report.py measure "$TAG_NAME" "$OUTCOME" > "$RUNNER_TEMP/maven-upload-report.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.upload-report.outcome == 'success' }}
+        continue-on-error: true
+        with:
+          name: maven-upload-report
+          path: ${{ runner.temp }}/maven-upload-report.json
+          overwrite: true
+          retention-days: 7
 
   # The Wasm bundle, published to npm so a web consumer can drop the player into a page without
   # cloning this repo and running Gradle.
@@ -682,3 +701,38 @@ jobs:
             "build/distributions/${{ matrix.asset }}.zip" \
             "build/distributions/${{ matrix.asset }}.zip.sha256" \
             --clobber
+
+  # The command line tools (`rc-tools`), native but for the four that need a JVM, one zip for each
+  # platform. Each was unpacked and used on its own platform before it is attached.
+  package-rc-tools:
+    name: Package rc-tools
+    permissions:
+      contents: read
+    uses: ./.github/workflows/rc-tools-package.yml
+    with:
+      ref: ${{ inputs.tag || github.ref_name }}
+    secrets: inherit
+
+  attach-rc-tools:
+    name: Attach rc-tools to the Release
+    needs: package-rc-tools
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # `gh release upload` mutates the Release
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: rc-tools-*
+          merge-multiple: true
+          path: rc-tools
+      - name: Attest the tools
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: rc-tools/*.zip
+      - name: Attach the tools to the Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "$TAG_NAME" rc-tools/*.zip rc-tools/*.sha256 --clobber --repo "$GITHUB_REPOSITORY"

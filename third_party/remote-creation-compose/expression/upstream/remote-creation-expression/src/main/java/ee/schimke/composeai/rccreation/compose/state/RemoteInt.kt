@@ -851,7 +851,8 @@ public sealed interface MutableRemoteInt : RemoteInt, MutableRemoteValue<Int> {
     }
 }
 
-private class MutableRemoteIntImpl(
+// LOCAL PATCH (rc-players): internal, for `ProvidedRemoteValues.kt`.
+internal class MutableRemoteIntImpl(
     override val constantValueOrNull: Int? = null,
     cacheKey: RemoteStateCacheKey,
     private val idProvider: (creationState: RemoteComposeCreationState) -> Long,
@@ -935,7 +936,7 @@ public fun DeclaredRemoteInt(value: Int): RemoteInt =
 public fun MutableRemoteInt(initialValue: Int): MutableRemoteInt =
     MutableRemoteIntImpl(
         constantValueOrNull = null,
-        cacheKey = RemoteStateInstanceKey(),
+        cacheKey = RemoteStateInstanceKey().ofState(),
         idProvider = { creationState ->
             creationState.document.addMutableInt(initialValue).toLongEncodedId()
         },

@@ -3,9 +3,6 @@ package ee.schimke.composeai.rccreation.bridge
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import ee.schimke.composeai.rccreation.compose.action.RemoteAction
 import ee.schimke.composeai.rccreation.compose.action.hostAction
 import ee.schimke.composeai.rccreation.compose.layout.RemoteComposable
@@ -19,7 +16,8 @@ import ee.schimke.composeai.rccreation.compose.state.RemoteValue
 import ee.schimke.composeai.rccreation.compose.state.rs
 
 /**
- * How remote content reaches what its host owns: values, actions and real UI.
+ * How remote content reaches what its host owns: values and actions, and real UI where the host
+ * draws any (`HostContent` and `RcUiHostBridge`, in `rc-player-embedded`).
  *
  * The same `@RemoteComposable` content runs in two modes, and only this interface differs between
  * them:
@@ -47,8 +45,11 @@ public interface RcHostBridge {
   /** A float the host owns, declared in the document as the named variable [name]. */
   @Composable public fun float(name: String, value: () -> Float): RemoteFloat
 
-  /** A colour the host owns, declared in the document as the named variable [name]. */
-  @Composable public fun color(name: String, value: () -> Color): RemoteColor
+  /**
+   * A colour the host owns, as ARGB, declared in the document as the named variable [name].
+   * `rc-player-embedded` has `color`, which takes Compose UI's.
+   */
+  @Composable public fun argb(name: String, value: () -> Int): RemoteColor
 
   /** A string the host owns, declared in the document as the named variable [name]. */
   @Composable public fun text(name: String, value: () -> String): RemoteString
@@ -58,20 +59,6 @@ public interface RcHostBridge {
 
   /** A host action. The document carries [name]; in live mode, [handler] runs when it fires. */
   @Composable public fun action(name: String, handler: () -> Unit): RemoteAction
-
-  /**
-   * Host UI placed in the remote layout. Live mode draws [content] (ordinary Compose) in a custom
-   * component slot, laid out by the remote tree. Document mode writes [fallback] instead, because a
-   * document cannot carry arbitrary Compose.
-   */
-  @Composable
-  @RemoteComposable
-  public fun HostContent(
-    name: String,
-    modifier: RemoteModifier,
-    fallback: @Composable @RemoteComposable () -> Unit,
-    content: @Composable (Modifier) -> Unit,
-  )
 }
 
 /** Where bridged values, actions and host content go: see [RcHostBridge]. */
@@ -94,7 +81,7 @@ public val LocalRcHostBridge: ProvidableCompositionLocal<RcHostBridge> = staticC
 @ExperimentalRcCreationApi
 public fun rcBridgeName(name: String): String = RemoteValue.Domain.User.prefixed(name)
 
-/** The `LAYOUT_CUSTOM` config name a bridged [RcHostBridge.HostContent] slot is written under. */
+/** The `LAYOUT_CUSTOM` config name a bridged host-content slot is written under. */
 @ExperimentalRcCreationApi public fun rcHostContentConfig(name: String): String = "rc-host:$name"
 
 /** Document mode: everything is written into the document. */
@@ -107,8 +94,8 @@ public object RcDocumentBridge : RcHostBridge {
     RemoteFloat.createNamedRemoteFloat(name, value())
 
   @Composable
-  override fun color(name: String, value: () -> Color): RemoteColor =
-    RemoteColor.createNamedRemoteColor(name, value().toArgb())
+  override fun argb(name: String, value: () -> Int): RemoteColor =
+    RemoteColor.createNamedRemoteColor(name, value())
 
   @Composable
   override fun text(name: String, value: () -> String): RemoteString =
@@ -120,17 +107,6 @@ public object RcDocumentBridge : RcHostBridge {
 
   @Composable
   override fun action(name: String, handler: () -> Unit): RemoteAction = hostAction(name.rs)
-
-  @Composable
-  @RemoteComposable
-  override fun HostContent(
-    name: String,
-    modifier: RemoteModifier,
-    fallback: @Composable @RemoteComposable () -> Unit,
-    content: @Composable (Modifier) -> Unit,
-  ) {
-    fallback()
-  }
 }
 
 /**

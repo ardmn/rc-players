@@ -1,0 +1,68 @@
+public final class ee/schimke/composeai/rcmedia/creation/ComposableSingletons$RemoteMediaKt {
+	public static final field INSTANCE Lee/schimke/composeai/rcmedia/creation/ComposableSingletons$RemoteMediaKt;
+	public fun <init> ()V
+	public final fun getLambda$-2000242741$ee_schimke_composeai_rc_live_media_creation ()Lkotlin/jvm/functions/Function2;
+}
+
+public final class ee/schimke/composeai/rcmedia/creation/RemoteMedia {
+	public static final field $stable I
+	public final fun getPictureAgeSeconds ()Lee/schimke/composeai/rccreation/compose/state/RemoteInt;
+	public final fun getStatus ()Lee/schimke/composeai/rccreation/compose/state/RemoteInt;
+	public final fun isStatus (Lee/schimke/composeai/rcmedia/RcMediaStatus;)Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;
+}
+
+public final class ee/schimke/composeai/rcmedia/creation/RemoteMediaButton {
+	public static final field $stable I
+	public fun <init> (Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;Lee/schimke/composeai/rccreation/compose/action/RemoteAction;)V
+	public final fun getOnClick ()Lee/schimke/composeai/rccreation/compose/action/RemoteAction;
+	public final fun isEnabled ()Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;
+}
+
+public final class ee/schimke/composeai/rcmedia/creation/RemoteMediaControls {
+	public static final field $stable I
+	public final fun command-Azat2cM (ILee/schimke/composeai/rccreation/compose/state/RemoteFloat;)Lee/schimke/composeai/rccreation/compose/action/RemoteAction;
+	public static synthetic fun command-Azat2cM$default (Lee/schimke/composeai/rcmedia/creation/RemoteMediaControls;ILee/schimke/composeai/rccreation/compose/state/RemoteFloat;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/action/RemoteAction;
+	public final fun customBoolean (Ljava/lang/String;)Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;
+	public final fun customButton (Ljava/lang/String;Ljava/util/Map;)Lee/schimke/composeai/rcmedia/creation/RemoteMediaButton;
+	public static synthetic fun customButton$default (Lee/schimke/composeai/rcmedia/creation/RemoteMediaControls;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)Lee/schimke/composeai/rcmedia/creation/RemoteMediaButton;
+	public final fun customFloat (Ljava/lang/String;)Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public final fun customInt (Ljava/lang/String;)Lee/schimke/composeai/rccreation/compose/state/RemoteInt;
+	public final fun customString (Ljava/lang/String;)Lee/schimke/composeai/rccreation/compose/state/RemoteString;
+	public final fun getArtist ()Lee/schimke/composeai/rccreation/compose/state/RemoteString;
+	public final fun getBufferedPositionSeconds ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public final fun getDurationSeconds ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public final fun getMute ()Lee/schimke/composeai/rcmedia/creation/RemoteMediaButton;
+	public final fun getNext ()Lee/schimke/composeai/rcmedia/creation/RemoteMediaButton;
+	public final fun getPlayPause ()Lee/schimke/composeai/rcmedia/creation/RemoteMediaButton;
+	public final fun getPlaybackState ()Lee/schimke/composeai/rccreation/compose/state/RemoteInt;
+	public final fun getPositionSeconds ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public final fun getPrevious ()Lee/schimke/composeai/rcmedia/creation/RemoteMediaButton;
+	public final fun getRepeat ()Lee/schimke/composeai/rcmedia/creation/RemoteMediaButton;
+	public final fun getRepeatMode ()Lee/schimke/composeai/rccreation/compose/state/RemoteInt;
+	public final fun getSeekBack ()Lee/schimke/composeai/rcmedia/creation/RemoteMediaButton;
+	public final fun getSeekBackSeconds ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public final fun getSeekForward ()Lee/schimke/composeai/rcmedia/creation/RemoteMediaButton;
+	public final fun getSeekForwardSeconds ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public final fun getShowPlay ()Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;
+	public final fun getShuffle ()Lee/schimke/composeai/rcmedia/creation/RemoteMediaButton;
+	public final fun getSpeed ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public final fun getTitle ()Lee/schimke/composeai/rccreation/compose/state/RemoteString;
+	public final fun getVolume ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public final fun isEnabled-Dy-bUhY (I)Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;
+	public final fun isPlaybackState (Lee/schimke/composeai/rcmedia/RcMediaPlaybackState;)Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;
+	public final fun isRepeatMode (Lee/schimke/composeai/rcmedia/RcMediaRepeatMode;)Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;
+	public final fun isShuffling ()Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;
+	public final fun seekTo (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)Lee/schimke/composeai/rccreation/compose/action/RemoteAction;
+}
+
+public final class ee/schimke/composeai/rcmedia/creation/RemoteMediaControlsKt {
+	public static final fun rememberRemoteMediaControls (Lee/schimke/composeai/rcmedia/creation/RemoteMedia;Landroidx/compose/runtime/Composer;I)Lee/schimke/composeai/rcmedia/creation/RemoteMediaControls;
+}
+
+public final class ee/schimke/composeai/rcmedia/creation/RemoteMediaKt {
+	public static final fun RemoteMediaPicture (Lee/schimke/composeai/rcmedia/creation/RemoteMedia;Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;Lee/schimke/composeai/rcmedia/RcMediaScale;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V
+	public static final fun drawMedia (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rcmedia/creation/RemoteMedia;Lee/schimke/composeai/rcmedia/RcMediaScale;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;)V
+	public static synthetic fun drawMedia$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rcmedia/creation/RemoteMedia;Lee/schimke/composeai/rcmedia/RcMediaScale;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;ILjava/lang/Object;)V
+	public static final fun rememberRemoteMedia (Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;Landroidx/compose/runtime/Composer;II)Lee/schimke/composeai/rcmedia/creation/RemoteMedia;
+}
+

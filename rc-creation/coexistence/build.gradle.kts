@@ -24,6 +24,7 @@ import java.util.zip.ZipFile
 plugins {
   id("composeai.base-conventions")
   id("composeai.jvm-conventions")
+  id("composeai.testballoon-conventions")
   id("org.jetbrains.kotlin.multiplatform")
   id("com.android.kotlin.multiplatform.library")
   id("org.jetbrains.kotlin.plugin.compose")
@@ -100,6 +101,7 @@ dependencies {
   rcCreationJars(project(":rc-creation-writer"))
   rcCreationJars(project(":rc-creation-expression"))
   rcCreationJars(project(":rc-creation-compose"))
+  rcCreationJars(project(":rc-creation-compose-ui"))
   rcCreationJars(project(":rc-creation-foundation"))
   rcCreationJars(project(":rc-creation-wear-material3"))
 }
@@ -209,6 +211,7 @@ kotlin {
     // Both libraries, for both targets: the source that names them is `commonMain`'s.
     commonMain.dependencies {
       implementation(project(":rc-creation-compose"))
+      implementation(project(":rc-creation-compose-ui"))
       implementation(project(":rc-creation-foundation"))
       implementation(project(":rc-creation-wear-material3"))
     }
@@ -223,10 +226,11 @@ kotlin {
       compileOnly(libs.compose.remote.creation.expression)
     }
     getByName("androidHostTest").dependencies {
+      // The same additions to AndroidX's library as to rc-players' own (`ExtrasParityTest`).
+      implementation(project(":rc-creation-androidx"))
       implementation(kotlin("test"))
-      implementation(libs.junit)
       implementation(libs.robolectric)
-      implementation(libs.robolectric.junit.platform)
+      implementation(libs.testballoon.integration.robolectric)
       implementation(libs.kotlinx.coroutines.core)
       implementation(libs.compose.runtime)
       implementation(libs.compose.remote.core)

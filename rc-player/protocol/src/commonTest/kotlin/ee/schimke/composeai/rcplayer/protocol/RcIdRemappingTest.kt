@@ -54,6 +54,13 @@ val RcIdRemappingTest by testSuite {
     )
   }
 
+  test("an integer expression's change action moves its long ids") {
+    assertEquals(
+      RcValueIntegerExpressionChangeAction(0x100000000L + 150, 0x100000000L + 151),
+      remap(RcValueIntegerExpressionChangeAction(0x100000000L + 50, 0x100000000L + 51)),
+    )
+  }
+
   test("integer expressions move masked ids but not operators") {
     val add = 0x10001
     assertEquals(

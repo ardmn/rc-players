@@ -1,10 +1,9 @@
 package ee.schimke.composeai.rcplayer.compose
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 
-class RcAppleSoundHostTest {
-  @Test
-  fun missingResourcesAndRepeatedDisposalNeedNoAudioDevice() {
+val RcAppleSoundHostTest by testSuite {
+  test("missing resources and repeated disposal need no audio device") {
     val host = RcAppleSoundHost()
 
     host.playSound(404)

@@ -5,6 +5,7 @@
 plugins {
   id("composeai.base-conventions")
   id("composeai.jvm-conventions")
+  id("composeai.testballoon-conventions")
   id("org.jetbrains.kotlin.multiplatform")
   id("com.android.kotlin.multiplatform.library")
   id("composeai.maven-publishing")
@@ -12,12 +13,17 @@ plugins {
 
 kotlin {
   explicitApi()
+  sourceSets.all {
+    languageSettings.optIn("ee.schimke.composeai.rcplayer.protocol.ExperimentalRcWireExtension")
+  }
   @OptIn(org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation::class) abiValidation()
 
   jvm()
   iosArm64()
   iosSimulatorArm64()
   macosArm64()
+  linuxX64()
+  linuxArm64()
 
   @OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class) wasmJs { browser() }
 
@@ -29,8 +35,9 @@ kotlin {
 
   sourceSets {
     // AndroidX's operation tables, by API level and profile (`RcProfileOperations`): what a
-    // `Profile` lets its writer write is what `:rc-player-edit` checks a document against.
-    commonMain.dependencies { implementation(project(":rc-player-protocol")) }
+    // `Profile` lets its writer write is what `:rc-player-edit` checks a document against. And its
+    // `RcExtensionOperation`, which is how a vendor's operation is written.
+    commonMain.dependencies { api(project(":rc-player-protocol")) }
     commonTest.dependencies { implementation(kotlin("test")) }
   }
 }

@@ -18,8 +18,24 @@ public fun RcWireIndex.operationBytes(index: Int, remap: RcIdRemap? = null): Byt
   return copy
 }
 
-internal class RcByteReader(private val bytes: ByteArray, var position: Int) {
-  fun u8(): Int = bytes[position++].toInt() and 0xff
+/**
+ * Reads a changeset. Anything malformed is an [IllegalArgumentException], never an index out of
+ * bounds: a Wasm build without range checks traps on that one, which no caller can catch.
+ */
+internal class RcByteReader(private val bytes: ByteArray, position: Int) {
+  var position: Int = position
+    private set
+
+  fun u8(): Int {
+    require(position < bytes.size) { "The changeset is cut short" }
+    return bytes[position++].toInt() and 0xff
+  }
+
+  /** Moves past [count] literal bytes, and returns where they start. */
+  fun skip(count: Int): Int {
+    require(count in 0..remaining()) { "$count bytes past the changeset's end" }
+    return position.also { position += count }
+  }
 
   fun varint(): Int {
     var result = 0

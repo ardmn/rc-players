@@ -23,7 +23,6 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.ui.graphics.ImageBitmap
 import ee.schimke.composeai.rccreation.common.CoreDocument
 import ee.schimke.composeai.rccreation.common.Profile
 import ee.schimke.composeai.rccreation.common.RcProfiles
@@ -57,9 +56,9 @@ public open class RemoteComposeCaptureState : RemoteComposeCreationState, Intern
     public final override val density: RemoteDensity
         get() = remoteDensity
 
-    // KMP (rc-players): the host's image encoder, where upstream's profile carries
-    // `RcPlatformServices`.
-    private val platformImageProvider: PlatformImageProvider
+    // KMP (rc-players): the host's UI toolkit, which encodes its images, where upstream's profile
+    // carries `RcPlatformServices`.
+    private val platform: RemoteCapturePlatform
 
     // LOCAL PATCH (rc-players): what stood in for the profile's operations before the fork had
     // `Profile`.
@@ -81,25 +80,28 @@ public open class RemoteComposeCaptureState : RemoteComposeCreationState, Intern
     // `RemoteCanvas.flush`.
     internal var onPaintWrittenOutsideCanvas: (() -> Unit)? = null
 
+    // LOCAL PATCH (rc-players): which vendors' containers what is composed now is in.
+    internal val containerScopes: ContainerScopes = ContainerScopes()
+
     private var nextFocusRequesterId: Int = 1000
 
     // TODO(b/590744731): Improve ID allocation to avoid collisions with component IDs set directly
     // via the componentId modifier.
     internal fun allocateFocusRequesterId(): Int = nextFocusRequesterId++
 
-    // KMP (rc-players): the image encoder is a parameter of each constructor, where upstream's
-    // profile carries the platform's services.
+    // KMP (rc-players): the platform is a constructor's parameter, where upstream's profile carries
+    // the platform's services. A constructor without it encodes no toolkit's images.
     public constructor(
         creationDisplayInfo: RemoteCreationDisplayInfo,
         profile: Profile,
         writerCallback: Any?,
         remoteDensity: RemoteDensity = RemoteDensity.from(creationDisplayInfo),
         layoutDirection: RemoteLayoutDirection = RemoteLayoutDirection.Ltr,
-        platformImageProvider: PlatformImageProvider = NoOpPlatformImageProvider,
+        platform: RemoteCapturePlatform = RemoteCapturePlatform.None,
     ) : super() {
         this.creationDisplayInfo = creationDisplayInfo
         this.profile = profile
-        this.platformImageProvider = platformImageProvider
+        this.platform = platform
         document =
             adapt(profile.create(creationDisplayInfo.toCreationDisplayInfo(), writerCallback))
         this.remoteDensity = remoteDensity
@@ -114,9 +116,8 @@ public open class RemoteComposeCaptureState : RemoteComposeCreationState, Intern
     ) : super() {
         this.creationDisplayInfo = creationDisplayInfo
         this.profile = profile
-        // KMP (rc-players): the fork's writer, adapted to the document interface; it encodes no
-        // platform image, so the provider is the no-op one.
-        this.platformImageProvider = NoOpPlatformImageProvider
+        // KMP (rc-players): the fork's writer, adapted to the document interface.
+        this.platform = RemoteCapturePlatform.None
         document = adapt(profile.create(creationDisplayInfo.toCreationDisplayInfo(), null))
         this.remoteDensity = RemoteDensity.from(creationDisplayInfo)
         this.layoutDirection = RemoteLayoutDirection.Ltr
@@ -130,14 +131,14 @@ public open class RemoteComposeCaptureState : RemoteComposeCreationState, Intern
     ) : super() {
         this.creationDisplayInfo = creationDisplayInfo
         this.profile = profile
-        this.platformImageProvider = NoOpPlatformImageProvider
+        this.platform = RemoteCapturePlatform.None
         this.document = writer
         this.remoteDensity = RemoteDensity.from(creationDisplayInfo)
         this.layoutDirection = RemoteLayoutDirection.Ltr
         this.densityBehavior = creationDisplayInfo.densityBehavior
     }
 
-    // KMP (rc-players): takes the density, the direction and the image encoder too, for a capture
+    // KMP (rc-players): takes the density, the direction and the platform too, for a capture
     // into a writer its caller made (`captureCommonRemoteDocumentInto`, `RemoteDocumentSession`).
     public constructor(
         creationDisplayInfo: RemoteCreationDisplayInfo,
@@ -145,11 +146,11 @@ public open class RemoteComposeCaptureState : RemoteComposeCreationState, Intern
         writer: RemoteComposeWriter,
         remoteDensity: RemoteDensity = RemoteDensity.from(creationDisplayInfo),
         layoutDirection: RemoteLayoutDirection = RemoteLayoutDirection.Ltr,
-        platformImageProvider: PlatformImageProvider = NoOpPlatformImageProvider,
+        platform: RemoteCapturePlatform = RemoteCapturePlatform.None,
     ) : super() {
         this.creationDisplayInfo = creationDisplayInfo
         this.profile = profile
-        this.platformImageProvider = platformImageProvider
+        this.platform = platform
         this.document = adapt(writer)
         this.remoteDensity = remoteDensity
         this.layoutDirection = layoutDirection
@@ -158,8 +159,8 @@ public open class RemoteComposeCaptureState : RemoteComposeCreationState, Intern
 
     // KMP (rc-players): the fork's writer has no component scopes of its own; the adapter asks
     // this state which component a component value reads.
-    private fun adapt(writer: RemoteComposeWriter): RemoteComposeWriterAdapter =
-        RemoteComposeWriterAdapter(writer) { lastComponentId }
+    internal fun adapt(writer: RemoteComposeWriter): RemoteComposeWriterAdapter =
+        RemoteComposeWriterAdapter(writer, platform) { lastComponentId }
 
     // LOCAL PATCH (rc-players): the constructor of rc-creation-compose 3.0.0, from before the fork
     // had `Profile`: the operations given answer what a component asks, under AndroidX's profile.
@@ -170,22 +171,15 @@ public open class RemoteComposeCaptureState : RemoteComposeCreationState, Intern
         remoteDensity: RemoteDensity = RemoteDensity.from(creationDisplayInfo),
         layoutDirection: RemoteLayoutDirection = RemoteLayoutDirection.Ltr,
         supportedOperations: Set<Int> = emptySet(),
-        platformImageProvider: PlatformImageProvider = NoOpPlatformImageProvider,
+        platform: RemoteCapturePlatform = RemoteCapturePlatform.None,
     ) : this(
         creationDisplayInfo,
         legacyProfile(supportedOperations),
         writer,
         remoteDensity,
         layoutDirection,
-        platformImageProvider,
+        platform,
     )
-
-    /** Writes [image] to the document through the host's encoder; -1 if it has none. */
-    public fun addBitmap(image: ImageBitmap): Int = platformImageProvider.addBitmap(image)
-
-    /** [addBitmap], bound to [name] so a host can replace the picture. */
-    public fun addNamedBitmap(name: String, image: ImageBitmap): Int =
-        platformImageProvider.addNamedBitmap(name, image)
 }
 
 @get:RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
@@ -195,16 +189,6 @@ public val RemoteComposeCreationState.creationDisplayInfo: RemoteCreationDisplay
 @get:RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
 public val RemoteComposeCreationState.profile: Profile
     get() = (this as RemoteComposeCaptureState).profile
-
-// KMP (rc-players): no `platform` extension (`RcPlatformServices`); the image encoder is reached
-// the same way.
-@RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-public fun RemoteComposeCreationState.addBitmap(image: ImageBitmap): Int =
-    (this as RemoteComposeCaptureState).addBitmap(image)
-
-@RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-public fun RemoteComposeCreationState.addNamedBitmap(name: String, image: ImageBitmap): Int =
-    (this as RemoteComposeCaptureState).addNamedBitmap(name, image)
 
 @get:RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
 public val RemoteComposeCreationState.writer: RemoteComposeWriter
@@ -271,19 +255,6 @@ internal fun legacyProfile(supportedOperations: Set<Int>): Profile =
             )
         },
     )
-
-internal object NoOpPlatformImageProvider : PlatformImageProvider {
-    override fun addBitmap(image: ImageBitmap): Int = -1
-
-    override fun addNamedBitmap(name: String, image: ImageBitmap): Int = -1
-}
-
-@RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-public interface PlatformImageProvider {
-    public fun addBitmap(image: ImageBitmap): Int
-
-    public fun addNamedBitmap(name: String, image: ImageBitmap): Int
-}
 
 // Density and Size should be taken from Compose in this mode
 internal class NoRemoteCompose :

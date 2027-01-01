@@ -3,7 +3,6 @@ plugins {
   id("composeai.jvm-conventions")
   id("composeai.testballoon-conventions")
   alias(libs.plugins.kotlin.jvm)
-  alias(libs.plugins.kotlin.serialization)
   alias(libs.plugins.compose.multiplatform)
   alias(libs.plugins.compose.compiler)
 }
@@ -18,15 +17,10 @@ plugins {
 // makes a conformance number quietly stale, because the runner keeps passing against an
 // expectation nobody refreshed.
 //
-// The split inside `src/main/kotlin` matters for the same reason the spec directory insists on it:
-//
-//   * `corpus/`  — the gold model and the result model. Knows the format, knows no player.
-//   * `runner/`  — the timeline loop, check evaluation and the raster metric. Player-agnostic;
-//                  it talks to an engine only through `ConformanceEngine`.
-//   * `engine/`  — one adapter per player lane. This is the only package allowed to name a player.
-//
-// Nothing in `corpus/` or `runner/` may import a player. That boundary is what lets a second lane
-// be a new file in `engine/` rather than a fork of the runner.
+// This module holds the adapters, one per player lane, in `engine/`. The formats, the runner and
+// the
+// comparators are `:rc-conformance-runner`, which names no player: that boundary is what lets a
+// second lane be a new file in `engine/`, or another project, rather than a fork of the runner.
 
 dependencies {
   implementation(project(":rc-player-compose"))
@@ -40,8 +34,7 @@ dependencies {
   @Suppress("DEPRECATION") implementation(compose.foundation)
   @Suppress("DEPRECATION") implementation(compose.ui)
 
-  implementation(libs.kotlinx.serialization.json)
-
+  testImplementation(project(":rc-conformance-testballoon"))
   testImplementation(project(":rc-player-3d"))
   testImplementation(kotlin("test"))
   // The Compose test API drives a player the same way on every Compose target — `runComposeUiTest`
@@ -77,7 +70,7 @@ tasks.register<Test>("conformance") {
   group = "verification"
   testClassesDirs = sourceSets.test.get().output.classesDirs
   classpath = sourceSets.test.get().runtimeClasspath
-  filter { includeTestsMatching("*RcConformanceHarness*") }
+  filter { includeTestsMatching("*RcPlayerConformance*") }
 
   // Headless skiko: the same setting the other rendering lanes rely on, so this runs on a CI runner
   // with no display server.
@@ -96,6 +89,16 @@ tasks.register<Test>("conformance") {
   // say which release it measured is not much of a trend.
   systemProperty("rc.player.version", project(":rc-player-compose").version.toString())
   systemProperty("rc.filter", providers.gradleProperty("rc.filter").orElse("").get())
+  // `fail` gates on a change from record/<player>, `record` rewrites it, and the
+  // default only reports. A corpus revision can never turn a pull request red by default.
+  systemProperty("rc.onChange", providers.gradleProperty("rc.onChange").orElse("report").get())
+  systemProperty("rc.concurrent", providers.gradleProperty("rc.concurrent").orElse("true").get())
+  systemProperty(
+    "rc.record",
+    providers
+      .gradleProperty("rc.record")
+      .getOrElse(layout.projectDirectory.dir("record").asFile.absolutePath),
+  )
   systemProperty(
     "rc.player.out",
     layout.buildDirectory.dir("conformance").get().asFile.absolutePath,
@@ -140,4 +143,4 @@ tasks.register<Test>("conformance") {
 
 // `check` must not depend on it: the corpus is upstream-unmerged and the lane is deliberately
 // non-gating, so a corpus revision can never turn a pull request red.
-tasks.named<Test>("test") { filter { excludeTestsMatching("*RcConformanceHarness*") } }
+tasks.named<Test>("test") { filter { excludeTestsMatching("*RcPlayerConformance*") } }

@@ -18,7 +18,7 @@
 #   1. a file under it changed since the tag IT last published at (not since the last release —
 #      a module skipped for three releases is compared against its own baseline, so nothing is
 #      ever missed by a gap), other than in a test source set (see TEST_SOURCE), or
-#   2. a module it depends on is being published, or
+#   2. a module it depends on changed in a way it can see (see "WHAT A DEPENDENT CAN SEE"), or
 #   3. a shared build input changed, which can move every artifact at once, or
 #   4. the version catalog changed an entry used by a build script among its inputs (a catalog
 #      entry that a shared build file uses is rule 3 instead, and publishes everything).
@@ -47,8 +47,8 @@
 #
 # "A file under it" means every input the module packages, not just its own directory (#512). A
 # module's inputs are the directories of every project in its transitive project-dependency
-# closure — followed through UNPUBLISHED projects too — plus any path outside its directory that it
-# reads. Two published modules went stale on Central without this:
+# closure — followed through UNPUBLISHED projects too, and stopping at the published ones it only links
+# to — plus any path outside its directory that it reads. Two published modules went stale on Central without this:
 #
 #   - `rc-player-wasm-dist` zips `:rc-player-wasm`, which is unpublished and depends on
 #     `:rc-player-compose`. Rule 2 only walks published edges, so a compose-only release (v1.71.0,
@@ -61,43 +61,76 @@
 # a project path this script cannot resolve, or an input path that escapes the repository, makes
 # every published module that reaches it publish.
 #
-# Rule 2 is what keeps the POMs honest, and it is deliberately coarser than it needs to be. A
-# published POM names its project dependencies at *their* `project.version`, so a module may only
-# be skipped while everything it depends on is also skipped; otherwise it would name a sibling
-# version that was never uploaded — exactly the break compose-ai-tools shipped in v2.2.1 and paid
-# for in yschimke/wear-m3-catalog#350. Propagating on any change rather than only on an ABI change
-# costs about 6 percentage points (73% -> 67%) and needs no assumption about binary compatibility;
-# tighten it only when the modules carry ABI dumps to prove the surface held.
+# TEST WIRING IN SHARED BUILD FILES IS NOT AN INPUT. What a build file has between
+# `// test-only: begin` and `// test-only: end` chooses how tests run, so changing it publishes
+# nothing, and neither does bumping a catalog entry a shared file names only there. Moving to JUnit 6
+# changed no artifact, yet made compose-ai-tools 2.115.4 publish all 32 modules instead of 8. A region with no
+# end, or one naming anything an artifact or a POM could carry (see SHIPPED), counts as usual.
+# A module's own build script is compared the same way, so adding a test framework to it, or a
+# dependency of its tests, does not publish the module (see TEST_ONLY_LINE).
+#
+# WHAT A DEPENDENT CAN SEE. A module that only calls another one links to it when the app runs, so
+# rebuilding it against a dependency with the same API writes the same artifact. Such a dependent is
+# skipped, and keeps the version it has. Its POM names the older dependency, which is on Central, and
+# a consumer gets the newer one from the BOM. One that doesn't use the BOM gets it only by naming it.
+#
+# The API is what the dumps in `api/` record. It may grow, since what is new can't be in an artifact
+# built before it, with two exceptions. A new member of an interface, or a new abstract one of a
+# class, needs whatever implements or delegates to it built again. And a new overload of a function
+# can take over calls to it.
+#
+# The dumps leave out what a dependent's artifact can hold a copy of: the bodies of inline functions,
+# the values of constants, and typealiases. They also record no nullability for `androidMain` and
+# `jvmMain`. So a dependent is skipped only when, since its OWN last release, every changed file of the
+# dependency is Kotlin in a source set the klib dump covers, the dumps only grew in that way, and every
+# such declaration is as it was. That has to hold for every module below the dependent, since inlined
+# code can come through one.
+#
+# Checked on what v4.13.0..v4.21.2 published: of the artifacts these rules would have skipped, 320 were
+# compared with the release before, and every file in each was the same.
+#
+# This applies to a plain `api(project(":…"))` or `implementation(project(":…"))` between published
+# modules. Any other use of a project (packaging it, reading its version) publishes the dependent
+# whenever that project does, and so does an unpublished module in between.
 #
 # Every uncertainty resolves to "publish". Central refuses a second upload of a version, so an
 # unnecessary publish costs quota while a wrongly-skipped one is unrepairable.
 #
-# Usage: maven-publish-plan.sh --head <ref> [--manifest <path>]
+# Usage: maven-publish-plan.sh --head <ref> [--manifest <path>] [--from-bom]
+#   --from-bom: read the published versions from the BOM, for an estimate. See `published_versions`.
 # Output: one artifact id per line, on stdout. Diagnostics go to stderr.
 set -euo pipefail
 
 HEAD_REF=""
 MANIFEST=""
 WRITE_MANIFEST=""
+FROM_BOM=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --head) HEAD_REF="$2"; shift 2 ;;
     --manifest) MANIFEST="$2"; shift 2 ;;
     --write-manifest) WRITE_MANIFEST="$2"; shift 2 ;;
+    --from-bom) FROM_BOM=1; shift ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
 [ -n "$HEAD_REF" ] || { echo "--head is required" >&2; exit 2; }
 [ -z "$MANIFEST" ] || [ -f "$MANIFEST" ] || { echo "no manifest at $MANIFEST" >&2; exit 2; }
 
-python3 - "$HEAD_REF" "$MANIFEST" "$WRITE_MANIFEST" <<'PY'
-import json, os, re, subprocess, sys, collections, urllib.error, urllib.request
+python3 - "$HEAD_REF" "$MANIFEST" "$WRITE_MANIFEST" "$FROM_BOM" <<'PY'
+import collections, functools, json, os, re, subprocess, sys, threading, time, urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from xml.etree import ElementTree
 
 GROUP_PATH = "ee/schimke/composeai"
 CENTRAL = "https://repo1.maven.org/maven2"
+# Asked when Central refuses. See `central_release`.
+MIRROR = "https://storage.googleapis.com/maven-central/maven2"
+# Lists the version every module is published at. See `last_release`.
+BOM = "rc-players-bom"
 
 head, manifest_path, write_manifest_path = sys.argv[1], sys.argv[2], sys.argv[3]
+from_bom = bool(sys.argv[4])
 
 def git(*args):
     return subprocess.run(["git", *args], capture_output=True, text=True).stdout
@@ -121,10 +154,10 @@ EXTRA_INPUTS = {
 }
 
 modules = {}   # artifactId -> directory
-deps = {}      # artifactId -> [artifactId]
 path_to_id = {}
 proj_dir = {}      # project path -> directory, for EVERY included project, published or not
 proj_deps = {}     # project path -> [project path], every `project(":…")` its build file names
+proj_linked = {}   # project path -> {project path}, those of them that are ordinary dependencies
 proj_inputs = {}   # project path -> [directory], `"../…"` paths outside its own directory
 def code_only(text):
     """`text` without `//` line comments and `/* */` block comments.
@@ -136,6 +169,18 @@ def code_only(text):
     """
     text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
     return re.sub(r"(^|\s)//[^\n]*", r"\1", text)
+
+# The forms of a reference to a project that make it an ordinary dependency. `export` puts it in the
+# Apple framework, which is a release asset and not a Maven artifact.
+PLAIN_DEPENDENCY = re.compile(
+    r'\b(?:(?:api|implementation)\(\s*project\("(:[^"]+)"\)\s*\)'
+    r'|export\(\s*project\.dependencies\.project\("(:[^"]+)"\)\s*\))')
+
+def linked_projects(code):
+    """The projects a build file uses only as ordinary dependencies, in every place it names them."""
+    plain = collections.Counter(a or b for a, b in PLAIN_DEPENDENCY.findall(code))
+    named = collections.Counter(re.findall(r'"(:[^"]+)"', code))
+    return {p for p, n in plain.items() if named[p] == n}
 
 for p in paths:
     d = dirs.get(p, p.lstrip(":").replace(":", "/"))
@@ -154,6 +199,7 @@ for p in paths:
     # reaches `:rc-player-compat-tests`' outputs through `project(...).layout`, and a coarser edge
     # can only over-publish.
     proj_deps[p] = sorted(set(re.findall(r'project\("(:[^"]+)"\)', code)))
+    proj_linked[p] = linked_projects(code)
     proj_inputs[p] = sorted(
         {os.path.normpath(os.path.join(d, lit)) for lit in re.findall(r'"(\.\./[^"]*)"', code)}
     )
@@ -170,10 +216,10 @@ for p in paths:
     aid = declared.group(1)
     modules[aid] = d
     path_to_id[p] = aid
-    deps[aid] = proj_deps[p]
-# Dependencies are collected as PROJECT PATHS above and mapped to artifact ids here, once every
-# module has been seen — the same reason the ids are read from the declarations rather than derived.
-deps = {a: [path_to_id[d] for d in ds if d in path_to_id] for a, ds in deps.items()}
+
+def linked(project_path):
+    """The published modules `project_path`, itself published, only links to."""
+    return {d for d in proj_linked[project_path] if d in path_to_id}
 
 def module_inputs(project_path):
     """(every directory `project_path`'s artifact can be built from, the project directories among
@@ -181,7 +227,8 @@ def module_inputs(project_path):
 
     Walks project dependencies transitively through published and unpublished projects alike, so
     an unpublished middle module (`:rc-player-wasm`) cannot hide a change from the published module
-    that packages it. None means "cannot tell", which the caller resolves to "publish".
+    that packages it. It stops at the published modules this one only links to, which
+    `seen_change` judges. None means "cannot tell", which the caller resolves to "publish".
     """
     aid = path_to_id[project_path]
     seen, stack, inputs = set(), [project_path], set(EXTRA_INPUTS.get(aid, ()))
@@ -198,44 +245,130 @@ def module_inputs(project_path):
         inputs.add(proj_dir[q])
         projects.add(proj_dir[q])
         inputs.update(proj_inputs[q])
-        stack.extend(proj_deps[q])
+        stack.extend(d for d in proj_deps[q] if q != project_path or d not in linked(q))
     for i in inputs:
         if i == ".." or i.startswith("../") or os.path.isabs(i):
             print(f"  {aid}: input {i} is outside the repository; publishing", file=sys.stderr)
             return None, None
     return sorted(inputs), sorted(projects)
 
-def central_release(aid):
-    """The newest version of `aid` on Central, or None if it has never published there.
+def ask(base, aid):
+    """What the repository at `base` says the newest version of `aid` is: `(version, problem)`.
 
     `<release>` rather than `<latest>`: `latest` can name a snapshot on repositories that carry
     them, and a baseline that is not a real release would diff against a tag that does not exist.
     """
-    url = f"{CENTRAL}/{GROUP_PATH}/{aid}/maven-metadata.xml"
     try:
-        with urllib.request.urlopen(url, timeout=30) as response:
-            body = response.read().decode("utf-8", "replace")
+        with urllib.request.urlopen(f"{base}/{GROUP_PATH}/{aid}/maven-metadata.xml", timeout=30) as response:
+            m = re.search(r"<release>([^<]+)</release>", response.read().decode("utf-8", "replace"))
+        return (m.group(1), None) if m else (None, "names no release")
     except urllib.error.HTTPError as e:
-        if e.code == 404:
-            return None  # never published
-        print(f"  {aid}: Central said {e.code}; publishing", file=sys.stderr)
-        return None
+        return None, f"said {e.code}"
     except Exception as e:  # noqa: BLE001 - any failure resolves to "publish"
-        print(f"  {aid}: could not reach Central ({e}); publishing", file=sys.stderr)
-        return None
-    m = re.search(r"<release>([^<]+)</release>", body)
-    return m.group(1) if m else None
+        return None, f"did not answer ({e})"
+
+def release_tags():
+    """The version tagged at head, if any, and every release before it, newest first, as `(version, date)`."""
+    number = lambda v: [int(n) for n in v.split(".")]
+    at_head = git("rev-parse", f"{head}^{{commit}}").strip()
+    here, earlier = None, []
+    for line in git("for-each-ref", "--format=%(creatordate:unix) %(objectname) %(*objectname) %(refname:strip=2)", "refs/tags/v*").splitlines():
+        date, *commits, tag = line.split()
+        if not re.fullmatch(r"v\d+(\.\d+)*", tag):
+            continue
+        if at_head in commits:
+            here = max(here or tag[1:], tag[1:], key=number)
+        else:
+            earlier.append((tag[1:], int(date)))
+    return here, sorted((t for t in earlier if not here or number(t[0]) < number(here)), key=lambda t: number(t[0]), reverse=True)
+
+def read_bom(version):
+    """What the BOM at `version` pins, as `{artifact: version}`, or None and why it can't be read."""
+    for base in (CENTRAL, MIRROR):
+        try:
+            with urllib.request.urlopen(f"{base}/{GROUP_PATH}/{BOM}/{version}/{BOM}-{version}.pom", timeout=30) as response:
+                managed = ElementTree.fromstring(response.read()).find("{*}dependencyManagement/{*}dependencies")
+            group = GROUP_PATH.replace("/", ".")
+            return {d.findtext("{*}artifactId"): d.findtext("{*}version") for d in managed
+                    if d.findtext("{*}groupId") == group}, None
+        except urllib.error.HTTPError as e:
+            problem = f"said {e.code}"
+        except Exception as e:  # noqa: BLE001 - every module is looked up instead
+            problem = f"did not answer ({e})"
+    return None, problem
+
+last_release_lock = threading.Lock()
+
+@functools.lru_cache(maxsize=None)
+def last_release():
+    """The version of every module as of the release before head, from that release's BOM, or {}.
+
+    A release that uploaded nothing has no BOM, so the one before it is read. The mirror runs about a
+    day behind, so a BOM it lacks may still exist when the tag is under two days old: for a release
+    that ends the search, and for an estimate it doesn't.
+    """
+    for version, date in release_tags()[1][:20]:
+        pinned, problem = read_bom(version)
+        if pinned:
+            return {**pinned, BOM: version}
+        if problem != "said 404" or (not from_bom and date > time.time() - 2 * 86400):
+            print(f"  {BOM} {version} could not be read ({problem})", file=sys.stderr)
+            return {}
+    return {}
+
+def central_release(aid):
+    """The newest version of `aid` on Central, or None, which publishes it.
+
+    Central rate-limits an address, which hosted runners share, and one over its limit gets 429, or
+    404 for files that exist. Reading that as "never published" would upload the module for nothing,
+    so Google's mirror of Central is asked next. The mirror runs about a day behind, so its answer is
+    taken only when the BOM of the release before this one names the same version. Otherwise Central is
+    asked again, a little later, and a module still in doubt publishes. A release always asks again
+    first, since an earlier attempt at it may have uploaded this module. One that neither has, and
+    that BOM doesn't name, is new.
+    """
+    for wait in (5, 15, 30, None):
+        version, problem = ask(CENTRAL, aid)
+        if version:
+            return version
+        version, missing = ask(MIRROR, aid)
+        with last_release_lock:
+            pinned = last_release().get(aid)
+        releasing = release_tags()[0]
+        if version and (version == releasing or (version == pinned and (wait is None or not releasing))):
+            print(f"  {aid}: Central {problem}; taking {version} from Google's mirror", file=sys.stderr)
+            return version
+        if not pinned and problem == missing == "said 404":
+            return None
+        if wait is None:
+            print(f"  {aid}: could not find its version (Central {problem}; Google's mirror {missing or 'has ' + version}; "
+                  f"the last release's BOM {'names ' + pinned if pinned else 'does not name it'}); publishing", file=sys.stderr)
+            return None
+        time.sleep(wait)
+
+def published_versions(aids):
+    """The newest version on Central of each of `aids`; one that isn't there is left out.
+
+    With `--from-bom` the last release's BOM names them all, so one request replaces one for each
+    module. Only modules it doesn't name, which are new, are looked up. A release must not use it: if
+    an earlier attempt failed part-way, the BOM can miss a version that is on Central, which refuses it
+    a second time, or name one that never got there.
+    """
+    found = {aid: v for aid, v in last_release().items() if aid in aids and v} if from_bom else {}
+    ask_for = sorted(set(aids) - set(found))
+    # Eight at a time: Central serves these as static files.
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        found.update((aid, v) for aid, v in zip(ask_for, pool.map(central_release, ask_for)) if v)
+    if from_bom:
+        print(f"  {len(aids) - len(ask_for)} versions from {BOM}, {len(ask_for)} looked up", file=sys.stderr)
+    return found
 
 
 if manifest_path:
     recorded = json.load(open(manifest_path, encoding="utf-8"))["modules"]
     print(f"  baseline: {manifest_path} ({len(recorded)} entries)", file=sys.stderr)
 else:
-    # Eight at a time: 69 sequential round-trips is most of this script's wall clock, and Central
-    # serves these as static files.
-    with ThreadPoolExecutor(max_workers=8) as pool:
-        found = dict(zip(sorted(modules), pool.map(central_release, sorted(modules))))
-    recorded = {aid: v for aid, v in found.items() if v}
+    recorded = published_versions(set(modules))
     print(f"  baseline: Maven Central ({len(recorded)} of {len(modules)} coordinates)",
           file=sys.stderr)
 
@@ -321,6 +454,120 @@ def only_adds_modules(tag, path):
     if not had <= has or listed(has - had) & listed(had):
         return False
     return code_lines(entry.sub("", old)) == code_lines(entry.sub("", new))
+
+# Test wiring in shared build logic: which framework runs the tests and what is on their classpath.
+# It is compared with the lines between these two markers left out, wherever a build file has them.
+TEST_ONLY_BEGIN = "// test-only: begin"
+TEST_ONLY_END = "// test-only: end"
+# A region naming any of these can reach an artifact or a POM, whatever its markers say, so it counts.
+SHIPPED = re.compile(
+    r'"(api|implementation|compileOnly|compileOnlyApi|runtimeOnly)"'
+    r"|\b(api|implementation|compileOnly|compileOnlyApi|runtimeOnly)\s*\("
+    r"|[mM]ain(Api|Implementation|CompileOnly|RuntimeOnly)\b"
+    r"|testFixtures|compilerOptions|KotlinCompil|JavaCompile|sourceSets|[pP]ublishing\b|[pP]ublication|\bJar\b")
+# build-logic's own dependencies are the build's class path, not a module's. A test framework's
+# Gradle plugin may be marked there; anything else still counts.
+BUILD_LOGIC_SCRIPT = "build-logic/build.gradle.kts"
+TEST_FRAMEWORK_PLUGIN = re.compile(r'\bimplementation\s*\(\s*"(de\.infix\.testBalloon|org\.junit[\w.]*):')
+# Lines that are test wiring without a marker, and the imports it needs. The TestBalloon plugin
+# applies its compiler plugin to test source sets only and brings no dependency of its own; the
+# `…-conventions` are this family's test-framework plugins.
+TEST_ONLY_LINE = re.compile(
+    r"^((project\.)?tasks\.withType<Test>\(\)\.configureEach \{ useJUnit(Platform)?\(\) \}"
+    r"|useJUnit(Platform)?\(\)"
+    r"|alias\(libs\.plugins\.testballoon\)( apply false)?"
+    r'|id\("composeai\.(junit|testballoon)-conventions"\)'
+    r"|(test(?!Fixtures)|[a-z]\w*Test)\w*(Implementation|CompileOnly|RuntimeOnly)\((?:[^()]|\([^()]*\))*\)"
+    r"|import org\.gradle\.(api\.tasks\.testing\.Test|api\.artifacts\.VersionCatalogsExtension|kotlin\.dsl\.\w+))$")
+
+# `plugins { x }` on one line is the same script as `plugins {`, `x` and `}` on three, which is how
+# the formatter writes it once a second entry, such as a test framework's plugin, joins the block.
+ONE_LINE_BLOCK = re.compile(r"^(plugins|dependencies) \{ ([^{};]+) \}$")
+
+def open_block(line):
+    """`line` as the formatter would write it if its block held more than one entry."""
+    block = ONE_LINE_BLOCK.match(line)
+    return [f"{block[1]} {{", block[2], "}"] if block else [line]
+
+def multiline_raw_string(text):
+    """Does `text` hold a raw string spanning lines, where a line starting `//` is not a comment?"""
+    return any(line.count('"""') % 2 for line in text.splitlines())
+
+def segments(text, path):
+    """The code lines of `text` that can reach an artifact, with each test-only region as one tuple.
+
+    No comments and no TEST_ONLY_LINE. When any region is in doubt, none is one: its lines count.
+    """
+    def code(lines):
+        opened = (l for line in code_lines("\n".join(lines)) for l in open_block(line))
+        return [l for l in opened if not TEST_ONLY_LINE.match(l)]
+
+    plain = code(text.splitlines())
+    if multiline_raw_string(text):
+        return plain
+    out, outside, region = [], [], None
+    for line in text.splitlines():
+        line = line.strip()
+        if line == TEST_ONLY_BEGIN:
+            if region is not None:
+                return plain
+            out += code(outside)
+            outside, region = [], []
+        elif line == TEST_ONLY_END:
+            if region is None:
+                return plain
+            joined = "\n".join(code_lines("\n".join(region)))
+            shipped = TEST_FRAMEWORK_PLUGIN.sub("", joined) if path == BUILD_LOGIC_SCRIPT else joined
+            if SHIPPED.search(shipped) or any(joined.count(a) != joined.count(b) for a, b in ("{}", "()")):
+                return plain
+            if code(region):
+                out.append(tuple(code(region)))
+            region = None
+        else:
+            (outside if region is None else region).append(line)
+    return plain if region is not None else out + code(outside)
+
+def shipped_code(text, path):
+    """`text` without its test wiring, or unchanged when a line of it may not be what it looks like."""
+    if multiline_raw_string(text):
+        return text
+    return "\n".join(s for s in segments(text, path) if isinstance(s, str))
+
+def same_but_regions(old, new):
+    """Are two `segments` lists the same once their regions are left out?
+
+    A region at one side also covers the same lines unmarked at the other, but only in the same
+    place, so marking wiring that was already there is no change. The same lines anywhere else
+    may be a shipped use of them, and count.
+    """
+    i = j = 0
+    while i < len(old) or j < len(new):
+        a, b = old[i] if i < len(old) else None, new[j] if j < len(new) else None
+        if isinstance(a, tuple) and isinstance(b, tuple):
+            i, j = i + 1, j + 1
+        elif isinstance(b, tuple):
+            i, j = i + (len(b) if tuple(old[i:i + len(b)]) == b else 0), j + 1
+        elif isinstance(a, tuple):
+            i, j = i + 1, j + (len(a) if tuple(new[j:j + len(a)]) == a else 0)
+        elif a == b:
+            i, j = i + 1, j + 1
+        else:
+            return False
+    return True
+
+def test_wiring_only(tag, path):
+    """Did `path` change between `tag` and head only in test wiring (and comments)?
+
+    A file that does not exist at one revision is compared as an empty one.
+    """
+    old, new = show(tag, path) or "", show(head, path) or ""
+    if multiline_raw_string(old) or multiline_raw_string(new):
+        return False
+    return same_but_regions(segments(old, path), segments(new, path))
+
+def module_script(path):
+    """Is `path` a module's own build script, and not a template it packages?"""
+    return os.path.basename(path) == "build.gradle.kts" and "/src/" not in path
 
 def load_catalog(rev):
     raw = show(rev, CATALOG)
@@ -486,7 +733,7 @@ def shared_catalog_use(pats):
             # `version("compose-remote", "1.0.0-SNAPSHOT")` in a catalog builder OVERRIDES that
             # entry (snapshot mode only); it is a write, not a use of the catalog's value.
             text = re.sub(r'\bversion\(\s*"[^"]*"\s*,', "version(", text)
-        hit = references(text, pats)
+        hit = references(shipped_code(text, f), pats)
         if hit:
             return f"{f} ({hit})"
     return None
@@ -497,7 +744,10 @@ def module_scripts(directory):
         texts = []
         for root, dirnames, names in os.walk(directory):
             dirnames[:] = [d for d in dirnames if d not in ("build", ".gradle", "node_modules")]
-            texts += [read(os.path.join(root, n)) for n in names if n.endswith(".gradle.kts")]
+            for n in names:
+                if n.endswith(".gradle.kts"):
+                    path = os.path.join(root, n)
+                    texts.append(shipped_code(read(path), path))
         script_cache[directory] = "\n".join(texts)
     return script_cache[directory]
 
@@ -540,6 +790,9 @@ def shared_verdict(tag, files):
         if SHARED_KOTLIN.match(f) and comment_only(tag, f):
             print(f"  {tag}: {f} changed only in comments or whitespace", file=sys.stderr)
             continue
+        if SHARED_KOTLIN.match(f) and test_wiring_only(tag, f):
+            print(f"  {tag}: {f} changed only in test wiring; not a shared input", file=sys.stderr)
+            continue
         if only_adds_modules(tag, f):
             print(f"  {tag}: {f} only lists new modules; not a shared input", file=sys.stderr)
             continue
@@ -562,13 +815,9 @@ def test_source(path, projects):
     """Is `path` inside a test source set of one of the project directories `projects`?"""
     return any(path.startswith(d + "/") and TEST_SOURCE.match(path[len(d) + 1:]) for d in projects)
 
-def changed_since(aid, version, inputs, projects):
-    """Did anything published from `inputs` move between the tag for `version` and head?"""
-    tag = f"v{version}"
-    if subprocess.run(["git", "rev-parse", "--verify", "-q", tag + "^{commit}"],
-                      capture_output=True).returncode != 0:
-        print(f"  {aid}: no tag {tag}; publishing", file=sys.stderr)
-        return True
+@functools.lru_cache(maxsize=None)
+def shipped_changes(tag, inputs, projects):
+    """(files changed under `inputs` between `tag` and head, those of them that can reach an artifact)."""
     # `:(top)` anchors each pathspec at the repository root whatever the working directory.
     # `--no-renames`: a main file moved into a test source set must still show as a deletion from
     # main, not only as an addition the test filter would then drop.
@@ -576,8 +825,200 @@ def changed_since(aid, version, inputs, projects):
               *(f":(top){i}" for i in inputs))
     changed = [f for f in out.split("\n") if f]
     shipped = [f for f in changed if not test_source(f, projects)]
+    return changed, [f for f in shipped if not (module_script(f) and test_wiring_only(tag, f))]
+
+# Source sets whose public API the klib dump records in full.
+KLIB_SOURCE = re.compile(
+    r"^src/(common|nonAndroid|skiko|skikoNative|native|apple|ios|macos|linux|wasmJs)Main/.*\.kt$")
+# Files no dependent holds anything of: a profile ships in the AAR of the module it was made for.
+OWN_FILE = re.compile(r"(\.md$|/src/androidMain/generated/baselineProfiles/)")
+API_DUMP = re.compile(r"^api/.*\.api$")
+
+TYPE = re.compile(r"\b(class|interface|object)\b[^(]*\{")
+
+def dump_entries(text):
+    """The lines of an API dump, each with the lines it is nested in and any `// Targets` above it."""
+    out, stack, targets = [], [], ""
+    for line in text.splitlines():
+        entry, indent = line.strip(), len(line) - len(line.lstrip())
+        if not entry or entry == "}":
+            continue
+        if entry.startswith("// Targets"):
+            targets = entry
+            continue
+        while stack and stack[-1][0] >= indent:
+            stack.pop()
+        parents = tuple(e for _, e in stack)
+        out.append((parents, targets + entry))
+        stack.append((indent, targets + entry))
+        targets = ""
+    return out
+
+# A function's name in the klib dump, from the signature at the end of its line.
+KLIB_FUNCTION = re.compile(r"\bfun\b.* // .*\|([\w<>-]+)[@#(]|\bconstructor\b.* // .*\|(<init>)[@#(]")
+
+def function_name(parents, entry):
+    """What an overload shares with `entry`: its name, and for a constructor its class. None for an accessor."""
+    m = KLIB_FUNCTION.search(entry)
+    name = m and (m[1] or m[2])
+    if not name or name.startswith(("<get-", "<set-")):
+        return None
+    return (name, parents) if name == "<init>" else name
+
+def only_grew(old, new):
+    """Can a module built against the API dump `old` link to `new`, and mean the same by it?"""
+    if old is None or new is None:
+        return False
+    had, has = collections.Counter(dump_entries(old)), collections.Counter(dump_entries(new))
+    if had - has:
+        return False
+    named = {function_name(p, e) for p, e in had} - {None}
+    existing = {e for parents, entry in had for e in (*parents, entry)}
+    for parents, entry in has - had:
+        # A new type, or part of one, is in no artifact yet. Only what joins an existing type counts.
+        if not existing.issuperset(parents) or TYPE.search(entry):
+            continue
+        owner = next((p for p in reversed(parents) if TYPE.search(p)), "")
+        if re.search(r"\binterface\b", owner) or (owner and re.search(r"\babstract\b", entry)):
+            return False
+        # An overload can take over a call, in an inline body or in the dependent itself, once rebuilt.
+        if function_name(parents, entry) in named:
+            return False
+    return True
+# Declarations whose content can be compiled into a dependent.
+COPIED = re.compile(r"\b(inline|const|typealias)\b")
+
+HIDDEN = re.compile(r"^(?:@\w+(?:\([^()]*\))? )*(?:private|internal)\b")
+
+def without_comment_lines(text):
+    """`text` without the comments that have their lines to themselves.
+
+    One after code stays, and counts as code: telling it from `"//"` in a string needs a parser.
+    """
+    text = re.sub(r"^[ \t]*/\*.*?\*/[ \t]*$", "", text, flags=re.S | re.M)
+    return re.sub(r"^[ \t]*//.*$", "", text, flags=re.M)
+
+# Functions the language calls for an operator, a delegate, a loop or a destructuring, unnamed.
+UNNAMED_CALL = re.compile(
+    r"(getValue|setValue|provideDelegate|get|set|invoke|iterator|next|hasNext|component\d+|contains|compareTo"
+    r"|equals|rangeTo|rangeUntil|not|inc|dec|unaryPlus|unaryMinus|(plus|minus|times|div|rem)(Assign)?)$")
+
+def imports_matter(old, new, declarations):
+    """Did an import change that can alter what a name in `declarations` means, or go unnamed there?"""
+    lines = lambda text: set(re.findall(r"^import (.+)$", text or "", re.M))
+    for line in lines(old) ^ lines(new):
+        name = re.search(r"([\w*]+)`?\s*$", line)
+        if not name or name[1] == "*" or UNNAMED_CALL.match(name[1].strip()):
+            return True
+        if any(re.search(rf"\b{re.escape(name[1])}\b", d) for d in declarations):
+            return True
+    return False
+
+def copied_declarations(text):
+    """`(declarations, private ones)`: every inline, const and typealias declaration in `text`, whole.
+
+    A declaration runs to the next line indented no deeper than its first, past the lines that close
+    its brackets, which is how the formatter writes one. Comment lines are left out. A file with a raw
+    string, whose lines can be indented anyhow, counts as a whole when it has any. Private and
+    internal ones can't be copied into another module, but a public constant may be made from one.
+    """
+    if text is None:
+        return collections.Counter(), collections.Counter()
+    if '"""' in text:
+        return collections.Counter([text] if COPIED.search(text) else []), collections.Counter()
+    lines = [l.rstrip() for l in without_comment_lines(text).splitlines() if l.strip()]
+    indent = lambda l: len(l) - len(l.lstrip())
+    public, private = collections.Counter(), collections.Counter()
+    for i, line in enumerate(lines):
+        if not COPIED.search(line):
+            continue
+        # What it is declared in, so that two of one name in different objects are not taken for each other.
+        owners, level = [], indent(line)
+        for above in reversed(lines[:i]):
+            if indent(above) < level or (indent(above) == level and owners and owners[-1][0] in ")}]"):
+                owners.append(above.strip())
+                level = indent(above)
+            if level == 0 and owners and owners[-1][0] not in ")}]":
+                break
+        end = i + 1
+        while end < len(lines) and (indent(lines[end]) > indent(line) or lines[end].lstrip()[0] in ")}]"):
+            end += 1
+        hidden = HIDDEN.match(line.strip()) and "PublishedApi" not in text
+        (private if hidden else public)["\n".join([*(f"in {o}" for o in owners), *(l.strip() for l in lines[i:end])])] += 1
+    return public, private
+
+@functools.lru_cache(maxsize=None)
+def all_copied(directory):
+    """Every declaration at head, public or not, that `copied_declarations` finds in a project."""
+    files = git("ls-tree", "-r", "--name-only", "--full-tree", head, "--", f"{directory}/").splitlines()
+    return [d for f in files if f.endswith(".kt") and not test_source(f, [directory])
+            for part in copied_declarations(show(head, f)) for d in part]
+
+def copies_changed(directory, old, new):
+    """Did a declaration that a dependent may hold a copy of change or go, between two texts of a file?
+
+    New ones are in no artifact yet. A changed import counts when a declaration may use it. A changed private constant counts when any declaration names it.
+    """
+    (old_public, old_private), (new_public, new_private) = copied_declarations(old), copied_declarations(new)
+    # Private constants too: a public one in any file may be made from them.
+    use_imports = [*old_public, *(d for d in old_private if re.search(r"\bconst\b", d))]
+    if old_public - new_public or (use_imports and imports_matter(old, new, use_imports)):
+        return True
+    for gone in old_private - new_private:
+        name = re.search(r"\bconst\s+val\s+(\w+)", gone)
+        if name and any(re.search(rf"\b{name[1]}\b", d) and not re.search(rf"\bconst\s+val\s+{name[1]}\b", d)
+                        for d in all_copied(directory)):
+            return True
+    return False
+
+@functools.lru_cache(maxsize=None)
+def seen_change(project_path, tag):
+    """What changed in this published module since `tag` that a module linking to it can see, or None."""
+    directory = proj_dir[project_path]
+    inputs, projects = module_inputs(project_path)
+    if inputs is None:
+        return "its inputs are not known"
+    changed = [f for f in shipped_changes(tag, tuple(inputs), tuple(projects))[1] if not OWN_FILE.search(f)]
+    # The dumps are compared by CI with what the module builds, so they are the API at both ends.
+    for rev in (tag, head) if changed else ():
+        if ".klib.api" not in git("ls-tree", "-r", "--name-only", "--full-tree", rev, "--", f"{directory}/api/"):
+            return "it has no klib API dump"
+    for f in changed:
+        inside = f[len(directory) + 1:] if f.startswith(directory + "/") else ""
+        if API_DUMP.match(inside):
+            if not only_grew(show(tag, f), show(head, f)):
+                return f
+            continue
+        if not KLIB_SOURCE.match(inside):
+            return f
+        if copies_changed(directory, show(tag, f), show(head, f)):
+            return f"inline, const or typealias in {f}"
+    if catalog_pats.get(tag[1:]) and any(uses_catalog_change(i, catalog_pats[tag[1:]]) for i in inputs):
+        return "a changed catalog entry"
+    return None
+
+def seen_below(project_path, tag):
+    """The first change since `tag` that `project_path` can see in the modules it links to, or None."""
+    stack, seen = [project_path], set()
+    while stack:
+        for d in sorted(linked(stack.pop()) - seen):
+            seen.add(d)
+            why = seen_change(d, tag)
+            if why:
+                return f"{path_to_id[d]} ({why})"
+            stack.append(d)
+    return None
+
+def changed_since(aid, version, inputs, projects):
+    """Did anything published from `inputs` move between the tag for `version` and head?"""
+    tag = f"v{version}"
+    if subprocess.run(["git", "rev-parse", "--verify", "-q", tag + "^{commit}"],
+                      capture_output=True).returncode != 0:
+        print(f"  {aid}: no tag {tag}; publishing", file=sys.stderr)
+        return True
+    changed, shipped = shipped_changes(tag, tuple(inputs), tuple(projects))
     if changed and not shipped:
-        print(f"  {aid}: only test sources changed since {tag}", file=sys.stderr)
+        print(f"  {aid}: only tests and their wiring changed since {tag}", file=sys.stderr)
     return bool(shipped)
 
 shared_changed = False
@@ -618,11 +1059,19 @@ for p, aid in path_to_id.items():
         print(f"  {aid}: uses a changed catalog entry; publishing", file=sys.stderr)
         dirty.add(aid)
 
-# Rule 2: anything depending on a dirty module is dirty too, transitively.
+# Rule 2, for the modules it can still skip: a linked dependency changed in a way they can see. A
+# module with no baseline tag is dirty already.
+for p, aid in path_to_id.items():
+    if aid not in dirty and (why := seen_below(p, f"v{recorded[aid]}")):
+        print(f"  {aid}: built from what changed in {why}; publishing", file=sys.stderr)
+        dirty.add(aid)
+
+# A module that uses a published one any other way publishes whenever that one does.
 rev = collections.defaultdict(set)
-for aid, ds in deps.items():
-    for d in ds:
-        rev[d].add(aid)
+for p, aid in path_to_id.items():
+    for d in proj_deps[p]:
+        if d in path_to_id and d not in linked(p):
+            rev[path_to_id[d]].add(aid)
 stack = list(dirty)
 while stack:
     m = stack.pop()

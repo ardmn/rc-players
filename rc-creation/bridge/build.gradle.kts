@@ -24,6 +24,8 @@ kotlin {
   iosArm64()
   iosSimulatorArm64()
   macosArm64()
+  linuxX64()
+  linuxArm64()
 
   @OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class) wasmJs { browser() }
 
@@ -34,7 +36,11 @@ kotlin {
   }
 
   sourceSets {
-    commonTest.dependencies { implementation(kotlin("test")) }
+    commonTest.dependencies {
+      implementation(kotlin("test"))
+      // `RcCreateAndEditTest`: a document made and then edited, on every target.
+      implementation(project(":rc-player-edit"))
+    }
     getByName("jvmTest").dependencies {
       implementation(libs.kotlinx.coroutines.core)
       // `RcDocumentHostEffectsTest`: a host under a ViewModel, and `collectAsStateWithLifecycle`
@@ -48,6 +54,8 @@ kotlin {
       // The `toRemoteComposeKotlin` round trip: its generated sources are creation-API code, so
       // they compile here, against the fork, beside the samples they were generated from.
       implementation(project(":rc-player-edit"))
+      // Compose UI's conversions and capture platform, which the module itself does without.
+      implementation(project(":rc-creation-compose-ui"))
       // Skia, to encode and decode the round trip's embedded image.
       @Suppress("DEPRECATION") implementation(compose.desktop.currentOs)
       // `RcStreamInteractionTest` runs its player against the creator over a real WebSocket.
@@ -64,7 +72,6 @@ kotlin {
       // `rcDocumentStream`: the stream session and the edit derivation (docs/design/RC_STREAM.md).
       api(project(":rc-player-edit-stream"))
       @Suppress("DEPRECATION") api(compose.runtime)
-      @Suppress("DEPRECATION") api(compose.ui)
     }
   }
 }

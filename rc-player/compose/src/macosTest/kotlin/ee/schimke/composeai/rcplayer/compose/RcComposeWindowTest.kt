@@ -1,11 +1,10 @@
 package ee.schimke.composeai.rcplayer.compose
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 
-class RcComposeWindowTest {
-  @Test
-  fun invalidDocumentReportsErrorWithoutOpeningWindow() {
+val RcComposeWindowTest by testSuite {
+  test("invalid document reports error without opening window") {
     val errors = mutableListOf<String>()
 
     RcComposeWindow(byteArrayOf(), onError = errors::add)

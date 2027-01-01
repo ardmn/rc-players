@@ -14,6 +14,10 @@ plugins {
 
 kotlin {
   explicitApi()
+  // Passes vendors' operations through, whatever they are.
+  sourceSets.all {
+    languageSettings.optIn("ee.schimke.composeai.rcplayer.protocol.ExperimentalRcWireExtension")
+  }
   @OptIn(org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation::class) abiValidation()
 
   jvm()
@@ -21,6 +25,8 @@ kotlin {
   iosArm64()
   iosSimulatorArm64()
   macosArm64()
+  linuxX64()
+  linuxArm64()
 
   android {
     namespace = "ee.schimke.composeai.rcplayer.editstream"

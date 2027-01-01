@@ -1504,7 +1504,8 @@ public sealed interface MutableRemoteFloat : RemoteFloat, MutableRemoteValue<Flo
     }
 }
 
-private class MutableRemoteFloatImpl(
+// LOCAL PATCH (rc-players): internal, for `ProvidedRemoteValues.kt`.
+internal class MutableRemoteFloatImpl(
     cacheKey: RemoteStateCacheKey,
     private val idProvider: FloatIdProvider,
 ) : BaseRemoteFloat(cacheKey), MutableRemoteFloat {
@@ -1614,7 +1615,7 @@ public fun DeclaredRemoteFloat(value: Float): RemoteFloat =
 @RememberInComposition
 public fun MutableRemoteFloat(initialValue: Float): MutableRemoteFloat =
     MutableRemoteFloatImpl(
-        cacheKey = RemoteStateInstanceKey(),
+        cacheKey = RemoteStateInstanceKey().ofState(),
         idProvider = { creationState -> creationState.document.addMutableFloat(initialValue) },
     )
 
@@ -1627,11 +1628,13 @@ public fun MutableRemoteFloat(initialValue: Float): MutableRemoteFloat =
 @RememberInComposition
 public fun MutableRemoteFloat(initialValue: RemoteFloat): MutableRemoteFloat =
     MutableRemoteFloatImpl(
-        cacheKey = RemoteStateInstanceKey(),
+        cacheKey = RemoteStateInstanceKey().ofState(),
         idProvider = { creationState ->
-            creationState.document.addFloatExpression(
-                *initialValue.arrayForCreationState(creationState),
-            )
+            // LOCAL PATCH (rc-players): what the initial value reads is not the state's own.
+            val initial = creationState.initialValue {
+                initialValue.arrayForCreationState(creationState)
+            }
+            creationState.document.addFloatExpression(*initial)
         },
     )
 

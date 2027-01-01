@@ -65,4 +65,92 @@ import Testing
       timeline.sampleFunctional(at: 201) == 14.75,
       "resynchronizing paused time must exclude suspension")
   }
+
+  /// A timeline that ran for a second, up to `leftAt`.
+  private static let startedAt = 1000.0
+  private static let leftAt = 1001.0
+  /// Clock readings around `startedAt` and `leftAt`, each named by what has passed since.
+  private static let quarterSecondIn = 1000.25
+  private static let halfSecondIn = 1000.5
+  private static let fiveSecondsAfterLeaving = 1006.0
+  private static let nineSecondsAfterLeaving = 1010.0
+  private static let quarterAfterLeaving = 1001.25
+  private static let threeQuartersAfterLeaving = 1001.75
+
+  /// The document's time of an input when the clock reads `now`; nil for one at the last instant.
+  private func inputSeconds(
+    of timeline: inout NativeAnimationTimeline, at now: TimeInterval, isShown: Bool
+  ) -> TimeInterval? {
+    timeline.inputInstant(on: ClockStandingAt(reading: now), happensNow: isShown)?.time
+  }
+
+  private static func timelineLeftAfterASecond() -> NativeAnimationTimeline {
+    var timeline = NativeAnimationTimeline()
+    timeline.reset(at: startedAt, active: true)
+    timeline.pause(at: leftAt)
+    return timeline
+  }
+
+  @Test func theTimeOfAShownDocumentRuns() {
+    var timeline = NativeAnimationTimeline()
+    timeline.reset(at: Self.startedAt, active: true)
+
+    let clockReadings = [Self.quarterSecondIn, Self.leftAt, Self.fiveSecondsAfterLeaving]
+    let times = clockReadings.map {
+      inputSeconds(of: &timeline, at: $0, isShown: true)
+    }
+
+    let quarterSecond = 0.25
+    #expect(times == [quarterSecond, 1, 6])
+  }
+
+  @Test func theTimeOfAShownDocumentNeverGoesBack() {
+    var timeline = NativeAnimationTimeline()
+    timeline.reset(at: Self.startedAt, active: true)
+
+    let clockReadings = [Self.leftAt, Self.halfSecondIn]
+    let times = clockReadings.map {
+      inputSeconds(of: &timeline, at: $0, isShown: true)
+    }
+
+    #expect(times == [1, 1])
+  }
+
+  @Test func theTimeOfADocumentThatIsNotShownStands() {
+    var timeline = Self.timelineLeftAfterASecond()
+
+    let clockReadings = [
+      Self.fiveSecondsAfterLeaving, Self.nineSecondsAfterLeaving,
+    ]
+    let times = clockReadings.map {
+      inputSeconds(of: &timeline, at: $0, isShown: false)
+    }
+
+    #expect(times == [nil, nil])
+    #expect(timeline.elapsed == 1)
+  }
+
+  /// Reading the time during an absence does not start the timeline.
+  @Test func nothingOfAnAbsenceIsCountedAfterItsTimeWasRead() {
+    var timeline = Self.timelineLeftAfterASecond()
+    _ = inputSeconds(of: &timeline, at: 1006, isShown: false)
+
+    timeline.resume(at: 1010)
+
+    #expect(timeline.elapsed == 1)
+    #expect(inputSeconds(of: &timeline, at: 1011, isShown: true) == 2)
+  }
+
+  /// A paused timeline is one of Reduce Motion: an input moves no motion there.
+  @Test func theTimeOfAnInputStandsOnAPausedTimeline() {
+    var timeline = Self.timelineLeftAfterASecond()
+
+    let clockReadings = [Self.quarterAfterLeaving, Self.threeQuartersAfterLeaving]
+    let times = clockReadings.map {
+      inputSeconds(of: &timeline, at: $0, isShown: true)
+    }
+
+    #expect(times == [nil, nil])
+    #expect(timeline.elapsed == 1)
+  }
 }

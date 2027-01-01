@@ -26,6 +26,7 @@ dependencies {
   implementation(project(":rc-player-runtime"))
   // The live presentation: a creator composing slides, streamed to the player.
   implementation(project(":rc-creation-bridge"))
+  implementation(project(":rc-creation-compose-ui"))
 
   @Suppress("DEPRECATION") implementation(compose.desktop.currentOs)
   @Suppress("DEPRECATION") implementation(compose.runtime)

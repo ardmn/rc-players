@@ -477,19 +477,24 @@ val RcTargetProfileTest by testSuite {
     assertFalse(document.needsDisplay(RcTargetProfiles.WIDGETS_V7))
 
     // Not asked, it assumes a typical phone.
-    val assumed = document.adaptTo(RcTargetProfiles.WIDGETS_V6).document.operations[0]
-    assertEquals(border(0, 0, RcFloatWord.literal(3f / 2.625f)), assumed)
+    val assumed = document.adaptTo(RcTargetProfiles.WIDGETS_V6).document.operations
+    assertEquals(
+      border(0, 0, RcFloatWord.literal(3f / 2.625f)),
+      assumed.filterIsInstance<RcBorderModifier>().single(),
+    )
 
     val served = document.adaptTo(RcTargetProfiles.WIDGETS_V6, emptySet(), RcDisplay(density = 2f))
     assertTrue(served.isPlayable, served.violations.toString())
     assertFalse(served.document.header.modern)
+    // Android 16's player reads an offset by id, so the converted lengths are constants.
+    val operations = assertRoundTrips(served.document).operations
+    val (across, down) = operations.filterIsInstance<RcFloatConstant>()
+    assertEquals(4f to 0f, across.value.value to down.value.value)
     assertEquals(
-      listOf(
-        border(0, 0, RcFloatWord.literal(1.5f)),
-        RcOffsetModifier(RcFloatWord.literal(4f), RcFloatWord.literal(0f)),
-      ),
-      assertRoundTrips(served.document).operations,
+      listOf(across, down, border(0, 0, RcFloatWord.literal(1.5f))),
+      operations.dropLast(1),
     )
+    assertEquals(RcOffsetModifier(ref(across.id), ref(down.id)), operations.last())
   }
 
   test("a variable border width cannot be converted even with the density") {

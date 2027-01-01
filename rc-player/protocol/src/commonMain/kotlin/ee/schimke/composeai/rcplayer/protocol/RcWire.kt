@@ -223,7 +223,7 @@ internal constructor(
 public class RcIdRemapper
 private constructor(
   initialMappings: Map<Int, Int>,
-  private val allocator: RcIdAllocator,
+  private val allocate: (Int) -> Int,
 ) {
   private val mappings: MutableMap<Int, Int> = initialMappings.toMutableMap()
 
@@ -231,17 +231,26 @@ private constructor(
 
   public fun declare(id: Int): Int {
     if (id == -1 || id in 0..41) return resolve(id)
-    return mappings.getOrPut(id, allocator::allocate)
+    return mappings.getOrPut(id) { allocate(id) }
   }
 
   public fun fork(additionalMappings: Map<Int, Int> = emptyMap()): RcIdRemapper =
-    RcIdRemapper(mappings + additionalMappings, allocator)
+    RcIdRemapper(mappings + additionalMappings, allocate)
 
   public companion object {
     public fun expanding(
       mappings: Map<Int, Int> = emptyMap(),
       reservedIds: Set<Int> = emptySet(),
-    ): RcIdRemapper = RcIdRemapper(mappings, RcIdAllocator(reservedIds))
+    ): RcIdRemapper {
+      val ids = RcIdAllocator(reservedIds)
+      return RcIdRemapper(mappings) { ids.allocate() }
+    }
+
+    /** A remapper that asks [allocate] for the id each declared id becomes, once, and keeps it. */
+    public fun allocating(
+      mappings: Map<Int, Int> = emptyMap(),
+      allocate: (declared: Int) -> Int,
+    ): RcIdRemapper = RcIdRemapper(mappings, allocate)
   }
 }
 

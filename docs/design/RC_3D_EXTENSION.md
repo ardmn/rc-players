@@ -13,11 +13,8 @@ decode with `Unsupported operation`, as it does on AndroidX's players.
 ## Using it
 
 ```kotlin
-CompositionLocalProvider(
-  LocalRcPlayerExtensions provides RcPlayerExtensions(Rc3DExtension(Rc3DOptions()))
-) {
-  RcComposePlayer(bytes)
-}
+val extensions = remember { RcPlayerExtensions(Rc3DExtension(Rc3DOptions())) }
+RcComposePlayer(bytes, extensions)
 ```
 
 The browser player (`rc-player/wasm`) installs it when its page asks with `?extensions=3d`
@@ -25,7 +22,8 @@ The browser player (`rc-player/wasm`) installs it when its page asks with `?exte
 
 A host that decodes the document itself passes the same extensions to the codec:
 `RcDocumentCodec.decode(bytes, extensions.wire)`. `Rc3DDocumentBuilder` writes documents that use
-the operations; there is no creation-API support for them, since AndroidX's writer has none yet.
+the operations; there are no creation functions for them. A vendor's own operations have them:
+[RC_OEM_EXTENSIONS.md](RC_OEM_EXTENSIONS.md).
 
 ## The extension mechanism
 
@@ -33,8 +31,8 @@ Two layers, both opt-in behind `@ExperimentalRcWireExtension`:
 
 | Layer | Type | What it does |
 | --- | --- | --- |
-| Protocol | `RcWireExtension`, `RcWireExtensions`, `RcExtensionOperation` | Codecs for opcodes the built-in table leaves free. Registering a built-in or duplicate opcode is an error, so a document never decodes differently depending on which extensions a host installed. |
-| Compose | `RcPlayerExtension`, `RcExtensionSession`, `LocalRcPlayerExtensions` | One session per played document that uses the extension. The draw loop hands each extension operation to it in document order, with the `DrawScope`, the player state and the current paint. |
+| Protocol | `RcWireExtension`, `RcWireExtensions`, `RcExtensionOperation` | Codecs for one-byte opcodes the built-in table leaves free, or for a vendor's own opcodes in AndroidX's OEM format (`RcExtendedOpcode`: `0xFF`, then 32 bits). Registering a built-in or duplicate opcode is an error, so a document never decodes differently depending on which extensions a host installed. |
+| Compose | `RcPlayerExtension`, `RcExtensionSession`, `RcPlayerExtensions` | One session per played document that uses the extension. The draw loop hands each extension operation to it in document order, with the `DrawScope`, the player state and the current paint. |
 
 Values an extension reads through `RcPlayerState.resolve` are tracked like the player's own reads,
 so a camera that follows the clock or a named value redraws with it, and one that does not is drawn
@@ -42,8 +40,9 @@ once. `RcExtensionDrawScope.size` is the area the drawing covers in the document
 document with a scaling `ROOT_CONTENT_BEHAVIOR` scales its 3D with its 2D. An extension writes variables with `RcPlayerState.setFloat` (`VECTOR_EXPRESSION` does), and
 later operations in the same pass read them.
 
-Limit: extensions apply to the top-level operation stream. Bodies the runtime decodes later (macro
-and referenced-operation blobs) see only the built-in table.
+A session can also work out values an operation declares (`evaluate`) and run one that is a tap's
+action (`perform`), and an operation can hold others (`RcExtensionOperation.expand`):
+[RC_OEM_EXTENSIONS.md](RC_OEM_EXTENSIONS.md).
 
 ## Rendering, and where the GPU comes in
 

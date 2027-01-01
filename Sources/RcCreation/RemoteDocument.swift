@@ -128,7 +128,7 @@ public struct RemoteDocument: Sendable {
         WireHeaderProperty(
           key: HeaderProperty.docContentDescription, value: .string(accessibilityLabel)))
     }
-    let operations = writer.declarations + writer.body
+    let operations = writer.takeOperations()
     let document = WireDocument(
       width: Int32(pixelWidth), height: Int32(pixelHeight),
       capabilities: Self.requiredProfile(of: operations), isModernHeader: true,

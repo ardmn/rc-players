@@ -10,6 +10,7 @@ name: 3D device tests
 # module does not boot an emulator; main's push run and the nightly still cover everything.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     paths:
       - 'rc-player/three-d/src/android*/**'
       - 'rc-player/three-d/src/commonMain/kotlin/ee/schimke/composeai/rcplayer/threed/Rc3DShaderMesh.kt'
@@ -34,14 +35,18 @@ permissions:
 # A pull request collapses per branch. A push to main gets a group of its own, per commit: a group
 # holds one running and one pending run, so a shared main group would cancel a waiting run when a
 # third push arrived (see ci.yml's concurrency note).
+# Closing or merging a pull request starts a run in the same group with every job skipped. It takes
+# no runner, and it cancels the checks still running. The group uses the pull request's number
+# because a merged one's `closed` event carries main's ref.
 concurrency:
   group: >-
-    three-d-device-tests-${{ github.ref
+    three-d-device-tests-${{ github.event.pull_request.number || github.ref
     }}${{ github.event_name == 'push' && format('-{0}', github.sha) || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   device-tests:
+    if: github.event.action != 'closed'
     name: Mesh renderer (API 34 emulator)
     runs-on: ubuntu-latest
     timeout-minutes: 60

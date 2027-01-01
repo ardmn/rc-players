@@ -1,6 +1,12 @@
 package ee.schimke.composeai.rccreation.common
 
 import ee.schimke.composeai.rccreation.common.Header as HeaderTags
+import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
+import ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation
+import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
+import ee.schimke.composeai.rcplayer.protocol.RcOperation
+import ee.schimke.composeai.rcplayer.protocol.RcSkip
+import ee.schimke.composeai.rcplayer.protocol.RcWireWriter
 
 /**
  * Common Kotlin write side for Remote Compose documents.
@@ -80,6 +86,7 @@ private constructor(
       value?.register(
         journalOwner,
         RcRenderJournal.WRITER_NEXT_DATA_ID,
+        RcRenderJournal.WRITER_NEXT_ARRAY_ID,
         RcRenderJournal.WRITER_NEXT_COMPONENT_ID,
         RcRenderJournal.WRITER_LAST_COMPONENT_ID,
         RcRenderJournal.WRITER_PAINT_RESET,
@@ -135,6 +142,7 @@ private constructor(
   private fun register(table: Int): Register<*> =
     when (table) {
       RcRenderJournal.WRITER_NEXT_DATA_ID -> nextDataIdCell
+      RcRenderJournal.WRITER_NEXT_ARRAY_ID -> nextArrayIdCell
       RcRenderJournal.WRITER_NEXT_COMPONENT_ID -> nextComponentIdCell
       RcRenderJournal.WRITER_LAST_COMPONENT_ID -> lastComponentIdCell
       RcRenderJournal.WRITER_PAINT_RESET -> paintResetPendingCell
@@ -242,6 +250,9 @@ private constructor(
   private var lastComponentId by lastComponentIdCell
   private val nextDataIdCell = Register(RcRenderJournal.WRITER_NEXT_DATA_ID, FirstDataId)
   private var nextDataId by nextDataIdCell
+  private val nextArrayIdCell =
+    Register(RcRenderJournal.WRITER_NEXT_ARRAY_ID, ArrayIds or FirstDataId)
+  private var nextArrayId by nextArrayIdCell
   private val paintResetPendingCell = Register(RcRenderJournal.WRITER_PAINT_RESET, true)
   private var paintResetPending by paintResetPendingCell
   // LOCAL PATCH (rc-players): keyed by [scoped], so under a data id scope a value is shared only
@@ -255,7 +266,7 @@ private constructor(
   private val bitmapUrlIds =
     RcJournaledMap<String, Int>(RcRenderJournal.WRITER_BITMAP_URL_IDS, ::recording)
   private val inlineBitmapIds =
-    RcJournaledMap<List<Byte>, Int>(RcRenderJournal.WRITER_INLINE_BITMAP_IDS, ::recording)
+    RcJournaledMap<PngBytes, Int>(RcRenderJournal.WRITER_INLINE_BITMAP_IDS, ::recording)
   private val componentValueIds =
     RcJournaledMap<Long, Int>(RcRenderJournal.WRITER_COMPONENT_VALUE_IDS, ::recording)
   private val patternDefinitions = mutableListOf<Pair<RemoteWireBuffer, Int>>()
@@ -361,6 +372,21 @@ private constructor(
     return id
   }
 
+  /**
+   * An id for a list or an array of floats, in the range
+   * `RemoteComposeState.createNextAvailableId(TYPE_ARRAY)` gives them, counted apart from the
+   * others as it does. An expression names an array by its id as a NaN, and a player reads one
+   * below that range as a number.
+   */
+  private fun newArrayId(): Int {
+    val scoped = scopedId { it or ArrayIds >= nextArrayId }
+    var id = scoped?.or(ArrayIds) ?: nextArrayId++
+    // The counter skips what a scope was given, as [allocateId]'s does.
+    while (scoped == null && id xor ArrayIds in keyedIds) id = nextArrayId++
+    undefinedId = id
+    return id
+  }
+
   // LOCAL PATCH (rc-players): keyed data ids. A document that changes by edits (rc-players'
   // RC_STREAM.md) keeps an id for each value only if inserting or removing a component elsewhere
   // does not renumber it, which a counter does. Under a scope (the composition key of the
@@ -389,21 +415,33 @@ private constructor(
 
   private data class ScopedKey(val scope: Long, val key: Any)
 
+  /**
+   * The next id of the scope being written, of those a counter has not given out ([unused]), or
+   * null outside a scope.
+   */
+  private inline fun scopedId(unused: (Int) -> Boolean): Int? {
+    if (idScope == 0L) return null
+    val ordinal = scopeOrdinals[idScope] ?: 0
+    scopeOrdinals[idScope] = ordinal + 1
+    return keyedDataId(idScope, ordinal, unused)
+  }
+
   private fun allocateId(): Int {
-    if (idScope != 0L) {
-      val ordinal = scopeOrdinals[idScope] ?: 0
-      scopeOrdinals[idScope] = ordinal + 1
-      keyedDataId(idScope, ordinal)?.let {
+    scopedId { it >= nextDataId }
+      ?.let {
         return it
       }
-    }
     while (true) {
       val id = nextDataId++
       if (id !in keyedIds) return id
     }
   }
 
-  private fun keyedDataId(scope: Long, ordinal: Int): Int? {
+  private inline fun keyedDataId(
+    scope: Long,
+    ordinal: Int,
+    unused: (Int) -> Boolean,
+  ): Int? {
     var h = scope xor (ordinal.toLong() * -0x61c8864680b583ebL)
     h = (h xor (h ushr 33)) * -0xae502812aa7333L
     h = h xor (h ushr 33)
@@ -412,7 +450,7 @@ private constructor(
     for (probe in 0 until KeyedDataIdProbes) {
       val id = KeyedDataIdFirst + ((home + probe) % slots).toInt()
       // Not one the counter gave out already; the counter skips the keyed ones.
-      if (id >= nextDataId && keyedIds.add(id)) return id
+      if (unused(id) && keyedIds.add(id)) return id
     }
     return null
   }
@@ -593,6 +631,8 @@ private constructor(
       is RemoteModifierOperation.HeightIn -> floats(ModifierHeightIn, modifier.min, modifier.max)
       is RemoteModifierOperation.Offset -> floats(ModifierOffset, modifier.x, modifier.y)
       is RemoteModifierOperation.ZIndex -> floats(ModifierZIndex, modifier.value)
+      // LOCAL PATCH (rc-players): a vendor's operation as a modifier.
+      is RemoteModifierOperation.Extension -> extensionOperation(modifier.operation, modifier.reads)
       RemoteModifierOperation.Ripple -> operation(ModifierRipple)
       RemoteModifierOperation.DrawContent -> operation(ModifierDrawContent)
       is RemoteModifierOperation.MacroCall -> {
@@ -806,6 +846,12 @@ private constructor(
         wire.writeInt(action.targetId)
         wire.writeInt(valueId)
       }
+      is RemoteActionData.Extension -> {
+        require(action.operation.declaredIds.isEmpty() && !action.operation.opensContainer) {
+          "An action declares no values and holds no operations"
+        }
+        extensionOperation(action.operation, action.reads)
+      }
     }
   }
 
@@ -1009,6 +1055,144 @@ private constructor(
     paintResetPending = true
   }
 
+  // LOCAL PATCH (rc-players): vendors' operations ([RemoteWriter.extensionOperation]).
+  private var extensionsUsed: Boolean
+    get() = "extensions" in usedFeatures
+    set(_) {
+      usedFeatures += "extensions"
+    }
+
+  /** One entry per open [startExtension]. */
+  private val extensions = mutableListOf<OpenExtension>()
+
+  /** [skipAll]: where the length of the `Skip` over all of it goes, in [buffer]; or null. */
+  private class OpenExtension(
+    val declaresIds: Boolean,
+    val buffer: RemoteWireBuffer,
+    val skipAll: Int?,
+    val ids: MutableSet<Int>,
+  )
+
+  override fun extensionOperation(operation: RcExtensionOperation, reads: Set<Int>): Unit =
+    extensionOperation(operation, reads, fallback = emptyList())
+
+  override fun extensionOperation(
+    operation: RcExtensionOperation,
+    reads: Set<Int>,
+    fallback: List<RcOperation>,
+  ) {
+    require(!operation.opensContainer) { "$operation opens a container: write startExtension" }
+    val bytes = encoded(operation)
+    val ids = operation.declaredIds
+    placeExtension(ids, readsBody = reads.count(::inBody) + ids.count(::isBodys) > 0)
+    val guarded = guardExtension(bytes.size) != null
+    wire.writeBytes(bytes)
+    if (!guarded || fallback.isEmpty()) return
+    fallback.forEach { checkSupported(it.opcode) }
+    val instead = RcWireWriter()
+    fallback.forEach { RcDocumentCodec.encodeOperation(instead, it) }
+    skip(RcSkip.IF_PROFILE_INCLUDES, instead.size)
+    wire.writeBytes(instead.toByteArray())
+  }
+
+  override fun startExtension(operation: RcExtensionOperation, reads: Set<Int>) {
+    require(operation.opensContainer) { "$operation opens no container" }
+    val bytes = encoded(operation)
+    reads.forEach { inBody(it) }
+    targets += Target(RemoteWireBuffer(), template = true)
+    placeExtension(emptySet(), readsBody = false)
+    val declaresIds = operation.declaredIds.isNotEmpty()
+    val length = guardExtension(bytes.size)
+    val ids = operation.declaredIds.toMutableSet()
+    extensions += OpenExtension(declaresIds, wire, length.takeIf { declaresIds }, ids)
+    wire.writeBytes(bytes)
+    openBody(ids)
+    // Drawn with whatever paint the player has when it plays the body, or not at all: see
+    // [definePattern].
+    paintResetPending = true
+  }
+
+  override fun endExtension() {
+    check(extensions.isNotEmpty()) { "endExtension without startExtension" }
+    val open = extensions.removeAt(extensions.lastIndex)
+    endBodyScope()
+    if (!open.declaresIds) {
+      // The body stays when the container is skipped, so its end is skipped by itself.
+      placeExtension(emptySet(), readsBody = false)
+      guardExtension(1)
+    }
+    containerEnd()
+    open.skipAll?.let { open.buffer.overwriteInt(it, open.buffer.size - it - 4) }
+    endTemplate()
+    paintResetPending = true
+  }
+
+  /**
+   * LOCAL PATCH (rc-players): the container whose body has what is declared now
+   * ([declareInExtension]).
+   */
+  private var declaringIn: OpenExtension? = null
+
+  override val openExtensions: Int
+    get() = extensions.size
+
+  override fun declareInExtension(extension: Int, content: () -> Unit) {
+    require(extension in 0..extensions.size) { "Container $extension of ${extensions.size}" }
+    val outer = declaringIn
+    declaringIn = extensions.getOrNull(extension - 1)
+    try {
+      content()
+    } finally {
+      declaringIn = outer
+    }
+  }
+
+  private fun encoded(operation: RcExtensionOperation): ByteArray {
+    require(operation.codec != null) {
+      "$operation has no codec to write it with (RcExtensionOperation.codec)"
+    }
+    check(profile == null || documentProfiles and RcProfiles.PROFILE_OEM != 0) {
+      "$profile holds no vendor's operations: write for profile.withVendorExtensions()"
+    }
+    extensionsUsed = true
+    return RcWireWriter().also { RcDocumentCodec.encodeOperation(it, operation) }.toByteArray()
+  }
+
+  /**
+   * Makes [wire] where a vendor's operation goes: as [declaration] says for one that declares
+   * [ids], and as [operation] does, in place, for one that declares none.
+   */
+  private fun placeExtension(ids: Set<Int>, readsBody: Boolean) {
+    if (undefinedId != NoId) {
+      bodyScopes.lastOrNull()?.add(undefinedId)
+      undefinedId = NoId
+    }
+    if (ids.isEmpty()) {
+      readsComponentId = false
+      wire = target()
+    } else {
+      wire = declarationTarget(ids, readsBody, keptInLayoutContent = false)
+    }
+  }
+
+  /**
+   * Writes the `Skip` ahead of [length] bytes that only a player with vendors' operations reads,
+   * and returns where its length is written; or null if the profile has no `Skip`.
+   */
+  private fun guardExtension(length: Int): Int? {
+    if (apiLevel < 7 || validOperations != null && !validOperations[RcOpcodes.SKIP]) return null
+    skip(RcSkip.IF_PROFILE_EXCLUDES, length)
+    return wire.size - 4
+  }
+
+  /** Skips [length] bytes in a player whose profile meets [condition] on vendors' operations. */
+  private fun skip(condition: Int, length: Int) {
+    wire.writeByte(RcOpcodes.SKIP)
+    wire.writeInt(condition)
+    wire.writeInt(RcProfiles.PROFILE_OEM)
+    wire.writeInt(length)
+  }
+
   override fun conditionalOperations(type: Int, first: Float, second: Float) {
     operation(ConditionalOperations)
     wire.writeByte(type)
@@ -1126,6 +1310,12 @@ private constructor(
     endImpulsePass()
     containerEnd()
     paintResetPending = true
+  }
+
+  override fun runAction(actions: List<RemoteActionData>) {
+    operation(RunAction)
+    actions.forEach(::writeAction)
+    containerEnd()
   }
 
   /**
@@ -1351,8 +1541,12 @@ private constructor(
     get() = (bodyBuffer.size.toLong() shl 32) or globalBuffer.size.toLong()
 
   /** LOCAL PATCH (rc-players): what was written to the body and the global section since [mark]. */
-  public fun bytesSince(mark: Long): Pair<ByteArray, ByteArray> =
-    bodyBuffer.copyRange((mark ushr 32).toInt()) to globalBuffer.copyRange(mark.toInt())
+  public fun bytesSince(mark: Long): Pair<ByteArray, ByteArray> = bytesBetween(mark, partMark)
+
+  /** LOCAL PATCH (rc-players): what was written to both from the mark [start] to the mark [end]. */
+  public fun bytesBetween(start: Long, end: Long): Pair<ByteArray, ByteArray> =
+    bodyBuffer.copyRange((start ushr 32).toInt(), (end ushr 32).toInt()) to
+      globalBuffer.copyRange(start.toInt(), end.toInt())
 
   /**
    * LOCAL PATCH (rc-players): writes a part's bytes again ([bytesSince]), after its effects were
@@ -1362,6 +1556,15 @@ private constructor(
     check(atPartBoundary) { "A part is written only where one can start" }
     bodyBuffer.writeBytes(body)
     globalBuffer.writeBytes(global)
+  }
+
+  /**
+   * LOCAL PATCH (rc-players): makes room for a part that several [writePart] calls write. [size] is
+   * the [partMark] after the part less the one before it.
+   */
+  public fun reservePart(size: Long) {
+    bodyBuffer.reserve((size ushr 32).toInt())
+    globalBuffer.reserve(size.toInt())
   }
 
   /** Where an operation written now goes. */
@@ -1480,6 +1683,8 @@ private constructor(
     ) {
       profiles = profiles or ProfileAndroidx
     }
+    // LOCAL PATCH (rc-players): and a vendor's operations, whose profile says it may hold them.
+    if (upgrade && extensionsUsed) profiles = profiles or RcProfiles.PROFILE_OEM
     val header =
       // LOCAL PATCH (rc-players): a document with a custom component is version 1.2, whoever it
       // is written for; rc-players' players read a custom component's properties by it.
@@ -1585,7 +1790,7 @@ private constructor(
   }
 
   override fun addFloatArray(values: FloatArray): Float {
-    val id = newId()
+    val id = newArrayId()
     declaration(FloatList, id, inBody(values))
     wire.writeInt(id)
     wire.writeInt(values.size)
@@ -1594,7 +1799,7 @@ private constructor(
   }
 
   override fun addList(ids: IntArray): Float {
-    val id = newId()
+    val id = newArrayId()
     declaration(IdList, id, ids.any(::inBody))
     wire.writeInt(id)
     wire.writeInt(ids.size)
@@ -1603,7 +1808,7 @@ private constructor(
   }
 
   override fun addDynamicFloatArray(size: Float): Float {
-    val id = newId()
+    val id = newArrayId()
     declaration(DynamicFloatList, id, inBody(size))
     wire.writeInt(id)
     wire.writeFloat(size)
@@ -1851,8 +2056,8 @@ private constructor(
    * it already encoded (see `captureCommonRemoteDocument`'s `encodePng`). Identical bytes share one
    * id.
    */
-  public fun addBitmapPng(png: ByteArray, width: Int, height: Int): Int =
-    inlineBitmapIds.getOrPut(png.asList()) {
+  override fun addBitmapPng(png: PngBytes, width: Int, height: Int): Int =
+    inlineBitmapIds.getOrPut(png) {
       val id = newId()
       writeBitmapData(
         id = id,
@@ -1863,14 +2068,22 @@ private constructor(
         width = width,
         encoding = BitmapEncodingInline,
         height = height,
-        data = png,
+        data = png.bytes,
       )
       id
     }
 
   /** [addBitmapPng], bound to [name] the way [addNamedBitmapUrl] binds a URL bitmap. */
-  public fun addNamedBitmapPng(name: String, png: ByteArray, width: Int, height: Int): Int =
+  override fun addNamedBitmapPng(name: String, png: PngBytes, width: Int, height: Int): Int =
     nameBitmap(name, addBitmapPng(png, width, height))
+
+  /** [addBitmapPng] of a file whose [PngBytes] the caller does not keep: it is hashed each time. */
+  public fun addBitmapPng(png: ByteArray, width: Int, height: Int): Int =
+    addBitmapPng(PngBytes(png), width, height)
+
+  /** [addNamedBitmapPng] of a file whose [PngBytes] the caller does not keep. */
+  public fun addNamedBitmapPng(name: String, png: ByteArray, width: Int, height: Int): Int =
+    addNamedBitmapPng(name, PngBytes(png), width, height)
 
   override fun addNamedBitmapUrl(name: String, url: String): Int =
     nameBitmap(name, addBitmapUrl(url))
@@ -1980,8 +2193,9 @@ private constructor(
   override fun addColorExpression(color1: Short, color2: Short, tween: Float): Short =
     writeColorExpression(
       mode = 3,
-      color1 = color1.toInt(),
-      color2 = color2.toInt(),
+      // Ids, of which a keyed one (0x8000 or more) is negative as a Short.
+      color1 = color1.toInt() and 0xffff,
+      color2 = color2.toInt() and 0xffff,
       fourth = tween.toRawBits(),
     )
 
@@ -2078,6 +2292,26 @@ private constructor(
       pathData.forEach(wire::writeFloat)
       id
     }
+  }
+
+  /**
+   * As `RemoteComposeWriter.pathCreate`. This and [pathAppend] are operations, not declarations:
+   * they change the path when the player reaches them, so they stay where they are called.
+   */
+  override fun pathCreate(x: Float, y: Float): Int {
+    val id = newId()
+    operation(PathCreate)
+    wire.writeInt(id)
+    wire.writeFloat(x)
+    wire.writeFloat(y)
+    return id
+  }
+
+  override fun pathAppend(pathId: Int, vararg data: Float) {
+    operation(PathAppend)
+    wire.writeInt(pathId)
+    wire.writeInt(data.size)
+    data.forEach(wire::writeFloat)
   }
 
   override fun addShader(
@@ -2682,6 +2916,16 @@ private constructor(
     check(opcode in DeclarationOpcodes) { "Operation $opcode is not a declaration" }
     checkSupported(opcode)
     undefinedId = NoId
+    wire = declarationTarget(setOf(id), readsBody, opcode in KeptInLayoutContent)
+    wire.writeByte(opcode)
+  }
+
+  /** Where a declaration of [ids] goes (see [declaration]), noting whose they are. */
+  private fun declarationTarget(
+    ids: Set<Int>,
+    readsBody: Boolean,
+    keptInLayoutContent: Boolean,
+  ): RemoteWireBuffer {
     val innermost = targets.lastOrNull()
     check(!readsBody || innermost?.buffer !== globalBuffer) {
       "A declaration in a global section reads what a loop, pattern or for-each body owns"
@@ -2690,23 +2934,31 @@ private constructor(
     val owned =
       innermost?.buffer !== globalBuffer &&
         bodyScopes.isNotEmpty() &&
-        (readsBody || functionScopes.isNotEmpty())
-    if (owned) bodyScopes.last() += id
-    wire =
+        (readsBody || declaringIn != null || functionScopes.isNotEmpty())
+    val owner = declaringIn?.takeIf { owned }
+    if (owned) (owner?.ids ?: bodyScopes.last()) += ids
+    val wire =
       when {
+        owner != null -> bufferIn(owner)
         innermost?.template == true && !owned ->
           targets.lastOrNull { !it.template }?.buffer ?: bodyBuffer
         // Not one a player keeps among a layout's operations: ahead of the root, unless it reads
         // what a component declares, which the document cannot read before the component has.
-        opcode !in KeptInLayoutContent && !owned && !readsComponentId && inLayoutContent() ->
-          globalBuffer
+        !keptInLayoutContent && !owned && !readsComponentId && inLayoutContent() -> globalBuffer
         else -> target()
       }
-    if (wire === globalBuffer || !rootOpen) documentIds += id
+    if (wire === globalBuffer || !rootOpen) ids.forEach { documentIds.add(it) }
     // LOCAL PATCH (rc-players): an impulse pass's; see [impulsePasses].
-    if (wire !== globalBuffer) impulsePasses.forEach { it += id }
+    if (wire !== globalBuffer) impulsePasses.forEach { it += ids }
     readsComponentId = false
-    wire.writeByte(opcode)
+    return wire
+  }
+
+  /** Where [extension]'s body is written now: ahead of the template open in it, if there is one. */
+  private fun bufferIn(extension: OpenExtension): RemoteWireBuffer {
+    val body = targets.indexOfFirst { it.buffer === extension.buffer }
+    val inner = (body + 1..targets.lastIndex).firstOrNull { targets[it].template }
+    return if (inner == null) target() else targets[inner - 1].buffer
   }
 
   /**
@@ -2942,6 +3194,9 @@ private constructor(
 
     /** The first id a writer gives out, as `RemoteComposeState.START_ID`. */
     private const val FirstDataId = 42
+
+    /** Set in an array's id, as `RemoteComposeState.START_ARRAY`. */
+    private const val ArrayIds = 0x200000
     private const val KeyedDataIdFirst = 0x8000
     private const val KeyedDataIdEnd = 0x10000
     private const val KeyedDataIdProbes = 1024
@@ -3015,6 +3270,7 @@ private constructor(
     private const val ParticlesCreate = 161
     private const val ParticlesLoop = 163
     private const val ImpulseStart = 164
+    private const val RunAction = 236
     private const val ImpulseProcess = 165
     private const val ParticlesCompare = 194
     /** `ParticlesCreate.MAX_EQU_LENGTH`, and what rc-players' players read of each equation. */
@@ -3042,6 +3298,8 @@ private constructor(
     private const val DrawOval = 56
     private const val DrawTextOnCircleOp = 57
     private const val DataPath = 123
+    private const val PathCreate = 159
+    private const val PathAppend = 160
     private const val DataShader = 45
     private const val AddMesh2DOp = 104
     private const val DrawMesh2DOp = 105
