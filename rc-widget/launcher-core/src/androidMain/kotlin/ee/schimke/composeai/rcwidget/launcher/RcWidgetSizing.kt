@@ -2,7 +2,9 @@ package ee.schimke.composeai.rcwidget.launcher
 
 import android.appwidget.AppWidgetManager
 import android.content.Context
+import android.os.Build
 import android.os.Bundle
+import android.util.SizeF
 import android.util.Xml
 import ee.schimke.composeai.rcwidget.RcWidgetCaptureSize
 import kotlin.math.roundToInt
@@ -29,6 +31,31 @@ public object RcWidgetSizing {
       options.dp(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, CELL_WIDTH_DP),
       options.dp(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, CELL_HEIGHT_DP),
     )
+
+  /**
+   * Every size the launcher may show widget [widgetId] at, so each can be drawn ahead: those it
+   * lists since Android 12, else its portrait ([slotOf]) and landscape (`MAX_WIDTH × MIN_HEIGHT`)
+   * slots.
+   */
+  public fun slotsOf(appWidgetManager: AppWidgetManager, widgetId: Int): List<RcWidgetCaptureSize> =
+    slotsOf(appWidgetManager.getAppWidgetOptions(widgetId))
+
+  /** [slotsOf] from a widget's options bundle (`onAppWidgetOptionsChanged`'s `newOptions`). */
+  public fun slotsOf(options: Bundle): List<RcWidgetCaptureSize> {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      @Suppress("DEPRECATION")
+      val listed = options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
+      val sizes =
+        listed.orEmpty().map { RcWidgetCaptureSize(it.width.toInt(), it.height.toInt()) }
+      sizes.filter { it.widthDp > 0 && it.heightDp > 0 }.distinct().ifEmpty { null }?.let { return it }
+    }
+    val landscape =
+      RcWidgetCaptureSize(
+        options.dp(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, CELL_WIDTH_DP),
+        options.dp(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, CELL_HEIGHT_DP),
+      )
+    return listOf(slotOf(options), landscape).distinct()
+  }
 
   /** [cellsW] × [cellsH] cells, in dp. */
   public fun cells(cellsW: Int, cellsH: Int): RcWidgetCaptureSize =

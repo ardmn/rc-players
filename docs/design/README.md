@@ -16,7 +16,7 @@ Choose a task below. For published artifacts, dependencies and supported hosts, 
 | Play a host's JSON, protobuf or XML (experiment) | [Structured data operations](RC_STRUCTURED_DATA.md) | [Creation bridge](RC_CREATION_BRIDGE.md) |
 | Write times and numbers in the reader's language (experiment) | [Localised text](RC_LOCALISED_TEXT.md) | [Vendor operations](RC_OEM_EXTENSIONS.md) |
 | Graph a host's readings as they come (experiment) | [Time series](RC_TIME_SERIES.md) | [A vendor's operations](RC_OEM_EXTENSIONS.md), [streams](RC_STREAM.md) |
-| Host a widget | [Widgets](RC_WIDGETS.md) | [Launcher creation APIs](LAUNCHER_EITHER_API.md), [Wear sessions](RC_WEAR_WIDGET_SESSIONS.md) |
+| Host a widget | [Widgets](RC_WIDGETS.md) | [Older Android](WIDGET_COMPAT.md), [launcher creation APIs](LAUNCHER_EITHER_API.md), [Wear sessions](RC_WEAR_WIDGET_SESSIONS.md) |
 
 ## Players and hosts
 

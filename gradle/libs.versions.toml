@@ -46,7 +46,9 @@ tapmoc = "0.5.0"
 # Only tests use Robolectric here, through TestBalloon's Robolectric suites; nothing published
 # depends on it.
 robolectric = "4.19-beta-1"
-# Robolectric's Android 15, 16 and 17 platforms: the launcher tests play on the platform's own player.
+# Robolectric's Android 11, 15, 16 and 17 platforms: the launcher tests play on the platform's own player, and
+# Android 11 has none.
+robolectric-sdk30 = "11-robolectric-6757853-i7"
 robolectric-sdk35 = "15-robolectric-14663667-2-i7"
 robolectric-sdk36 = "16-robolectric-13921718-2-i7"
 robolectric-sdk37 = "17-robolectric-16653203-i7"
@@ -272,6 +274,7 @@ composeai-data-fonts-google = { module = "ee.schimke.composeai:data-fonts-google
 composeai-data-layoutinspector-connector = { module = "ee.schimke.composeai:data-layoutinspector-connector" }
 
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+robolectric-sdk30 = { module = "org.robolectric:android-all-instrumented", version.ref = "robolectric-sdk30" }
 robolectric-sdk35 = { module = "org.robolectric:android-all-instrumented", version.ref = "robolectric-sdk35" }
 robolectric-sdk36 = { module = "org.robolectric:android-all-instrumented", version.ref = "robolectric-sdk36" }
 robolectric-sdk37 = { module = "org.robolectric:android-all-instrumented", version.ref = "robolectric-sdk37" }
