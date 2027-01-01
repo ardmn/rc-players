@@ -166,6 +166,23 @@
       #expect(player.viewCount(of: Scene.secondBox) == 0)
     }
 
+    /// The decoder marks the holders of the first control once; a later one must mark its own.
+    @Test func eachBoxAroundAHostsControlKeepsItsView() throws {
+      let holders = [Scene.box, Scene.secondBox].map { componentID in
+        Scene.aligning(
+          componentID, .center, [Scene.size(Scene.childSize)],
+          [Scene.input(componentID + 1)])
+      }
+      let plain = Scene.aligning(Scene.sibling, .center, [], [])
+      let document = WrapperDocument(
+        items: [Scene.inContainer(.row, [], holders + [plain])])
+      let player = try WrapperPlayer(document)
+
+      let counts = [Scene.box, Scene.secondBox, Scene.sibling].map { player.viewCount(of: $0) }
+
+      #expect(counts == [1, 1, 0])
+    }
+
     @Test(arguments: BoxPlaces.depths)
     func boxesInsideBoxesHaveNoViews(depth: Int) throws {
       let boxes = Scene.nested(depth: depth, .center, [.padding(1)], [Scene.painted()])

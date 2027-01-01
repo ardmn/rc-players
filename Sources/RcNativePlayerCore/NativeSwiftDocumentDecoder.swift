@@ -280,6 +280,10 @@ enum NativeSwiftDocumentDecoder {
     /// Every component begun, a repeated id included: what `maximumNodes` bounds.
     var nodeCount = 0
     var stack: [ParsedNode] = []
+    #if os(macOS)
+      /// How many components at the bottom of `stack` are already known to hold a host's control.
+      var holdersOfControls = 0
+    #endif
     var root: ParsedNode?
     var implicitCanvasRoot: ParsedNode?
     var operationCount = 0
@@ -1908,7 +1912,8 @@ enum NativeSwiftDocumentDecoder {
         try begin(node)
         #if os(macOS)
           // A box around a host's control keeps its view, which decides where Tab goes next.
-          for holder in stack { holder.mayOnlyAlign = false }
+          for holder in stack[holdersOfControls...] { holder.mayOnlyAlign = false }
+          holdersOfControls = stack.count
         #endif
       case NativeSwiftWireOpcode.dataText:  // Text data
         let id = try input.int(NativeSwiftWireField.textID)
@@ -2925,6 +2930,9 @@ enum NativeSwiftDocumentDecoder {
           }
           guard !stack.isEmpty else { throw input.malformed("Unmatched container end") }
           stack.removeLast()
+          #if os(macOS)
+            holdersOfControls = min(holdersOfControls, stack.count)
+          #endif
         }
       case NativeSwiftWireOpcode.modifierWidthIn:  // Minimum/maximum width
         let node = try nodeTakingSize(stack, input: input)
