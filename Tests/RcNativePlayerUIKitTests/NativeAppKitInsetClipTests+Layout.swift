@@ -60,16 +60,55 @@
       #expect(picture.bounds(of: .blue) == CGRect(x: 0, y: 0, width: 40, height: 24))
     }
 
-    /// 16 of padding leave nothing of 12 (`CompositionalMeasurePolicy.java:968-983`).
-    @Test func aPaddingLargerThanItsBoxLeavesNothingInTheClip() throws {
-      let (side, padding) = (Float(12), Float(8))
+    /// A point more of padding takes a point of the clip (`CompositionalMeasurePolicy.java:156-168`).
+    @Test(arguments: [0, 3], [true, false])
+    func aClipBesideAGrowingPaddingShrinksWithoutAJump(nearInset: Int, atTheStart: Bool) throws {
+      let side = 60
+      let clips = try (15...45).map { padding in
+        let (near, far) = (Float(nearInset), Float(padding))
+        let inset: WrapperModifier =
+          atTheStart
+          ? .unevenPadding(left: near, top: near, right: far, bottom: far)
+          : .unevenPadding(left: far, top: far, right: near, bottom: near)
+        let picture = try WrapperPlayer(
+          WrapperDocument(items: [
+            .node(
+              .box, componentID: InsetClipContent.componentID,
+              [
+                .size(width: Float(side), height: Float(side)), inset, .roundedClip(radius: 18),
+                .fill, .background(.blue),
+              ])
+          ])
+        ).picture()
+        return try #require(picture.bounds(of: .blue))
+      }
+      let widths = clips.map(\.width)
 
+      let steps = zip(widths, widths.dropFirst()).map { $0 - $1 }
+      #expect(widths.first == CGFloat(side - nearInset - 15))
+      #expect(steps.allSatisfy { (0...1).contains($0) }, "\(widths)")
+      // The corner beside the padding that stays as it is.
+      let cornerPlaces = clips.map { atTheStart ? $0.minX : $0.maxX }
+      let corner = CGFloat(atTheStart ? nearInset : side - nearInset)
+      #expect(cornerPlaces.allSatisfy { $0 == corner }, "\(cornerPlaces)")
+    }
+
+    nonisolated static let paddingsThatLeaveNothing: [(side: Float, padding: WrapperModifier)] = [
+      (12, .padding(8)), (9, .padding(8)),
+      (12, .unevenPadding(left: 12, top: 0, right: 0, bottom: 0)),
+    ]
+
+    /// What the padding leaves is never below 0 (`CompositionalMeasurePolicy.java:156-168`).
+    @Test(arguments: paddingsThatLeaveNothing)
+    func aPaddingAsLargeAsItsBoxLeavesNothingInTheClip(
+      side: Float, padding: WrapperModifier
+    ) throws {
       let picture = try WrapperPlayer(
         WrapperDocument(items: [
           .node(
             .box, componentID: InsetClipContent.componentID,
             [
-              .size(width: side, height: side), .padding(padding), .roundedClip(radius: 6), .fill,
+              .size(width: side, height: side), padding, .roundedClip(radius: 6), .fill,
               .background(.red),
             ])
         ])

@@ -2947,22 +2947,23 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   var placedFrame: CGRect {
     get { clipPlace?.box ?? frame }
     set {
-      guard let clipPlace else {
+      guard let clipPlace, let position = node.roundedClip.insetPosition else {
         frame = newValue
         return
       }
       // The frame is the clip, so AppKit can't see the box change its size.
       if clipPlace.box.size != newValue.size { needsLayout = true }
       clipPlace.box = newValue
-      standAtClip(in: newValue)
+      standAtClip(after: position, in: newValue)
     }
   }
 
-  /// Stands an inset view at its clip. Only the paddings before it lie between the two.
-  private func standAtClip(in box: CGRect) {
+  /// Stands an inset view at its clip, which follows `position` layout modifiers. Only the paddings
+  /// among them lie between the box and the clip.
+  private func standAtClip(after position: Int, in box: CGRect) {
     let engine = NativeLayoutEngine(context: layoutContext)
     var clip = CGRect(origin: .zero, size: box.size)
-    for modifier in node.layoutModifiers.prefix(node.roundedClip.insetPosition ?? 0) {
+    for modifier in node.layoutModifiers.prefix(position) {
       guard case .padding(let left, let top, let right, let bottom) = modifier else { continue }
       let padding = engine.scaledPaddingValues(left, top, right, bottom)
       clip = CGRect(
@@ -2970,21 +2971,26 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
         width: max(clip.width - padding.left - padding.right, 0),
         height: max(clip.height - padding.top - padding.bottom, 0))
     }
-    // Otherwise a parent that is cut too wide would show more of this component than before.
-    if !isCorner(of: clip, insideThatOf: box.size) { clip = CGRect(origin: .zero, size: box.size) }
+    clip = areaInTheCorners(of: box.size, for: clip)
     let placed = clip.offsetBy(dx: box.minX, dy: box.minY)
     if frame != placed { frame = placed }
     if bounds.origin != clip.origin { setBoundsOrigin(clip.origin) }
   }
 
-  /// Whether the corners of `clip` cut all that those of the whole box would. A small clip near one
-  /// corner of a large box is less round than the box, and can reach out of its corner.
-  private func isCorner(of clip: CGRect, insideThatOf box: CGSize) -> Bool {
-    let difference = radius(cutting: box) - radius(cutting: clip.size)
-    guard difference > 0 else { return true }
-    let across = max(difference - min(clip.minX, box.width - clip.maxX), 0)
-    let down = max(difference - min(clip.minY, box.height - clip.maxY), 0)
-    return hypot(across, down) <= difference
+  /// `clip`, or a larger area from its nearest corner on that stays in the round corners of `box`: a
+  /// small clip near a corner is less round than the box. Otherwise a parent that is cut too wide
+  /// would show more of this component than before.
+  private func areaInTheCorners(of box: CGSize, for clip: CGRect) -> CGRect {
+    guard !clip.isEmpty else { return clip }
+
+    let (right, bottom) = (box.width - clip.maxX, box.height - clip.maxY)
+    let inset = max(min(clip.minX, right), 0) + max(min(clip.minY, bottom), 0)
+    // A corner fits in a rounder one when its radius is smaller by no more than its two insets.
+    let leastSide = 2 * (radius(cutting: box) - inset)
+    let (width, height) = (max(clip.width, leastSide), max(clip.height, leastSide))
+    return CGRect(
+      x: clip.minX <= right ? clip.minX : clip.maxX - width,
+      y: clip.minY <= bottom ? clip.minY : clip.maxY - height, width: width, height: height)
   }
 
   /// Whether a press at `local` can reach the children: a dropped wrapper stops a press outside

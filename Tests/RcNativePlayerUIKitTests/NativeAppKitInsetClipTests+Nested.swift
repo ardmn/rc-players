@@ -42,9 +42,9 @@
       #expect(shown == CGRect(x: 8, y: 0, width: CGFloat(width), height: CGFloat(height)))
     }
 
-    /// The corner of the parent's clip ends at x 29, y 29 (`AndroidPaintContext.java:1530-1552`) and
-    /// hides the blue square. One layer can't show the two clips of the parent, so the child's own
-    /// clip, which is less round, must not show it.
+    /// The blue square lies outside the rounded corner of the parent's clip
+    /// (`AndroidPaintContext.java:1530-1552`). One layer can't show the two clips of the parent, so
+    /// the child's own clip, which is less round, must not show it.
     @Test(arguments: [[], [WrapperModifier.clipRect]])
     func aSmallRoundChildStaysHiddenInTheCornerOfItsParent(furtherClip: [WrapperModifier]) throws {
       let (radius, side) = (Float(50), Float(100))
@@ -73,11 +73,11 @@
       #expect(picture.bounds(of: .blue) == nil)
     }
 
-    /// The smaller box is cut at its whole side, and the clip in the larger box has the same size.
-    /// The child fills 40 of 48 (`CompositionalMeasurePolicy.java:968-983`).
-    @Test func aChildGrowsWithItsBoxWhereTheClipStartsToBeCutInItsPlace() throws {
-      let (padding, smaller) = (8, 40)
-      let larger = smaller + padding
+    /// The view stands on 36 points in both boxes: the clip of 32 in the smaller one grows to the
+    /// corners of its box. The child fills 36 of 44 (`CompositionalMeasurePolicy.java:968-983`).
+    @Test func aBoxGrowsUntilTheClipIsCutInItsPlaceAndShrinksAgain() throws {
+      let (padding, smaller, larger, radius) = (8, 40, 44, 18)
+      let clip = larger - padding
       let child = WrapperItem.node(
         .box, componentID: WrapperScene.second, [.fill, .background(.blue)])
       let inset = WrapperModifier.unevenPadding(
@@ -86,16 +86,21 @@
         WrapperDocument(items: [
           .node(
             .box, componentID: InsetClipContent.componentID,
-            [inset, .roundedClip(radius: 18), .fill], [WrapperScene.wrapped([child])])
+            [inset, .roundedClip(radius: Float(radius)), .fill], [WrapperScene.wrapped([child])])
         ]))
 
       player.resize(smaller)
       let before = try player.picture().bounds(of: .blue)
       player.resize(larger)
+      let misplaced = try player.pixelsThatDiffer(
+        from: RoundedShape(
+          CGRect(x: 0, y: 0, width: clip, height: clip), radius: CGFloat(radius)))
+      player.resize(smaller)
       let after = try player.picture().bounds(of: .blue)
 
       #expect(before == CGRect(x: 0, y: 0, width: 32, height: 32))
-      #expect(after == CGRect(x: 0, y: 0, width: 40, height: 40))
+      #expect(misplaced.isEmpty, "\(misplaced.count) px")
+      #expect(after == before)
     }
 
     /// Each box answers in its own clip's place: 8 and 6 from the left, 5 and 7 from the top.
