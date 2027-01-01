@@ -34,7 +34,12 @@
     // and flow layouts assign their final width. Keep the TextKit result only for an identical
     // width and drop every entry whenever the attributed string or its line limits change, so the
     // width is the whole key. Bounded: a label measured at many widths starts over, not grows.
-    private var measurementCache: [CGFloat: CGSize] = [:]
+    private var measurementCache: [CGFloat: Measurement] = [:]
+    /// The size of the whole text, or of its start alone: the whole is at least that high.
+    private struct Measurement {
+      let size: CGSize
+      let isWhole: Bool
+    }
     private static let measurementCacheLimit = 16
     /// The TextKit stack the current text is measured with, built at the first measurement after
     /// the text changes and reused for every width until it changes again.
@@ -48,8 +53,6 @@
     private var builtText: NSAttributedString?
     /// The start of a text much longer than its room, laid out in place of the whole text.
     private(set) var startLayout: NativeTextKitLayout?
-    /// The width the start was last laid out at, and its height there.
-    private var startSize = CGSize.zero
 
     init(
       componentID: Int, commandIndex: Int, command: NativeDrawCommand,
@@ -121,16 +124,20 @@
     /// its own cache.
     func preferredSize(maximumWidth: CGFloat) -> CGSize {
       guard let builtText, maximumWidth > 0 else { return .zero }
-      if let cached = measurementCache[maximumWidth] { return cached }
+      if let cached = measurementCache[maximumWidth], cached.isWhole { return cached.size }
       let measured = textLayout(of: builtText).usedRect(width: maximumWidth)
       let size = CGSize(
         width: min(ceil(measured.width), maximumWidth),
         height: ceil(measured.height))
+      remember(Measurement(size: size, isWhole: true), at: maximumWidth)
+      return size
+    }
+
+    private func remember(_ measurement: Measurement, at width: CGFloat) {
       if measurementCache.count >= Self.measurementCacheLimit {
         measurementCache.removeAll(keepingCapacity: true)
       }
-      measurementCache[maximumWidth] = size
-      return size
+      measurementCache[width] = measurement
     }
 
     private func textLayout(of text: NSAttributedString) -> NativeTextKitLayout {
@@ -141,33 +148,33 @@
       return layout
     }
 
-    /// The height of the text in `room`. A text much longer than the room is not laid out whole.
+    /// The height of the text in `room`. Of a text much longer than the room only the start is laid
+    /// out, once at each width; a room that outgrows it gets the whole text.
     private func height(in room: CGSize) -> CGFloat {
-      if measurementCache[room.width] == nil, heightOfStart(in: room) >= room.height {
+      if measurementCache[room.width] == nil, let start = startLayout(fillingMoreThan: room) {
+        let size = start.usedRect(width: room.width).size
+        remember(Measurement(size: size, isWhole: false), at: room.width)
+      }
+      if let known = measurementCache[room.width], known.size.height >= room.height {
         return room.height
       }
       return min(preferredSize(maximumWidth: room.width).height, room.height)
     }
 
-    /// The height of the start of the text, 0 if the text has to be laid out whole. At one width it
-    /// is laid out once; a higher room gets the whole text, which then serves every height.
-    private func heightOfStart(in room: CGSize) -> CGFloat {
-      if startSize.width == room.width { return startSize.height }
-      guard let builtText, let letterCount = letterCount(fillingMoreThan: room) else { return 0 }
+    /// The start of the text, likely to fill more than `room`; nil if the text is not long enough
+    /// or begins with one letter of that many marks.
+    private func startLayout(fillingMoreThan room: CGSize) -> NativeTextKitLayout? {
+      guard let builtText, let letterCount = letterCount(fillingMoreThan: room) else { return nil }
+      let end = (builtText.string as NSString)
+        .rangeOfComposedCharacterSequence(at: letterCount).location
+      guard end > 0 else { return nil }
+      if let startLayout, startLayout.letterCount >= end { return startLayout }
 
-      let layout: NativeTextKitLayout
-      if let startLayout, startLayout.letterCount >= letterCount {
-        layout = startLayout
-      } else {
-        let end = (builtText.string as NSString)
-          .rangeOfComposedCharacterSequence(at: letterCount)
-        layout = NativeTextKitLayout(
-          text: builtText.attributedSubstring(from: NSRange(location: 0, length: end.upperBound)),
-          maximumNumberOfLines: numberOfLines, lineBreakMode: .byWordWrapping)
-        startLayout = layout
-      }
-      startSize = CGSize(width: room.width, height: layout.usedRect(width: room.width).height)
-      return startSize.height
+      let layout = NativeTextKitLayout(
+        text: builtText.attributedSubstring(from: NSRange(location: 0, length: end)),
+        maximumNumberOfLines: numberOfLines, lineBreakMode: .byWordWrapping)
+      startLayout = layout
+      return layout
     }
 
     /// How many letters are likely to fill `room` and two lines more; nil for a text that is not at
@@ -261,7 +268,6 @@
       measurementCache.removeAll(keepingCapacity: true)
       textLayout = nil
       startLayout = nil
-      startSize = .zero
     }
   }
 

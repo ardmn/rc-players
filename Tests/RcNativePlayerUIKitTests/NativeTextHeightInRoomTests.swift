@@ -67,12 +67,55 @@
       _ = label.heightPlaced(in: TextInRoom.lowRoom)
       let start = try #require(label.startLayout)
 
-      for height in stride(from: TextInRoom.lowRoom, through: TextInRoom.highRoom, by: 40) {
+      let step: CGFloat = 40
+      var height = TextInRoom.lowRoom
+      while label.textLayout == nil, height < TextInRoom.highRoom {
+        height += step
+        #expect(label.heightPlaced(in: height) == min(whole, height))
+      }
+      let wholeLayout = try #require(label.textLayout)
+      let layouts = LayoutCount()
+      wholeLayout.manager.delegate = layouts
+
+      for height in stride(from: height, through: TextInRoom.highRoom, by: step) {
         #expect(label.heightPlaced(in: height) == min(whole, height))
       }
 
+      #expect(layouts.count == 0)
+      #expect(label.textLayout === wholeLayout)
       #expect(label.startLayout === start)
-      #expect(label.textLayout != nil)
+    }
+
+    /// Two widths in turn, as of a phone that is turned to and fro.
+    @Test(arguments: TextInRoom.long)
+    func aWidthSeenBeforeLaysOutNothing(text: TextInRoom) throws {
+      let label = text.label()
+      let widths = [TextInRoom.width, TextInRoom.otherWidth]
+      _ = label.heightPlaced(in: TextInRoom.lowRoom, width: widths[0])
+      // The narrower width is filled by fewer letters.
+      let start = try #require(label.startLayout)
+      let heights = widths.map { label.heightPlaced(in: TextInRoom.lowRoom, width: $0) }
+      let layouts = LayoutCount()
+      start.manager.delegate = layouts
+
+      let again = widths.map { label.heightPlaced(in: TextInRoom.lowRoom, width: $0) }
+
+      #expect(again == heights)
+      #expect(layouts.count == 0)
+      #expect(label.startLayout === start)
+    }
+
+    /// A letter is never cut from its marks, and all of this text is one letter.
+    @Test func aTextOfOneLetterWithManyMarksIsMeasuredOnce() {
+      let marked = TextInRoom(
+        words: "W" + String(repeating: "\u{301}", count: 600),
+        overflow: NativeSwiftTextOverflow.clip, maximumLines: .max)
+      let label = marked.label()
+
+      let height = label.heightPlaced(in: TextInRoom.lowRoom)
+
+      #expect(height == min(marked.wholeHeight(), TextInRoom.lowRoom))
+      #expect(label.startLayout == nil)
     }
 
     @Test func aChangedTextHasItsNewHeightInTheSameRoom() {
@@ -89,6 +132,24 @@
       let height = label.heightPlaced(in: room)
       #expect(height == long.label().heightPlaced(in: room))
       #expect(height > heightBefore)
+    }
+
+    /// The old text fills the room, and the new one, as long as it, does not.
+    @Test func aLongTextThatBecomesAnotherLongOneIsAsHighAsThat() {
+      let manyLines = TextInRoom(
+        words: String(repeating: "HO\n", count: 400), overflow: NativeSwiftTextOverflow.clip,
+        maximumLines: .max)
+      let other = TextInRoom(
+        words: TextInRoom.fewGlyphs, overflow: NativeSwiftTextOverflow.clip, maximumLines: .max)
+      let label = manyLines.label()
+      let room = other.wholeHeight() + 1
+      _ = label.heightPlaced(in: room)
+      let hadStart = label.startLayout != nil
+
+      label.update(command: other.command, fontNames: [:])
+
+      #expect(hadStart)
+      #expect(label.heightPlaced(in: room) == other.wholeHeight())
     }
 
     @Test(arguments: TextInRoom.long)
@@ -132,7 +193,7 @@
       String(repeating: "W", count: 500),
     ]
     /// Each flag is fourteen UTF-16 units and one glyph: many letters that fill few lines.
-    private static let fewGlyphs = String(
+    fileprivate static let fewGlyphs = String(
       repeating: "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}", count: 58)
     private static let overflows = [
       NativeSwiftTextOverflow.clip, NativeSwiftTextOverflow.visible,
@@ -155,6 +216,7 @@
     }
 
     static let width: CGFloat = 120
+    static let otherWidth: CGFloat = 100
     static let lowRoom: CGFloat = 60
     /// Higher than any of these texts.
     static let highRoom: CGFloat = 20_000
@@ -190,9 +252,11 @@
   }
 
   extension NativeTextLabel {
-    fileprivate func heightPlaced(in height: CGFloat) -> CGFloat {
+    fileprivate func heightPlaced(
+      in height: CGFloat, width: CGFloat = TextInRoom.width
+    ) -> CGFloat {
       layoutInComponent(
-        bounds: CGRect(x: 0, y: 0, width: TextInRoom.width, height: height), documentScale: 1,
+        bounds: CGRect(x: 0, y: 0, width: width, height: height), documentScale: 1,
         layoutDensityScale: 1, layoutDirection: .leftToRight)
       return frame.height
     }
