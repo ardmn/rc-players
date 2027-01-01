@@ -22,7 +22,6 @@ package ee.schimke.composeai.rccreation.compose.layout
 import ee.schimke.composeai.rccreation.compose.state.RemoteBlendMode
 import ee.schimke.composeai.rccreation.compose.state.RemoteBlendModeColorFilter
 import ee.schimke.composeai.rccreation.compose.state.RemoteColor
-import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 import ee.schimke.composeai.rccreation.compose.state.RemoteImageBitmap
 import ee.schimke.composeai.rccreation.compose.state.RemotePaint
 import ee.schimke.composeai.rccreation.compose.state.rdp
@@ -100,22 +99,4 @@ public class RemoteTextureAtlasScope internal constructor() {
             )
         }
     }
-}
-
-/** What a sprite is drawn in: its own [size], with the origin at its top left. */
-public sealed interface RemoteSpriteDrawScope : RemoteDrawScope {
-    /** Fills in the particle's color and alpha, with the particles' blend mode. */
-    public val tint: RemotePaint
-}
-
-internal class RemoteCanvasSpriteDrawScope(
-    remoteCanvas: RemoteCanvas,
-    private val spriteSize: RemoteSize,
-    override val tint: RemotePaint,
-) : RemoteCanvasDrawScope(remoteCanvas), RemoteSpriteDrawScope {
-    override val width: RemoteFloat
-        get() = spriteSize.width
-
-    override val height: RemoteFloat
-        get() = spriteSize.height
 }

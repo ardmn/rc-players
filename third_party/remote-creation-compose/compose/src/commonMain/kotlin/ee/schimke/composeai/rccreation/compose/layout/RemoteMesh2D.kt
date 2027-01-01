@@ -22,8 +22,9 @@ package ee.schimke.composeai.rccreation.compose.layout
 import androidx.annotation.RestrictTo
 import ee.schimke.composeai.rccreation.common.AnimatedFloatExpression
 import ee.schimke.composeai.rccreation.common.Mesh2D
-import ee.schimke.composeai.rccreation.compose.capture.DrawMesh2DWriterOp
-import ee.schimke.composeai.rccreation.compose.capture.writer
+import ee.schimke.composeai.rccreation.compose.capture.recordDrawing
+import ee.schimke.composeai.rccreation.compose.capture.writeMesh2D
+import ee.schimke.composeai.rccreation.compose.state.MeshExpressionLowering
 import ee.schimke.composeai.rccreation.compose.state.RemoteColor
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 import ee.schimke.composeai.rccreation.compose.state.RemoteImageBitmap
@@ -163,13 +164,35 @@ public fun RemoteCanvas.drawMesh2D(
     require(uCount.toLong() * vCount.toLong() <= Mesh2D.MAX_GRID) {
         "A ${uCount}x$vCount mesh exceeds AddMesh2D's ${Mesh2D.MAX_GRID} vertices"
     }
-    val scope = RemoteMesh2DScope().apply(channels)
-    val mesh =
-        DrawMesh2DWriterOp(layout.value, uCount, vCount, scope.channels(), image, antialiasWidth)
-    val op = recordRenderingOp(paint) { mesh.write(creationState.writer, creationState) }
-    // The channels are deliberately not roots: a root can be hoisted into a variable of its own,
-    // and one that reads u or v means nothing outside the mesh.
-    buffer.addRoots(op, image, antialiasWidth)
+    val values = RemoteMesh2DScope().apply(channels).channels()
+    // The channels are deliberately not among what it reads: that can be hoisted into a variable
+    // of its own, and one that reads u or v means nothing outside the mesh.
+    recordDrawing(paint, reads = listOfNotNull(image, antialiasWidth)) { state ->
+        val lowering = MeshExpressionLowering(state)
+        state.writeMesh2D(
+            layout = layout.value,
+            uCount = uCount,
+            vCount = vCount,
+            channels = values.map { value -> value?.let { meshExpression(it, lowering) } },
+            antialiasWidth = antialiasWidth?.let { state.getFloatId(it) },
+            image = image,
+        )
+    }
+}
+
+/**
+ * A channel as [MeshExpressionLowering] lowers it: whatever reads `u` / `v` stays inline in the
+ * channel, never hoisted into a float of its own, which the player would evaluate without them, and
+ * the rest becomes references to ordinary floats.
+ */
+private fun meshExpression(value: RemoteFloat, lowering: MeshExpressionLowering): FloatArray {
+    val array = lowering.lower(value)
+    require(array.size <= Mesh2D.MAX_EXPRESSION_SIZE) {
+        "A mesh channel compiles to ${array.size} expression words; AddMesh2D allows " +
+            "${Mesh2D.MAX_EXPRESSION_SIZE}. Everything that does not read u or v is already a " +
+            "reference, so the part that does has to be simpler."
+    }
+    return array
 }
 
 /** [RemoteCanvas.drawMesh2D] in a draw scope, where `width` and `height` size the mesh. */

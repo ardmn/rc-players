@@ -8,40 +8,50 @@ import Foundation
 /// The `NativeSwiftDocumentSession+*.swift` extensions read members that are internal only because
 /// `private` stops at the file; every access to them holds `stateLock` (public entry points).
 public final class NativeSwiftDocumentSession: @unchecked Sendable {
-  struct StaticSnapshotCache {
+  /// A class, so that an undo keeps it without a copy of its many fields.
+  final class StaticSnapshotCache {
     let measuredComponents: [Int: NativeSwiftMeasuredSize]
     let snapshot: NativeSwiftDocumentSnapshot
+
+    init(
+      measuredComponents: [Int: NativeSwiftMeasuredSize], snapshot: NativeSwiftDocumentSnapshot
+    ) {
+      self.measuredComponents = measuredComponents
+      self.snapshot = snapshot
+    }
   }
 
   // Preserve the synchronous API while serializing its mutable session and snapshot cache. A
   // recursive lock is required because click() forwards to gesture().
   let stateLock = NSRecursiveLock()
+  // What each step of a resolution reads has its exclusivity checks off (the lock serialises
+  // access; they cost ~10%): a change of it must not call what reads it.
   let document: ParsedDocument
   /// What a host may write by name. Immutable, like `document`, so it needs no lock.
   public let namedVariableDeclarations: NativeSwiftNamedVariableDeclarations
   /// Current text by id; each resolution resets it to the document's plus `textOverrides`
-  /// (`RcPlayerState.beginFrame`). Written only in this file: the initialisers and `writeText`.
-  private(set) var texts: [Int: String]
+  /// (`RcPlayerState.beginFrame`). Written only in this file: the initialisers, the frame's
+  /// reset, its undo and `writeText`.
+  @exclusivity(unchecked) private(set) var texts: [Int: String]
   /// Texts set by a write, re-applied on every resolution (`RcPlayerState.textOverrides`).
   /// Written only through `overrideText(textID:text:)`.
-  private(set) var textOverrides: [Int: String] = [:]
+  @exclusivity(unchecked) private(set) var textOverrides: [Int: String] = [:]
   /// Ids `writeText` changed since the last `beginFrame`, the only ones it must restore.
-  private var textIDsWrittenSinceFrameStart: Set<Int> = []
+  @exclusivity(unchecked) private var textIDsWrittenSinceFrameStart: Set<Int> = []
   /// Current float value by id (`RcPlayerState.floats`), written through `storeFloat`/`setInteger`
   /// and directly by the open seed, `loadSystem`, a named write, a time attribute's clear and
   /// `loadLayoutFloats`.
-  // Exclusivity checks off (the lock serialises access; they cost ~10%): never pass it `inout`.
   @exclusivity(unchecked) var floats: [Int: Float]
   /// Current integer value by id (`RcPlayerState.integers`).
   @exclusivity(unchecked) var integers: [Int: Int]
   /// Mutable component property bundles initialized from `MODIFIER_PROPERTY_BUNDLE` (95).
   var propertyBundles: [Int: [Int: Int]]
   /// Float overrides take precedence over ordinary document writes.
-  var overriddenFloats: Set<Int> = []
+  @exclusivity(unchecked) var overriddenFloats: Set<Int> = []
   /// Ids whose integer expression stops running after an action write (`overriddenIntegers`).
   var overriddenIntegers: Set<Int> = []
   /// System ids the player no longer loads (`RcPlayerState.claimedSystemIds`).
-  var claimedSystemIDs: Set<Int>
+  @exclusivity(unchecked) var claimedSystemIDs: Set<Int>
   /// System ids the document itself claims; clearing a named value keeps these claimed.
   let documentClaimedSystemIDs: Set<Int>
   /// Ids whose float a host or an action wrote, reported by `writtenNamedValues`.
@@ -78,7 +88,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   var resolvedFrameTime: TimeInterval?
   /// The host's last measured sizes of bound components, used by probes over the estimate.
   var lastMeasuredComponents: [Int: NativeSwiftMeasuredSize] = [:]
-  var floatAnimationRuntimes: [Int: NativeSwiftFloatAnimationRuntime] = [:]
+  @exclusivity(unchecked) var floatAnimationRuntimes: [Int: NativeSwiftFloatAnimationRuntime] = [:]
   var particleSystems: [Int: NativeSwiftParticleSystemRuntime] = [:]
   /// AndroidX's per-impulse "first frame in the window" bit, and each impulse's phase at the frame
   /// last advanced to.
@@ -93,19 +103,22 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// snapshot and a probe) runs them once.
   var lastRunActionFrameTime: TimeInterval?
   private var lastFrameEffectsTime: TimeInterval?
+  /// The effects of a built frame, until the host takes them.
   var pendingFrameEffects: [NativeSwiftEvent] = []
   /// The instant this session was first painted at, on the clock its frames are resolved against;
   /// what a marquee times itself from. Latched by the first snapshot unless a host pinned it.
-  private var firstPaintSeconds: TimeInterval?
+  var firstPaintSeconds: TimeInterval?
   // A host may request another frame for a document that has no clock-driven state. Preserve the
   // public value snapshot while sharing its copy-on-write storage instead of re-resolving the
   // complete parsed tree each time. Measurements remain part of the cache key because they are the
   // deliberate second pass of the layout contract.
   var staticSnapshotCache: StaticSnapshotCache?
+  /// Puts back a write of a float that was refused; under `stateLock`.
+  @exclusivity(unchecked) var writeUndo = NativeSwiftFloatWriteUndo()
   /// The custom visibility animations playing, by component.
-  var visibilityTracker = NativeSwiftVisibilityTracker()
+  @exclusivity(unchecked) var visibilityTracker = NativeSwiftVisibilityTracker()
   /// The scrolls settling after a release; under `stateLock`, like all the session's state.
-  var scrollSettles = NativeSwiftSettlingScrolls()
+  @exclusivity(unchecked) var scrollSettles = NativeSwiftSettlingScrolls()
 
   private init(document: ParsedDocument) {
     self.document = document
@@ -428,27 +441,47 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     timeSeconds: TimeInterval = 0, wallClock: NativeSwiftWallClock? = nil,
     measuredComponents: [Int: NativeSwiftMeasuredSize] = [:]
   ) throws -> NativeSwiftDocumentSnapshot {
+    try snapshot(
+      timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
+      isFrame: true)
+  }
+
+  /// - Parameter isFrame: false for an input's resolution, which leaves the work of a frame, such as
+  ///   actions, particles and haptics, to the next frame.
+  @_spi(RemoteComposeController) public func snapshot(
+    timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
+    measuredComponents: [Int: NativeSwiftMeasuredSize] = [:], isFrame: Bool
+  ) throws -> NativeSwiftDocumentSnapshot {
     stateLock.lock()
-    defer { stateLock.unlock() }
+    defer {
+      writeUndo.stopRecording()
+      stateLock.unlock()
+    }
+    // Once another frame is resolved, the write before it stays.
+    if !writeUndo.isRecording { writeUndo.forget() }
     if loadLayoutFloats(scrollExtentWrites { measuredComponents[$0]?.scroll }) {
       invalidateResolution()
     }
     if advanceScrollSettles(to: timeSeconds) {
       invalidateResolution()
     }
-    if canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock),
-      let cached = staticSnapshotCache, cached.measuredComponents == measuredComponents
+    if let cached = staticSnapshotCache, cached.measuredComponents == measuredComponents,
+      canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock)
     {
       return cached.snapshot
     }
     lastMeasuredComponents = measuredComponents
-    try resolveFrameAndRunDocument(timeSeconds: timeSeconds, wallClock: wallClock)
-    advanceImpulses(values: floats, timeSeconds: timeSeconds)
-    if lastFrameEffectsTime != timeSeconds, !document.frameEffects.isEmpty {
-      lastFrameEffectsTime = timeSeconds
-      if document.runActions.isEmpty { pendingFrameEffects.removeAll() }
-      pendingFrameEffects += try execute(
-        document.frameEffects.filter { impulseAllows($0.impulseGate) }.map(\.action))
+    var effects: [NativeSwiftEvent] = []
+    if isFrame {
+      try resolveFrameAndRunDocument(timeSeconds: timeSeconds, wallClock: wallClock)
+      advanceImpulses(values: floats, timeSeconds: timeSeconds)
+      if lastFrameEffectsTime != timeSeconds, !document.frameEffects.isEmpty {
+        effects = try execute(
+          document.frameEffects.filter { impulseAllows($0.impulseGate) }.map(\.action))
+      }
+    } else {
+      try resolveFrame(
+        timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: lastMeasuredComponents)
     }
     let values = floats
     let resolvedColors = colors
@@ -505,6 +538,10 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       conformanceShaderUniformNames: document.shaderUniformNames,
       conformanceConditionalTraces: document.conditionalTraces,
       hostStrings: hostTextIDs.compactMap { texts[$0] })
+    if isFrame, lastFrameEffectsTime != timeSeconds {
+      lastFrameEffectsTime = timeSeconds
+      pendingFrameEffects = effects
+    }
     if canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock) {
       staticSnapshotCache = StaticSnapshotCache(
         measuredComponents: measuredComponents, snapshot: snapshot)
@@ -600,6 +637,18 @@ extension NativeSwiftDocumentSession {
     writeText(textID: textID, text: text ?? document.texts[textID])
   }
 
+  /// Puts back the texts the resolution before had worked out, each named once.
+  func putBackTexts(_ earlier: [(id: Int, text: String?)]) {
+    for (textID, text) in earlier { writeText(textID: textID, text: text) }
+    guard textIDsWrittenSinceFrameStart.count > earlier.count else { return }
+
+    // A text that only the resolution after wrote had an override or the document's text.
+    for textID in textIDsWrittenSinceFrameStart.subtracting(earlier.lazy.map(\.id)) {
+      texts[textID] = textOverrides[textID] ?? document.texts[textID]
+      textIDsWrittenSinceFrameStart.remove(textID)
+    }
+  }
+
   /// The variables a layout's scroll measurements change: `NativeSwiftScrollExtents.writes`.
   private func scrollExtentWrites(
     _ measurement: (_ componentID: Int) -> NativeSwiftScrollMeasurement?
@@ -615,8 +664,7 @@ extension NativeSwiftDocumentSession {
   /// override still wins. Returns whether anything was loaded.
   private func loadLayoutFloats(_ valuesByVariable: [Int: Float]) -> Bool {
     for (variableID, value) in valuesByVariable {
-      floats[variableID] = value
-      integers[variableID] = RcFloatConversion.integerView(value)
+      writeFloatViews(variableID: variableID, value: value)
     }
     return !valuesByVariable.isEmpty
   }
@@ -721,9 +769,16 @@ extension NativeSwiftDocumentSession {
   /// probe values or a snapshot's `NativeSwiftVisibilityFunction.texts` still shares it.
   func restoreTextsWrittenSinceFrameStart() {
     for writtenTextID in textIDsWrittenSinceFrameStart {
-      texts[writtenTextID] = textOverrides[writtenTextID] ?? document.texts[writtenTextID]
+      let replacedText =
+        if let text = textOverrides[writtenTextID] ?? document.texts[writtenTextID] {
+          texts.updateValue(text, forKey: writtenTextID)
+        } else {
+          texts.removeValue(forKey: writtenTextID)
+        }
+      writeUndo.replaced(text: writtenTextID, replacedText)
     }
     textIDsWrittenSinceFrameStart.removeAll(keepingCapacity: true)
+    writeUndo.resetTexts()
   }
 }
 

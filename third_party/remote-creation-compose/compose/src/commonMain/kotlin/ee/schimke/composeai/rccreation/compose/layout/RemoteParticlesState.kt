@@ -221,7 +221,10 @@ public class RemoteParticle internal constructor() {
     /** Multiplies the alpha of [color]; clamped to `0f..1f`. */
     public var alpha: RemoteFloat = 1f.rf
 
-    /** Which sprite of the atlas, a whole number; one it doesn't have draws nothing. */
+    /**
+     * Which sprite of the atlas, a whole number; one it doesn't have draws nothing. Particles with
+     * a later sprite are drawn over those with an earlier one.
+     */
     public var spriteIndex: RemoteFloat = 0f.rf
 
     /**
@@ -541,8 +544,18 @@ private fun RemoteDrawScope.simulate(
         particlesComparison(system, condition = alive, then = program.updated)
         val due = if (emitter == null) -alive else program.isDue(emitter)
         particlesComparison(system, condition = due, then = program.initial)
-        particlesComparison(system, condition = alive, then = system.variables) {
-            drawParticle(program.particle, atlas, blendMode)
+        val spriteIndex = program.particle.spriteIndex
+        val always = spriteIndex.constantValueOrNull
+        atlas.sprites.forEachIndexed { i, sprite ->
+            if (always != null && always.toInt() != i) return@forEachIndexed
+            // Chosen by the comparison: AndroidX's players don't update what a conditional inside a
+            // particle's body reads, so nothing drawn in one follows the particle.
+            val drawn =
+                if (always != null) alive
+                else alive * floor(spriteIndex).isEqualTo(i.toFloat().rf).select(1f.rf, 0f.rf)
+            particlesComparison(system, condition = drawn, then = system.variables) {
+                drawParticle(program.particle, sprite, blendMode)
+            }
         }
     }
 }
@@ -562,7 +575,7 @@ private fun <T : RemoteParticleData> ParticleProgram<T>.isDue(
 
 private fun RemoteDrawScope.drawParticle(
     particle: RemoteParticle,
-    atlas: RemoteTextureAtlas,
+    sprite: RemoteTextureAtlas.Sprite,
     blendMode: RemoteBlendMode,
 ) {
     val alpha = particle.alpha.let { if (it.constantValueOrNull == null) clamp(it, 0f, 1f) else it }
@@ -572,30 +585,19 @@ private fun RemoteDrawScope.drawParticle(
             else particle.color.copy(alpha = particle.color.alpha * alpha)
         this.blendMode = blendMode
     }
-    fun draw(sprite: RemoteTextureAtlas.Sprite) {
-        val scaleX = particle.width / sprite.size.width
-        val scaleY = particle.height / sprite.size.height
-        withTransform({
-            translate(particle.centerX, particle.centerY)
-            if (particle.rotationDegrees.constantValueOrNull != 0f) {
-                rotate(particle.rotationDegrees, RemoteOffset.Zero)
-            }
-            if (scaleX.constantValueOrNull != 1f || scaleY.constantValueOrNull != 1f) {
-                scale(scaleX, scaleY, RemoteOffset.Zero)
-            }
-            translate(sprite.size.width / -2f, sprite.size.height / -2f)
-        }) {
-            sprite.onDraw(RemoteCanvasSpriteDrawScope(remoteCanvas, sprite.size, tint))
+    val scaleX = particle.width / sprite.size.width
+    val scaleY = particle.height / sprite.size.height
+    withTransform({
+        translate(particle.centerX, particle.centerY)
+        if (particle.rotationDegrees.constantValueOrNull != 0f) {
+            rotate(particle.rotationDegrees, RemoteOffset.Zero)
         }
-    }
-    val index = particle.spriteIndex
-    val always = index.constantValueOrNull
-    if (always != null) {
-        atlas.sprites.getOrNull(always.toInt())?.let(::draw)
-    } else {
-        atlas.sprites.forEachIndexed { i, sprite ->
-            drawConditionally(floor(index).isEqualTo(i.toFloat().rf)) { draw(sprite) }
+        if (scaleX.constantValueOrNull != 1f || scaleY.constantValueOrNull != 1f) {
+            scale(scaleX, scaleY, RemoteOffset.Zero)
         }
+        translate(sprite.size.width / -2f, sprite.size.height / -2f)
+    }) {
+        sprite.onDraw(spriteDrawScope(remoteCanvas, sprite.size, tint))
     }
 }
 

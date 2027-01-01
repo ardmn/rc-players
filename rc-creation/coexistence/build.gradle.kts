@@ -226,6 +226,8 @@ kotlin {
       compileOnly(libs.compose.remote.creation.expression)
     }
     getByName("androidHostTest").dependencies {
+      // The same additions to AndroidX's library as to rc-players' own (`ExtrasParityTest`).
+      implementation(project(":rc-creation-androidx"))
       implementation(kotlin("test"))
       implementation(libs.robolectric)
       implementation(libs.testballoon.integration.robolectric)

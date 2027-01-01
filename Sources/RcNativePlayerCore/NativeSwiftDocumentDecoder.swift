@@ -3096,6 +3096,8 @@ enum NativeSwiftDocumentDecoder {
         if let container = actionContainer(),
           container.gesture != nil || container.actionSink != nil
         {
+          // A RUN_ACTION body plays no sound; see `ParsedRunAction`.
+          if case .runAction = container.actionSink { break }
           appendAction(.playSound(id: id), to: container)
         } else {
           frameEffects.append(
@@ -3823,15 +3825,18 @@ enum ParsedPressStep {
 /// stack of parents and records every node in an id table as it goes, and the frame resolver walks
 /// `parent` links upwards when it measures a fill; a value type would need that whole construction
 /// rewritten around indices.
+///
+/// What a frame reads as a whole table has its exclusivity checks off: only the decoder writes it.
 final class ParsedNode {
   let kind: NativeSwiftNodeSnapshot.Kind
   let componentID: Int
   /// Every component that has a parent is one of its `children` for as long as the document lives,
   /// so the parent is there without the cost of a `weak` reference in each one.
   fileprivate(set) unowned var parent: ParsedNode?
-  fileprivate(set) var children: [ParsedNode] = []
-  fileprivate(set) var commands: [ParsedDrawCommand] = []
+  @exclusivity(unchecked) fileprivate(set) var children: [ParsedNode] = []
+  @exclusivity(unchecked) fileprivate(set) var commands: [ParsedDrawCommand] = []
   fileprivate(set) var isClickable = false
+  @exclusivity(unchecked)
   fileprivate(set) var actions: [NativeSwiftGestureKind: [ParsedAction]] = [:]
   fileprivate(set) var accessibility: ParsedAccessibility?
   fileprivate(set) var widthType = NativeSwiftDimensionType.wrap
@@ -3841,7 +3846,7 @@ final class ParsedNode {
   fileprivate(set) var paddingWords = ParsedInsetWords()
   /// The size-affecting modifiers in declaration order, which measure version 5 evaluates as a
   /// chain; the collapsed fields above are what earlier versions read.
-  fileprivate(set) var layoutModifiers: [ParsedLayoutModifier] = []
+  @exclusivity(unchecked) fileprivate(set) var layoutModifiers: [ParsedLayoutModifier] = []
   /// The align-by modifier's line, as a wire float word.
   fileprivate(set) var alignByWord: UInt32?
   fileprivate(set) var minimumWidthWord: UInt32 = 0
@@ -3855,10 +3860,10 @@ final class ParsedNode {
   /// payload to say so. Separate from `cornerRadiusWords` because a square clip is not a zero-radius
   /// rounded clip: the rounded modifier states radii, this one states nothing at all.
   fileprivate(set) var clipsToBounds = false
-  fileprivate(set) var graphicsLayer: [Int: Float] = [:]
+  @exclusivity(unchecked) fileprivate(set) var graphicsLayer: [Int: Float] = [:]
   /// Every offset modifier's x and y, in chain order. AndroidX places the component by their sum
   /// (`ComponentModifiers.getOffsetBeforeDrawContent`), as its press regions read them.
-  fileprivate(set) var offsetWords: [(x: UInt32, y: UInt32)] = []
+  @exclusivity(unchecked) fileprivate(set) var offsetWords: [(x: UInt32, y: UInt32)] = []
   fileprivate(set) var zIndexWord: UInt32?
   fileprivate(set) var visibilityID: Int?
   fileprivate(set) var backgroundARGB: UInt32?
@@ -3917,9 +3922,9 @@ final class ParsedNode {
   fileprivate(set) var text: ParsedText?
   fileprivate(set) var custom: ParsedCustom?
   /// The component's `LayoutComputeOperation` modifiers, in wire order.
-  fileprivate(set) var layoutComputes: [ParsedLayoutCompute] = []
+  @exclusivity(unchecked) fileprivate(set) var layoutComputes: [ParsedLayoutCompute] = []
   /// Paddings, offsets, clips and press handlers in wire order, for `NativeSwiftPressRegion`.
-  fileprivate(set) var pressSteps: [ParsedPressStep] = []
+  @exclusivity(unchecked) fileprivate(set) var pressSteps: [ParsedPressStep] = []
   /// What the rounded clip cuts; settled once the component is read to its end.
   fileprivate(set) var roundedClip = NativeSwiftRoundedClip.none
   /// Whether a modifier or an action was written on the component itself.

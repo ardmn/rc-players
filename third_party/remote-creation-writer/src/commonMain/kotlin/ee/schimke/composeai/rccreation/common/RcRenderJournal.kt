@@ -295,6 +295,7 @@ public class RcRenderJournal {
     public const val WRITER_FLAGS: Int = 18
     public const val WRITER_GLOBAL_INSERT_POINT: Int = 19
     public const val WRITER_CANVAS_CONTENTS: Int = 20
+    public const val WRITER_NEXT_ARRAY_ID: Int = 21
 
     // The creation state's.
     public const val STATE_VARIABLE_IDS: Int = 40

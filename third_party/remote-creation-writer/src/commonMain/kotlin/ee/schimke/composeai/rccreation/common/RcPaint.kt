@@ -16,6 +16,27 @@ public class RcPaint(private val writer: RemoteWriter) {
 
   public fun setColor(color: Int): RcPaint = apply { paint.setColor(color) }
 
+  /** The color with id [colorId], as an expression or a named color has. */
+  public fun setColorId(colorId: Int): RcPaint = apply { paint.setColorId(colorId) }
+
+  public fun setAntiAlias(value: Boolean): RcPaint = apply { paint.setAntiAlias(value) }
+
+  /** [mode] is one of `PaintBundle.BLEND_MODE_*`. */
+  public fun setBlendMode(mode: Int): RcPaint = apply { paint.setBlendMode(mode) }
+
+  /** A gradient from ([startX], [startY]) to ([endX], [endY]), any of which may be an id. */
+  public fun setLinearGradient(
+    startX: Float,
+    startY: Float,
+    endX: Float,
+    endY: Float,
+    colors: IntArray,
+    positions: FloatArray?,
+    tileMode: Int,
+  ): RcPaint = apply {
+    paint.setLinearGradient(colors, 0, positions, startX, startY, endX, endY, tileMode)
+  }
+
   /** [style] is one of [PaintBundle.STYLE_FILL], `STYLE_STROKE`, `STYLE_FILL_AND_STROKE`. */
   public fun setStyle(style: Int): RcPaint = apply { paint.setStyle(style) }
 
