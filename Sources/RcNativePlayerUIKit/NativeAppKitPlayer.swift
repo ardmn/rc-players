@@ -3161,6 +3161,13 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     return MacAutosizedText(fontSize: CGFloat(fontSize), size: block(fontSize))
   }
 
+  /// A layer paints its background no farther than its edge, so a background alone needs no mask,
+  /// which makes drawing dearer.
+  private var showsMoreThanItsBackground: Bool {
+    !componentChildren.isEmpty || canvas != nil || !labels.isEmpty || !imageViews.isEmpty
+      || node.custom != nil
+  }
+
   private func applyLayerStyle() {
     // A scrolled container's children are laid out against their content, which is larger than the
     // viewport by design, so the viewport has to clip them or the overflow paints outside it. A
@@ -3168,7 +3175,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     // radius.
     let isCutInPlace = node.roundedClip != .none && node.roundedClip != .misplaced
     layer?.masksToBounds =
-      node.cornerRadius > 0 || isCutInPlace || node.scrollDirection != nil || node.marquee != nil
+      node.cornerRadius > 0 || (isCutInPlace && showsMoreThanItsBackground)
+      || node.scrollDirection != nil || node.marquee != nil
     applyCornerRadius()
     layer?.backgroundColor =
       node.hasBackground ? NSColor(remoteComposeARGB: node.backgroundColor).cgColor : nil

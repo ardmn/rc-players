@@ -123,5 +123,43 @@
       #expect(!item.layoutCache.compositional.isEmpty)
       #expect(component.frame == CGRect(x: 8, y: 8, width: 40, height: 24))
     }
+
+    /// A wrapper gives its components away and nothing else (`LayoutComponent.java:371-375`), so
+    /// its clip cuts nothing. The content reaches 10 past both sides of the box.
+    @Test(arguments: squareClips)
+    func aSquareClipOfAWrapperCutsNoContent(clip: WrapperModifier) throws {
+      let (width, height, wider) = (Float(40), Float(24), Float(60))
+      let child = Self.blueBox(width: wider, height: height)
+      var document = WrapperDocument(items: [
+        .node(
+          .box, componentID: InsetClipContent.componentID, [.size(width: width, height: height)],
+          [WrapperScene.wrapped([child], [clip])])
+      ])
+      document.floats[Self.boundRadius] = 0
+
+      let picture = try WrapperPlayer(document).picture()
+
+      #expect(picture.bounds(of: .blue) == CGRect(x: 0, y: 0, width: 50, height: 24))
+    }
+
+    /// A mask around nothing but a background makes each drawing dearer.
+    @Test(arguments: squareClips)
+    func aSquareClipMasksOnlyABoxWithContent(clip: WrapperModifier) throws {
+      let masks = try [false, true].map { hasContent in
+        let content = hasContent ? [Self.blueBox(width: 10, height: 10)] : []
+        var document = WrapperDocument(items: [
+          .node(
+            .box, componentID: InsetClipContent.componentID,
+            [clip, .size(width: 40, height: 24), .background(.red)],
+            [WrapperScene.wrapped(content)])
+        ])
+        document.floats[Self.boundRadius] = 0
+        let tree = try WrapperPlayer(document).newestTree
+        return try #require(tree.componentView(withID: InsetClipContent.componentID))
+          .layer?.masksToBounds
+      }
+
+      #expect(masks == [false, true])
+    }
   }
 #endif
