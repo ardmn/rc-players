@@ -2971,26 +2971,21 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
         width: max(clip.width - padding.left - padding.right, 0),
         height: max(clip.height - padding.top - padding.bottom, 0))
     }
-    clip = areaInTheCorners(of: box.size, for: clip)
+    // Otherwise a parent that is cut too wide would show more of this component than before.
+    if !isCorner(of: clip, insideThatOf: box.size) { clip = CGRect(origin: .zero, size: box.size) }
     let placed = clip.offsetBy(dx: box.minX, dy: box.minY)
     if frame != placed { frame = placed }
     if bounds.origin != clip.origin { setBoundsOrigin(clip.origin) }
   }
 
-  /// `clip`, or a larger area from its nearest corner on that stays in the round corners of `box`: a
-  /// small clip near a corner is less round than the box. Otherwise a parent that is cut too wide
-  /// would show more of this component than before.
-  private func areaInTheCorners(of box: CGSize, for clip: CGRect) -> CGRect {
-    guard !clip.isEmpty else { return clip }
-
-    let (right, bottom) = (box.width - clip.maxX, box.height - clip.maxY)
-    let inset = max(min(clip.minX, right), 0) + max(min(clip.minY, bottom), 0)
-    // A corner fits in a rounder one when its radius is smaller by no more than its two insets.
-    let leastSide = 2 * (radius(cutting: box) - inset)
-    let (width, height) = (max(clip.width, leastSide), max(clip.height, leastSide))
-    return CGRect(
-      x: clip.minX <= right ? clip.minX : clip.maxX - width,
-      y: clip.minY <= bottom ? clip.minY : clip.maxY - height, width: width, height: height)
+  /// Whether the corners of `clip` cut all that those of the whole box would. A small clip near one
+  /// corner of a large box is less round than the box, and can reach out of its corner.
+  private func isCorner(of clip: CGRect, insideThatOf box: CGSize) -> Bool {
+    let difference = radius(cutting: box) - radius(cutting: clip.size)
+    guard difference > 0, !clip.isEmpty else { return true }
+    let across = max(difference - min(clip.minX, box.width - clip.maxX), 0)
+    let down = max(difference - min(clip.minY, box.height - clip.maxY), 0)
+    return hypot(across, down) <= difference
   }
 
   /// Whether a press at `local` can reach the children: a dropped wrapper stops a press outside

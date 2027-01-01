@@ -73,11 +73,36 @@
       #expect(picture.bounds(of: .blue) == nil)
     }
 
-    /// The view stands on 36 points in both boxes: the clip of 32 in the smaller one grows to the
-    /// corners of its box. The child fills 36 of 44 (`CompositionalMeasurePolicy.java:968-983`).
+    /// The clip is 180 in a box of 600 and has the radius 90 (`AndroidPaintContext.java:1530-1552`).
+    /// Its corner lies inside the box's, and the square inside both.
+    @Test func aSquareInTheCornerOfASmallClipShows() throws {
+      let side = 600
+      let (start, end) = (Float(30), Float(390))
+      let square = WrapperItem.node(
+        .box, componentID: WrapperScene.second,
+        [.offset(x: 29, y: 29), .size(width: 4, height: 4), .background(.blue)])
+      let player = try WrapperPlayer(
+        WrapperDocument(items: [
+          .node(
+            .box, componentID: InsetClipContent.componentID,
+            [
+              .size(width: Float(side), height: Float(side)),
+              .unevenPadding(left: start, top: start, right: end, bottom: end),
+              .roundedClip(radius: 180), .fill,
+            ], [WrapperScene.wrapped([square])])
+        ]))
+
+      player.resize(side)
+      let shown = try player.picture().bounds(of: .blue)
+
+      #expect(shown == CGRect(x: 59, y: 59, width: 4, height: 4))
+    }
+
+    /// The smaller box is cut at its whole side, and the clip in the larger box has the same size.
+    /// The child fills 40 of 48 (`CompositionalMeasurePolicy.java:968-983`).
     @Test func aBoxGrowsUntilTheClipIsCutInItsPlaceAndShrinksAgain() throws {
-      let (padding, smaller, larger, radius) = (8, 40, 44, 18)
-      let clip = larger - padding
+      let (padding, smaller, radius) = (8, 40, 18)
+      let larger = smaller + padding
       let child = WrapperItem.node(
         .box, componentID: WrapperScene.second, [.fill, .background(.blue)])
       let inset = WrapperModifier.unevenPadding(
@@ -94,7 +119,7 @@
       player.resize(larger)
       let misplaced = try player.pixelsThatDiffer(
         from: RoundedShape(
-          CGRect(x: 0, y: 0, width: clip, height: clip), radius: CGFloat(radius)))
+          CGRect(x: 0, y: 0, width: smaller, height: smaller), radius: CGFloat(radius)))
       player.resize(smaller)
       let after = try player.picture().bounds(of: .blue)
 
