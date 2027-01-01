@@ -14,6 +14,8 @@
 
     /// A box narrower than `words`, so the text takes several lines in it.
     private static let narrowBoxWidth: CGFloat = 120
+    /// About one word of `words`, so that one line is a small part of the text.
+    private static let wordWidth: CGFloat = 40
     /// The test bitmaps are 8-bit RGBA, alpha last.
     private static let bytesPerPixel = 4
     private static let bitsPerComponent = 8
@@ -192,6 +194,27 @@
 
       #expect(label.preferredSize(maximumWidth: Self.narrowBoxWidth) != measured)
       #expect(label.layer.needsLayout())
+    }
+
+    /// The frame in which a component grows after a change lays out nothing.
+    @Test func aChangedTextKeepsItsLayoutInAHigherRoom() throws {
+      let label = makeLabel(maximumLines: .max)
+      func height(in room: CGFloat) -> CGFloat {
+        label.layoutInComponent(
+          bounds: CGRect(x: 0, y: 0, width: Self.wordWidth, height: room), documentScale: 1,
+          layoutDensityScale: 1, layoutDirection: .leftToRight)
+        return label.frame.height
+      }
+      _ = height(in: 1)
+      label.update(command: makeCommand(maximumLines: .max, alignment: .left), fontNames: [:])
+      let low = height(in: 1)
+      let layout = try #require(label.textLayout)
+
+      let high = height(in: 1_000)
+
+      #expect(low == 1)
+      #expect(high == label.preferredSize(maximumWidth: Self.wordWidth).height)
+      #expect(label.textLayout === layout)
     }
 
     @Test func measuringDoesNotConfigureTheLabel() {
