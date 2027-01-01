@@ -46,6 +46,12 @@
       fatalError("init(coder:) is not supported")
     }
 
+    private var placement: NativeMacImagePlacement {
+      NativeMacImagePlacement(
+        ownSize: image.size, box: box.size, scaleType: drawCommand.scaleType,
+        scaleFactor: CGFloat(drawCommand.scaleFactor))
+    }
+
     private var isPainted: Bool { drawCommand.scaleType == NativeSwiftImageScaleType.crop }
 
     /// AppKit asks with a context when it draws into a bitmap, and is to paint there.
@@ -73,16 +79,16 @@
       if isLayer { isPaintedZoomed = isZoom(across, down) }
       let place =
         if hasPixels {
-          placeInDrawing(pixelsPerPoint: across)
+          placement.placeInDrawing(pixelsPerPoint: across)
         } else if isLayer {
-          placeOnScreen(pixelsPerPoint: across)
+          placement.placeOnScreen(pixelsPerPoint: across)
         } else {
-          placeOnPage
+          placement.placeOnPage
         }
       guard !place.isEmpty else { return }
 
       var (picture, cut) = (place.offsetBy(dx: room.minX, dy: room.minY), room)
-      if hasPixels || isLayer, let grid = PixelGrid(toPixels, viewOrigin: frame.origin) {
+      if hasPixels || isLayer, let grid = NativeMacPixelGrid(toPixels, viewOrigin: frame.origin) {
         let pixels = grid.nearest(to: room)
         if !pixels.isEmpty {
           let ownPixels = grid.nearest(to: picture)
@@ -103,19 +109,6 @@
       context.translateBy(x: picture.minX, y: picture.maxY)
       context.scaleBy(x: 1, y: -1)
       context.draw(bitmap, in: CGRect(origin: .zero, size: picture.size))
-    }
-
-    /// In whole points: a page of a PDF has no pixels, so none that a thinner picture could be less
-    /// than.
-    private var placeOnPage: CGRect {
-      let place = placeOfWholePicture(unitsPerPoint: 1)
-      return place.isEmpty ? placeOfWholePicture(unitsPerPoint: 1, inWholeUnits: false) : place
-    }
-
-    /// A thin picture that has not one of a small drawing's pixels is in whole points.
-    private func placeInDrawing(pixelsPerPoint: CGFloat) -> CGRect {
-      let place = placeOfWholePicture(unitsPerPoint: pixelsPerPoint)
-      return pixelsPerPoint < 1 && place.isEmpty ? placeOfWholePicture(unitsPerPoint: 1) : place
     }
 
     /// The last digits of a scale can be lost; `Float` rounds them away.
@@ -246,7 +239,7 @@
       // A crop fills its box, and finds its place there when it is painted.
       let placeInWindow = isPainted ? CGRect(origin: .zero, size: box.size) : placeInLastWindow
       isPlacedForWindow = placeInWindow != nil
-      placeInBox = placeInWindow ?? placeWithoutWindow
+      placeInBox = placeInWindow ?? placement.placeWithoutWindow
       let whole = placeInBox.offsetBy(dx: box.minX, dy: box.minY)
       let shown = shownPart(of: whole)
       isOnScreen = shown != nil
@@ -281,7 +274,7 @@
       let window = window
       guard let windowDensity, !(window is NativeMacDrawingWindow) else { return nil }
 
-      let place = placeOfWholePicture(unitsPerPoint: windowDensity)
+      let place = placement.placeOfWholePicture(unitsPerPoint: windowDensity)
       return window != nil || !place.isEmpty ? place : nil
     }
 
@@ -311,162 +304,15 @@
     private var pixelsAlongX: CGFloat { Self.length(convertToBacking(Self.pointAlongX)) }
     private var pixelsAlongY: CGFloat { Self.length(convertToBacking(Self.pointAlongY)) }
 
-    private func placeOnScreen(pixelsPerPoint: CGFloat) -> CGRect {
-      pixelsPerPoint > 0 ? placeOfWholePicture(unitsPerPoint: pixelsPerPoint) : .zero
-    }
-
-    /// Nobody knows the pixels that the layers will be drawn into, so a scaled picture is not rounded.
-    /// One of its own size stays sharp in whole points.
-    private var placeWithoutWindow: CGRect {
-      let place = placeOfWholePicture(unitsPerPoint: 1, inWholeUnits: false)
-      return place.size == image.size ? placeOfWholePicture(unitsPerPoint: 1) : place
-    }
-
-    /// Where `ImageScaling` puts the picture from the corner of its box, in whole pixels of a screen
-    /// or a drawing, or in whole points.
-    private func placeOfWholePicture(
-      unitsPerPoint: CGFloat, inWholeUnits: Bool = true
-    ) -> CGRect {
-      let ownSize = image.size
-      let room = CGSize(width: box.width * unitsPerPoint, height: box.height * unitsPerPoint)
-      var place = NativeImageGeometry.destination(
-        source: CGRect(origin: .zero, size: ownSize),
-        destination: CGRect(origin: .zero, size: room),
-        scaleType: drawCommand.scaleType, scaleFactor: CGFloat(drawCommand.scaleFactor),
-        cutsToWholePixels: inWholeUnits, roomRounding: Self.roomRounding * unitsPerPoint,
-        ownScale: unitsPerPoint)
-      if inWholeUnits, !place.isEmpty {
-        // Cut to whole units it would end before its box, and leave a line of the background before
-        // the picture beside it.
-        let fills = sidesOfBox(filledBy: ownSize)
-        if fills.across, place.width < room.width {
-          (place.origin.x, place.size.width) = (0, room.width)
-        }
-        if fills.down, place.height < room.height {
-          (place.origin.y, place.size.height) = (0, room.height)
-        }
-      }
-      return CGRect(
-        x: place.minX / unitsPerPoint, y: place.minY / unitsPerPoint,
-        width: place.width / unitsPerPoint, height: place.height / unitsPerPoint)
-    }
-
-    /// The sides of the box that the scale type makes the picture as long as, whatever the density.
-    /// A crop is cut by its box instead.
-    private func sidesOfBox(filledBy picture: CGSize) -> (across: Bool, down: Bool) {
-      let (width, height) = (picture.width, picture.height)
-      let (pictureAcross, boxAcross) = (width * box.height, box.width * height)
-      let longer = max(pictureAcross, boxAcross)
-      let areAlike = min(pictureAcross, boxAcross) >= longer * (1 - Self.roundingOfProportion)
-      let isAsWide = areAlike || pictureAcross > boxAcross
-      let isAsHigh = areAlike || pictureAcross < boxAcross
-      switch drawCommand.scaleType {
-      case NativeSwiftImageScaleType.fillBounds: return (true, true)
-      case NativeSwiftImageScaleType.fitWidth: return (true, isAsHigh)
-      case NativeSwiftImageScaleType.fitHeight: return (isAsWide, true)
-      case NativeSwiftImageScaleType.fit: return (isAsWide, isAsHigh)
-      case NativeSwiftImageScaleType.inside:
-        let hasOwnSize = width < box.width && height < box.height
-        return hasOwnSize ? (false, false) : (isAsWide, isAsHigh)
-      default: return (false, false)
-      }
-    }
-
     private static let wholePart = CGRect(x: 0, y: 0, width: 1, height: 1)
     /// Turned by a parent it keeps its length, and neither of its sides is the scale.
     private static let pointAlongX = CGSize(width: 1, height: 0)
     private static let pointAlongY = CGSize(width: 0, height: 1)
 
-    /// The pixels of a drawing whose sides run along those of the view.
-    private struct PixelGrid {
-      /// Counted from the parent's corner, as the views beside this one count.
-      private let toPixels: CGAffineTransform
-      private let viewOrigin: CGPoint
-
-      /// Nil where a side of the view runs across the pixels.
-      init?(_ toPixels: CGAffineTransform, viewOrigin: CGPoint) {
-        var (a, b, c, d) = (toPixels.a, toPixels.b, toPixels.c, toPixels.d)
-        var (tx, ty) = (toPixels.tx, toPixels.ty)
-        // What is left of a slant moves each picture by its own share.
-        if abs(b) < Self.lostTurn * abs(a), abs(c) < Self.lostTurn * abs(d) {
-          (tx, ty) = (tx - c / d * ty, ty - b / a * tx)
-          (b, c) = (0, 0)
-        } else if abs(a) < Self.lostTurn * abs(b), abs(d) < Self.lostTurn * abs(c) {
-          (tx, ty) = (tx - a / b * ty, ty - d / c * tx)
-          (a, d) = (0, 0)
-        } else {
-          return nil
-        }
-        // A full turn of the page also leaves digits in a scale and in the parent's place, which
-        // were whole.
-        (a, b) = (Self.whole(a, within: Self.lostTurn), Self.whole(b, within: Self.lostTurn))
-        (c, d) = (Self.whole(c, within: Self.lostTurn), Self.whole(d, within: Self.lostTurn))
-        self.toPixels = CGAffineTransform(
-          a: a, b: b, c: c, d: d,
-          tx: Self.whole(tx - a * viewOrigin.x - c * viewOrigin.y, within: Self.lostDigits),
-          ty: Self.whole(ty - b * viewOrigin.x - d * viewOrigin.y, within: Self.lostDigits))
-        self.viewOrigin = viewOrigin
-      }
-
-      /// The whole number that `number` is but for its last digits, or `number`.
-      private static func whole(_ number: CGFloat, within lostDigits: CGFloat) -> CGFloat {
-        let whole = number.rounded()
-        return abs(number - whole) < lostDigits ? whole : number
-      }
-
-      /// Two opposite corners in whole pixels, the first of them where the view's rectangle starts.
-      struct Pixels {
-        let start: CGPoint
-        let end: CGPoint
-
-        var isEmpty: Bool { start.x == end.x || start.y == end.y }
-        var rect: CGRect {
-          CGRect(
-            x: min(start.x, end.x), y: min(start.y, end.y), width: abs(end.x - start.x),
-            height: abs(end.y - start.y))
-        }
-      }
-
-      /// The pixels nearest to the corners of `rect`.
-      func nearest(to rect: CGRect) -> Pixels {
-        Pixels(
-          start: nearestCorner(to: rect.origin),
-          end: nearestCorner(to: CGPoint(x: rect.maxX, y: rect.maxY)))
-      }
-
-      private func nearestCorner(to point: CGPoint) -> CGPoint {
-        let corner = CGPoint(x: viewOrigin.x + point.x, y: viewOrigin.y + point.y)
-          .applying(toPixels)
-        return CGPoint(x: Self.nearestEdge(to: corner.x), y: Self.nearestEdge(to: corner.y))
-      }
-
-      /// Half a pixel goes to the greater edge on both sides of 0, also where its last digits are
-      /// lost: pictures that share an edge, or are whole pixels long, keep that.
-      private static func nearestEdge(to position: CGFloat) -> CGFloat {
-        (position + 0.5 + lostDigits).rounded(.down)
-      }
-
-      /// More than a conversion loses in the pixels of a screen, and less than the way from half a
-      /// pixel to the `Float` before it, 1 / 2^25, which goes back. No power of two: a place made
-      /// of `Float`s could stand exactly there, and its last digit would choose the pixel.
-      private static let lostDigits: CGFloat = 1e-9
-
-      /// The sine of a quarter turn is off by less. A page that is turned by more is drawn as a
-      /// slanted one.
-      private static let lostTurn: CGFloat = 1e-14
-    }
-
     private static func length(_ line: CGSize) -> CGFloat { hypot(line.width, line.height) }
 
     /// Linear smoothing mixes two pixels of the picture along each axis.
     private static let reductionThatSkipsPixels: Float = 2
-
-    /// AndroidX rounds a room to `Float` at each share and padding: below 2048 points by 1/16384 at
-    /// most. This is for eight of them.
-    private static let roomRounding: CGFloat = 8 / 16_384
-
-    /// What a few lengths kept as `Float` leave between a picture and a box of its proportion.
-    private static let roundingOfProportion = CGFloat(8 * Float.ulpOfOne)
 
     private func show(alpha: Float) {
       let opacity = CGFloat(min(max(alpha, 0), 1))
