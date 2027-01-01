@@ -3792,6 +3792,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       // A new measurement takes the move down with it, so that each child is written once.
       if last === measurement, distance != .zero { move(by: distance) }
       if last !== measurement { keepPlaces(measuredAs: measurement, movedBy: distance, in: document) }
+      leftOut.frame = frame
       return
     }
     leftOut.frame = frame
@@ -3821,15 +3822,17 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     measuredAs measurement: NativeCompositionalMeasurement, movedBy distance: CGPoint,
     in document: NativeMacDocumentView?
   ) {
-    if let leftOut { leftOut.frame = leftOut.frame.offsetBy(dx: distance.x, dy: distance.y) }
     // A left out box that holds one has no other child: no list, and that child takes the move.
     let items = holdsLeftOut ? componentChildren : flattenedLayoutItems
-    let chainGoesOn = holdsLeftOut && measurement.children.first?.isGone == false
-    if distance != .zero, !chainGoesOn { componentChildren.forEach { $0.move(by: distance) } }
+    if distance != .zero, !(holdsLeftOut && measurement.children.first?.isGone == false) {
+      componentChildren.forEach { $0.move(by: distance) }
+    }
     for (child, state) in zip(items, measurement.children) {
       if let key = state.key { child.layoutCache.committed = key }
       guard child.leftOut != nil, !state.isGone else { continue }
-      child.place(at: child.placedFrame.offsetBy(dx: distance.x, dy: distance.y), in: document)
+      var moved = child.placedFrame
+      moved.origin = CGPoint(x: moved.origin.x + distance.x, y: moved.origin.y + distance.y)
+      child.place(at: moved, in: document)
     }
   }
 
