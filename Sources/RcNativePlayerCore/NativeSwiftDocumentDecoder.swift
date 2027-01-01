@@ -280,7 +280,7 @@ enum NativeSwiftDocumentDecoder {
     /// Every component begun, a repeated id included: what `maximumNodes` bounds.
     var nodeCount = 0
     var stack: [ParsedNode] = []
-    /// For each component of `stack`, where its last background after a rounded clip stands.
+    /// For each component of `stack` with a rounded clip, where its last background after it stands.
     var backgroundsAfterClips: [ParsedChainPlace?] = []
     var root: ParsedNode?
     var implicitCanvasRoot: ParsedNode?
@@ -407,7 +407,6 @@ enum NativeSwiftDocumentDecoder {
       // `LayoutContent` id -1, so a document with two content slots repeats it.
       nodes[node.componentID] = node
       stack.append(node)
-      backgroundsAfterClips.append(nil)
     }
 
     /// Installs the synthetic root as `root`, moving the RootLayout read so far under it if there
@@ -1640,6 +1639,7 @@ enum NativeSwiftDocumentDecoder {
         // A layer can't cut inside the box behind a paint or a scroll.
         let isFirstToPaint =
           node.backgroundARGB == nil && node.backgroundColorID == nil && node.scrollDirection == nil
+        if node.roundedClip == .none { backgroundsAfterClips.append(nil) }
         node.roundedClip = isFirstToPaint ? .inside(position: position) : .misplaced
       case NativeSwiftWireOpcode.modifierClick:  // Click modifier encloses its action operations.
         let node = try nodeTakingOperation(stack, input: input)
@@ -2928,7 +2928,10 @@ enum NativeSwiftDocumentDecoder {
             break
           }
           guard !stack.isEmpty else { throw input.malformed("Unmatched container end") }
-          stack.removeLast().settleRoundedClip(lastBackground: backgroundsAfterClips.removeLast())
+          let closed = stack.removeLast()
+          if closed.roundedClip != .none {
+            closed.settleRoundedClip(lastBackground: backgroundsAfterClips.removeLast())
+          }
         }
       case NativeSwiftWireOpcode.modifierWidthIn:  // Minimum/maximum width
         let node = try nodeTakingOperation(stack, input: input)
@@ -3934,7 +3937,6 @@ final class ParsedNode {
 
   /// Decides what the rounded clip cuts, once the component is read to its end.
   fileprivate func settleRoundedClip(lastBackground: ParsedChainPlace?) {
-    guard roundedClip != .none else { return }
     guard let step = pressSteps.firstIndex(where: \.isClip),
       step == pressSteps.lastIndex(where: \.isClip),
       case .clip(let position) = pressSteps[step]

@@ -79,6 +79,32 @@
       #expect(picture.bounds(of: .blue) == CGRect(x: 5, y: 0, width: 35, height: 24))
     }
 
+    /// The backgrounds stand at different places of the two chains: the outer box after one padding,
+    /// the inner one after two.
+    @Test func aClippedBoxInAClippedBoxKeepsItsOwnBackground() throws {
+      let (outer, inner) = (Float(4), Float(2))
+      let child = WrapperItem.node(
+        .box, componentID: WrapperScene.second,
+        [
+          .padding(inner), .padding(inner), .roundedClip(radius: 2), .background(.blue),
+          .size(width: 10, height: 10),
+        ])
+
+      let picture = try WrapperPlayer(
+        WrapperDocument(items: [
+          .node(
+            .box, componentID: InsetClipContent.componentID,
+            [
+              .padding(outer), .roundedClip(radius: 6), .background(.red), .padding(outer),
+              .size(width: 32, height: 16),
+            ], [WrapperScene.wrapped([child])])
+        ])
+      ).picture()
+
+      #expect(picture.bounds(of: .red) == CGRect(x: 4, y: 4, width: 40, height: 24))
+      #expect(picture.bounds(of: .blue) == CGRect(x: 12, y: 12, width: 10, height: 10))
+    }
+
     /// The box of a field never changes by itself, so its containers are measured once.
     @Test func aClipAroundAFieldIsPlacedFromTheKeptMeasurement() throws {
       let field = WrapperItem.node(
