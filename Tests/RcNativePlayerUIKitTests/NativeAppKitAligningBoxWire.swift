@@ -65,6 +65,8 @@
     case height(Float)
     case limits(minimum: Float, maximum: Float)
     case insets(BoxInsets)
+    /// The same variable at the left and at the top.
+    case boundInsets(variable: Int)
     case border, roundedClip, opaqueLayer, animationSpec
     case touchDown, touchUp, touchCancel
     case collapsiblePriority
@@ -93,6 +95,9 @@
       case .insets(let insets):
         u8(Op.modifierPadding).float(insets.left).float(insets.top).float(insets.right)
           .float(insets.bottom)
+      case .boundInsets(let variable):
+        let inset = NativeTestWire.reference(variable)
+        u8(Op.modifierPadding).int(inset).int(inset).float(0).float(0)
       case .border: modifier(.border(width: thin, .blue, shape: .rectangle))
       case .roundedClip: modifier(.roundedClip(radius: thin))
       case .opaqueLayer:

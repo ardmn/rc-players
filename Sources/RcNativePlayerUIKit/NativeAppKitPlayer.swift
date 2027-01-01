@@ -2704,15 +2704,13 @@ private final class NativeMacLeftOutPlace {
   var frame = CGRect.zero
   /// What it last arranged its children from; nil before that, and once it is out of date.
   var arrangedFrom: NativeCompositionalMeasurement?
-  /// Where the layout manager last put the one child, which a hidden child keeps.
-  var childOrigin = CGPoint.zero
-  /// The same with the box's padding and the child's offset: where the child stands in `frame`.
-  var childPlace = CGPoint.zero
+  /// Where the layout manager last put the one child, in the content of the box: a hidden child
+  /// keeps it. Nil for a wrapper that the layout looked through, which covers the box.
+  var childOrigin: CGPoint? = .zero
 
   /// A component keeps the place of its child when it gets a new view.
   init(replacing replaced: NativeMacLeftOutPlace?) {
-    guard let replaced else { return }
-    (childOrigin, childPlace) = (replaced.childOrigin, replaced.childPlace)
+    if let replaced { childOrigin = replaced.childOrigin }
   }
 }
 
@@ -2989,7 +2987,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     of child: NativeMacComponentView, behind padding: MacInsets, slide: CGFloat
   ) -> CGPoint {
     // Its place less the box's own would keep the rounding of both, and a document tells 0 from it.
-    if let leftOut, !child.isStructural { return leftOut.childOrigin }
+    if let leftOut { return leftOut.childOrigin ?? .zero }
     let (place, offset) = (child.placedFrame.origin, child.placedOffset)
     return CGPoint(
       x: place.x - area.minX - padding.left - offset.x - slide,
@@ -3815,12 +3813,9 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     layoutContentFrame = arrangement.contentFrame
     prepareStructuralChildren()
     if componentChildren.first?.isStructural == true {
-      // It covers the box, and the places are those of what it holds.
-      (leftOut.childOrigin, leftOut.childPlace) = (.zero, .zero)
-    } else if let placement = arrangement.placements.first,
-      let origin = measurement.children.first?.origin
-    {
-      (leftOut.childOrigin, leftOut.childPlace) = (origin, placement.frame.origin)
+      leftOut.childOrigin = nil
+    } else if !arrangement.placements.isEmpty, let origin = measurement.children.first?.origin {
+      leftOut.childOrigin = origin
     } else {
       standChild()
     }
@@ -3863,12 +3858,17 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// Where the one child of this left out box stands in the view around it. Worked out from the
   /// box's own place each time: a sum of moves would gather their rounding.
   private var childStand: CGPoint? {
-    leftOut.map { CGPoint(x: $0.frame.minX + $0.childPlace.x, y: $0.frame.minY + $0.childPlace.y) }
+    guard let leftOut, let child = componentChildren.first else { return nil }
+    guard let origin = leftOut.childOrigin else { return leftOut.frame.origin }
+    let (box, offset) = (leftOut.frame.origin, child.placedOffset)
+    let content = layoutContentFrame?.origin ?? .zero
+    // In the order in which a placement is worked out, so that both round alike.
+    return CGPoint(
+      x: box.x + (content.x + origin.x + offset.x), y: box.y + (content.y + origin.y + offset.y))
   }
 
   private func standChild() {
-    guard let child = componentChildren.first, let origin = childStand else { return }
-    child.stand(at: origin)
+    if let origin = childStand { componentChildren.first?.stand(at: origin) }
   }
 
   /// Moves this component as it is, without a look at its size or its measurement.
