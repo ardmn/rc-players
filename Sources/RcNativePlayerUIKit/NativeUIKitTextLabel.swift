@@ -259,8 +259,14 @@
       storage.addLayoutManager(manager)
     }
 
-    /// The height of the lines in `room`; nil where a line higher than `extra` may be left out.
+    /// The height of the lines in `room`; nil where only the whole text tells it.
     func height(in room: CGSize, lookingBelow extra: CGFloat) -> CGFloat? {
+      // Dots at the start or in the middle do not tell that they stand for more lines.
+      let hasDotsAtTheEndOrNone =
+        container.lineBreakMode != .byTruncatingHead
+        && container.lineBreakMode != .byTruncatingMiddle
+      guard hasDotsAtTheEndOrNone else { return nil }
+
       container.size = CGSize(width: room.width, height: room.height + extra)
       manager.ensureLayout(for: container)
       let height = ceil(manager.usedRect(for: container).height)

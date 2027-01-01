@@ -10,7 +10,7 @@
   @MainActor @Suite struct NativeTextHeightInRoomTests {
     @Test(arguments: TextInRoom.all)
     func aLabelIsAsHighAsItsTextInTheRoom(text: TextInRoom) {
-      let whole = text.label().preferredSize(maximumWidth: TextInRoom.width).height
+      let whole = text.wholeHeight()
 
       for height in TextInRoom.heights {
         #expect(text.label().heightPlaced(in: height) == min(whole, height), "room \(height)")
@@ -19,7 +19,7 @@
 
     @Test(arguments: TextInRoom.all)
     func aLabelFollowsItsRoom(text: TextInRoom) {
-      let whole = text.label().preferredSize(maximumWidth: TextInRoom.width).height
+      let whole = text.wholeHeight()
       let label = text.label()
 
       for height in TextInRoom.heights.reversed() + TextInRoom.heights {
@@ -80,6 +80,13 @@
         text: NativeSwiftTextSnapshot(
           value: words, colorARGB: 0xff00_0000, size: 16, style: 0, weight: 400, familyID: -1,
           alignment: .left, overflow: overflow, maximumLines: maximumLines))
+    }
+
+    /// Every line laid out, in a label that has been placed: before, it does not know its dots yet.
+    @MainActor func wholeHeight() -> CGFloat {
+      let label = label()
+      _ = label.heightPlaced(in: 1)
+      return label.preferredSize(maximumWidth: Self.width).height
     }
 
     @MainActor func label() -> NativeTextLabel {
