@@ -27,6 +27,18 @@
       }
     }
 
+    @Test(arguments: TextInRoom.long)
+    func aTextMuchLongerThanItsRoomIsNotLaidOutWhole(text: TextInRoom) {
+      let label = text.label()
+
+      let height = label.heightPlaced(in: TextInRoom.lowRoom)
+      let isLaidOutWhole = label.textLayout != nil
+
+      #expect(height == TextInRoom.lowRoom)
+      #expect(!isLaidOutWhole)
+      #expect(label.heightPlaced(in: TextInRoom.highRoom) == text.wholeHeight())
+    }
+
     @Test func aChangedTextHasItsNewHeightInTheSameRoom() {
       let room: CGFloat = 400
       let short = TextInRoom(
@@ -53,19 +65,40 @@
       "HO 👩‍👩‍👧 HO 👩‍👩‍👧 HO 👩‍👩‍👧 HO 👩‍👩‍👧", "HOHO HOHO နိုင်ငံ့ြွှို",
     ]
     private static let lineBreaks = ["HO\nHO\nHO\n", "HO\n", "\n\n\n", "HO\n\n\nHO"]
+    /// Narrow letters fill fewer lines than others; the last one is a single word without a break.
+    private static let longWords = [
+      String(repeating: latin + " ", count: 8), String(repeating: "ill ", count: 150),
+      String(repeating: "HO\n", count: 200), String(repeating: "👩‍👩‍👧 HO ", count: 60),
+      String(repeating: "မြန်မာဘာသာ ", count: 50), String(repeating: "שלום עולם ", count: 60),
+      String(repeating: "W", count: 500),
+    ]
+    /// Each flag is fourteen UTF-16 units and one glyph: many letters that fill few lines.
+    private static let fewGlyphs = String(
+      repeating: "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}", count: 58)
     private static let overflows = [
       NativeSwiftTextOverflow.clip, NativeSwiftTextOverflow.visible,
       NativeSwiftTextOverflow.ellipsis, NativeSwiftTextOverflow.startEllipsis,
       NativeSwiftTextOverflow.middleEllipsis,
     ]
-    static let all = ([latin, "HO"] + higherLines + lineBreaks).flatMap { words in
-      overflows.flatMap { overflow in
-        [1, 2, 3, Int.max].map {
-          TextInRoom(words: words, overflow: overflow, maximumLines: $0)
+    static let all = variants(
+      of: [latin, "HO"] + higherLines + lineBreaks + longWords + [fewGlyphs])
+    /// Without a limit: three lines do not fill `lowRoom`.
+    static let long = variants(of: longWords).filter { $0.maximumLines > 3 }
+
+    private static func variants(of texts: [String]) -> [TextInRoom] {
+      texts.flatMap { words in
+        overflows.flatMap { overflow in
+          [1, 2, 3, Int.max].map {
+            TextInRoom(words: words, overflow: overflow, maximumLines: $0)
+          }
         }
       }
     }
+
     static let width: CGFloat = 120
+    static let lowRoom: CGFloat = 60
+    /// Higher than any of these texts.
+    static let highRoom: CGFloat = 20_000
     /// From less than a line to more than every line, by a third of a line of 19 points.
     static let heights = stride(from: CGFloat(5), through: 250, by: 6.5).map { $0 }
 

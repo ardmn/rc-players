@@ -139,19 +139,34 @@
       return layout
     }
 
-    /// The height of the text in `room`, without laying out the lines below it.
+    /// The height of the text in `room`. A text much longer than the room is not laid out whole.
     private func height(in room: CGSize) -> CGFloat {
-      if let cached = measurementCache[room.width] { return min(cached.height, room.height) }
-      let mayBeHigher =
-        numberOfLines == 0 || CGFloat(numberOfLines) * font.lineHeight > room.height
-      // A little more than a line: the next one is laid out, or is higher than the font's.
-      let oneLineBelow = 1.1 * font.lineHeight
-      if mayBeHigher, let builtText, room.width > 0,
-        let height = textLayout(of: builtText).height(in: room, lookingBelow: oneLineBelow)
+      if measurementCache[room.width] == nil, let start = startOfText(fillingMoreThan: room),
+        NativeTextKitLayout(
+          text: start, maximumNumberOfLines: numberOfLines, lineBreakMode: .byWordWrapping
+        ).usedRect(width: room.width).height >= room.height
       {
-        return height
+        return room.height
       }
       return min(preferredSize(maximumWidth: room.width).height, room.height)
+    }
+
+    /// As many letters as are likely to fill `room` and two lines more; nil for a text that is not
+    /// at least twice as long.
+    private func startOfText(fillingMoreThan room: CGSize) -> NSAttributedString? {
+      guard let builtText, room.width > 0, font.lineHeight > 0 else { return nil }
+      // As few lines as the limit allows don't fill the room, however long the text is.
+      let limitHeight = CGFloat(numberOfLines) * font.lineHeight
+      guard numberOfLines == 0 || limitHeight >= room.height else { return nil }
+
+      let narrowLetterWidth = 0.3 * font.pointSize
+      let lineCount = (room.height / font.lineHeight).rounded(.up) + 2
+      let letterCount = lineCount * (room.width / narrowLetterWidth).rounded(.up)
+      guard 2 * letterCount < CGFloat(builtText.length) else { return nil }
+
+      let end = (builtText.string as NSString)
+        .rangeOfComposedCharacterSequence(at: Int(letterCount)).location
+      return builtText.attributedSubstring(from: NSRange(location: 0, length: end))
     }
 
     func layoutInComponent(
@@ -257,30 +272,6 @@
       container.lineBreakMode = lineBreakMode
       manager.addTextContainer(container)
       storage.addLayoutManager(manager)
-    }
-
-    /// The height of the lines in `room`; nil where only the whole text tells it.
-    func height(in room: CGSize, lookingBelow extra: CGFloat) -> CGFloat? {
-      // Dots at the start or in the middle do not tell that they stand for more lines.
-      let hasDotsAtTheEndOrNone =
-        container.lineBreakMode != .byTruncatingHead
-        && container.lineBreakMode != .byTruncatingMiddle
-      guard hasDotsAtTheEndOrNone else { return nil }
-
-      container.size = CGSize(width: room.width, height: room.height + extra)
-      manager.ensureLayout(for: container)
-      let height = ceil(manager.usedRect(for: container).height)
-      if height > room.height { return room.height }
-      return hasLaidOutEveryLetter ? height : nil
-    }
-
-    private var hasLaidOutEveryLetter: Bool {
-      let laidOut = manager.glyphRange(for: container)
-      guard NSMaxRange(laidOut) == manager.numberOfGlyphs, laidOut.length > 0 else { return false }
-
-      // Dots count the letters that they stand for as laid out.
-      let dots = manager.truncatedGlyphRange(inLineFragmentForGlyphAt: NSMaxRange(laidOut) - 1)
-      return dots.location == NSNotFound
     }
 
     /// The rectangle the text uses laid out within `width` and an unbounded height.
