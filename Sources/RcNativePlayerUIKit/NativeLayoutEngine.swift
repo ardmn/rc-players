@@ -307,10 +307,19 @@ struct NativeLayoutEngine {
 
   /// The components a container lays out: its non-GONE children, looking through structural ones.
   static func flattenedLayoutItems<Item: NativeLayoutItem>(of item: Item) -> [Item] {
-    item.layoutChildren.filter { $0.layoutNode.visibility != NativeSwiftVisibility.gone }
+    let children = item.layoutChildren
+    // No new list for none, or for one that is laid out itself: a resize asks at every box.
+    if children.isEmpty || children.count == 1 && isLaidOutItself(children[0].layoutNode) {
+      return children
+    }
+    return children.filter { $0.layoutNode.visibility != NativeSwiftVisibility.gone }
       .flatMap { child in
         isStructural(child.layoutNode) ? flattenedLayoutItems(of: child) : [child]
       }
+  }
+
+  private static func isLaidOutItself(_ node: NativeLayoutNode) -> Bool {
+    node.visibility != NativeSwiftVisibility.gone && !isStructural(node)
   }
 
   /// A host custom component can change its fitting size without a document update, so neither it
