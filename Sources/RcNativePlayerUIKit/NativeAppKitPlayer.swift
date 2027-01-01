@@ -2984,8 +2984,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     return node.marquee == nil && placing.contains(node.componentKind)
   }
 
-  /// Where the layout manager put `child`, as `POS_X` and the tree publish it: without the padding
-  /// it stands behind and its own offset.
+  /// Where the layout manager put `child`, as the tree publishes it: without the padding it stands
+  /// behind and its own offset.
   /// - Parameter slide: How far a container marquee has slid the child, which is painted only.
   func publishedOrigin(
     of child: NativeMacComponentView, behind padding: MacInsets, slide: CGFloat

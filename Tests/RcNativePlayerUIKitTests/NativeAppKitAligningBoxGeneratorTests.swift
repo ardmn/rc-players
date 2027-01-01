@@ -145,8 +145,8 @@
       }
     }
 
-    /// The list was recorded when the decoder still chose these boxes (commit 3c0060449). Its seeds
-    /// are its own, however many documents the test above generates.
+    /// A change of the rule shows here which boxes it concerns. The seeds are those of the list,
+    /// however many documents the test above generates.
     @Test func theSameComponentsHaveNoViewAsRecorded() throws {
       var documentsWithBoxes = 0
 
