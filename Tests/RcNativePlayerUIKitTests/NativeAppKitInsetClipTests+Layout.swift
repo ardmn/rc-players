@@ -129,7 +129,9 @@
     @Test(arguments: squareClips)
     func aSquareClipOfAWrapperCutsNoContent(clip: WrapperModifier) throws {
       let (width, height, wider) = (Float(40), Float(24), Float(60))
-      let child = Self.blueBox(width: wider, height: height)
+      let child = WrapperItem.node(
+        .box, componentID: WrapperScene.second,
+        [.requiredWidth(wider), .size(width: wider, height: height), .background(.blue)])
       var document = WrapperDocument(items: [
         .node(
           .box, componentID: InsetClipContent.componentID, [.size(width: width, height: height)],
