@@ -1908,12 +1908,14 @@ enum NativeSwiftDocumentDecoder {
         node.componentKind = "CustomLayout"
         node.custom = ParsedCustom(
           configID: configID, properties: properties, offset: opcodeOffset)
-        try begin(node)
         #if os(macOS)
           // A box around a host's control keeps its view, which decides where Tab goes next.
-          for holder in stack[holdersOfControls...] { holder.mayOnlyAlign = false }
-          holdersOfControls = stack.count
+          if holdersOfControls < stack.count {
+            for holder in stack[holdersOfControls...] { holder.mayOnlyAlign = false }
+            holdersOfControls = stack.count
+          }
         #endif
+        try begin(node)
       case NativeSwiftWireOpcode.dataText:  // Text data
         let id = try input.int(NativeSwiftWireField.textID)
         texts[id] = try input.utf8("text", maximum: maximumStringBytes)
