@@ -53,15 +53,14 @@ extension ImagePlace {
 
   /// `ImageScaling` drops the last part of a pixel of a side that fills its box, which leaves a line of
   /// background before the next picture. SwiftUI does not, nor does the player; a crop is as in AndroidX.
-  func reachingTheEdges(scaledBy scale: ImageScale, pixelsPerPoint: CGFloat) -> ImagePlace {
+  /// The sizes in points decide which side that is: no density changes it.
+  func reachingTheEdges(scaledBy scale: ImageScale, ofBoxInPoints boxSize: CGSize) -> ImagePlace {
     guard !picture.isEmpty else { return self }
 
     let keepsItsSize =
-      CGFloat(bitmap.width) * pixelsPerPoint < box.width
-      && CGFloat(bitmap.height) * pixelsPerPoint < box.height
-    // The proportions of the picture and the box, before anything is cut to whole pixels.
-    let bitmapAcross = CGFloat(bitmap.width) * box.height
-    let boxAcross = CGFloat(bitmap.height) * box.width
+      CGFloat(bitmap.width) < boxSize.width && CGFloat(bitmap.height) < boxSize.height
+    let bitmapAcross = CGFloat(bitmap.width) * boxSize.height
+    let boxAcross = CGFloat(bitmap.height) * boxSize.width
     let isAsWide = boxAcross / bitmapAcross <= 1 / (1 - Self.lostShare)
     let isAsHigh = bitmapAcross / boxAcross <= 1 / (1 - Self.lostShare)
     let fills: (across: Bool, down: Bool) =

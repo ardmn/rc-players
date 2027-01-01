@@ -299,7 +299,7 @@
         let across = CGFloat(Int(viewSize.width * pixelsPerPoint.width)) / viewSize.width
         let down = CGFloat(Int(viewSize.height * pixelsPerPoint.height)) / viewSize.height
         let place = ImagePlace(scene.bitmap, in: scene.box, scene.scale, density: across)
-          .reachingTheEdges(scaledBy: scene.scale, pixelsPerPoint: across)
+          .reachingTheEdges(scaledBy: scene.scale, ofBoxInPoints: scene.box.size)
         let toRows = CGAffineTransform(scaleX: 1, y: down / across)
         return ImagePlace(
           bitmap: place.bitmap, box: place.box.applying(toRows),

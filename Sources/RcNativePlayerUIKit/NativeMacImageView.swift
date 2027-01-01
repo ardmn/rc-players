@@ -268,7 +268,7 @@
       if inWholeUnits, !place.isEmpty {
         // Cut to whole units it would end before its box, and leave a line of the background before
         // the picture beside it.
-        let fills = filledSides(of: room, unitsPerPoint: unitsPerPoint)
+        let fills = filledSidesOfBox
         if fills.across, place.width < room.width {
           (place.origin.x, place.size.width) = (0, room.width)
         }
@@ -281,24 +281,22 @@
         width: place.width / unitsPerPoint, height: place.height / unitsPerPoint)
     }
 
-    /// The sides of `room` that the scale type makes the picture as long as, before anything is
-    /// rounded. A crop is cut by its box instead.
-    private func filledSides(
-      of room: CGSize, unitsPerPoint: CGFloat
-    ) -> (across: Bool, down: Bool) {
+    /// The sides of the box that the scale type makes the picture as long as, whatever the density.
+    /// A crop is cut by its box instead.
+    private var filledSidesOfBox: (across: Bool, down: Bool) {
       let (width, height) = (image.size.width, image.size.height)
-      let (pictureAcross, roomAcross) = (width * room.height, room.width * height)
-      let longer = max(pictureAcross, roomAcross)
-      let areAlike = min(pictureAcross, roomAcross) >= longer * (1 - Self.roundingOfProportion)
-      let isAsWide = areAlike || pictureAcross > roomAcross
-      let isAsHigh = areAlike || pictureAcross < roomAcross
+      let (pictureAcross, boxAcross) = (width * box.height, box.width * height)
+      let longer = max(pictureAcross, boxAcross)
+      let areAlike = min(pictureAcross, boxAcross) >= longer * (1 - Self.roundingOfProportion)
+      let isAsWide = areAlike || pictureAcross > boxAcross
+      let isAsHigh = areAlike || pictureAcross < boxAcross
       switch drawCommand.scaleType {
       case NativeSwiftImageScaleType.fillBounds: return (true, true)
       case NativeSwiftImageScaleType.fitWidth: return (true, isAsHigh)
       case NativeSwiftImageScaleType.fitHeight: return (isAsWide, true)
       case NativeSwiftImageScaleType.fit: return (isAsWide, isAsHigh)
       case NativeSwiftImageScaleType.inside:
-        let hasOwnSize = width * unitsPerPoint < room.width && height * unitsPerPoint < room.height
+        let hasOwnSize = width < box.width && height < box.height
         return hasOwnSize ? (false, false) : (isAsWide, isAsHigh)
       default: return (false, false)
       }
@@ -397,7 +395,7 @@
     /// most. This is for eight of them.
     private static let roomRounding: CGFloat = 8 / 16_384
 
-    /// What a few lengths kept as `Float` leave between a picture and a room of its proportion.
+    /// What a few lengths kept as `Float` leave between a picture and a box of its proportion.
     private static let roundingOfProportion = CGFloat(8 * Float.ulpOfOne)
 
     private func show(alpha: Float) {
