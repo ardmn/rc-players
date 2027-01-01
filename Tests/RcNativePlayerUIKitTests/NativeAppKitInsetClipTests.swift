@@ -210,7 +210,13 @@
       let scale = CGFloat(pixels.width) / CGFloat(WrapperDocument.side)
       let shape = RoundedShape(CGRect(x: 0, y: 0, width: 80, height: 48), radius: 6)
       let misplaced = pixels.pointsThatDiffer(from: shape.scaled(by: scale))
+      let child = CGRect(x: 0, y: 0, width: 40 * scale, height: 40 * scale)
+      let page = CGRect(x: 0, y: 0, width: pixels.width, height: pixels.height)
+      let miscoloured = pixels.points(in: page) { pixel, centre in
+        pixel.isPainted && (pixel.blue > pixel.red) != child.contains(centre)
+      }
       #expect(misplaced.isEmpty, "\(misplaced.count) px")
+      #expect(miscoloured.isEmpty, "\(miscoloured.count) px")
     }
 
     /// The clip stands at 30 and is 180 wide with the radius 66, so that its corner shows the square.
