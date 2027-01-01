@@ -96,12 +96,12 @@
             .box, componentID: InsetClipContent.componentID,
             [
               .padding(outer), .roundedClip(radius: 6), .background(.red), .padding(outer),
-              .size(width: 32, height: 16),
+              .size(width: 32, height: 20),
             ], [WrapperScene.wrapped([child])])
         ])
       ).picture()
 
-      #expect(picture.bounds(of: .red) == CGRect(x: 4, y: 4, width: 40, height: 24))
+      #expect(picture.bounds(of: .red) == CGRect(x: 4, y: 4, width: 40, height: 28))
       #expect(picture.bounds(of: .blue) == CGRect(x: 12, y: 12, width: 10, height: 10))
     }
 
