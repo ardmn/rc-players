@@ -60,8 +60,10 @@ extension ImagePlace {
       CGFloat(bitmap.width) * pixelsPerPoint < box.width
       && CGFloat(bitmap.height) * pixelsPerPoint < box.height
     // The proportions of the picture and the box, before anything is cut to whole pixels.
-    let share = CGFloat(bitmap.width) / CGFloat(bitmap.height) / (box.width / box.height)
-    let (isAsWide, isAsHigh) = (share > 1 - Self.lostShare, share < 1 + Self.lostShare)
+    let bitmapAcross = CGFloat(bitmap.width) * box.height
+    let boxAcross = CGFloat(bitmap.height) * box.width
+    let isAsWide = boxAcross / bitmapAcross <= 1 / (1 - Self.lostShare)
+    let isAsHigh = bitmapAcross / boxAcross <= 1 / (1 - Self.lostShare)
     let fills: (across: Bool, down: Bool) =
       switch scale {
       case .none, .fixedScale, .crop: (false, false)
@@ -82,8 +84,8 @@ extension ImagePlace {
     return place
   }
 
-  /// A millionth: lengths of the document are kept as `Float`, which has 24 bits.
-  private static let lostShare: CGFloat = 1e-6
+  /// The last 3 of the 23 bits of a `Float`, in which the document keeps its lengths.
+  private static let lostShare: CGFloat = 1 / 1_048_576
 
   /// Each edge on the nearest pixel.
   var onWholePixels: ImagePlace {

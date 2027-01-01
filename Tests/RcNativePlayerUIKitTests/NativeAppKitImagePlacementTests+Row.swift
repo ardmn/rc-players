@@ -120,6 +120,10 @@
         PictureInABox(
           BitmapSize(width: 80, height: 20), [.fit, .inside],
           in: CGSize(width: 35.00001, height: 8.75), at: CGRect(x: 0, y: 0, width: 35, height: 9)),
+        PictureInABox(
+          BitmapSize(width: 1025, height: 16), [.fit, .inside],
+          in: CGSize(width: 128, height: 1.998046875), at: CGRect(x: 0, y: 0, width: 128, height: 2)
+        ),
         // Nearly of the proportion of its box: 75.999 rows, and 139.99 columns from a cut row.
         PictureInABox(
           BitmapSize(width: 1216, height: 915), [.fit, .inside, .fillWidth],

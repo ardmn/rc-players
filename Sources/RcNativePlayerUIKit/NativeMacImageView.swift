@@ -288,9 +288,10 @@
     ) -> (across: Bool, down: Bool) {
       let (width, height) = (image.size.width, image.size.height)
       let (pictureAcross, roomAcross) = (width * room.height, room.width * height)
-      let rounding = roomAcross * Self.roundingOfProportion
-      let isAsWide = pictureAcross >= roomAcross - rounding
-      let isAsHigh = pictureAcross <= roomAcross + rounding
+      let longer = max(pictureAcross, roomAcross)
+      let areAlike = min(pictureAcross, roomAcross) >= longer * (1 - Self.roundingOfProportion)
+      let isAsWide = areAlike || pictureAcross > roomAcross
+      let isAsHigh = areAlike || pictureAcross < roomAcross
       switch drawCommand.scaleType {
       case NativeSwiftImageScaleType.fillBounds: return (true, true)
       case NativeSwiftImageScaleType.fitWidth: return (true, isAsHigh)
