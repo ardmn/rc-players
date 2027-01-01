@@ -125,23 +125,28 @@
     }
 
     /// A wrapper gives its components away and nothing else (`LayoutComponent.java:371-375`), so
-    /// its clip cuts nothing. The content reaches 10 past both sides of the box.
+    /// content that starts before its box stays whole.
     @Test(arguments: squareClips)
     func aSquareClipOfAWrapperCutsNoContent(clip: WrapperModifier) throws {
-      let (width, height, wider) = (Float(40), Float(24), Float(60))
+      let (boxPlace, width, height) = (Float(20), Float(40), Float(24))
+      let reach = Float(10)
       let child = WrapperItem.node(
         .box, componentID: WrapperScene.second,
-        [.requiredWidth(wider), .size(width: wider, height: height), .background(.blue)])
+        [.offset(x: -reach, y: 0), .size(width: width, height: height), .background(.blue)])
       var document = WrapperDocument(items: [
         .node(
-          .box, componentID: InsetClipContent.componentID, [.size(width: width, height: height)],
+          .box, componentID: InsetClipContent.componentID,
+          [.offset(x: boxPlace, y: 0), .size(width: width, height: height)],
           [WrapperScene.wrapped([child], [clip])])
       ])
       document.floats[Self.boundRadius] = 0
 
       let picture = try WrapperPlayer(document).picture()
 
-      #expect(picture.bounds(of: .blue) == CGRect(x: 0, y: 0, width: 50, height: 24))
+      #expect(
+        picture.bounds(of: .blue)
+          == CGRect(
+            x: CGFloat(boxPlace - reach), y: 0, width: CGFloat(width), height: CGFloat(height)))
     }
 
     /// A mask around nothing but a background makes each drawing dearer.
