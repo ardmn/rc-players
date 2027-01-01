@@ -16,6 +16,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcWireWriter
  *
  * `reactive-data.json` beside this module's build file is its schema for AndroidX's generator.
  */
+@ExperimentalRcReactiveData
 public data class RcOptimisticUpdate(
   val name: String,
   val refId: Int,

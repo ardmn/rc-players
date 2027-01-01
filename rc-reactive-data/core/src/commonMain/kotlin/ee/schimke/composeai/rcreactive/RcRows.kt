@@ -12,6 +12,7 @@ import ee.schimke.composeai.rcdata.with
  * a change of the row is those that differ, or the row again when something else in [bytes] does.
  * Without them it is always the row again.
  */
+@ExperimentalRcReactiveData
 public class RcRow(
   public val key: String,
   public val bytes: ByteArray,
@@ -23,6 +24,7 @@ public class RcRow(
  * and are [before], into [after]: the fewest rows moved, and nothing for one that is the same. A
  * key may be in each only once.
  */
+@ExperimentalRcReactiveData
 public fun rcRowChanges(
   list: List<RcDataStep>,
   by: RcDataStep,

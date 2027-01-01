@@ -87,6 +87,22 @@ public final class ee/schimke/composeai/rcplayer/compose/RcComposePlayerKt {
 	public static final fun getLocalRcFlattenLayout ()Landroidx/compose/runtime/ProvidableCompositionLocal;
 }
 
+public final class ee/schimke/composeai/rcplayer/compose/RcComposePlayerView : android/widget/FrameLayout {
+	public static final field $stable I
+	public fun <init> (Landroid/content/Context;Lee/schimke/composeai/rcplayer/compose/RcTypefaceLoader;)V
+	public synthetic fun <init> (Landroid/content/Context;Lee/schimke/composeai/rcplayer/compose/RcTypefaceLoader;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun clear (Ljava/lang/String;)Z
+	public final fun dispose ()V
+	public final fun getNames ()Ljava/util/List;
+	public final fun getOnEvent ()Lkotlin/jvm/functions/Function1;
+	public final fun getTheme ()Lee/schimke/composeai/rcplayer/compose/RcPlayerTheme;
+	public final fun play ([BZ)V
+	public static synthetic fun play$default (Lee/schimke/composeai/rcplayer/compose/RcComposePlayerView;[BZILjava/lang/Object;)V
+	public final fun set (Ljava/lang/String;Lee/schimke/composeai/rcplayer/runtime/RcNamedValue;)Z
+	public final fun setOnEvent (Lkotlin/jvm/functions/Function1;)V
+	public final fun setTheme (Lee/schimke/composeai/rcplayer/compose/RcPlayerTheme;)V
+}
+
 public final class ee/schimke/composeai/rcplayer/compose/RcComposeSupportIssue {
 	public static final field $stable I
 	public fun <init> (ILjava/lang/String;Ljava/lang/String;Lee/schimke/composeai/rcplayer/compose/RcComposeSupportSeverity;)V

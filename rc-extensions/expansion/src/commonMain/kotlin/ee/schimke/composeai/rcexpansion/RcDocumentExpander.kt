@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcexpansion
 
+import ee.schimke.composeai.rcplayer.protocol.ExperimentalRcWireExtension
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcExtensionBody
@@ -23,6 +24,7 @@ import ee.schimke.composeai.rcplayer.runtime.RcLinkException
  * list the host holds: one pass of an [RcDocumentExpander] over a document. Without one a
  * container's own [RcExtensionOperation.expand] decides, once, when the document is linked.
  */
+@ExperimentalRcWireExtension
 public interface RcExtensionExpansion {
   /**
    * Called for each of the extension's operations that opens no container, in document order and in
@@ -35,6 +37,7 @@ public interface RcExtensionExpansion {
 }
 
 /** The content of a container, for an [RcExtensionExpansion] to place where the container was. */
+@ExperimentalRcWireExtension
 public interface RcExpansionBody : RcExtensionBody {
   /**
    * As [RcExtensionBody.repeat], for a copy that is made again as what it is a copy of changes.
@@ -69,6 +72,7 @@ public interface RcExpansionBody : RcExtensionBody {
  *
  * A container inside a macro's definition is not expanded here. Not thread safe.
  */
+@ExperimentalRcWireExtension
 public class RcDocumentExpander
 private constructor(
   private val document: RcDocument,

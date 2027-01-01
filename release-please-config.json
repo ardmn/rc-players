@@ -9,7 +9,8 @@
       "include-component-in-tag": false,
       "draft": false,
       "extra-files": [
-        "README.md"
+        "README.md",
+        "rc-player/flutter/pubspec.yaml"
       ],
       "bootstrap-sha": "a92c278dd4e9cebfbe06e5eb53803661e9bd10c2",
       "last-release-sha": "a92c278dd4e9cebfbe06e5eb53803661e9bd10c2"

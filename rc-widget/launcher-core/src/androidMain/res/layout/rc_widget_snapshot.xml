@@ -6,7 +6,14 @@
         android:id="@+id/rc_image"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:scaleType="fitXY" />
+        android:scaleType="fitXY"
+        android:visibility="@integer/rc_day_visibility" />
+    <ImageView
+        android:id="@+id/rc_image_night"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitXY"
+        android:visibility="@integer/rc_night_visibility" />
     <FrameLayout
         android:id="@+id/rc_regions"
         android:layout_width="match_parent"

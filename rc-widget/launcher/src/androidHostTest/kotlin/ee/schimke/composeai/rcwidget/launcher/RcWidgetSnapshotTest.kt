@@ -74,7 +74,7 @@ internal class RcWidgetSnapshotTestContent :
       }
       layout(200)
       assertNotNull((root.getChildAt(0) as ImageView).drawable)
-      val regions = root.getChildAt(1) as FrameLayout
+      val regions = root.getChildAt(2) as FrameLayout
       assertEquals(2, regions.childCount)
       fun target(index: Int) = (regions.getChildAt(index) as FrameLayout).getChildAt(0)
       assertTrue(target(0).height > 0 && target(0).bottom <= target(1).top)

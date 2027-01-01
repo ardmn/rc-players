@@ -280,6 +280,8 @@ enum NativeSwiftDocumentDecoder {
     /// Every component begun, a repeated id included: what `maximumNodes` bounds.
     var nodeCount = 0
     var stack: [OpenComponent] = []
+    /// For each component of `stack` with a rounded clip, where its last background after it stands.
+    var backgroundsAfterClips: [Int?] = []
     var root: ParsedNode?
     var implicitCanvasRoot: ParsedNode?
     var operationCount = 0
@@ -1628,7 +1630,13 @@ enum NativeSwiftDocumentDecoder {
           try input.word(
             NativeSwiftWireField.cornerRadius)
         }
-        node.pressSteps.append(.clip(chainPosition: node.layoutModifiers.count))
+        let position = node.layoutModifiers.count
+        node.pressSteps.append(.clip(chainPosition: position))
+        // A layer can't cut inside the box behind a paint or a scroll.
+        let isFirstToPaint =
+          node.backgroundARGB == nil && node.backgroundColorID == nil && node.scrollDirection == nil
+        if node.roundedClip == .none { backgroundsAfterClips.append(nil) }
+        node.roundedClip = isFirstToPaint ? .inside(position: position) : .misplaced
       case NativeSwiftWireOpcode.modifierClick:  // Click modifier encloses its action operations.
         let node = try nodeTakingOperation(stack, input: input)
         node.isClickable = true
@@ -1744,6 +1752,9 @@ enum NativeSwiftDocumentDecoder {
         node.backgroundARGB =
           !usesColorID ? argb(red: red, green: green, blue: blue, alpha: alpha) : nil
         node.backgroundColorID = usesColorID ? colorID : nil
+        if node.roundedClip != .none {
+          backgroundsAfterClips[backgroundsAfterClips.count - 1] = node.layoutModifiers.count
+        }
       case NativeSwiftWireOpcode.modifierPadding:  // Padding
         let node = try nodeTakingSize(stack, input: input)
         node.paddingWords = ParsedInsetWords(
@@ -2923,7 +2934,10 @@ enum NativeSwiftDocumentDecoder {
             break
           }
           guard !stack.isEmpty else { throw input.malformed("Unmatched container end") }
-          stack.removeLast()
+          let closed = stack.removeLast().node
+          if closed.roundedClip != .none {
+            closed.settleRoundedClip(lastBackground: backgroundsAfterClips.removeLast())
+          }
         }
       case NativeSwiftWireOpcode.modifierWidthIn:  // Minimum/maximum width
         let node = try nodeTakingSize(stack, input: input)
@@ -3803,6 +3817,15 @@ enum ParsedLayoutModifier {
   case constraint(horizontal: Bool, required: Bool, minimumWord: UInt32, maximumWord: UInt32)
   case padding(ParsedInsetWords)
   case scroll(NativeSwiftScrollDirection)
+
+  fileprivate var isPadding: Bool {
+    if case .padding = self { true } else { false }
+  }
+
+  /// Whether what follows it can be larger than the box.
+  fileprivate var isRequiredSize: Bool {
+    if case .constraint(_, required: true, _, _) = self { true } else { false }
+  }
 }
 
 /// A modifier that moves or cuts where a press handler answers, or a handler itself, in wire
@@ -3813,6 +3836,14 @@ enum ParsedPressStep {
   /// `chainPosition` counts the layout modifiers written before it (`NativeSwiftChainFrames`).
   case clip(chainPosition: Int)
   case handler(NativeSwiftGestureKind, chainPosition: Int)
+
+  fileprivate var isClip: Bool {
+    if case .clip = self { true } else { false }
+  }
+
+  fileprivate var isOffset: Bool {
+    if case .offset = self { true } else { false }
+  }
 }
 
 /// One component of a decoded document.
@@ -3926,6 +3957,8 @@ final class ParsedNode {
   @exclusivity(unchecked) fileprivate(set) var layoutComputes: [ParsedLayoutCompute] = []
   /// Paddings, offsets, clips and press handlers in wire order, for `NativeSwiftPressRegion`.
   @exclusivity(unchecked) fileprivate(set) var pressSteps: [ParsedPressStep] = []
+  /// What the rounded clip cuts; settled once the component is read to its end.
+  @exclusivity(unchecked) fileprivate(set) var roundedClip = NativeSwiftRoundedClip.none
   /// Whether a modifier or an action was written on the component itself.
   fileprivate(set) var hasOwnOperations = false
   /// A `LayoutContent` with no operation of its own.
@@ -3953,5 +3986,46 @@ final class ParsedNode {
   init(kind: NativeSwiftNodeSnapshot.Kind, componentID: Int) {
     self.kind = kind
     self.componentID = componentID
+  }
+
+  /// Decides what the rounded clip cuts, once the component is read to its end. `lastBackground`
+  /// counts the layout modifiers before the last background after the clip.
+  fileprivate func settleRoundedClip(lastBackground: Int?) {
+    // A wrapper and a state layout paint only their content, and a root's clip has no size.
+    guard kind != .content, kind != .root, stateIndexID == nil,
+      let step = pressSteps.firstIndex(where: \.isClip),
+      step == pressSteps.lastIndex(where: \.isClip),
+      case .clip(let position) = pressSteps[step],
+      staysInTheBox(clipAt: position, step: step)
+    else {
+      roundedClip = .misplaced
+      return
+    }
+
+    if !layoutModifiers[..<position].contains(where: \.isPadding) {
+      roundedClip = .wholeBox
+    } else if !canBeCutByOneLayer(from: position, to: lastBackground) {
+      roundedClip = .misplaced
+    }
+  }
+
+  /// Whether the clip lies inside the component's box where that box is drawn. Elsewhere it would
+  /// show what the box hides, also over a parent whose own clip is not cut in its place.
+  private func staysInTheBox(clipAt position: Int, step: Int) -> Bool {
+    !layoutModifiers[..<position].contains(where: \.isRequiredSize)
+      && !pressSteps[step...].contains(where: \.isOffset)
+  }
+
+  /// Whether the clip has four equal radii, and nothing of the component is drawn outside it or
+  /// away from it.
+  private func canBeCutByOneLayer(from clip: Int, to lastBackground: Int?) -> Bool {
+    guard kind != .canvas, borderARGB == nil, borderColorID == nil,
+      cornerRadiusWords.allSatisfy({ $0 == cornerRadiusWords[0] })
+    else { return false }
+    guard let lastBackground else { return true }
+
+    // A background has no place of its own, so it is painted at the clip: right only where nothing
+    // moves it from there.
+    return !layoutModifiers[clip..<lastBackground].contains { $0.isPadding || $0.isRequiredSize }
   }
 }

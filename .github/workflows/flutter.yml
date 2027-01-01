@@ -1,0 +1,39 @@
+name: Flutter
+
+# The Flutter plugin's own tests, with a stand-in for its native views. The view they stand in for is
+# `RcComposePlayerView`, which `RcAndroidPlayerViewTest` covers in `ci.yml`.
+on:
+  push:
+    branches: [main]
+    paths: ["rc-player/flutter/**", ".github/workflows/flutter.yml"]
+  pull_request:
+    paths: ["rc-player/flutter/**", ".github/workflows/flutter.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  plugin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      FLUTTER_VERSION: 3.50.4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Flutter
+        run: |
+          git clone --quiet --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Check and test
+        working-directory: rc-player/flutter
+        run: |
+          flutter pub get
+          dart format --output=none --set-exit-if-changed .
+          flutter analyze
+          flutter test

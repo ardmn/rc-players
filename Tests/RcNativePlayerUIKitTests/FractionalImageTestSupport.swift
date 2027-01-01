@@ -140,13 +140,20 @@ struct FractionalImage: CustomTestStringConvertible {
   /// at most a quarter less.
   private static let coverageLostTwice: CGFloat = 0.25
 
-  static let all =
-    (images(of: .landscape, in: paddedImages + shares + sharesOfShares + paddedParents)
-      + images(of: .line, in: linesOfOnePoint, scales: [.fillBounds])
-      + images(of: .line, in: intrinsicWidths(less: 0.1, 0.2), scales: [.fillBounds])
-      + images(of: .tall, in: intrinsicWidths(less: 0.2, 0.4)))
+  static let all: [FractionalImage] = {
+    // In steps: one sum of all of these takes some compilers too long to type-check.
+    let frames: [[[ImageModifier]]] = paddedImages + shares + sharesOfShares + paddedParents
+    var images = Self.images(of: .landscape, in: frames)
+    images += Self.images(of: .line, in: linesOfOnePoint, scales: [.fillBounds])
+    images += Self.images(of: .line, in: intrinsicWidths(less: 0.1, 0.2), scales: [.fillBounds])
+    images += Self.images(of: .tall, in: intrinsicWidths(less: 0.2, 0.4))
+    return images
+  }()
 
-  static let photos = images(of: .landscape, in: [[square(80) + [.padding(0.8, 0.2)]]] + shares)
+  static let photos: [FractionalImage] = {
+    let padded: [[[ImageModifier]]] = [[square(80) + [.padding(0.8, 0.2)]]]
+    return images(of: .landscape, in: padded + shares)
+  }()
 
   /// A line is stretched only: scaled in proportion, 1/64 of its width is more than a point of its
   /// height.

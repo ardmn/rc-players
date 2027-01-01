@@ -1,0 +1,87 @@
+public final class ee/schimke/composeai/rcdata/creation/RcDataFeeds : ee/schimke/composeai/rccreation/bridge/RcStreamExtension {
+	public static final field $stable I
+	public fun <init> (Ljava/util/List;Lkotlin/jvm/functions/Function1;)V
+	public synthetic fun <init> (Ljava/util/List;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun change (Ljava/lang/String;Ljava/util/List;)Lee/schimke/composeai/rcdata/RcDataUpdate;
+	public final fun change (Ljava/lang/String;[Lee/schimke/composeai/rcdata/RcDataChange;)Lee/schimke/composeai/rcdata/RcDataUpdate;
+	public fun connect (Lkotlinx/coroutines/flow/Flow;)Lkotlinx/coroutines/flow/Flow;
+	public fun createFlattener (Lee/schimke/composeai/rcplayer/protocol/RcWireExtensions;)Lee/schimke/composeai/rccreation/bridge/RcStreamFlattener;
+	public final fun event (Lee/schimke/composeai/rcdata/RcDataMessage;)Lee/schimke/composeai/rcdata/RcDataEvent;
+	public final fun get (Ljava/lang/String;)Lee/schimke/composeai/rcdata/RcDataFeed;
+	public fun getWire ()Lee/schimke/composeai/rcplayer/protocol/RcWireExtension;
+	public fun onEvent (Lee/schimke/composeai/rcplayer/editstream/RcStreamEvent;)Z
+}
+
+public abstract interface class ee/schimke/composeai/rcdata/creation/RcDataNames {
+	public static final field Companion Lee/schimke/composeai/rcdata/creation/RcDataNames$Companion;
+	public fun key (Lkotlin/reflect/KClass;)Lkotlin/reflect/KProperty1;
+	public abstract fun step (Lkotlin/reflect/KProperty1;)Lee/schimke/composeai/rcdata/RcDataStep;
+}
+
+public final class ee/schimke/composeai/rcdata/creation/RcDataNames$Companion {
+	public final fun getPropertyNames ()Lee/schimke/composeai/rcdata/creation/RcDataNames;
+}
+
+public final class ee/schimke/composeai/rcdata/creation/RcDataNames$DefaultImpls {
+	public static fun key (Lee/schimke/composeai/rcdata/creation/RcDataNames;Lkotlin/reflect/KClass;)Lkotlin/reflect/KProperty1;
+}
+
+public final class ee/schimke/composeai/rcdata/creation/RemoteData {
+	public static final field $stable I
+	public final fun asText (Ljava/lang/String;)Lee/schimke/composeai/rccreation/compose/state/RemoteString;
+	public static synthetic fun asText$default (Lee/schimke/composeai/rcdata/creation/RemoteData;Ljava/lang/String;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/state/RemoteString;
+	public final fun at (Ljava/lang/String;)Lee/schimke/composeai/rcdata/creation/RemoteData;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getExists ()Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;
+	public final fun getPartId ()Lee/schimke/composeai/rccreation/compose/state/RemoteInt;
+	public fun hashCode ()I
+}
+
+public final class ee/schimke/composeai/rcdata/creation/RemoteDataChange {
+	public static final field $stable I
+	public final fun getData ()Lee/schimke/composeai/rcdata/creation/RemoteData;
+	public final fun getType ()Lee/schimke/composeai/rcdata/RcDataType;
+	public final fun getValue ()Lee/schimke/composeai/rccreation/compose/state/RemoteValue;
+}
+
+public final class ee/schimke/composeai/rcdata/creation/RemoteDataKt {
+	public static final fun ForEach (Lee/schimke/composeai/rcdata/creation/RemoteData;Lkotlin/reflect/KClass;Lkotlin/reflect/KProperty1;Lee/schimke/composeai/rccreation/compose/state/RemoteInt;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;I)V
+	public static final fun IndexedForEach (Lee/schimke/composeai/rcdata/creation/RemoteData;Lkotlin/reflect/KClass;Lkotlin/reflect/KProperty1;Lkotlin/jvm/functions/Function4;Landroidx/compose/runtime/Composer;I)V
+	public static final fun booleanChangeAction (Lee/schimke/composeai/rcdata/creation/RemoteData;Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;)Lee/schimke/composeai/rccreation/compose/action/RemoteAction;
+	public static final fun doubleChangeAction (Lee/schimke/composeai/rcdata/creation/RemoteData;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)Lee/schimke/composeai/rccreation/compose/action/RemoteAction;
+	public static final fun floatChangeAction (Lee/schimke/composeai/rcdata/creation/RemoteData;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)Lee/schimke/composeai/rccreation/compose/action/RemoteAction;
+	public static final fun get (Lee/schimke/composeai/rcdata/creation/RemoteData;I)Lee/schimke/composeai/rcdata/creation/RemoteData;
+	public static final fun get (Lee/schimke/composeai/rcdata/creation/RemoteData;Lkotlin/reflect/KProperty1;)Lee/schimke/composeai/rcdata/creation/RemoteData;
+	public static final fun getBooleanProperty (Lkotlin/reflect/KProperty1;Lee/schimke/composeai/rcdata/creation/RemoteData;Lkotlin/reflect/KProperty;)Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;
+	public static final fun getBooleanValue (Lee/schimke/composeai/rcdata/creation/RemoteData;)Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;
+	public static final fun getDoubleProperty (Lkotlin/reflect/KProperty1;Lee/schimke/composeai/rcdata/creation/RemoteData;Lkotlin/reflect/KProperty;)Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public static final fun getDoubleValue (Lee/schimke/composeai/rcdata/creation/RemoteData;)Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public static final fun getFloatProperty (Lkotlin/reflect/KProperty1;Lee/schimke/composeai/rcdata/creation/RemoteData;Lkotlin/reflect/KProperty;)Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public static final fun getFloatValue (Lee/schimke/composeai/rcdata/creation/RemoteData;)Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public static final fun getIntProperty (Lkotlin/reflect/KProperty1;Lee/schimke/composeai/rcdata/creation/RemoteData;Lkotlin/reflect/KProperty;)Lee/schimke/composeai/rccreation/compose/state/RemoteInt;
+	public static final fun getIntValue (Lee/schimke/composeai/rcdata/creation/RemoteData;)Lee/schimke/composeai/rccreation/compose/state/RemoteInt;
+	public static final fun getSize (Lee/schimke/composeai/rcdata/creation/RemoteData;)Lee/schimke/composeai/rccreation/compose/state/RemoteInt;
+	public static final fun getTextProperty (Lkotlin/reflect/KProperty1;Lee/schimke/composeai/rcdata/creation/RemoteData;Lkotlin/reflect/KProperty;)Lee/schimke/composeai/rccreation/compose/state/RemoteString;
+	public static final fun getTextValue (Lee/schimke/composeai/rcdata/creation/RemoteData;)Lee/schimke/composeai/rccreation/compose/state/RemoteString;
+	public static final fun getValue (Lkotlin/reflect/KProperty1;Lee/schimke/composeai/rcdata/creation/RemoteData;Lkotlin/reflect/KProperty;)Lee/schimke/composeai/rcdata/creation/RemoteData;
+	public static final fun hostAction (Ljava/lang/String;Lee/schimke/composeai/rcdata/creation/RemoteData;)Lee/schimke/composeai/rccreation/compose/action/RemoteAction;
+	public static final fun intChangeAction (Lee/schimke/composeai/rcdata/creation/RemoteData;Lee/schimke/composeai/rccreation/compose/state/RemoteInt;)Lee/schimke/composeai/rccreation/compose/action/RemoteAction;
+	public static final fun keyedBy (Lee/schimke/composeai/rcdata/creation/RcDataNames;Lkotlin/reflect/KClass;Lkotlin/reflect/KProperty1;)Lee/schimke/composeai/rcdata/creation/RcDataNames;
+	public static final fun recordChanges (Lee/schimke/composeai/rcdata/creation/RemoteData;Lkotlin/jvm/functions/Function0;)Ljava/util/List;
+	public static final fun rememberDataSource (Ljava/lang/String;Lee/schimke/composeai/rcdata/RcDataFormat;Lee/schimke/composeai/rcdata/creation/RcDataNames;[BLandroidx/compose/runtime/Composer;II)Lee/schimke/composeai/rcdata/creation/RemoteData;
+	public static final fun setBoolean (Lee/schimke/composeai/rcdata/creation/RemoteData;Lkotlin/reflect/KProperty1;Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;)V
+	public static final fun setBooleanProperty (Lkotlin/reflect/KProperty1;Lee/schimke/composeai/rcdata/creation/RemoteData;Lkotlin/reflect/KProperty;Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;)V
+	public static final fun setDouble (Lee/schimke/composeai/rcdata/creation/RemoteData;Lkotlin/reflect/KProperty1;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)V
+	public static final fun setDoubleProperty (Lkotlin/reflect/KProperty1;Lee/schimke/composeai/rcdata/creation/RemoteData;Lkotlin/reflect/KProperty;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)V
+	public static final fun setFloat (Lee/schimke/composeai/rcdata/creation/RemoteData;Lkotlin/reflect/KProperty1;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)V
+	public static final fun setFloatProperty (Lkotlin/reflect/KProperty1;Lee/schimke/composeai/rcdata/creation/RemoteData;Lkotlin/reflect/KProperty;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)V
+	public static final fun setInt (Lee/schimke/composeai/rcdata/creation/RemoteData;Lkotlin/reflect/KProperty1;Lee/schimke/composeai/rccreation/compose/state/RemoteInt;)V
+	public static final fun setIntProperty (Lkotlin/reflect/KProperty1;Lee/schimke/composeai/rcdata/creation/RemoteData;Lkotlin/reflect/KProperty;Lee/schimke/composeai/rccreation/compose/state/RemoteInt;)V
+	public static final fun setPart (Lee/schimke/composeai/rcdata/creation/RemoteData;Lkotlin/reflect/KProperty1;Lee/schimke/composeai/rcdata/creation/RemoteData;)V
+	public static final fun setPartProperty (Lkotlin/reflect/KProperty1;Lee/schimke/composeai/rcdata/creation/RemoteData;Lkotlin/reflect/KProperty;Lee/schimke/composeai/rcdata/creation/RemoteData;)V
+	public static final fun setText (Lee/schimke/composeai/rcdata/creation/RemoteData;Lkotlin/reflect/KProperty1;Lee/schimke/composeai/rccreation/compose/state/RemoteString;)V
+	public static final fun setTextProperty (Lkotlin/reflect/KProperty1;Lee/schimke/composeai/rcdata/creation/RemoteData;Lkotlin/reflect/KProperty;Lee/schimke/composeai/rccreation/compose/state/RemoteString;)V
+	public static final fun textChangeAction (Lee/schimke/composeai/rcdata/creation/RemoteData;Lee/schimke/composeai/rccreation/compose/state/RemoteString;)Lee/schimke/composeai/rccreation/compose/action/RemoteAction;
+	public static final fun withKey (Lee/schimke/composeai/rcdata/creation/RemoteData;Lkotlin/reflect/KProperty1;Ljava/lang/String;)Lee/schimke/composeai/rcdata/creation/RemoteData;
+}
+
