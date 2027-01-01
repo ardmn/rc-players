@@ -53,6 +53,9 @@
     private var builtText: NSAttributedString?
     /// The start of a text much longer than its room, laid out in place of the whole text.
     private(set) var startLayout: NativeTextKitLayout?
+    private var isPlaced = false
+    /// The text or its letters have changed since the label was first placed.
+    private var hasChanged = false
 
     init(
       componentID: Int, commandIndex: Int, command: NativeDrawCommand,
@@ -145,11 +148,12 @@
       let layout = NativeTextKitLayout(
         text: text, maximumNumberOfLines: numberOfLines, lineBreakMode: lineBreakMode)
       textLayout = layout
+      startLayout = nil
       return layout
     }
 
-    /// The height of the text in `room`. Of a text much longer than the room only the start is laid
-    /// out, once at each width; a room that outgrows it gets the whole text.
+    /// The height of the text in `room`. Of a changed text with dots, much longer than the room, only
+    /// the start is laid out, once at each width; a room that outgrows it gets the whole text.
     private func height(in room: CGSize) -> CGFloat {
       if measurementCache[room.width] == nil, let start = startLayout(fillingMoreThan: room) {
         let size = start.usedRect(width: room.width).size
@@ -164,7 +168,9 @@
     /// The start of the text, likely to fill more than `room`; nil if the text is not long enough
     /// or begins with one letter of that many marks.
     private func startLayout(fillingMoreThan room: CGSize) -> NativeTextKitLayout? {
-      guard let builtText, let letterCount = letterCount(fillingMoreThan: room) else { return nil }
+      guard hasChanged, isCutWithDots, textLayout == nil, let builtText,
+        let letterCount = letterCount(fillingMoreThan: room)
+      else { return nil }
       let end = (builtText.string as NSString)
         .rangeOfComposedCharacterSequence(at: letterCount).location
       guard end > 0 else { return nil }
@@ -175,6 +181,13 @@
         maximumNumberOfLines: numberOfLines, lineBreakMode: .byWordWrapping)
       startLayout = layout
       return layout
+    }
+
+    private var isCutWithDots: Bool {
+      switch lineBreakMode {
+      case .byTruncatingHead, .byTruncatingMiddle, .byTruncatingTail: true
+      default: false
+      }
     }
 
     /// How many letters are likely to fill `room` and two lines more; nil for a text that is not at
@@ -199,6 +212,7 @@
       apply(documentScale: documentScale, layoutDensityScale: layoutDensityScale)
       frame = CGRect(
         origin: .zero, size: CGSize(width: bounds.width, height: height(in: bounds.size)))
+      isPlaced = true
     }
 
     private func configureFont() {
@@ -268,6 +282,7 @@
       measurementCache.removeAll(keepingCapacity: true)
       textLayout = nil
       startLayout = nil
+      hasChanged = isPlaced
     }
   }
 
