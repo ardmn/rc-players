@@ -76,7 +76,7 @@ final class NativeCompositionalMeasurement {
   let children: [Child]
   /// The scroll the chain measured, if any.
   let scroll: (direction: NativeSwiftScrollDirection, host: CGFloat, content: CGFloat)?
-  /// Where each element of the chain sits, for one whose layout node `needsChainFrames`.
+  /// Where each element of the chain sits, for a component with press handlers.
   let chainFrames: NativeSwiftChainFrames?
 
   init(
@@ -173,7 +173,7 @@ extension NativeLayoutEngine {
     value < 0 ? -1 : CGFloat(value) * context.dimensionConstraintScale
   }
 
-  private func scaledPaddingValues(
+  func scaledPaddingValues(
     _ left: Float, _ top: Float, _ right: Float, _ bottom: Float
   ) -> (left: CGFloat, top: CGFloat, right: CGFloat, bottom: CGFloat) {
     let scale = context.layoutUnitScale
@@ -358,7 +358,7 @@ extension NativeLayoutEngine {
     return NativeCompositionalMeasurement(
       size: size, contentFrame: content, isSelfHidden: inner.isSelfHidden, children: children,
       scroll: scroll,
-      chainFrames: node.needsChainFrames
+      chainFrames: node.hasPressRegions
         ? Self.chainFrames(kinds, received, contentW: contentW, contentH: contentH) : nil)
   }
 

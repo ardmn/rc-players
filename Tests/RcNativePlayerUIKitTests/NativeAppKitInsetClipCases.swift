@@ -56,6 +56,8 @@
   enum InsetClipChain: CaseIterable {
     /// The knob of a switch.
     case knobPadding
+    /// The knob of a switch that is on.
+    case knobAtTheEnd
     case unevenPadding
     case offsetBeforeTheClip
     case offsetAfterTheClip
@@ -82,11 +84,11 @@
     private static let scrolledHeight: CGFloat = 60
     private static let offset = CGVector(dx: 5, dy: 7)
 
-    /// Whether the clip is drawn as before: one layer can't cut at a viewport and a longer clip, and
-    /// a clip that can leave the component's box would show what the box hides.
-    var isDrawnAsBefore: Bool {
+    /// Whether the clip still cuts the whole box: one layer can't cut at a viewport and a longer
+    /// clip, and a clip that can leave the component's box would show what the box hides.
+    var isCutTooWide: Bool {
       switch self {
-      case .scroll, .offsetAfterTheClip, .requiredWidth, .requiredWidthWithoutPadding: true
+      case .scroll, .offsetAfterTheClip, .requiredWidth: true
       default: false
       }
     }
@@ -94,7 +96,7 @@
     /// The size written after the clip.
     var contentSize: CGSize? {
       switch self {
-      case .knobPadding: CGSize(width: 27, height: 27)
+      case .knobPadding, .knobAtTheEnd: CGSize(width: 27, height: 27)
       case .requiredWidth, .requiredWidthWithoutPadding: nil
       case .scroll: CGSize(width: Self.contentSize.width, height: Self.scrolledHeight)
       default: Self.contentSize
@@ -108,6 +110,7 @@
       let clip = clips ? [WrapperModifier.roundedClip(radius: writtenRadius)] : []
       return switch self {
       case .knobPadding: [.padding(2)] + clip
+      case .knobAtTheEnd: [.unevenPadding(left: 22, top: 2, right: 2, bottom: 2)] + clip
       case .unevenPadding: [.unevenPadding(left: 8, top: 4, right: 2, bottom: 6)] + clip
       case .offsetBeforeTheClip: [.padding(Self.inset), move] + clip
       case .offsetAfterTheClip: [.padding(Self.inset)] + clip + [move]
@@ -126,7 +129,7 @@
 
     private var writtenRadius: Float {
       switch self {
-      case .knobPadding: 13.5
+      case .knobPadding, .knobAtTheEnd: 13.5
       case .radiusOverHalfTheHeight: 100
       case .radiusOfZero, .radiusOfZeroWithoutPadding: 0
       case .negativeRadius: -5
@@ -139,6 +142,7 @@
       return switch self {
       // `CompositionalMeasurePolicy.java:968-983`, `:1009-1013`.
       case .knobPadding: RoundedShape(CGRect(x: 2, y: 2, width: 27, height: 27), radius: 13.5)
+      case .knobAtTheEnd: RoundedShape(CGRect(x: 22, y: 2, width: 27, height: 27), radius: 13.5)
       case .unevenPadding:
         RoundedShape(CGRect(x: 8, y: 4, width: 40, height: 24), radius: radius)
       // `ComponentModifiers.java:646-659`: only an offset before the clip moves it.

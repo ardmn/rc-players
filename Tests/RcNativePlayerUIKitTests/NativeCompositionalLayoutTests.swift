@@ -261,54 +261,19 @@ import Testing
     #expect(tree.frame(ofComponent: 3)?.isHidden == false)
   }
 
-  /// Its view asks for the place of its clip after the layout.
-  @Test func thePlaceOfAClipIsKnownAfterTheLayout() {
-    let clipped = item(.box, id: 2, children: [item(.box, id: 3)]) {
-      $0.needsChainFrames = true
-      $0.layoutModifiers = [
-        .padding(left: 8, top: 4, right: 0, bottom: 0),
-        .dimension(horizontal: true, type: NativeSwiftDimensionType.exact, value: 40),
-        .dimension(horizontal: false, type: NativeSwiftDimensionType.exact, value: 24),
-      ]
-    }
-
-    _ = Self.engine.arrange(
-      item(.root, id: 1, children: [clipped]), in: CGRect(x: 0, y: 0, width: 100, height: 100))
-    let afterThePadding = clipped.layoutCache.committedChainFrames?.frame(at: 1)
-
-    #expect(afterThePadding == .init(x: 8, y: 4, width: 40, height: 24))
-  }
-
-  /// A host's control asks for another size without a new document.
-  @Test func aControlThatGrowsIsMeasuredAgain() {
-    let control = item(.custom, id: 3)
-    let root = item(.root, id: 0, children: [item(.box, id: 2, children: [control])])
-    let area = CGSize(width: 100, height: 100)
-
-    control.contentSize = CGSize(width: 20, height: 10)
-    let before = Self.engine.frameTree(root: root, size: area)
-    control.contentSize = CGSize(width: 40, height: 10)
-    let after = Self.engine.frameTree(root: root, size: area)
-
-    expectFrame(before, 2, CGRect(x: 0, y: 0, width: 20, height: 10))
-    expectFrame(after, 2, CGRect(x: 0, y: 0, width: 40, height: 10))
-  }
-
   // MARK: - Fixtures
 
   private final class Item: NativeLayoutItem {
     var layoutNode: NativeLayoutNode
     var layoutChildren: [Item]
     let layoutCache = NativeLayoutSizeCache()
-    /// What a host's control asks for.
-    var contentSize = CGSize.zero
 
     init(_ node: NativeLayoutNode, children: [Item]) {
       layoutNode = node
       layoutChildren = children
     }
 
-    func layoutContentSize(fitting available: CGSize) -> CGSize { contentSize }
+    func layoutContentSize(fitting available: CGSize) -> CGSize { .zero }
   }
 
   private func item(

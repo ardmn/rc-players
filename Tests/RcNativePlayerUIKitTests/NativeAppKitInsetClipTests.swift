@@ -16,10 +16,10 @@
         pixel.isPainted && scene.distance(to: centre) > DrawnPixels.smoothedWidth
       }
 
-      withKnownIssue("a clip that can leave the box cuts the whole box", isIntermittent: true) {
+      withKnownIssue("a clip drawn as before cuts the whole box") {
         #expect(outside.isEmpty, "\(outside.count) px, first \(outside.first.debugDescription)")
       } when: {
-        scene.chain.isDrawnAsBefore
+        scene.chain.isCutTooWide
       }
     }
 
@@ -82,10 +82,10 @@
         !pixel.isPainted && scene.distance(to: centre) < -DrawnPixels.smoothedWidth
       }
 
-      withKnownIssue("a clip that can leave the box cuts the whole box", isIntermittent: true) {
+      withKnownIssue("a clip drawn as before ends at the box") {
         #expect(blank.isEmpty, "\(blank.count) px, first \(blank.first.debugDescription)")
       } when: {
-        scene.chain.isDrawnAsBefore
+        scene.chain == .requiredWidthWithoutPadding
       }
     }
 

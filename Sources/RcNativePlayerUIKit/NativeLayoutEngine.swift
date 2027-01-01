@@ -36,7 +36,7 @@ struct NativeLayoutInsets: Equatable {
 struct NativeLayoutNode: Equatable {
   typealias Kind = NativeSwiftNodeSnapshot.Kind
 
-  // Ordered by size: each optional's spare bytes hold flags, so the fields add no padding.
+  var kind: Kind
   var componentID: Int = 0
   /// The AndroidX class name — `BoxLayout`, `FitBoxLayout`, … — empty for a structural wrapper.
   var componentKind: String = ""
@@ -45,23 +45,22 @@ struct NativeLayoutNode: Equatable {
   var heightType: Int = NativeSwiftDimensionType.wrap
   var heightValue: CGFloat = 0
   var minimumWidth: CGFloat = 0
+  var maximumWidth: CGFloat? = nil
   var minimumHeight: CGFloat = 0
+  var maximumHeight: CGFloat? = nil
   var padding: NativeLayoutInsets = .zero
   var horizontalPositioning: Int = NativeSwiftPositioning.start
   var verticalPositioning: Int = NativeSwiftPositioning.top
   var spacing: CGFloat = 0
+  /// Set on `FlowLayout` only.
+  var flowMaximumItems: Int? = nil
+  var flowMaximumLines: Int? = nil
+  var isCollapsible: Bool = false
+  var collapsiblePriority: Float? = nil
+  var collapsiblePriorityOrientation: Int? = nil
   var offset: CGPoint = .zero
   var zIndex: CGFloat = 0
   var visibility: Int = NativeSwiftVisibility.visible
-  /// The component's `LayoutComputeOperation` modifiers, which a box parent runs over its box.
-  var layoutComputes: [NativeSwiftLayoutComputeSnapshot] = []
-  /// The document's measure version; a node built by hand lays out as version 4 did.
-  var measureVersion: Int = NativeSwiftMeasureVersion.enforceConstraints
-  /// The size-affecting modifiers in declaration order, which measure version 5 evaluates.
-  var layoutModifiers: [NativeSwiftLayoutModifier] = []
-  var maximumWidth: CGFloat? = nil
-  var kind: Kind
-  var isCollapsible: Bool = false
   var scrollDirection: NativeSwiftScrollDirection? = nil
   /// Whether the scroll modifier holds a touch expression, which caps its travel at the last child.
   var scrollHasTouchExpression: Bool = false
@@ -72,7 +71,6 @@ struct NativeLayoutNode: Equatable {
   var contentAxis: NativeSwiftScrollDirection? {
     scrollDirection ?? (marquee ? .horizontal : nil)
   }
-  var maximumHeight: CGFloat? = nil
   /// Whether the component paints anything itself: draw commands or text.
   var drawsContent: Bool = false
   /// Whether the component is a host custom component.
@@ -81,20 +79,21 @@ struct NativeLayoutNode: Equatable {
   /// Whether the component takes pointer actions of its own — the UIKit renderer's
   /// `NativeAccessibilityNode.semanticBehavior?.acceptsPointerAction`.
   var acceptsPointerAction: Bool = false
-  /// Set on `FlowLayout` only.
-  var flowMaximumItems: Int? = nil
+  /// The component's `LayoutComputeOperation` modifiers, which a box parent runs over its box.
+  var layoutComputes: [NativeSwiftLayoutComputeSnapshot] = []
   /// Whether a canvas holds a `CanvasContent`, directly or inside its content wrapper — the
   /// reference's `mHasCanvasLayoutContent`, which makes `CanvasLayout` fill every child to its
   /// content size instead of laying them out as a `BoxLayout`.
   var hasCanvasContent: Bool = false
-  /// Whether its layout keeps where each element of the modifier chain sits
-  /// (`NativeSwiftChainFrames`): for a press handler's region or an inset clip.
-  var needsChainFrames: Bool = false
-  var flowMaximumLines: Int? = nil
-  var collapsiblePriorityOrientation: Int? = nil
+  /// The document's measure version; a node built by hand lays out as version 4 did.
+  var measureVersion: Int = NativeSwiftMeasureVersion.enforceConstraints
+  /// The size-affecting modifiers in declaration order, which measure version 5 evaluates.
+  var layoutModifiers: [NativeSwiftLayoutModifier] = []
+  /// Whether a press handler answers on this component, so its layout keeps where each element of
+  /// its modifier chain sits (`NativeSwiftChainFrames`).
+  var hasPressRegions: Bool = false
   /// The line an align-by modifier lines this component up by in a row or column.
   var alignBy: CGFloat? = nil
-  var collapsiblePriority: Float? = nil
 }
 
 extension NativeLayoutNode {
@@ -139,7 +138,7 @@ extension NativeLayoutNode {
     layoutComputes = snapshot.layoutComputes
     measureVersion = snapshot.measureVersion
     layoutModifiers = snapshot.layoutModifiers
-    needsChainFrames = !snapshot.pressRegions.isEmpty
+    hasPressRegions = !snapshot.pressRegions.isEmpty
     alignBy = snapshot.alignBy.map { CGFloat($0) }
     hasCanvasContent =
       snapshot.kind == .canvas
@@ -188,11 +187,6 @@ final class NativeLayoutSizeCache {
   /// reuses under measure version 5.
   var committed: NativeCompositionalKey?
 
-  /// Where the elements of the modifier chain sat when the parent placed the component.
-  var committedChainFrames: NativeSwiftChainFrames? {
-    committed.flatMap { compositional[$0]?.chainFrames }
-  }
-
   init() {}
 
   func size(for available: CGSize) -> CGSize? {
@@ -221,12 +215,6 @@ protocol NativeLayoutItem: AnyObject {
   /// The size of what a text, image or custom component draws itself, within the content box
   /// `available`. Only asked of those three kinds; `.zero` when there is nothing to draw.
   func layoutContentSize(fitting available: CGSize) -> CGSize
-  /// Whether a host's control in a custom component can change its size without a new document.
-  static var hasResizingControls: Bool { get }
-}
-
-extension NativeLayoutItem {
-  static var hasResizingControls: Bool { true }
 }
 
 /// What a container gives the components it lays out, for the renderer to write onto its views.
@@ -265,8 +253,8 @@ struct NativeLayoutArrangement<Item: AnyObject> {
   /// modifier chain left its content (padding, and the centring of a coerced size). Nil leaves it
   /// at the padded bounds.
   var contentFrame: CGRect? = nil
-  /// Where each element of the container's modifier chain sits, under measure version 5 for one
-  /// whose layout node `needsChainFrames`.
+  /// Where each element of the container's modifier chain sits, for its press regions, under
+  /// measure version 5 when it has any.
   var chainFrames: NativeSwiftChainFrames? = nil
 }
 
@@ -328,9 +316,7 @@ struct NativeLayoutEngine {
   /// A host custom component can change its fitting size without a document update, so neither it
   /// nor any ancestor keeps a measurement.
   static func hasMutableContent<Item: NativeLayoutItem>(_ item: Item) -> Bool {
-    Item.hasResizingControls
-      && (item.layoutNode.kind == .custom
-        || item.layoutChildren.contains { hasMutableContent($0) })
+    item.layoutNode.kind == .custom || item.layoutChildren.contains { hasMutableContent($0) }
   }
 
   /// A `FitBox`: it shows the first alternative whose natural size fits, and shows nothing at all

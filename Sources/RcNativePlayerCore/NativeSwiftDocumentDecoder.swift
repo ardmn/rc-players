@@ -3955,7 +3955,7 @@ final class ParsedNode {
   }
 
   /// Whether the clip lies inside the component's box where that box is drawn. Elsewhere it would
-  /// show what the box hides, also over a parent whose own clip can't be cut in its place.
+  /// show what the box hides, also over a parent whose own clip is not cut in its place.
   private func staysInTheBox(clipAt position: Int, step: Int) -> Bool {
     !layoutModifiers[..<position].contains(where: \.isRequiredSize)
       && !pressSteps[step...].contains(where: \.isOffset)

@@ -2797,7 +2797,6 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     self.node = node
     layoutNode = NativeLayoutNode(snapshot: node)
     clipPlace = node.roundedClip.insetPosition == nil ? nil : InsetClipPlace()
-    if clipPlace != nil { layoutNode.needsChainFrames = true }
     semanticNode = .reading(node)
     self.onGesture = onGesture
     self.offscreenTargets = offscreenTargets
@@ -2890,7 +2889,6 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   ) {
     node = next
     layoutNode = NativeLayoutNode(snapshot: next)
-    if clipPlace != nil { layoutNode.needsChainFrames = true }
     // `canUpdate` lets no component gain or lose its semantics.
     if semanticNode != nil { semanticNode = .reading(next) }
     // A FitBox parent sets this again during its layout, exactly as it does on a fresh view.
@@ -2960,19 +2958,33 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     }
   }
 
-  /// Stands an inset view at its clip, whose place its parent measured with the box.
+  /// Stands an inset view at its clip. Only the paddings before it lie between the two.
   private func standAtClip(in box: CGRect) {
+    let engine = NativeLayoutEngine(context: layoutContext)
     var clip = CGRect(origin: .zero, size: box.size)
-    if let position = node.roundedClip.insetPosition,
-      let element = layoutCache.committedChainFrames?.frame(at: position)
-    {
+    for modifier in node.layoutModifiers.prefix(node.roundedClip.insetPosition ?? 0) {
+      guard case .padding(let left, let top, let right, let bottom) = modifier else { continue }
+      let padding = engine.scaledPaddingValues(left, top, right, bottom)
       clip = CGRect(
-        x: CGFloat(element.x), y: CGFloat(element.y),
-        width: CGFloat(element.width), height: CGFloat(element.height))
+        x: clip.minX + padding.left, y: clip.minY + padding.top,
+        width: max(clip.width - padding.left - padding.right, 0),
+        height: max(clip.height - padding.top - padding.bottom, 0))
     }
+    // Otherwise a parent that is cut too wide would show more of this component than before.
+    if !isCorner(of: clip, insideThatOf: box.size) { clip = CGRect(origin: .zero, size: box.size) }
     let placed = clip.offsetBy(dx: box.minX, dy: box.minY)
     if frame != placed { frame = placed }
     if bounds.origin != clip.origin { setBoundsOrigin(clip.origin) }
+  }
+
+  /// Whether the corners of `clip` cut all that those of the whole box would. A small clip near one
+  /// corner of a large box is less round than the box, and can reach out of its corner.
+  private func isCorner(of clip: CGRect, insideThatOf box: CGSize) -> Bool {
+    let difference = radius(cutting: box) - radius(cutting: clip.size)
+    guard difference > 0 else { return true }
+    let across = max(difference - min(clip.minX, box.width - clip.maxX), 0)
+    let down = max(difference - min(clip.minY, box.height - clip.maxY), 0)
+    return hypot(across, down) <= difference
   }
 
   /// Whether a press at `local` can reach the children: a dropped wrapper stops a press outside
@@ -3191,14 +3203,17 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
 
   private func applyCornerRadius() {
     guard let layer else { return }
-    let requested = CGFloat(node.cornerRadius)
-    // Match the UIKit clip. The bounds can change independently of the document snapshot. A layer
-    // with a radius below 0 cuts at its edge: what does not cut in its place keeps that.
-    let radius =
-      requested > 0
-      ? min(requested, max(min(bounds.width, bounds.height) / 2, 0))
-      : isCutInPlace ? 0 : requested
+    // The bounds can change independently of the document snapshot.
+    let radius = radius(cutting: bounds.size)
     if layer.cornerRadius != radius { layer.cornerRadius = radius }
+  }
+
+  /// The radius that cuts the corners of an area of `size`, as the UIKit player has it. A layer with
+  /// a radius below 0 cuts at its edge: what does not cut in its place keeps that.
+  private func radius(cutting size: CGSize) -> CGFloat {
+    let requested = CGFloat(node.cornerRadius)
+    guard requested > 0 else { return isCutInPlace ? 0 : requested }
+    return min(requested, max(min(size.width, size.height) / 2, 0))
   }
 
   /// Whether the component keeps its place without being drawn. Not `alphaValue`, which a fade
@@ -3722,9 +3737,6 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   // MARK: NativeLayoutItem
 
   var layoutChildren: [NativeMacComponentView] { componentChildren }
-
-  /// Its fields take the box they are given.
-  static var hasResizingControls: Bool { false }
 
   /// What this view draws itself, for the engine's text and image measurements. This renderer has
   /// no host custom views, so a custom component measures as nothing.
