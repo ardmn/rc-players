@@ -132,8 +132,7 @@
       }
     }
 
-    /// The box keeps its size and moves: a column's end follows the player's width, and a weight
-    /// above it the player's height.
+    /// The box keeps its size and moves down: a weight above it follows the player's height.
     @Test(arguments: WrapperScene.measureVersions)
     func aBoxThatOnlyMovesTakesItsChildAlong(measureVersion: Int) throws {
       let above = WrapperItem.node(

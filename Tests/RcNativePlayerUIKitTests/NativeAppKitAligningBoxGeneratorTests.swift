@@ -147,33 +147,24 @@
       }
     }
 
-    /// The list was recorded when the decoder still chose these boxes (commit 3c0060449).
+    /// The list was recorded when the decoder still chose these boxes (commit 3c0060449). Its seeds
+    /// are its own, however many documents the test above generates.
     @Test func theSameComponentsHaveNoViewAsRecorded() throws {
-      let documentCount = Self.documentsPerBatch * UInt64(Self.batchCount)
+      var documentsWithBoxes = 0
 
-      for seed in 0..<documentCount {
-        var random = RandomBoxDocument(seed: seed)
+      for (seed, recorded) in LeftOutComponents.recorded.enumerated() {
+        var random = RandomBoxDocument(seed: UInt64(seed))
         let document = random.document()
         let player = try WrapperPlayer(document)
         let leftOut = document.componentIDs.filter { player.viewCount(of: $0) == 0 }
 
-        #expect(leftOut == LeftOutComponents.recorded[Int(seed)], "seed \(seed)")
-      }
-    }
-
-    /// The comparison above says something only about documents with such boxes.
-    @Test func mostRandomDocumentsHaveABoxWithoutAView() throws {
-      let documentCount = Self.documentsPerBatch * UInt64(Self.batchCount)
-
-      let withBoxes = try (0..<documentCount).filter { seed in
-        var random = RandomBoxDocument(seed: seed)
-        let document = random.document()
-        let player = try WrapperPlayer(document)
+        #expect(leftOut == recorded, "seed \(seed)")
         // The box around the buttons never has a view.
-        return document.componentIDs.filter { player.viewCount(of: $0) == 0 }.count > 1
+        if leftOut.count > 1 { documentsWithBoxes += 1 }
       }
 
-      #expect(withBoxes.count > Int(documentCount) / 2, "\(withBoxes.count) of \(documentCount)")
+      // The comparison with every box kept says something only about documents with such boxes.
+      #expect(documentsWithBoxes > LeftOutComponents.recorded.count / 2)
     }
   }
 #endif
