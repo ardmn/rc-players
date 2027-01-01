@@ -259,23 +259,28 @@
       unitsPerPoint: CGFloat, inWholeUnits: Bool = true
     ) -> CGRect {
       let room = CGSize(width: box.width * unitsPerPoint, height: box.height * unitsPerPoint)
-      var place = NativeImageGeometry.destination(
-        source: CGRect(origin: .zero, size: image.size),
-        destination: CGRect(origin: .zero, size: room),
-        scaleType: drawCommand.scaleType, scaleFactor: CGFloat(drawCommand.scaleFactor),
-        cutsToWholePixels: inWholeUnits, roomRounding: Self.roomRounding * unitsPerPoint,
-        ownScale: unitsPerPoint)
-      if inWholeUnits, isScaledToBox, !place.isEmpty {
-        place.size.width = Self.length(place.width, filling: room.width)
-        place.size.height = Self.length(place.height, filling: room.height)
+      var place = place(in: room, unitsPerPoint: unitsPerPoint, inWholeUnits: inWholeUnits)
+      if inWholeUnits, isScaledToStayInBox, !place.isEmpty,
+        room != CGRect(origin: .zero, size: room).integral.size
+      {
+        // Cut to whole units it would end before its box, and leave a line of the background before
+        // the picture beside it.
+        let uncut = self.place(in: room, unitsPerPoint: unitsPerPoint, inWholeUnits: false)
+        let rounding = Self.roomRounding * unitsPerPoint
+        if uncut.width >= room.width - rounding, place.width < room.width {
+          (place.origin.x, place.size.width) = (0, room.width)
+        }
+        if uncut.height >= room.height - rounding, place.height < room.height {
+          (place.origin.y, place.size.height) = (0, room.height)
+        }
       }
       return CGRect(
         x: place.minX / unitsPerPoint, y: place.minY / unitsPerPoint,
         width: place.width / unitsPerPoint, height: place.height / unitsPerPoint)
     }
 
-    /// A crop is cut at the edges of its box when it is painted.
-    private var isScaledToBox: Bool {
+    /// Not a crop, which the edges of its box cut, nor a picture of its own size.
+    private var isScaledToStayInBox: Bool {
       switch drawCommand.scaleType {
       case NativeSwiftImageScaleType.none, NativeSwiftImageScaleType.fixed,
         NativeSwiftImageScaleType.crop:
@@ -284,10 +289,13 @@
       }
     }
 
-    /// A side as long as its room ends where the room ends: cut to whole pixels, it would leave a
-    /// line of background before the next picture.
-    private static func length(_ length: CGFloat, filling room: CGFloat) -> CGFloat {
-      length == room.rounded(.down) ? room : length
+    private func place(in room: CGSize, unitsPerPoint: CGFloat, inWholeUnits: Bool) -> CGRect {
+      NativeImageGeometry.destination(
+        source: CGRect(origin: .zero, size: image.size),
+        destination: CGRect(origin: .zero, size: room),
+        scaleType: drawCommand.scaleType, scaleFactor: CGFloat(drawCommand.scaleFactor),
+        cutsToWholePixels: inWholeUnits, roomRounding: Self.roomRounding * unitsPerPoint,
+        ownScale: unitsPerPoint)
     }
 
     private static let wholePart = CGRect(x: 0, y: 0, width: 1, height: 1)

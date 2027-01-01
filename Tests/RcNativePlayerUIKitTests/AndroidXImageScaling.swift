@@ -52,17 +52,41 @@ extension ImagePlace {
   }
 
   /// `ImageScaling` drops the last part of a pixel of a side that fills its box, which leaves a line of
-  /// background before the next picture. SwiftUI's `Image.resizable()` does not, nor does the player.
+  /// background before the next picture. SwiftUI does not, nor does the player; a crop is as in AndroidX.
   func reachingTheEdges(scaledBy scale: ImageScale) -> ImagePlace {
-    switch scale {
-    case .none, .fixedScale, .crop: return self
-    case .inside, .fillWidth, .fillHeight, .fit, .fillBounds: break
-    }
+    guard !picture.isEmpty else { return self }
 
+    let fills = Self.filledSides(of: bitmap, in: box.size, scale, keepsItsSize: isInsideBox)
     var place = self
-    if picture.width == box.width.rounded(.down) { place.picture.size.width = box.width }
-    if picture.height == box.height.rounded(.down) { place.picture.size.height = box.height }
+    if fills.across, picture.width < box.width {
+      (place.picture.origin.x, place.picture.size.width) = (box.minX, box.width)
+    }
+    if fills.down, picture.height < box.height {
+      (place.picture.origin.y, place.picture.size.height) = (box.minY, box.height)
+    }
     return place
+  }
+
+  /// Smaller than the whole pixels of the box along both sides.
+  private var isInsideBox: Bool {
+    picture.width < box.width.rounded(.down) && picture.height < box.height.rounded(.down)
+  }
+
+  /// By the proportions of the picture and the box, before anything is cut to whole pixels.
+  private static func filledSides(
+    of bitmap: BitmapSize, in box: CGSize, _ scale: ImageScale, keepsItsSize: Bool
+  ) -> (across: Bool, down: Bool) {
+    let heightAtBoxWidth = box.width * CGFloat(bitmap.height) / CGFloat(bitmap.width)
+    let isAsWide = heightAtBoxWidth <= box.height
+    let isAsHigh = heightAtBoxWidth >= box.height
+    return switch scale {
+    case .none, .fixedScale, .crop: (false, false)
+    case .inside where keepsItsSize: (false, false)
+    case .inside, .fit: (isAsWide, isAsHigh)
+    case .fillWidth: (true, isAsHigh)
+    case .fillHeight: (isAsWide, true)
+    case .fillBounds: (true, true)
+    }
   }
 
   /// Each edge on the nearest pixel.
