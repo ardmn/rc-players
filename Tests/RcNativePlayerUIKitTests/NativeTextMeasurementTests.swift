@@ -165,28 +165,28 @@
         Comment(rawValue: "tnum measured \(tabular) and pnum \(proportional)"))
     }
 
-    /// A laid out label with a measurement at `narrowBoxWidth`. Its text was then replaced without
-    /// telling it, so that only a new measurement gives another size.
-    private func measuredLabelWithAnotherText() -> (label: NativeTextLabel, measured: CGSize) {
+    /// A laid out label with a measurement at `narrowBoxWidth`.
+    private func measuredLabel() -> (label: NativeTextLabel, measured: CGSize) {
       let label = makeLabel()
       label.apply(documentScale: 1, layoutDensityScale: 1)
       let measured = label.preferredSize(maximumWidth: Self.narrowBoxWidth)
-      label.attributedText = NSAttributedString(string: "short")
       label.layoutIfNeeded()
       return (label, measured)
     }
 
-    @Test func aChangeOfTheAlphaAloneKeepsTheMeasuredLayout() {
-      let (label, measured) = measuredLabelWithAnotherText()
+    @Test func aChangeOfTheAlphaAloneKeepsTheMeasuredLayout() throws {
+      let (label, measured) = measuredLabel()
+      let layout = try #require(label.textLayout)
 
       label.update(command: makeCommand(colorARGB: Self.halfTransparentBlack), fontNames: [:])
 
+      #expect(label.textLayout === layout)
       #expect(label.preferredSize(maximumWidth: Self.narrowBoxWidth) == measured)
       #expect(!label.layer.needsLayout())
     }
 
     @Test func aChangeOfTheLineLimitMeasuresAgain() {
-      let (label, measured) = measuredLabelWithAnotherText()
+      let (label, measured) = measuredLabel()
 
       label.update(command: makeCommand(maximumLines: 1), fontNames: [:])
 
@@ -196,9 +196,13 @@
 
     @Test func measuringDoesNotConfigureTheLabel() {
       let label = makeLabel()
+      label.apply(documentScale: 2, layoutDensityScale: 1)
       let font = label.font
       let text = label.attributedText
-      _ = label.preferredSize(maximumWidth: 120)
+
+      let size = label.preferredSize(maximumWidth: Self.narrowBoxWidth)
+
+      #expect(size.height > 0)
       #expect(label.font == font)
       #expect(label.attributedText == text)
     }

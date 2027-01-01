@@ -38,7 +38,7 @@
     private static let measurementCacheLimit = 16
     /// The TextKit stack the current text is measured with, built at the first measurement after
     /// the text changes and reused for every width until it changes again.
-    private var textLayout: NativeTextKitLayout?
+    private(set) var textLayout: NativeTextKitLayout?
     /// The document scale and font-size scale the font and attributed string were built at.
     private var configuredTextScales: (document: CGFloat, fontSize: CGFloat)?
     private var configuredInterfaceDirection: UIUserInterfaceLayoutDirection?
@@ -46,6 +46,8 @@
     /// The text as built, which is measured: the label writes its own line break mode into
     /// `attributedText`, and TextKit gives a paragraph that ends in dots a single line.
     private var builtText: NSAttributedString?
+    /// The size of the component that the label was placed in; nil once its text has changed.
+    private var placedIn: CGSize?
 
     init(
       componentID: Int, commandIndex: Int, command: NativeDrawCommand,
@@ -118,13 +120,7 @@
     func preferredSize(maximumWidth: CGFloat) -> CGSize {
       guard let builtText, maximumWidth > 0 else { return .zero }
       if let cached = measurementCache[maximumWidth] { return cached }
-      let layout =
-        textLayout
-        ?? NativeTextKitLayout(
-          text: builtText, maximumNumberOfLines: numberOfLines,
-          lineBreakMode: lineBreakMode)
-      textLayout = layout
-      let measured = layout.usedRect(width: maximumWidth)
+      let measured = textLayout(of: builtText).usedRect(width: maximumWidth)
       let size = CGSize(
         width: min(ceil(measured.width), maximumWidth),
         height: ceil(measured.height))
@@ -135,16 +131,39 @@
       return size
     }
 
+    private func textLayout(of text: NSAttributedString) -> NativeTextKitLayout {
+      if let textLayout { return textLayout }
+      let layout = NativeTextKitLayout(
+        text: text, maximumNumberOfLines: numberOfLines, lineBreakMode: lineBreakMode)
+      textLayout = layout
+      return layout
+    }
+
+    /// The height of the text in `room`, without laying out the lines below it.
+    private func height(in room: CGSize) -> CGFloat {
+      if let cached = measurementCache[room.width] { return min(cached.height, room.height) }
+      let mayBeHigher =
+        numberOfLines == 0 || CGFloat(numberOfLines) * font.lineHeight > room.height
+      // A little more than a line: the next one is laid out, or is higher than the font's.
+      let oneLineBelow = 1.1 * font.lineHeight
+      if mayBeHigher, let builtText, room.width > 0,
+        let height = textLayout(of: builtText).height(in: room, lookingBelow: oneLineBelow)
+      {
+        return height
+      }
+      return min(preferredSize(maximumWidth: room.width).height, room.height)
+    }
+
     func layoutInComponent(
       bounds: CGRect, documentScale: CGFloat, layoutDensityScale: CGFloat,
       layoutDirection: NativeLayoutDirection
     ) {
       configureParagraph(layoutDirection: layoutDirection)
       apply(documentScale: documentScale, layoutDensityScale: layoutDensityScale)
-      let preferred = preferredSize(maximumWidth: bounds.width)
+      guard placedIn != bounds.size else { return }
+      placedIn = bounds.size
       frame = CGRect(
-        origin: .zero,
-        size: CGSize(width: bounds.width, height: min(preferred.height, bounds.height)))
+        origin: .zero, size: CGSize(width: bounds.width, height: height(in: bounds.size)))
     }
 
     private func configureFont() {
@@ -213,6 +232,7 @@
     private func discardMeasurements() {
       measurementCache.removeAll(keepingCapacity: true)
       textLayout = nil
+      placedIn = nil
     }
   }
 
@@ -237,6 +257,24 @@
       container.lineBreakMode = lineBreakMode
       manager.addTextContainer(container)
       storage.addLayoutManager(manager)
+    }
+
+    /// The height of the lines in `room`; nil where a line higher than `extra` may be left out.
+    func height(in room: CGSize, lookingBelow extra: CGFloat) -> CGFloat? {
+      container.size = CGSize(width: room.width, height: room.height + extra)
+      manager.ensureLayout(for: container)
+      let height = ceil(manager.usedRect(for: container).height)
+      if height > room.height { return room.height }
+      return hasLaidOutEveryLetter ? height : nil
+    }
+
+    private var hasLaidOutEveryLetter: Bool {
+      let laidOut = manager.glyphRange(for: container)
+      guard NSMaxRange(laidOut) == manager.numberOfGlyphs, laidOut.length > 0 else { return false }
+
+      // Dots count the letters that they stand for as laid out.
+      let dots = manager.truncatedGlyphRange(inLineFragmentForGlyphAt: NSMaxRange(laidOut) - 1)
+      return dots.location == NSNotFound
     }
 
     /// The rectangle the text uses laid out within `width` and an unbounded height.
