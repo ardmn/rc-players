@@ -71,6 +71,26 @@
       #expect(Set(reached).count > 1, "some points reach the child and some do not")
     }
 
+    /// The outer box moves from 25 / 3 to 0, and the one in it from 25 / 3 + 10 to 10. A component
+    /// is pressed at its left edge too (`Component.java:1561-1571`).
+    @Test func aPressAtTheEdgeOfABoxThatMovedReachesItsChild() throws {
+      let narrowSize = CGSize(width: 30, height: 20)
+      let inner = Scene.aligning(
+        Scene.box, .center, [Scene.size(narrowSize)], [Scene.painted(size: narrowSize)])
+      let outer = Scene.aligning(
+        Scene.secondBox, .center, [.size(width: 50, height: 20)], [inner])
+      let beside = WrapperItem.node(
+        .box, componentID: Scene.sibling, [.size(width: 25, height: 20)])
+      let row = WrapperItem.node(
+        .evenlySpacedRow, componentID: Scene.container, [.operation(.fillWidth)], [outer, beside])
+      let player = try WrapperPlayer(WrapperDocument(items: [row]))
+
+      player.resizeWithoutAFrame(CGSize(width: 100, height: 20))
+      player.resizeWithoutAFrame(CGSize(width: 75, height: 20))
+
+      #expect(try player.press(at: CGPoint(x: 10, y: 10)) == [action(Scene.child)])
+    }
+
     /// The later of two boxes that overlap takes a press only where its child is.
     @Test func aPressBesideTheUpperBoxsChildReachesTheLowerBoxsChild() throws {
       let lower = Scene.aligning(BoxAlignment(.start, .start), around: [Scene.painted()])

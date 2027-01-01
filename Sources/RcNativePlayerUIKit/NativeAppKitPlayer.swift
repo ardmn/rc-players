@@ -2704,8 +2704,10 @@ private final class NativeMacLeftOutPlace {
   var frame = CGRect.zero
   /// What it last arranged its children from; nil before that, and once it is out of date.
   var arrangedFrom: NativeCompositionalMeasurement?
-  /// Where the box last put its one child, which a hidden child keeps.
-  var childOrigin: CGPoint?
+  /// Where the layout manager last put the one child, which a hidden child keeps.
+  var childOrigin = CGPoint.zero
+  /// The same with the box's padding and the child's offset: where the child stands in `frame`.
+  var childPlace = CGPoint.zero
 }
 
 /// `NativeLayoutItem` is nonisolated so the shared engine runs in tests without views. This view
@@ -2981,7 +2983,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     of child: NativeMacComponentView, behind padding: MacInsets, slide: CGFloat
   ) -> CGPoint {
     // Its place less the box's own would keep the rounding of both, and a document tells 0 from it.
-    if !child.isStructural, let origin = leftOut?.childOrigin { return origin }
+    if let leftOut, !child.isStructural { return leftOut.childOrigin }
     let (place, offset) = (child.placedFrame.origin, child.placedOffset)
     return CGPoint(
       x: place.x - area.minX - padding.left - offset.x - slide,
@@ -3022,7 +3024,10 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
         offscreenTargets: offscreenTargets,
         onGesture: onGesture)
       // As in a box with a view, a new child stands at the box's origin until it is placed.
-      if let leftOut { child.move(by: leftOut.frame.origin) }
+      if let leftOut {
+        (leftOut.childOrigin, leftOut.childPlace) = (.zero, .zero)
+        child.stand(at: leftOut.frame.origin)
+      }
       child.addSubviewsFromTheTopDown()
       child.layoutContext = layoutContext
       return child
@@ -3748,7 +3753,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
 
   /// Writes an arrangement the engine produced for this container onto its children.
   private func apply(
-    _ arrangement: NativeLayoutArrangement<NativeMacComponentView>, movedBy distance: CGPoint = .zero,
+    _ arrangement: NativeLayoutArrangement<NativeMacComponentView>,
     in document: NativeMacDocumentView?
   ) {
     scrollMeasurement = arrangement.scrollMeasurement
@@ -3769,10 +3774,6 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       for placement in arrangement.placements { placement.item.frame = placement.frame }
       return
     }
-    if distance != .zero, arrangement.placements.isEmpty {
-      // A hidden child with no new place keeps its old one in the box.
-      for child in componentChildren where child.isHidden { child.move(by: distance) }
-    }
     for placement in arrangement.placements {
       let item = placement.item
       var place = placement.frame
@@ -3791,30 +3792,31 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       if self.frame != frame { self.frame = frame }
       return
     }
-    let distance = CGPoint(x: frame.minX - leftOut.frame.minX, y: frame.minY - leftOut.frame.minY)
     let engine = NativeLayoutEngine(context: layoutContext)
     let bounds = CGRect(origin: .zero, size: frame.size)
     let measurement = engine.committedMeasurement(of: self, in: bounds)
     let last = leftOut.arrangedFrom
     leftOut.arrangedFrom = measurement
-    if let child = measurement.children.first, !child.isGone, let origin = child.origin {
-      leftOut.childOrigin = origin
-    }
-    if let last, leftOut.frame.size == frame.size, Self.placesTheSame(last, measurement) {
+    let lastFrame = leftOut.frame
+    leftOut.frame = frame
+    if let last, lastFrame.size == frame.size, Self.placesTheSame(last, measurement) {
       // A new measurement takes the move down with it, so that each child is written once.
       if last !== measurement {
-        keepPlace(measuredAs: measurement, movedBy: distance, in: document)
-      } else if distance != .zero {
-        for child in componentChildren { child.move(by: distance) }
+        keepPlace(measuredAs: measurement, in: document)
+      } else if lastFrame.origin != frame.origin {
+        standChild()
       }
-      leftOut.frame = frame
       return
     }
-    leftOut.frame = frame
     let arrangement = engine.arrangeCompositional(self, in: bounds, from: measurement)
     layoutContentFrame = arrangement.contentFrame
     prepareStructuralChildren()
-    apply(arrangement, movedBy: distance, in: document)
+    if let placement = arrangement.placements.first, let origin = measurement.children.first?.origin {
+      (leftOut.childOrigin, leftOut.childPlace) = (origin, placement.frame.origin)
+    } else {
+      standChild()
+    }
+    apply(arrangement, in: document)
   }
 
   private static func placesTheSame(
@@ -3830,8 +3832,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// The one child of this left out box stays; if it is left out too, it looks at what the new
   /// measurement asks of it.
   private func keepPlace(
-    measuredAs measurement: NativeCompositionalMeasurement, movedBy distance: CGPoint,
-    in document: NativeMacDocumentView?
+    measuredAs measurement: NativeCompositionalMeasurement, in document: NativeMacDocumentView?
   ) {
     guard let child = componentChildren.first else { return }
     // First the key, from which a child that is left out finds its own measurement.
@@ -3844,22 +3845,34 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       child.layoutCache.committed = key
     }
     // A box that may be left out is never gone: a visibility keeps its view.
-    if child.leftOut != nil {
-      var moved = child.placedFrame
-      moved.origin = CGPoint(x: moved.origin.x + distance.x, y: moved.origin.y + distance.y)
-      child.place(at: moved, in: document)
-    } else if distance != .zero {
-      child.move(by: distance)
+    if child.leftOut != nil, let origin = origin(of: child) {
+      child.place(at: CGRect(origin: origin, size: child.placedFrame.size), in: document)
+    } else {
+      standChild()
     }
   }
 
-  private func move(by distance: CGPoint) {
+  /// Where the one child of this left out box stands in the view around it. Worked out from the
+  /// box's own place each time: a sum of moves would gather their rounding.
+  private func origin(of child: NativeMacComponentView) -> CGPoint? {
+    guard let leftOut else { return nil }
+    let (box, place) = (leftOut.frame.origin, child.isStructural ? .zero : leftOut.childPlace)
+    return CGPoint(x: box.x + place.x, y: box.y + place.y)
+  }
+
+  private func standChild() {
+    guard let child = componentChildren.first, let origin = origin(of: child) else { return }
+    child.stand(at: origin)
+  }
+
+  /// Moves this component as it is, without a look at its size or its measurement.
+  private func stand(at origin: CGPoint) {
     guard let leftOut else {
-      let origin = frame.origin
-      return setFrameOrigin(CGPoint(x: origin.x + distance.x, y: origin.y + distance.y))
+      if frame.origin != origin { setFrameOrigin(origin) }
+      return
     }
-    leftOut.frame = leftOut.frame.offsetBy(dx: distance.x, dy: distance.y)
-    componentChildren.forEach { $0.move(by: distance) }
+    leftOut.frame.origin = origin
+    standChild()
   }
 
   private var isStructural: Bool {

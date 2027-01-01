@@ -83,16 +83,44 @@
       let hidden = try WrapperReplay(document, steps: [hide], timeSeconds: 2)
       let shown = try WrapperReplay(document, steps: [hide, show], timeSeconds: 2)
 
-      #expect(hidden.components[Scene.child] != shown.components[Scene.child])
+      #expect(hidden.components[Scene.child]?.isGone == true)
+      #expect(shown.components[Scene.child]?.isGone == false)
       for replay in [hidden, shown] {
         #expect(replay.measuredValue == 0)
         #expect(replay.components[Scene.child]?.frame.minX == 0)
       }
     }
 
-    private func childAtTheStart(measureVersion: Int) -> WrapperDocument {
+    /// A new player holds 0 for a child that was hidden from the start (`BoxLayout.java:215-216`).
+    @Test func aChildHiddenFromTheStartPublishesZero() throws {
+      var document = childAtTheStart(measureVersion: NativeSwiftMeasureVersion.compositional)
+      document.integers[WrapperVariables.firstVisibility] = NativeSwiftVisibility.gone
+
+      let replay = try WrapperReplay(document, timeSeconds: 0)
+
+      #expect(replay.components[Scene.child]?.isGone == true)
+      #expect(replay.measuredValue == 0)
+      #expect(replay.components[Scene.child]?.frame.minX == 0)
+    }
+
+    @Test(arguments: WrapperScene.measureVersions)
+    func aHiddenChildKeepsThePlaceItHad(measureVersion: Int) throws {
+      let document = childAtTheStart(.center, measureVersion: measureVersion)
+      // (50 - 10 - 20) / 2 in the content.
+      let place: CGFloat = 10
+
+      let hidden = try WrapperReplay.pressing(.tap, at: WrapperScene.toggleMiddle, in: document)
+
+      #expect(hidden.components[Scene.child]?.isGone == true)
+      #expect(hidden.measuredValue == Double(place))
+      #expect(hidden.components[Scene.child]?.frame.minX == place)
+    }
+
+    private func childAtTheStart(
+      _ alignment: BoxAlignment = BoxAlignment(.start, .start), measureVersion: Int
+    ) -> WrapperDocument {
       let box = Scene.aligning(
-        Scene.box, BoxAlignment(.start, .start),
+        Scene.box, alignment,
         [.size(width: 50, height: 20), .operation(.insets(BoxInsets(left: 10)))],
         [
           Scene.painted(
