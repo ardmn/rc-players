@@ -55,6 +55,11 @@ struct ExpectedPicture {
     painted.min() >= pageChannel - conversionTolerance
   }
 
+  /// Whether row `y` shows the same of the picture as the row above it.
+  func expectsRowLikeTheLast(_ y: Int) -> Bool {
+    y > 0 && rows[y] == rows[y - 1]
+  }
+
   func pixel(x: Int, y: Int) -> Pixel {
     let column = columns[x]
     let row = rows[y]
@@ -71,10 +76,11 @@ struct ExpectedPicture {
   private func range(_ column: Line, _ row: Line, share: Double) -> Range {
     let centre = Self.quarterChannels[column.centreQuarter][row.centreQuarter]
     var mixture = Channels()
-    for (columnQuarter, columnShare) in column.quarterShares {
-      for (rowQuarter, rowShare) in row.quarterShares {
+    for columnQuarter in column.quarterShares {
+      for rowQuarter in row.quarterShares {
         mixture +=
-          Double(columnShare * rowShare) * Self.quarterChannels[columnQuarter][rowQuarter]
+          Double(columnQuarter.share * rowQuarter.share)
+          * Self.quarterChannels[columnQuarter.quarter][rowQuarter.quarter]
       }
     }
     let isMixed = column.quarterShares.count > 1 || row.quarterShares.count > 1
@@ -95,13 +101,19 @@ struct ExpectedPicture {
 
 extension ExpectedPicture {
   /// What one column or row of pixels shows of the picture.
-  fileprivate struct Line {
+  fileprivate struct Line: Equatable {
+    /// How much of the smoothing one quarter of the bitmap has.
+    struct QuarterShare: Equatable {
+      let quarter: Int
+      let share: CGFloat
+    }
+
     /// The share of the pixel that the visible picture covers.
     let coverage: CGFloat
     /// The share of the picture's colour in it, by the drawing's smoothing.
     let paintedShare: CGFloat
     /// The quarters of the bitmap within the smoothing, by their shares in it.
-    let quarterShares: [(quarter: Int, share: CGFloat)]
+    let quarterShares: [QuarterShare]
     let centreQuarter: Int
     let isJudged: Bool
 
@@ -131,7 +143,7 @@ extension ExpectedPicture {
             min(centre + smoothing / 2, edges.1) - max(centre - smoothing / 2, edges.0)
           let share = overlap / smoothing
           // Less is rounding.
-          return share > 0.001 ? (quarter: quarter, share: share) : nil
+          return share > 0.001 ? QuarterShare(quarter: quarter, share: share) : nil
         }
         let paintedShare: CGFloat =
           switch edgeSmoothing {

@@ -182,6 +182,10 @@ struct PlacementPixels: Equatable {
     var rows = [UInt8](repeating: 0, count: height)
     bytes.withUnsafeBufferPointer { bytes in
       for y in 0..<height {
+        if isRowLikeTheLast(y) {
+          rows[y] = rows[y - 1]
+          continue
+        }
         for x in 0..<width {
           let offset = (y * width + x) * 4
           // Every colour of the bitmap lacks a channel, so the least one is the page's share.
@@ -198,6 +202,17 @@ struct PlacementPixels: Equatable {
       x: across.lowerBound / pixelsPerPoint, y: down.lowerBound / pixelsPerPoint,
       width: (across.upperBound - across.lowerBound) / pixelsPerPoint,
       height: (down.upperBound - down.lowerBound) / pixelsPerPoint)
+  }
+
+  /// Whether row `y` has the bytes of the row above it. A page is mostly such rows, and comparing two
+  /// takes an unoptimized build a fraction of what judging their pixels does.
+  private func isRowLikeTheLast(_ y: Int) -> Bool {
+    guard y > 0 else { return false }
+    let rowLength = width * 4
+    return bytes.withUnsafeBytes { bytes in
+      guard let start = bytes.baseAddress else { return true }
+      return memcmp(start + y * rowLength, start + (y - 1) * rowLength, rowLength) == 0
+    }
   }
 
   /// The painted part of a line of pixels, each painted to its share of 255.
@@ -274,7 +289,7 @@ struct PlacementPixels: Equatable {
   /// How the pixels, one a point, differ from `places`; nil when every picture is in its
   /// place.
   func difference(from places: [ImagePlace], alpha: Float = 1) -> String? {
-    let expectations = places.map { place in
+    let expectations: [Expectation] = places.map { place in
       (
         place: place,
         picture: ExpectedPicture(
@@ -283,28 +298,52 @@ struct PlacementPixels: Equatable {
       )
     }
     var counts: [String: Int] = [:]
+    var rowCounts: [String: Int] = [:]
     for y in 0..<height {
-      for x in 0..<width {
-        let centre = CGPoint(x: CGFloat(x) + 0.5, y: CGFloat(y) + 0.5)
-        let expected = expectations.first { $0.place.box.contains(centre) }?.picture
-        let offset = (y * width + x) * 4
-        let painted = ExpectedPicture.Channels(
-          Double(bytes[offset]), Double(bytes[offset + 1]), Double(bytes[offset + 2]))
-        let kind =
-          switch expected?.pixel(x: x, y: y) {
-          case nil: ExpectedPicture.isPage(painted) ? nil : "outside the box"
-          case .notJudged: String?.none
-          case .page: ExpectedPicture.isPage(painted) ? nil : "in the box beside the picture"
-          case .edge(let range): range.accepts(painted) ? nil : "edge of the picture"
-          case .picture(let range):
-            range.accepts(painted)
-              ? nil : ExpectedPicture.isPage(painted) ? "not painted" : "wrong part of the picture"
-          }
-        if let kind { counts[kind, default: 0] += 1 }
-      }
+      // The same pixels, judged by the same expectations, differ in the same way.
+      let isJudgedAlready =
+        isRowLikeTheLast(y)
+        && expectations.allSatisfy { place, picture in
+          picture.expectsRowLikeTheLast(y)
+            && Self.hasRow(y, in: place.box) == Self.hasRow(y - 1, in: place.box)
+        }
+      if !isJudgedAlready { rowCounts = differences(inRow: y, from: expectations) }
+      counts.merge(rowCounts, uniquingKeysWith: +)
     }
     guard !counts.isEmpty else { return nil }
     return counts.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value) px" }
       .joined(separator: ", ")
+  }
+
+  private typealias Expectation = (place: ImagePlace, picture: ExpectedPicture)
+
+  /// Whether the centres of the pixels of row `y` are between the top and the bottom of `box`.
+  private static func hasRow(_ y: Int, in box: CGRect) -> Bool {
+    let centre = CGFloat(y) + 0.5
+    return centre >= box.minY && centre < box.maxY
+  }
+
+  /// How many pixels of row `y` differ from `expectations`, by the kind of difference.
+  private func differences(inRow y: Int, from expectations: [Expectation]) -> [String: Int] {
+    var counts: [String: Int] = [:]
+    for x in 0..<width {
+      let centre = CGPoint(x: CGFloat(x) + 0.5, y: CGFloat(y) + 0.5)
+      let expected = expectations.first { $0.place.box.contains(centre) }?.picture
+      let offset = (y * width + x) * 4
+      let painted = ExpectedPicture.Channels(
+        Double(bytes[offset]), Double(bytes[offset + 1]), Double(bytes[offset + 2]))
+      let kind =
+        switch expected?.pixel(x: x, y: y) {
+        case nil: ExpectedPicture.isPage(painted) ? nil : "outside the box"
+        case .notJudged: String?.none
+        case .page: ExpectedPicture.isPage(painted) ? nil : "in the box beside the picture"
+        case .edge(let range): range.accepts(painted) ? nil : "edge of the picture"
+        case .picture(let range):
+          range.accepts(painted)
+            ? nil : ExpectedPicture.isPage(painted) ? "not painted" : "wrong part of the picture"
+        }
+      if let kind { counts[kind, default: 0] += 1 }
+    }
+    return counts
   }
 }

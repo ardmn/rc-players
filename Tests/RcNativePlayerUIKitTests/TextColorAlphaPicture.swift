@@ -42,15 +42,32 @@
       pixels = drawnPixels
     }
 
+    /// The pixels of each row that differs from the row above it. The others add nothing to what the
+    /// checks below look for, and comparing whole rows is fast in an unoptimized build too.
+    private var changedRows: [Range<Int>] {
+      pixels.withUnsafeBufferPointer { pixels in
+        guard let start = pixels.baseAddress else { return [] }
+        let rowStarts = stride(from: 0, to: pixels.count, by: pixelsPerRow)
+        return rowStarts.filter { row in
+          row == 0
+            || memcmp(
+              start + row, start + row - pixelsPerRow, pixelsPerRow * MemoryLayout<UInt32>.size)
+              != 0
+        }.map { $0..<$0 + pixelsPerRow }
+      }
+    }
+
     /// Each colour of the picture once, in the order of its first pixel. A picture has few, so the
     /// checks below work on these and not on every pixel.
     private var colors: [Pixel] {
       var distinctPixels: [UInt32] = []
       var seenPixels: Set<UInt32> = []
       var previousPixel: UInt32?
-      for pixel in pixels where pixel != previousPixel {
-        previousPixel = pixel
-        if seenPixels.insert(pixel).inserted { distinctPixels.append(pixel) }
+      for row in changedRows {
+        for pixel in pixels[row] where pixel != previousPixel {
+          previousPixel = pixel
+          if seenPixels.insert(pixel).inserted { distinctPixels.append(pixel) }
+        }
       }
       return distinctPixels.map(Self.color)
     }
@@ -59,10 +76,12 @@
     private func colorPairs(with other: DrawnPicture) -> [(own: Pixel, other: Pixel)] {
       var pairs: Set<SIMD2<UInt32>> = []
       var (previousPixel, previousOther): (UInt32?, UInt32?) = (nil, nil)
-      for index in pixels.indices
-      where pixels[index] != previousPixel || other.pixels[index] != previousOther {
-        (previousPixel, previousOther) = (pixels[index], other.pixels[index])
-        pairs.insert(SIMD2(pixels[index], other.pixels[index]))
+      for row in Set(changedRows).union(other.changedRows) {
+        for index in row
+        where pixels[index] != previousPixel || other.pixels[index] != previousOther {
+          (previousPixel, previousOther) = (pixels[index], other.pixels[index])
+          pairs.insert(SIMD2(pixels[index], other.pixels[index]))
+        }
       }
       return pairs.map { (Self.color(of: $0.x), Self.color(of: $0.y)) }
     }
