@@ -76,8 +76,9 @@ import ee.schimke.composeai.rcplayer.protocol.RcZIndexModifier
  *   offset, z-index, graphics layer, click, accessibility semantics, animation spec, draw content
  *   and plain values. Any other modifier leaves the whole component unknown.
  * - **Children:** a box's, state layout's and canvas's children each get its content size. A row's
- *   or column's children get the cross axis, and the main axis too only for a single child. Any
- *   other layout leaves its children unknown.
+ *   or column's children get the cross axis. The main axis goes to a single child, or to the only
+ *   one without a weight when nothing is spaced: the weighted ones share what it leaves, so their
+ *   own stays unknown. Any other layout leaves its children unknown.
  *
  * Right only at that size. A document using macros is returned unchanged, since an expanded macro
  * can write any id.
@@ -198,18 +199,25 @@ private fun RcDocument.componentSizesPass(
       return
     }
     sizes[id] = measured.width to measured.height
-    val (childWidth, childHeight) =
-      when (layout) {
-        is RcBoxLayout,
-        is RcTextInputLayout,
-        is RcCanvasLayout -> measured.contentWidth to measured.contentHeight
-        is RcColumnLayout ->
-          measured.contentWidth to measured.contentHeight.takeIf { children.size == 1 }
-        is RcRowLayout ->
-          measured.contentWidth.takeIf { children.size == 1 } to measured.contentHeight
-        else -> null to null
+    when (layout) {
+      is RcBoxLayout,
+      is RcTextInputLayout,
+      is RcCanvasLayout ->
+        children.forEach { visit(it, measured.contentWidth, measured.contentHeight) }
+      is RcColumnLayout -> {
+        val whole = offeredWholeMainAxis(children, layout.spacedBy, width = false, ::constant)
+        children.forEach {
+          visit(it, measured.contentWidth, measured.contentHeight.takeIf { _ -> it === whole })
+        }
       }
-    children.forEach { visit(it, childWidth, childHeight) }
+      is RcRowLayout -> {
+        val whole = offeredWholeMainAxis(children, layout.spacedBy, width = true, ::constant)
+        children.forEach {
+          visit(it, measured.contentWidth.takeIf { _ -> it === whole }, measured.contentHeight)
+        }
+      }
+      else -> children.forEach { visit(it, null, null) }
+    }
   }
   tree.forEach { visit(it, null, null) }
 
@@ -451,6 +459,37 @@ private fun fills(
   if (contentHasVisibility(node)) return false
   val children = layoutChildren(node)
   return children.isNotEmpty() && children.all { fills(it, width, constant) }
+}
+
+/**
+ * The child of a row ([width]) or column that is offered all of its main axis: its only one, or the
+ * only one without a weight, which the player measures before it shares out the rest. Null when
+ * there is none, or when the spacing may take some of it.
+ */
+private fun offeredWholeMainAxis(
+  children: List<RcOperationNode>,
+  spacedBy: RcFloatWord,
+  width: Boolean,
+  constant: (RcFloatWord, Int) -> Float?,
+): RcOperationNode? {
+  children.singleOrNull()?.let {
+    return it
+  }
+  val unweighted = children.singleOrNull { !it.isWeighted(width) } ?: return null
+  return unweighted.takeIf { constant(spacedBy, it.start) == 0f }
+}
+
+/** Whether the size modifier of a row's child ([width]) or a column's is one weight. */
+private fun RcOperationNode.isWeighted(width: Boolean): Boolean {
+  val types =
+    modifiers().mapNotNull {
+      when {
+        width && it is RcWidthModifier -> it.type
+        !width && it is RcHeightModifier -> it.type
+        else -> null
+      }
+    }
+  return types.singleOrNull() == RcDimensionType.WEIGHT
 }
 
 /** A size from a size modifier of [type] with [value], in a parent offering [available]. */

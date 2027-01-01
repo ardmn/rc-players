@@ -26,6 +26,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTextFromFloat
 import ee.schimke.composeai.rcplayer.protocol.RcTextLookupInt
 import ee.schimke.composeai.rcplayer.protocol.RcTextMerge
+import ee.schimke.composeai.rcplayer.protocol.RcTextSubtext
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWireWriter
 import ee.schimke.composeai.rcplayer.runtime.RcDocumentLinker
@@ -238,7 +239,11 @@ internal class RcValueAnalysis(private val operations: List<RcOperation>) {
     memoized(texts, id) {
       val writers =
         pinnedWriters(id) {
-          it is RcTextData || it is RcTextMerge || it is RcTextFromFloat || it is RcTextLookupInt
+          it is RcTextData ||
+            it is RcTextMerge ||
+            it is RcTextFromFloat ||
+            it is RcTextLookupInt ||
+            it is RcTextSubtext
         }
       when {
         writers == null -> null
@@ -262,6 +267,15 @@ internal class RcValueAnalysis(private val operations: List<RcOperation>) {
                 if (referenced == null) emptyList()
                 else
                   listOf(RcFloatConstant(referenced, float(referenced, at) ?: return@memoized null))
+              }
+              is RcTextSubtext -> {
+                val text = text(producer.textId, at) ?: return@memoized null
+                val bounds =
+                  listOf(producer.start, producer.length)
+                    .mapNotNull { it.referencedId }
+                    .distinct()
+                    .map { RcFloatConstant(it, float(it, at) ?: return@memoized null) }
+                bounds + RcTextData(producer.textId, text)
               }
               is RcTextLookupInt -> {
                 val list = idList(producer.listId, at) ?: return@memoized null

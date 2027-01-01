@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.edit
 
+import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
 import ee.schimke.composeai.rcplayer.protocol.RcCanvasContent
 import ee.schimke.composeai.rcplayer.protocol.RcClickModifier
 import ee.schimke.composeai.rcplayer.protocol.RcComponentValue
@@ -37,10 +38,18 @@ import ee.schimke.composeai.rcplayer.runtime.RcFloatExpressionEvaluator
  * component tree: a child that is clickable itself is left alone, one that holds a clickable part
  * is entered, and any other child takes the whole click.
  *
+ * A box's children lie over each other, so one of them under a clickable one takes no click: the
+ * finger on the clickable one is on it as well. That is a child that fills the box, such as a
+ * picture with controls over it, and one whose literal size and padding put it there, such as an
+ * icon under a larger touch target. A child that is padded into its place gives the click to what
+ * it lays out, since its padding is over the others too.
+ *
  * **What it changes:** the space no child covers — the component's own padding, and the gaps
- * between its children — no longer answers the outer click. A document that means both clicks to
- * run loses the outer one inside the inner. Several clicks on one component are left as they are,
- * and so is a click with no component below it to move to.
+ * between its children — no longer answers the outer click, and neither does what lies under a
+ * clickable part. Where parts of a box overlap that can't be placed from literals, both clicks
+ * still run. A document that means both clicks to run loses the outer one inside the inner. Several
+ * clicks on one component are left as they are, and so is a click with no component below it to
+ * move to.
  */
 public fun RcDocument.innermostClicks(): RcDocument {
   if (operations.count { it is RcClickModifier } < 2) return this
@@ -67,7 +76,18 @@ public fun RcDocument.innermostClicks(): RcDocument {
       removed += click.start..click.end
       passed = listOf(operations.subList(click.start, click.end + 1))
     }
-    parts.forEach { visit(it, passed) }
+    // A box's children lie over each other, so one that fills it is under the finger wherever a
+    // clickable one is.
+    val stacked = node.operation is RcBoxLayout && parts.any { it.holdsClick() }
+    val (clickable, others) = parts.partition { it.holdsClick() || !stacked }
+    clickable.forEach { visit(it, passed) }
+    if (others.isEmpty()) return
+    val targets =
+      clickable.flatMap { it.placed(node) }.filter { it.node.hasClick() }.mapNotNull { it.bounds }
+    for ((part, bounds) in others.flatMap { it.placed(node) }) {
+      val under = part.fillsItsParent() || bounds != null && targets.any(bounds::isUnder)
+      visit(part, if (under) emptyList() else passed)
+    }
   }
   tree.forEach { visit(it, emptyList()) }
   if (removed.isEmpty()) return this
@@ -93,9 +113,83 @@ private fun RcOperationNode.layoutChildren(): List<RcOperationNode> = children.f
   }
 }
 
+/** `BoxLayout.START` and `BoxLayout.TOP`. */
+private const val BOX_START = 1
+private const val BOX_TOP = 4
+
+/** A part of a box, and where it is in the box, if literals say. */
+private data class PlacedPart(val node: RcOperationNode, val bounds: PartBounds?)
+
+/** Where a part's corner is, and its far sides when it has a literal size. */
+private data class PartBounds(
+  val left: Float,
+  val top: Float,
+  val right: Float?,
+  val bottom: Float?,
+) {
+  /**
+   * Whether [other], of a known size, is over some of this one: over its corner when this one's
+   * size isn't known.
+   */
+  fun isUnder(other: PartBounds): Boolean {
+    if (other.right == null || other.bottom == null) return false
+    return left < other.right &&
+      top < other.bottom &&
+      (right ?: (left + 1f)) > other.left &&
+      (bottom ?: (top + 1f)) > other.top
+  }
+}
+
+/**
+ * This child of the box [parent], or what it lays out while it is padded and has no click: the
+ * padding is often what places it in the box, and is over the other children there. [left] and
+ * [top] are where [parent]'s content is, or null when that isn't known.
+ */
+private fun RcOperationNode.placed(
+  parent: RcOperationNode,
+  left: Float? = 0f,
+  top: Float? = 0f,
+): List<PlacedPart> {
+  val box = parent.operation as? RcBoxLayout
+  var x = left?.takeIf { box?.horizontalPositioning == BOX_START }
+  var y = top?.takeIf { box?.verticalPositioning == BOX_TOP }
+  val modifiers = children.map { it.operation }
+  val padding = modifiers.filterIsInstance<RcPaddingModifier>()
+  val parts = layoutChildren()
+  if (padding.isNotEmpty() && parts.isNotEmpty() && !hasClick()) {
+    x = padding.fold(x) { at, it -> at?.plusLiteral(it.left) }
+    y = padding.fold(y) { at, it -> at?.plusLiteral(it.top) }
+    return parts.flatMap { it.placed(this, x, y) }
+  }
+  if (x == null || y == null || modifiers.any { it is RcOffsetModifier }) {
+    return listOf(PlacedPart(this, null))
+  }
+  val width = modifiers.filterIsInstance<RcWidthModifier>().singleOrNull()
+  val height = modifiers.filterIsInstance<RcHeightModifier>().singleOrNull()
+  val right = width?.takeIf { it.type == RcDimensionType.EXACT }?.let { x.plusLiteral(it.value) }
+  val bottom = height?.takeIf { it.type == RcDimensionType.EXACT }?.let { y.plusLiteral(it.value) }
+  return listOf(PlacedPart(this, PartBounds(x, y, right, bottom)))
+}
+
+/** This moved on by [word], or null when that is read from a value. */
+private fun Float.plusLiteral(word: RcFloatWord): Float? =
+  if (word.isNaNEncoded) null else this + word.value
+
+private fun RcOperationNode.hasClick(): Boolean = children.any { it.operation is RcClickModifier }
+
+/** Whether this component is as wide and as high as its parent's content. */
+private fun RcOperationNode.fillsItsParent(): Boolean {
+  val sizes = children.map { it.operation }
+  val width = sizes.filterIsInstance<RcWidthModifier>().singleOrNull() ?: return false
+  val height = sizes.filterIsInstance<RcHeightModifier>().singleOrNull() ?: return false
+  return listOf(width.type to width.value, height.type to height.value).all { (type, value) ->
+    type == RcDimensionType.FILL && value.value == 1f
+  }
+}
+
 /** Whether this component, or one inside it, answers a click. */
 private fun RcOperationNode.holdsClick(): Boolean =
-  children.any { it.operation is RcClickModifier } || layoutChildren().any { it.holdsClick() }
+  hasClick() || layoutChildren().any { it.holdsClick() }
 
 /**
  * This document with each clip rounded by half its component's shorter side (a circle, a pill)

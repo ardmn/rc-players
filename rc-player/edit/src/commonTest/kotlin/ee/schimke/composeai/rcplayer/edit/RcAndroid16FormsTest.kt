@@ -25,6 +25,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcPaddingModifier
 import ee.schimke.composeai.rcplayer.protocol.RcRoundedClipRectModifier
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
+import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.runtime.RcFloatExpressionEvaluator
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
@@ -56,6 +57,44 @@ val RcAndroid16FormsTest by testSuite {
         listOf(RcCanvasLayout(20, -1), RcLayoutContent(21), RcCanvasContent(-3), END, END, END)
       val card = document(*clickable(10, OPEN, canvas, clickable(12, TOGGLE)).root())
       assertEquals(mapOf(20 to OPEN, 12 to TOGGLE), card.innermostClicks().clicks())
+    }
+
+    test("a picture filling a box under a control takes no click") {
+      val filling =
+        listOf(
+          RcWidthModifier(RcDimensionType.FILL, RcFloatWord.literal(1f)),
+          RcHeightModifier(RcDimensionType.FILL, RcFloatWord.literal(1f)),
+        )
+      val picture = box(11).let { it.take(1) + filling + it.drop(1) }
+      val stack = document(*clickable(10, OPEN, picture, clickable(12, TOGGLE), box(13)).root())
+      assertEquals(mapOf(12 to TOGGLE, 13 to OPEN), stack.innermostClicks().clicks())
+    }
+
+    test("a label placed over a control by its padding takes the click without it") {
+      val zero = RcFloatWord.literal(0f)
+      val placed = RcPaddingModifier(RcFloatWord.literal(40f), RcFloatWord.literal(60f), zero, zero)
+      val label = box(11, *box(14).toTypedArray()).let { it.take(1) + placed + it.drop(1) }
+      val stack = document(*clickable(10, OPEN, clickable(12, TOGGLE), label).root())
+      assertEquals(mapOf(12 to TOGGLE, 14 to OPEN), stack.innermostClicks().clicks())
+    }
+
+    test("what lies under a touch target takes no click, and what is beside it does") {
+      fun sized(part: List<RcOperation>, size: Float) =
+        part.take(1) +
+          RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(size)) +
+          RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(size)) +
+          part.drop(1)
+      fun at(id: Int, left: Float, part: List<RcOperation>): List<RcOperation> {
+        val zero = RcFloatWord.literal(0f)
+        val padding = RcPaddingModifier(RcFloatWord.literal(left), zero, zero, zero)
+        return listOf(RcBoxLayout(id, -1, 1, 4), padding) + box(id, *part.toTypedArray()).drop(1)
+      }
+      val target = at(20, 10f, sized(clickable(21, TOGGLE), 48f))
+      val icon = at(30, 20f, sized(box(31), 24f))
+      val beside = at(40, 60f, sized(box(41), 24f))
+      val label = at(50, 40f, box(51))
+      val stack = document(*clickable(10, OPEN, icon, beside, label, target).root())
+      assertEquals(mapOf(21 to TOGGLE, 41 to OPEN), stack.innermostClicks().clicks())
     }
 
     test("a component with two clicks keeps both where they are") {
@@ -241,7 +280,7 @@ private fun List<RcOperation>.root(): Array<RcOperation> =
   rootLayout(*toTypedArray()).toTypedArray()
 
 private fun clickable(id: Int, action: Int, vararg content: List<RcOperation>): List<RcOperation> =
-  listOf(RcBoxLayout(id, -1, 0, 0), RcClickModifier, RcHostAction(action), END) +
+  listOf(RcBoxLayout(id, -1, 1, 4), RcClickModifier, RcHostAction(action), END) +
     RcLayoutContent(id - 1000) +
     content.toList().flatten() +
     listOf(END, END)
