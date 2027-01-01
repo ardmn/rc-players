@@ -33,5 +33,29 @@
       #expect(measurementsToAnswer([widths[capacity]]) == 1)
       #expect(measurementsToAnswer([widths[0]]) == 1)
     }
+
+    @Test func aHeightWithDotsIsAnsweredInTheRangeAndASizeIsMeasuredAnew() {
+      let offered: CGFloat = 200
+      let block = CGSize(width: 50, height: 14)
+      let between: CGFloat = 100
+      let label = NSTextField(labelWithString: "words")
+      let text = NativeSwiftTextSnapshot(
+        value: "words", colorARGB: 0, size: 12, style: 0, weight: 400, familyID: 0,
+        alignment: .left, overflow: NativeSwiftTextOverflow.ellipsis, maximumLines: 1)
+      var sizes = NativeMacTextSizes()
+      var measurements = 0
+      let measure: (CGFloat) -> CGSize = { _ in
+        measurements += 1
+        return block
+      }
+      _ = sizes.size(of: label, text: text, within: offered, measure: measure)
+
+      _ = sizes.height(of: label, text: text, within: between, measure: measure)
+      let measurementsForTheHeight = measurements
+      _ = sizes.size(of: label, text: text, within: between, measure: measure)
+
+      #expect(measurementsForTheHeight == 1)
+      #expect(measurements == 2)
+    }
   }
 #endif
