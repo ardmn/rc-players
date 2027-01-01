@@ -23,6 +23,8 @@
     private var windowDensity: CGFloat = 1
     /// Whether the crop in the layer was painted under a zoom of a parent.
     private var isPaintedZoomed = false
+    /// Whether `placeInBox` is in the pixels of a window of `windowDensity`.
+    private var isPlacedForWindow = false
 
     init(image: NSImage, draw: NativeSwiftImageDrawSnapshot, alpha: Float) {
       self.image = image
@@ -169,14 +171,18 @@
       if isPainted, isAnotherDensity || (isPaintedZoomed && !isZoom(pixelsAlongX, pixelsAlongY)) {
         needsDisplay = true
       }
-      putInPlace()
+      if isAnotherDensity || !isPlacedForWindow || !hasScreen {
+        putInPlace()
+      } else {
+        chooseFilter(for: placeInBox.size)
+      }
       if !isPainted { fillLayer() }
     }
 
     /// AppKit tells only this to a view that leaves its window. Its layers can still be drawn.
     override func viewDidMoveToWindow() {
       super.viewDidMoveToWindow()
-      if window == nil, !isPainted { putInPlace() }
+      if window == nil, !isPainted, !isOnScreen { putInPlace() }
     }
 
     /// Shows another picture or command; the component's next layout puts it in its place.
@@ -213,6 +219,7 @@
     /// A zoom of a parent changes no place: AppKit does not tell of each.
     private func putInPlace() {
       // A crop fills its box, and finds its place there when it is painted.
+      isPlacedForWindow = hasScreen
       placeInBox =
         isPainted
         ? CGRect(origin: .zero, size: box.size)
