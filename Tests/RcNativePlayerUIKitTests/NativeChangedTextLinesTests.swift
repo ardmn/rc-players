@@ -102,7 +102,8 @@
     static let (fontSize, largeFontSize): (Float, Float) = (16, 40)  // lint-ok: R13 named
     /// As much larger as the letters in the text size of the device.
     static let room = CGSize(width: scaledLetters(roomWidth), height: scaledLetters(roomHeight))
-    private static let (roomWidth, roomHeight): (CGFloat, CGFloat) = (100, 140)  // lint-ok: R13 named
+    private static let roomWidth: CGFloat = 100
+    private static let roomHeight: CGFloat = 140
     private static func scaledLetters(_ size: CGFloat) -> CGFloat {
       UIFontMetrics.default.scaledFont(for: .systemFont(ofSize: size)).pointSize.rounded()
     }
