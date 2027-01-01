@@ -13,6 +13,7 @@ enum ThemeWalk {
   static func values(of theme: RemoteAppleTheme) -> [Leaf] {
     var theme = theme
     theme.base.holdMetrics()
+    theme.holdLengths()
     return leaves(of: theme)
   }
 
@@ -33,4 +34,9 @@ enum ThemeWalk {
 extension RemoteBaseTheme {
   /// A theme holds its values that are no colours only once one of them is set.
   fileprivate mutating func holdMetrics() { dividerThickness = dividerThickness }
+}
+
+extension RemoteAppleTheme {
+  /// A theme holds its lengths only once one of them is set.
+  fileprivate mutating func holdLengths() { separatorThickness = separatorThickness }
 }
