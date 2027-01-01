@@ -28,15 +28,51 @@
     }
 
     @Test(arguments: TextInRoom.long)
-    func aTextMuchLongerThanItsRoomIsNotLaidOutWhole(text: TextInRoom) {
+    func aTextMuchLongerThanItsRoomIsNotLaidOutWhole(text: TextInRoom) throws {
       let label = text.label()
 
       let height = label.heightPlaced(in: TextInRoom.lowRoom)
       let isLaidOutWhole = label.textLayout != nil
+      let letterCount = try #require(label.startLayout).letterCount
 
       #expect(height == TextInRoom.lowRoom)
       #expect(!isLaidOutWhole)
+      #expect(2 * letterCount <= text.words.utf16.count)
       #expect(label.heightPlaced(in: TextInRoom.highRoom) == text.wholeHeight())
+    }
+
+    /// A room that changes its height alone, as in an animation, costs no layout of the text.
+    @Test(arguments: TextInRoom.long)
+    func aLowerRoomLaysOutNothing(text: TextInRoom) throws {
+      let label = text.label()
+      _ = label.heightPlaced(in: TextInRoom.lowRoom)
+      let start = try #require(label.startLayout)
+      let layouts = LayoutCount()
+      start.manager.delegate = layouts
+
+      for height in stride(from: TextInRoom.lowRoom - 1, to: 0, by: -1) {
+        #expect(label.heightPlaced(in: height) == height)
+      }
+
+      #expect(layouts.count == 0)
+      #expect(label.startLayout === start)
+      #expect(label.textLayout == nil)
+    }
+
+    /// A room that grows past the laid out start needs the whole text, and that only once.
+    @Test(arguments: TextInRoom.long)
+    func aGrowingRoomLaysOutTheWholeTextOnce(text: TextInRoom) throws {
+      let whole = text.wholeHeight()
+      let label = text.label()
+      _ = label.heightPlaced(in: TextInRoom.lowRoom)
+      let start = try #require(label.startLayout)
+
+      for height in stride(from: TextInRoom.lowRoom, through: TextInRoom.highRoom, by: 40) {
+        #expect(label.heightPlaced(in: height) == min(whole, height))
+      }
+
+      #expect(label.startLayout === start)
+      #expect(label.textLayout != nil)
     }
 
     @Test func aChangedTextHasItsNewHeightInTheSameRoom() {
@@ -54,6 +90,29 @@
       #expect(height == long.label().heightPlaced(in: room))
       #expect(height > heightBefore)
     }
+
+    @Test(arguments: TextInRoom.long)
+    func aLongTextThatBecomesShortIsAsHighAsTheShortOne(long: TextInRoom) {
+      let short = TextInRoom(
+        words: "HO", overflow: NativeSwiftTextOverflow.clip, maximumLines: .max)
+      let label = long.label()
+      _ = label.heightPlaced(in: TextInRoom.lowRoom)
+
+      label.update(command: short.command, fontNames: [:])
+
+      let height = label.heightPlaced(in: TextInRoom.lowRoom)
+      #expect(height == short.wholeHeight())
+      #expect(height < TextInRoom.lowRoom)
+    }
+  }
+
+  private final class LayoutCount: NSObject, NSLayoutManagerDelegate {
+    private(set) var count = 0
+
+    func layoutManager(
+      _ layoutManager: NSLayoutManager, didCompleteLayoutFor textContainer: NSTextContainer?,
+      atEnd layoutFinishedFlag: Bool
+    ) { count += 1 }
   }
 
   struct TextInRoom: CustomTestStringConvertible {
