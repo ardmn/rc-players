@@ -690,10 +690,14 @@ def read_as_value(version):
                     return True
     return False
 
-def catalog_names(catalog):
-    """Every entry of a loaded catalog, named as `catalog_changes` names them."""
+def accessor_name(entry):
+    """`entry` as its generated accessor spells it: `foo-bar` and `foo_bar` are both `foo.bar`."""
+    return re.sub(r"[-_.]", ".", entry).lower()
+
+def accessor_names(catalog):
+    """The accessor of every entry of a loaded catalog, prefixed as `catalog_changes` names them."""
     prefixes = {"versions": "versions.", "libraries": "", "plugins": "plugins.", "bundles": "bundles."}
-    return {prefix + k for section, prefix in prefixes.items() for k in catalog.get(section, {})}
+    return {accessor_name(prefix + k) for section, prefix in prefixes.items() for k in catalog.get(section, {})}
 
 def reference_patterns(entries, accessors):
     """Regexes that find a use of any of `entries` in a build script.
@@ -702,14 +706,15 @@ def reference_patterns(entries, accessors):
     the alias as a string (`findLibrary("foo-bar")`, `findVersion("foo")`). Case-insensitive, and a
     longer alias sharing a prefix also matches: both only ever over-publish.
 
-    Accessors are looked for only for the entries in `accessors`, those in the catalog at both ends. A
+    Accessors are looked for only for those in `accessors`, the ones the catalog has at both ends
+    (by accessor, so an alias renamed from `foo-bar` to `foo_bar` still counts). A
     script can't have used one that was not there, so one that uses a new entry has itself changed.
     Otherwise a new `foo` would match every old use of `foo-bar`.
     """
     pats = []
     for e in sorted(entries):
-        dotted = re.sub(r"[-_.]", ".", e)
-        if e in accessors:
+        dotted = accessor_name(e)
+        if dotted in accessors:
             pats.append(re.compile(r"\blibs\." + re.escape(dotted) + r"(?![A-Za-z0-9_])", re.I))
         name = e.split(".", 1)[1] if e.split(".", 1)[0] in ("versions", "plugins", "bundles") else e
         pats.append(re.compile('"' + r"[-_.]".join(map(re.escape, re.split(r"[-_.]", name))) + '"', re.I))
@@ -788,7 +793,7 @@ def shared_verdict(tag, files):
                 return True, None
             print(f"  {tag}: catalog entries changed: {', '.join(sorted(changes)) or '<none>'}",
                   file=sys.stderr)
-            pats = reference_patterns(changes, catalog_names(load_catalog(tag)) & catalog_names(load_catalog(head)))
+            pats = reference_patterns(changes, accessor_names(load_catalog(tag)) & accessor_names(load_catalog(head)))
             hit = shared_catalog_use(pats) if pats else None
             if hit:
                 print(f"  {tag}: a changed catalog entry is used by {hit}; publishing every module",

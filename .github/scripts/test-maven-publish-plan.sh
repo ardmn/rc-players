@@ -273,6 +273,8 @@ new_short_entry() { sed -i '/^okio = { module/i composeai-daemon = { module = "a
 check "a new entry whose name starts one in use: nothing publishes" "" new_short_entry
 new_entry_by_name() { sed -i '/^okio = { module/i fresh = { module = "a:b", version = "1" }' gradle/libs.versions.toml; echo 'val l = catalog.findLibrary("fresh")' >>other/build.gradle.kts; }
 check "a new entry and the module that starts using it: it publishes" "other" new_entry_by_name
+renamed_entry() { sed -i 's/^composeai-daemon-protocol = .*/composeai_daemon-protocol = { module = "a:b", version = "2" }/' gradle/libs.versions.toml; }
+check "an entry renamed without changing its accessor: what uses it publishes" "other" renamed_entry
 platforms() { echo 'tasks.withType<Test>()' >gradle/robolectric-platforms.gradle.kts; }
 check "a shared script that only sets up tests: nothing publishes" "" platforms
 other_script() { echo 'tasks.withType<Jar>()' >gradle/other.gradle.kts; }
