@@ -87,6 +87,44 @@
       #expect(painted[1] == nil)
     }
 
+    /// Drawing the same picture again changes nothing.
+    @Test(arguments: ImageDrawingDensityTests.ZoomedParent.allCases, [ImageScale.fit, .crop])
+    func aPictureWithoutAPixelStaysAwayWhenItIsDrawnAgain(
+      parent: ImageDrawingDensityTests.ZoomedParent, scale: ImageScale
+    ) throws {
+      let page = try ImageViewPage(Self.contentOfOneRow(scale))
+      let root = parent.root(around: page.view)
+
+      let painted = try PlacementWindow.showing(root) {
+        parent.zoom(root, to: 0.5)
+        return try (1...3).map { _ in
+          page.imageView.needsDisplay = true
+          return try ImageDrawingOutput.layer.pixels(of: root).paintedBounds(pixelsPerPoint: 1)
+        }
+      }
+
+      #expect(painted == [nil, nil, nil])
+    }
+
+    /// The drawing puts the layers into each other, and they stay so when the page leaves. The picture
+    /// is 0.18 points high: no row at one pixel a point, nor at two.
+    @Test func theEndOfADrawingAsksForNoBitmap() throws {
+      let picture = CountedPicture(BitmapSize(width: 1000, height: 2))
+      let view = NativeMacImageView(image: picture.image, draw: drawCommand(.fit), alpha: 1)
+      let side: CGFloat = 90
+      let window = NativeMacDrawingWindow(
+        contentRect: CGRect(x: 0, y: 0, width: side, height: side), styleMask: .borderless,
+        backing: .buffered, defer: true)
+      let page = try #require(window.contentView)
+      page.addSubview(view)
+      view.place(in: CGRect(x: 0, y: 0, width: side, height: side))
+      _ = try ImageDrawingOutput.bitmap.pixels(of: page)
+
+      window.contentView = nil
+
+      #expect(picture.drawCount == 0)
+    }
+
     /// 90 points wide it is 0.9 high: no row of the window, and a pale one without it, as on a page
     /// that never had a window.
     @Test func aPictureWithoutAPixelOfItsWindowShowsOnceItHasLeftIt() throws {

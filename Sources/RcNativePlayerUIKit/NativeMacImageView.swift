@@ -21,8 +21,7 @@
     private var isOnScreen = false
     /// Pixels a point of the window, whatever the zoom.
     private var windowDensity: CGFloat = 1
-    /// Whether the crop in the layer was painted for the zoom of its parents. Another zoom paints it
-    /// once more, for the window: after that a zoom shows the same painting larger or smaller.
+    /// Whether the crop in the layer was painted under a zoom of a parent.
     private var isPaintedZoomed = false
 
     init(image: NSImage, draw: NativeSwiftImageDrawSnapshot, alpha: Float) {
@@ -62,21 +61,19 @@
       // A bitmap has pixels of its own. A layer records the drawing for the pixels of its window.
       let hasPixels = context.width > 0
       let isLayer = !hasPixels && NSGraphicsContext.current?.isDrawingToScreen == true
-      let isForWindow = isLayer && isPaintedZoomed && isZoom(across, down)
-      if isLayer { isPaintedZoomed = !isForWindow && isZoom(across, down) }
+      if isLayer { isPaintedZoomed = isZoom(across, down) }
       let place =
         if hasPixels {
           placeInDrawing(pixelsPerPoint: across)
         } else if isLayer {
-          placeOnScreen(pixelsPerPoint: isForWindow ? windowDensity : across)
+          placeOnScreen(pixelsPerPoint: across)
         } else {
           placeOnPage
         }
       guard !place.isEmpty, let bitmap else { return }
 
       var (picture, cut) = (place.offsetBy(dx: room.minX, dy: room.minY), room)
-      let isOnPixels = hasPixels || (isLayer && !isForWindow)
-      if isOnPixels, let grid = PixelGrid(toPixels, viewOrigin: frame.origin) {
+      if hasPixels || isLayer, let grid = PixelGrid(toPixels, viewOrigin: frame.origin) {
         let pixels = grid.nearest(to: room)
         if !pixels.isEmpty {
           let ownPixels = grid.nearest(to: picture)
@@ -123,6 +120,9 @@
       !(window is NativeMacDrawingWindow) && !isHiddenOrHasHiddenAncestor
     }
 
+    /// The window of a drawing is never on a screen, and its pixels are not those of the drawing.
+    private var hasScreen: Bool { window != nil && !(window is NativeMacDrawingWindow) }
+
     override func viewDidUnhide() {
       super.viewDidUnhide()
       if !isPainted { fillLayer() }
@@ -149,11 +149,6 @@
       guard isPainted else { return fillLayer() }
 
       layerContentsRedrawPolicy = .onSetNeedsDisplay
-      paintForZoom()
-    }
-
-    private func paintForZoom() {
-      isPaintedZoomed = false
       needsDisplay = true
     }
 
@@ -163,8 +158,9 @@
       let density = window?.backingScaleFactor ?? 1
       let isAnotherDensity = density != windowDensity
       windowDensity = density
-      if isPainted {
-        if isAnotherDensity { paintForZoom() } else if isPaintedZoomed { needsDisplay = true }
+      // Painting at each step of a zoom costs: the painting of one lasts until the full size.
+      if isPainted, isAnotherDensity || (isPaintedZoomed && !isZoom(pixelsAlongX, pixelsAlongY)) {
+        needsDisplay = true
       }
       putInPlace()
       if !isPainted { fillLayer() }
@@ -200,7 +196,7 @@
       if isOnlyMoved {
         frame = shownPart(of: placeInBox.offsetBy(dx: box.minX, dy: box.minY)) ?? box
       } else {
-        if isPainted { paintForZoom() }
+        if isPainted { needsDisplay = true }
         putInPlace()
       }
     }
@@ -211,7 +207,7 @@
       placeInBox =
         isPainted
         ? CGRect(origin: .zero, size: box.size)
-        : window == nil ? placeWithoutWindow : placeOnScreen(pixelsPerPoint: pixelsPerPoint)
+        : hasScreen ? placeOnScreen(pixelsPerPoint: pixelsPerPoint) : placeWithoutWindow
       let whole = placeInBox.offsetBy(dx: box.minX, dy: box.minY)
       let shown = shownPart(of: whole)
       let wasOnScreen = isOnScreen
