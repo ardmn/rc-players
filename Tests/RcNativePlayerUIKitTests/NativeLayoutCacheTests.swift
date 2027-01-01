@@ -45,7 +45,7 @@ import Testing
   }
 
   @Test(arguments: measureVersions)
-  func aKeptSizeIsAnsweredWithoutReadingTheSubtree(measureVersion: Int) {
+  func aCachedSizeIsAnsweredWithoutReadingTheSubtree(measureVersion: Int) {
     let child = Item(.box, measureVersion: measureVersion)
     let box = Item(.box, measureVersion: measureVersion, children: [child])
     _ = size(of: box)
