@@ -239,10 +239,12 @@
     /// needed is not looked for: `fillLayer()` does, once the picture can be seen.
     override func makeBackingLayer() -> CALayer {
       let layer = super.makeBackingLayer()
+      guard isOnScreen, !isPainted else { return layer }
+
       let whole = placeInBox.offsetBy(dx: box.minX, dy: box.minY)
       layer.contentsRect = Self.part(of: whole, in: shownPart(of: whole))
       layer.minificationFilter = filter(for: whole.size)
-      if !isPainted, isOnScreen { layer.contents = foundBitmap }
+      layer.contents = foundBitmap
       return layer
     }
 
