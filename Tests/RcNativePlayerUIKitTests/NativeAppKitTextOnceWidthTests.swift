@@ -1,0 +1,162 @@
+#if canImport(AppKit) && !targetEnvironment(macCatalyst)
+  import AppKit
+  import Testing
+
+  @testable import RcNativePlayerCore
+
+  /// A text that was measured at other widths is where a player opened anew puts it.
+  @MainActor @Suite(RemovesWrapperPlayers()) struct NativeAppKitTextOnceWidthTests {
+    private nonisolated static let allWidths = Array(20...300)
+    /// Wide, narrow and repeated widths, for the tests with more kinds of documents.
+    private nonisolated static let sampledWidths = [300, 181, 97, 60, 33, 20, 75, 240, 97]
+
+    /// The widths in the order a window takes them.
+    enum Order: CaseIterable {
+      case narrowToWide, wideToNarrow, mixed
+
+      var widths: [Int] {
+        switch self {
+        case .narrowToWide: return allWidths
+        case .wideToNarrow: return allWidths.reversed()
+        case .mixed:
+          let fixedSeed: UInt64 = 1
+          var random = SplitMix64(seed: fixedSeed)
+          return random.shuffled(allWidths)
+        }
+      }
+    }
+
+    /// Words of one short line or none take another path only where nothing fits.
+    private nonisolated static let breakableWords = TextOnceWords.allCases.filter {
+      ![.short, .empty, .onlyLineBreaks].contains($0)
+    }
+
+    @Test(arguments: breakableWords)
+    func aTextIsPlacedAtEveryWidthAsInANewPlayer(words: TextOnceWords) throws {
+      let document = try TextOnceDocument.somePairsOfOverflowAndLimit(words)
+      let expected = try Dictionary(
+        uniqueKeysWithValues: Self.allWidths.map { width in
+          (width, try TextOncePlayer.opened(document, width: width) { try $0.places() })
+        })
+      let players = try Order.allCases.map { order in
+        (order, try TextOncePlayer(document, width: order.widths[0]))
+      }
+
+      for (order, player) in players {
+        let misplaced = try order.widths.flatMap { width in
+          player.resize(width: width)
+          return try player.misplacedLines(#require(expected[width])).map {
+            "width \(width): \($0)"
+          }
+        }
+        #expect(misplaced == [], "\(order)")
+      }
+    }
+
+    /// Without this, players that draw nothing would pass the comparisons.
+    @Test(arguments: TextOnceWords.allCases.filter { $0 != .empty && $0 != .onlyLineBreaks })
+    func aTextWithWordsHasALabelAndPixels(words: TextOnceWords) throws {
+      let document = TextOnceDocument(words.rawValue, lines: [TextOnceLine()])
+      let empty = TextOnceDocument(TextOnceWords.empty.rawValue, lines: [TextOnceLine()])
+      let width = Int(TextOncePlayer.pictureSize.width)
+
+      let (places, pixels) = try TextOncePlayer.opened(document, width: width) {
+        (try $0.places(), try $0.pixels())
+      }
+      let emptyPixels = try TextOncePlayer.opened(empty, width: width) { try $0.pixels() }
+
+      #expect(places.allSatisfy { ($0.label?.width ?? 0) > 0 })
+      #expect(pixels != emptyPixels)
+    }
+
+    @Test(arguments: TextOnceWords.allCases, TextOnceLine.overflows)
+    func aResizedTextLooksAsInANewPlayer(words: TextOnceWords, overflow: Int) throws {
+      let document = TextOnceDocument(
+        words.rawValue,
+        lines: TextOnceLine.limits.map { TextOnceLine(limit: $0, overflow: overflow) })
+      let player = try TextOncePlayer(document, width: Self.sampledWidths[0])
+
+      for width in Self.sampledWidths {
+        player.resize(width: width)
+
+        try player.expectAsOpenedAnew("width \(width)")
+      }
+    }
+
+    @Test(
+      arguments: TextOnceLine.Container.allCases,
+      [NativeSwiftMeasureVersion.enforceConstraints, NativeSwiftMeasureVersion.compositional])
+    func aResizedTextIsAsInANewPlayerInEveryContainer(
+      container: TextOnceLine.Container, measureVersion: Int
+    ) throws {
+      for words in TextOnceWords.allCases {
+        var document = try TextOnceDocument.somePairsOfOverflowAndLimit(words, container: container)
+        document.measureVersion = measureVersion
+        let player = try TextOncePlayer(document, width: Self.sampledWidths[0])
+
+        for width in Self.sampledWidths {
+          player.resize(width: width)
+
+          try player.expectAsOpenedAnew("\(words), width \(width)")
+        }
+      }
+    }
+
+    @Test func aTextWithoutWidthAndBackIsAsInANewPlayer() throws {
+      let (wide, none) = (200, 0)
+      for words in TextOnceWords.allCases {
+        let document = TextOnceDocument.everyOverflowAndLimit(words.rawValue)
+        let player = try TextOncePlayer(document, width: wide)
+
+        for width in [none, wide] {
+          player.resize(width: width)
+
+          try player.expectAsOpenedAnew("\(words), width \(width)")
+        }
+      }
+    }
+
+    /// More widths than the player has to remember.
+    @Test func aTextThatReturnsToFortyWidthsIsPlacedAsInANewPlayer() throws {
+      let document = TextOnceDocument.everyOverflowAndLimit(TextOnceWords.latin.rawValue)
+      let (first, step, count) = (40, 5, 40)
+      let widths = (0..<count).map { first + $0 * step }
+      let player = try TextOncePlayer(document, width: first)
+      for width in widths { player.resize(width: width) }
+
+      let misplaced = try widths.flatMap { width in
+        player.resize(width: width)
+        let expected = try TextOncePlayer.opened(document, width: width) { try $0.places() }
+        return try player.misplacedLines(expected).map { "width \(width): \($0)" }
+      }
+
+      #expect(misplaced == [])
+    }
+
+    /// What the document plays instead of a plain text.
+    enum Special: CaseIterable {
+      case autosize, marquee
+    }
+
+    @Test(arguments: Special.allCases, TextOnceLine.Room.allCases)
+    func aResizedAutosizeOrMarqueeIsAsInANewPlayer(
+      special: Special, room: TextOnceLine.Room
+    ) throws {
+      let document = TextOnceDocument(
+        TextOnceWords.latin.rawValue,
+        lines: TextOnceWords.allCases.map { words in
+          TextOnceLine(
+            ownWords: words.rawValue, limit: special == .marquee ? 1 : TextOnceLine.noLimit,
+            room: room, writer: special == .autosize ? .autosize : .plain,
+            marquee: special == .marquee ? .waiting : .none)
+        })
+      let player = try TextOncePlayer(document, width: Self.sampledWidths[0])
+
+      for width in Self.sampledWidths {
+        player.resize(width: width)
+
+        try player.expectAsOpenedAnew("width \(width)")
+      }
+    }
+  }
+#endif
