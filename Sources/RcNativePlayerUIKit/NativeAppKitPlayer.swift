@@ -3828,7 +3828,12 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   ) {
     guard let child = componentChildren.first else { return }
     // First the key, from which a child that is left out finds its own measurement.
-    if !child.isStructural, let key = measurement.children.first?.key {
+    if child.isStructural {
+      // What it holds was measured too, and keeps its place in it.
+      for (item, state) in zip(flattenedLayoutItems, measurement.children) {
+        if let key = state.key { item.layoutCache.committed = key }
+      }
+    } else if let key = measurement.children.first?.key {
       child.layoutCache.committed = key
     }
     // A box that may be left out is never gone: a visibility keeps its view.

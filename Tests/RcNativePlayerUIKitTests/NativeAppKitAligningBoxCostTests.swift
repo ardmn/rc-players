@@ -149,7 +149,7 @@
 
     /// Two boxes of at least 100, one in another, at the foot of the player, around a child of
     /// half the player's width.
-    private var nestedShare: WrapperDocument {
+    private func nestedShare(inAWrapper: Bool = false) -> WrapperDocument {
       let leastSide: Float = 100
       /// More than the larger player, so that the box's constraint is the player's width.
       let mostSide: Float = 1000
@@ -160,7 +160,9 @@
         [.operation(.fillWidthShare(half)), .operation(.height(childHeight)), .background(.red)])
       let bounded = [WrapperModifier.operation(.limits(minimum: leastSide, maximum: mostSide))]
       let inner = Scene.aligning(Scene.secondBox, .center, bounded, [child])
-      let outer = Scene.aligning(Scene.box, .center, bounded, [inner])
+      // A padding of 0 gives the wrapper a view.
+      let content = inAWrapper ? WrapperScene.wrapped([inner], [.padding(0)]) : inner
+      let outer = Scene.aligning(Scene.box, .center, bounded, [content])
       let above = WrapperItem.node(
         .box, componentID: Scene.sibling, [.operation(.fillWidth), .operation(.weightHeight)])
       let column = WrapperItem.node(
@@ -172,7 +174,7 @@
     /// The child takes half of the width (`CompositionalMeasurePolicy.java:803-810`), in the middle
     /// of a box of 100 (`BoxLayout.java:221-242`) that the weight above pushes to the foot.
     @Test func aChildMeasuredAgainInABoxThatMovesIsWrittenOnce() throws {
-      let player = try WrapperPlayer(nestedShare)
+      let player = try WrapperPlayer(nestedShare())
       try #require(player.viewCount(of: Scene.box) == 0)
       try #require(player.viewCount(of: Scene.secondBox) == 0)
       let child = try #require(player.views(of: [Scene.child])[Scene.child])
@@ -186,8 +188,23 @@
       #expect(changes.count == 1)
       #expect(assignments.count == 1)
       #expect(player.frame(of: Scene.child) == expected)
-      let opened = try WrapperPlayer(nestedShare, openedAt: larger)
+      let opened = try WrapperPlayer(nestedShare(), openedAt: larger)
       #expect(opened.frame(of: Scene.child) == expected)
+    }
+
+    /// The box in the wrapper keeps its size, so AppKit does not lay it out. When it does, its child
+    /// takes half of the new width.
+    @Test func aBoxInAWrapperKnowsItsNewMeasurementInABoxThatMoves() throws {
+      let player = try WrapperPlayer(nestedShare(inAWrapper: true))
+      try #require(player.viewCount(of: Scene.box) == 0)
+      let inner = try #require(player.views(of: [Scene.secondBox])[Scene.secondBox])
+
+      player.resizeWithoutAFrame(
+        CGSize(width: WrapperDocument.side * 3 / 2, height: WrapperDocument.side * 2))
+      inner.needsLayout = true
+      inner.layoutSubtreeIfNeeded()
+
+      #expect(player.frame(of: Scene.child) == CGRect(x: 5, y: 180, width: 90, height: 20))
     }
 
     /// A box that a larger player moves and widens, around a FitBox that hides itself: its one
