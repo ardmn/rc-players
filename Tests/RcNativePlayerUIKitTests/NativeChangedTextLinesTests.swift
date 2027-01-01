@@ -67,13 +67,16 @@
     private func expectFirstFrame(
       of text: ChangedText, isDrawn: Bool, sourceLocation: SourceLocation = #_sourceLocation
     ) {
-      // In Apple's UIKit only: the one that runs these tests on Linux draws the dots at once.
-      withKnownIssue("the first layout leaves the dots out", isIntermittent: true) {
+      withKnownIssue("the first layout of Apple's UIKit leaves the dots out") {
         #expect(isDrawn, "fixed: \(text.hasFixedSize)", sourceLocation: sourceLocation)
       } when: {
-        text.getsItsDotsLater
+        text.getsItsDotsLater && Self.isInAppleUIKit
       }
     }
+
+    /// `scripts/ios-linux/run.sh` sets it for the UIKit that runs these tests on Linux.
+    private static let isInAppleUIKit =
+      ProcessInfo.processInfo.environment["APKSIM_STATE"] == nil
   }
 
   enum TextChange: CaseIterable {
@@ -98,7 +101,8 @@
     static let (oneWord, twoShortWords, threeWords) = ("HOH", "HO HO", "HOHOHO HOHOHO HOHOHO")
     static let (fontSize, largeFontSize): (Float, Float) = (16, 40)  // lint-ok: R13 named
     /// As much larger as the letters in the text size of the device.
-    static let room = CGSize(width: scaledLetters(100), height: scaledLetters(140))
+    static let room = CGSize(width: scaledLetters(roomWidth), height: scaledLetters(roomHeight))
+    private static let (roomWidth, roomHeight): (CGFloat, CGFloat) = (100, 140)  // lint-ok: R13 named
     private static func scaledLetters(_ size: CGFloat) -> CGFloat {
       UIFontMetrics.default.scaledFont(for: .systemFont(ofSize: size)).pointSize.rounded()
     }
