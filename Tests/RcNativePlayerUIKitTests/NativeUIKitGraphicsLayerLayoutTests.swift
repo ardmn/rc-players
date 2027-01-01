@@ -23,22 +23,26 @@
     private static let offset: (x: Float, y: Float) = (13, 7)  // lint-ok: any
 
     struct Scene: Sendable {
-      var scale: Float
+      var scale: (x: Float, y: Float)
       /// In degrees, as the document writes a rotation.
       var rotation: Float
       var origin: Float
       var translation: Float
       let isHalfAsWideAsTheDocument: Bool
       var hasLayer = true
+      /// On the `LayoutContent` around the box, which fills the root.
+      var layerIsOnTheWrapper = false
     }
 
-    /// Every combination: no size at all, mirrored, smaller, unchanged and larger; the turns that
-    /// keep, mix and swap the sides; an origin at the start, the center and the end.
+    /// Every combination: no size at all, mirrored, smaller, unchanged, larger and unlike along the
+    /// two axes; the turns that keep, mix and swap the sides; an origin at the start, the center and
+    /// the end.
     nonisolated static let scenes: [Scene] = {
       let eighthTurn: Float = 45
       let anyDistance: Float = 7
       var scenes: [Scene] = []
-      for scale: Float in [0, -1, 0.5, 1, 2] {
+      let scales: [(x: Float, y: Float)] = [(0, 0), (-1, 1), (0.5, 0.5), (1, 1), (2, 2), (2, 0.5)]
+      for scale in scales {
         for rotation in [0, eighthTurn, 2 * eighthTurn] {
           for origin: Float in [0, 0.5, 1] {
             for translation in [0, anyDistance] {
@@ -70,7 +74,7 @@
     @Test(arguments: scenes)
     func aNewDocumentLeavesNothingOfTheOldLayer(_ scene: Scene) async throws {
       var withoutEffect = scene
-      withoutEffect.scale = 1
+      withoutEffect.scale = (1, 1)
       withoutEffect.rotation = 0
       withoutEffect.translation = 0
       var withoutLayer = withoutEffect
@@ -85,6 +89,24 @@
         #expect(isUpdated)
         try Self.expect(view, shows: next, side: Self.documentSide)
       }
+    }
+
+    @Test(arguments: scenes)
+    func aWrapperStaysWhereItsFirstLayoutPutIt(_ scene: Scene) async throws {
+      var wrapped = scene
+      wrapped.layerIsOnTheWrapper = true
+      let view = Self.componentView(of: try await Self.node(wrapped))
+      Self.layOut(view, side: Self.documentSide)
+      let box = try #require(view.descendant(withID: Self.boxID))
+      let corner = CGPoint(x: box.bounds.width, y: box.bounds.height)
+      let (start, end) = (box.convert(CGPoint.zero, to: view), box.convert(corner, to: view))
+
+      for side in [Self.documentSide, Self.otherSide, Self.documentSide] {
+        Self.layOut(view, side: side)
+      }
+
+      #expect(Self.isSame(box.convert(CGPoint.zero, to: view), start))
+      #expect(Self.isSame(box.convert(corner, to: view), end))
     }
 
     private static func layOut(_ view: NativeComponentView, side: CGFloat) {
@@ -114,8 +136,8 @@
       let angle = CGFloat(scene.rotation) * .pi / 180
       for corner in [CGPoint.zero, CGPoint(x: size.width, y: size.height)] {
         let scaled = CGPoint(
-          x: (corner.x - origin.x) * CGFloat(scene.scale),
-          y: (corner.y - origin.y) * CGFloat(scene.scale))
+          x: (corner.x - origin.x) * CGFloat(scene.scale.x),
+          y: (corner.y - origin.y) * CGFloat(scene.scale.y))
         let painted = CGPoint(
           x: place.x + origin.x + CGFloat(scene.translation)
             + scaled.x * cos(angle) - scaled.y * sin(angle),
@@ -135,6 +157,10 @@
       let wire = NativeTestWire()
       wire.header(width: Int(documentSide), height: Int(documentSide))
       wire.u8(Op.layoutRoot).int(1)
+      if scene.layerIsOnTheWrapper {
+        wire.u8(Op.layoutContent).int(-1)
+        writeLayer(scene, to: wire)
+      }
       wire.u8(Op.layoutBox).int(boxID).int(-1).int(NativeSwiftPositioning.start)
         .int(NativeSwiftPositioning.top)
       if scene.isHalfAsWideAsTheDocument {
@@ -144,9 +170,9 @@
       }
       wire.u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(boxHeight)
       wire.u8(Op.modifierOffset).float(offset.x).float(offset.y)
-      if scene.hasLayer { writeLayer(scene, to: wire) }
+      if scene.hasLayer, !scene.layerIsOnTheWrapper { writeLayer(scene, to: wire) }
       wire.u8(Op.layoutContent).int(-1)
-      for _ in ["content", "box", "root"] { wire.u8(Op.containerEnd) }
+      wire.end(scene.layerIsOnTheWrapper ? 4 : 3)
 
       let (_, frame) = try await NativePlayerEngine.open(
         prepared: NativeSwiftPreparedDocument.decode(data: wire.data),
@@ -157,7 +183,7 @@
 
     private static func writeLayer(_ scene: Scene, to wire: NativeTestWire) {
       let attributes: [(id: Int, value: Float)] = [
-        (Attribute.scaleX, scene.scale), (Attribute.scaleY, scene.scale),
+        (Attribute.scaleX, scene.scale.x), (Attribute.scaleY, scene.scale.y),
         (Attribute.rotationZ, scene.rotation),
         (Attribute.transformOriginX, scene.origin), (Attribute.transformOriginY, scene.origin),
         (Attribute.translationX, scene.translation), (Attribute.translationY, scene.translation),

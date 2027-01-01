@@ -1700,13 +1700,17 @@
 
     var layoutChildren: [NativeComponentView] { componentChildren }
 
-    /// Places the view by its bounds and center: UIKit leaves `frame` undefined under a graphics
-    /// layer's transform.
+    /// UIKit leaves `frame` undefined under a graphics layer's transform: such a view is placed by
+    /// its bounds and center.
     private func place(in frame: CGRect) {
+      guard node.graphicsLayer?.isIdentity == false else {
+        self.frame = frame
+        return
+      }
+      let anchor = layer.anchorPoint
       bounds.size = frame.size
       center = CGPoint(
-        x: frame.minX + frame.width * layer.anchorPoint.x,
-        y: frame.minY + frame.height * layer.anchorPoint.y)
+        x: frame.minX + frame.width * anchor.x, y: frame.minY + frame.height * anchor.y)
     }
 
     /// What this view draws itself, for the engine's text, image and custom measurements.
