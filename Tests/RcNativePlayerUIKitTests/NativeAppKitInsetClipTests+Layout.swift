@@ -171,16 +171,20 @@
           == CGRect(x: CGFloat(reach), y: 0, width: CGFloat(width), height: CGFloat(height)))
     }
 
-    /// AndroidX adds the padding to the written size, so the clip is that much larger
-    /// (`LayoutComponent.java:943-983`).
+    /// AndroidX adds the padding to the written size (`LayoutComponent.java:943-983`): its box of 60
+    /// by 46 holds the child, and the player's box of 44 by 30 does not.
     @Test(arguments: squareClips)
     func aSquareClipUnderAnEarlierMeasureVersionCutsNoContent(clip: WrapperModifier) throws {
-      let (width, height, padding) = (Float(44), Float(30), Float(8))
+      let (padding, side) = (Float(8), Float(10))
+      let (right, down) = (Float(34), Float(20))
+      let child = WrapperItem.node(
+        .box, componentID: WrapperScene.second,
+        [.offset(x: right, y: down), .size(width: side, height: side), .background(.blue)])
       var document = WrapperDocument(items: [
         .node(
           .box, componentID: InsetClipContent.componentID,
-          [clip, .padding(padding), .size(width: width, height: height)],
-          [WrapperScene.wrapped([Self.blueBox(width: width, height: height)])])
+          [clip, .padding(padding), .size(width: 44, height: 30)],
+          [WrapperScene.wrapped([child])])
       ])
       document.measureVersion = NativeSwiftMeasureVersion.enforceConstraints
       document.floats[Self.boundRadius] = 0
@@ -190,8 +194,8 @@
       #expect(
         picture.bounds(of: .blue)
           == CGRect(
-            x: CGFloat(padding), y: CGFloat(padding), width: CGFloat(width), height: CGFloat(height)
-          ))
+            x: CGFloat(padding + right), y: CGFloat(padding + down), width: CGFloat(side),
+            height: CGFloat(side)))
     }
 
     /// A mask around nothing but a background makes each drawing dearer.
