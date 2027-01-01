@@ -1,7 +1,7 @@
 import RcCreation
 import RcCreationFoundation
 
-/// The colours Apple's controls draw with on one version of iOS, as `RemoteMaterialTheme` carries
+/// The colours and lengths Apple's controls draw with on one version of iOS, as `RemoteMaterialTheme` carries
 /// Material's. Choose a version's theme, or change some of its values:
 ///
 /// ```swift
@@ -20,10 +20,7 @@ public struct RemoteAppleTheme: Sendable {
   /// The lines between a list's rows.
   public var separator = RemoteColor.separator
   /// The width of ``separator``'s lines, in points.
-  public var separatorThickness: RemoteFloat {
-    get { metricsOwner.metrics.separatorThickness }
-    set { metrics.separatorThickness = newValue }
-  }
+  public var separatorThickness: RemoteFloat = 0.5
   /// The track of a progress view and a gauge.
   public var fill = RemoteColor.systemFill
   /// A segmented control's background and a disabled button's.
@@ -61,12 +58,14 @@ public struct RemoteAppleTheme: Sendable {
     set { metrics.toggleThumbInset = newValue }
   }
   /// How far a switch is drawn to the right of the room it takes in its row, in points. ``iOS18``
-  /// and ``iOS27`` have 2, so their switches end 2 points beyond the row's other content.
+  /// and ``iOS27`` have 2, so their switches end 2 points beyond the row's other content. It is the
+  /// least gap after the title as well: see ``toggleTitleSpacing``.
   public var toggleOverhang: RemoteFloat {
     get { metricsOwner.metrics.toggleOverhang }
     set { metrics.toggleOverhang = newValue }
   }
-  /// Between a switch's title and its track, in points.
+  /// Between a switch's title and its track, in points. The gap is never below 0: a spacing below
+  /// ``toggleOverhang`` counts as the overhang.
   public var toggleTitleSpacing: RemoteFloat {
     get { metricsOwner.metrics.toggleTitleSpacing }
     set { metrics.toggleTitleSpacing = newValue }
@@ -90,7 +89,7 @@ public struct RemoteAppleTheme: Sendable {
     set { base.label = newValue }
   }
 
-  /// The colours of iOS 18 and earlier: the theme of a view outside any `appleTheme`.
+  /// The colours and lengths of iOS 18 and earlier: the theme of a view outside any `appleTheme`.
   public static let iOS18 = RemoteAppleTheme(base: .iOS18)
 
   /// The colours, the switch and the thicker lines of lists of iOS 27.
@@ -98,6 +97,7 @@ public struct RemoteAppleTheme: Sendable {
     base: .iOS27,
     separator: .adaptive(
       light: .hex(0x3C3C43, opacity: 0.12), dark: .hex(0x545458, opacity: 0.5)),
+    separatorThickness: 1,
     toggleOff: .adaptive(
       light: .hex(0x3C3C43, opacity: 0.298), dark: .hex(0xEBEBF5, opacity: 0.298)),
     stepperFill: .adaptive(
@@ -125,9 +125,8 @@ public struct RemoteAppleTheme: Sendable {
 }
 
 extension RemoteAppleTheme {
-  /// The lengths of a theme, in points. The defaults are those of iOS 18.
+  /// The lengths of a switch, in points. The defaults are those of iOS 18.
   struct Metrics: Sendable {
-    var separatorThickness: RemoteFloat = 0.5
     var toggleWidth: RemoteFloat = 51
     var toggleHeight: RemoteFloat = 31
     var toggleThumbWidth: RemoteFloat = 27
@@ -144,7 +143,7 @@ extension RemoteAppleTheme {
   final class MetricsOwner: Sendable {
     static let iOS18 = MetricsOwner(Metrics())
     static let iOS27 = MetricsOwner(
-      Metrics(separatorThickness: 1, toggleWidth: 63, toggleHeight: 28, toggleThumbWidth: 37))
+      Metrics(toggleWidth: 63, toggleHeight: 28, toggleThumbWidth: 37))
 
     let metrics: Metrics
 

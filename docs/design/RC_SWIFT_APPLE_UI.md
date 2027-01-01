@@ -72,9 +72,9 @@ Rendered by the CMP player from [`renders/swift-creation/apple/`](../../renders/
   `RemoteStyledView(configuration).disabled()` throws `buttonDisabledInStyle` instead of drawing a
   button that looks disabled and still runs its actions. Disable the button around it.
 - **Theme from the environment.** A `RemoteAppleTheme` holds the colours of one version of iOS, each
-  an adaptive light/dark pair: `.iOS18`, the one a view takes without a theme, and `.iOS27`.
-  `.vibrant` is white on a dark background, for accessory widgets. Its `base`, a `RemoteBaseTheme`
-  of `RcCreation`, holds what plain text, dividers and the accent take too, and the lengths of rows,
+  an adaptive light/dark pair, and the lengths of its switch and list lines: `.iOS18`, the one a
+  view takes without a theme, and `.iOS27`. `.vibrant` is white on a dark background, for accessory
+  widgets. Its `base`, a `RemoteBaseTheme` of `RcCreation`, holds what plain text, dividers and the accent take too, and the lengths of rows,
   spacers, paddings, icons and labels that name none. Change one value with
   `.environment(\.appleTheme.toggleOff, _)`, all with `.appleTheme(_:)`. Where
   a view takes a `tint` or `foregroundStyle`, the author's is stronger than any theme. The titles of

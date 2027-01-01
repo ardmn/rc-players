@@ -38,5 +38,5 @@ extension RemoteBaseTheme {
 
 extension RemoteAppleTheme {
   /// A theme holds its lengths only once one of them is set.
-  fileprivate mutating func holdLengths() { separatorThickness = separatorThickness }
+  fileprivate mutating func holdLengths() { toggleWidth = toggleWidth }
 }

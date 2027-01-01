@@ -155,17 +155,21 @@ public struct RemoteToggle: RemoteView {
       let metrics = theme.undimmed.metricsOwner.metrics
       // Read once: the picture, VoiceOver and the tap agree on whatever number a host wrote.
       let isShownOn = isOn.wrappedValue.zeroOrOne
-      // The gaps are spacers: a padding would shift the track's clip.
-      RemoteHStack(alignment: .center, spacing: 0) {
-        RemoteText(title).foregroundStyle(theme.label).flexWeight(1)
-        RemoteSpacer(length: metrics.toggleTitleSpacing - metrics.toggleOverhang)
-        Self.track(isOn: isShownOn, theme: theme, metrics: metrics)
+      // The box takes what an author puts on the switch: a frame holds for it in every measure
+      // version, and a tap stands outside the row's own.
+      RemoteZStack {
+        // The gaps are spacers: a padding would shift the track's clip.
+        RemoteHStack(alignment: .center, spacing: 0) {
+          RemoteText(title).foregroundStyle(theme.label).flexWeight(1)
+          RemoteSpacer(length: metrics.toggleTitleSpacing - metrics.toggleOverhang)
+          Self.track(isOn: isShownOn, theme: theme, metrics: metrics)
+        }
+        .onTapGestureIfEnabled(isOn.set(to: !isShownOn))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue(isShownOn.select(ifTrue: "On", ifFalse: "Off"))
+        .accessibilityRole(.toggle)
       }
-      .onTapGestureIfEnabled(isOn.set(to: !isShownOn))
-      .accessibilityElement(children: .ignore)
-      .accessibilityLabel(title)
-      .accessibilityValue(isShownOn.select(ifTrue: "On", ifFalse: "Off"))
-      .accessibilityRole(.toggle)
     }
   }
 
@@ -188,9 +192,12 @@ public struct RemoteToggle: RemoteView {
     .offset(x: metrics.toggleOverhang, y: 0)
   }
 
-  /// A radius of half of `height`; for a live one a radius that every player cuts to that half.
+  /// A radius that every player cuts to half of the box: half circles up to 2000 points of height.
+  private static let liveHeightRadius = 1000.0
+
+  /// Half circles at the ends: half of a constant `height`, else ``liveHeightRadius``.
   private static func halfCircleEnds(height: RemoteFloat) -> RemoteShape {
-    .roundedRectangle(cornerRadius: height.constant.map { Double($0) / 2 } ?? 1000)
+    .roundedRectangle(cornerRadius: height.constant.map { Double($0) / 2 } ?? liveHeightRadius)
   }
 }
 
