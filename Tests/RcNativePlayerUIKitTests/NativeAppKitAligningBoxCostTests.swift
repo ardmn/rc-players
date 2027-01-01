@@ -148,6 +148,45 @@
       #expect(deep < shallow * mostTimesSlower, "\(deep) ns against \(shallow) ns")
     }
 
+    /// Two boxes of at least 100, one in another, at the foot of the player, around a child of
+    /// half the player's width.
+    private var nestedShare: WrapperDocument {
+      let (leastSide, mostSide, childHeight, half): (Float, Float, Float, Float) = (
+        100, 1000, 20, 0.5
+      )
+      let child = WrapperItem.node(
+        .box, componentID: Scene.child,
+        [.operation(.fillWidthShare(half)), .operation(.height(childHeight)), .background(.red)])
+      let bounded = [WrapperModifier.operation(.limits(minimum: leastSide, maximum: mostSide))]
+      let inner = Scene.aligning(Scene.secondBox, .center, bounded, [child])
+      let outer = Scene.aligning(Scene.box, .center, bounded, [inner])
+      let above = WrapperItem.node(
+        .box, componentID: Scene.sibling, [.operation(.fillWidth), .operation(.weightHeight)])
+      let column = WrapperItem.node(
+        .column, componentID: Scene.container,
+        [.operation(.fillWidth), .operation(.fillHeight)], [above, outer])
+      return WrapperDocument(items: [column])
+    }
+
+    /// The child takes half of the width (`CompositionalMeasurePolicy.java:803-810`), in the middle
+    /// of a box of 100 (`BoxLayout.java:221-242`) that the weight above pushes to the foot.
+    @Test func aChildMeasuredAgainInABoxThatMovesIsWrittenOnce() throws {
+      let player = try WrapperPlayer(nestedShare)
+      try #require(player.viewCount(of: Scene.box) == 0)
+      try #require(player.viewCount(of: Scene.secondBox) == 0)
+      let child = try #require(player.views(of: [Scene.child])[Scene.child])
+      let changes = FrameChanges(of: [child])
+      let larger = CGSize(width: WrapperDocument.side * 3 / 2, height: WrapperDocument.side * 2)
+      let expected = CGRect(x: 5, y: 180, width: 90, height: 20)
+
+      player.resizeWithoutAFrame(larger)
+
+      #expect(changes.count == 1)
+      #expect(player.frame(of: Scene.child) == expected)
+      let opened = try WrapperPlayer(nestedShare, openedAt: larger)
+      #expect(opened.frame(of: Scene.child) == expected)
+    }
+
     @Test(arguments: WrapperScene.measureVersions)
     func aWiderPlayerWritesNoFrameOfAChildThatKeepsIt(measureVersion: Int) throws {
       var document = document

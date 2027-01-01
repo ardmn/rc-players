@@ -3789,9 +3789,13 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     let last = leftOut.arrangedFrom
     leftOut.arrangedFrom = measurement
     if let last, leftOut.frame.size == frame.size, Self.placesTheSame(last, measurement) {
-      if distance != .zero { move(by: distance) }
-      // The same measurement again has nothing new for the children.
-      if last !== measurement { keepPlaces(measuredAs: measurement, in: document) }
+      // A new measurement takes the move down with it, so that each child is written once.
+      if last !== measurement {
+        leftOut.frame = frame
+        keepPlaces(measuredAs: measurement, movedBy: distance, in: document)
+      } else if distance != .zero {
+        move(by: distance)
+      }
       return
     }
     leftOut.frame = frame
@@ -3820,13 +3824,18 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// The children stay, but a new measurement can have measured them for another size of the
   /// player, which a left out box among them has to look at.
   private func keepPlaces(
-    measuredAs measurement: NativeCompositionalMeasurement, in document: NativeMacDocumentView?
+    measuredAs measurement: NativeCompositionalMeasurement, movedBy distance: CGPoint,
+    in document: NativeMacDocumentView?
   ) {
     // A left out box that holds one has no other child, so a chain of boxes builds no list.
     let items = holdsLeftOut ? componentChildren : flattenedLayoutItems
+    // A left out box that is placed again takes the distance itself; every other child only moves.
+    let chainGoesOn = holdsLeftOut && measurement.children.first?.isGone == false
+    if distance != .zero, !chainGoesOn { componentChildren.forEach { $0.move(by: distance) } }
     for (child, state) in zip(items, measurement.children) {
       if let key = state.key { child.layoutCache.committed = key }
-      if child.leftOut != nil, !state.isGone { child.place(at: child.placedFrame, in: document) }
+      guard child.leftOut != nil, !state.isGone else { continue }
+      child.place(at: child.placedFrame.offsetBy(dx: distance.x, dy: distance.y), in: document)
     }
   }
 
