@@ -38,10 +38,11 @@
 
         let newPlayer = try ChangedTextPlayer(text)
         let (drawn, expected) = try (player.picture(), newPlayer.picture())
-        newPlayer.layOutAgain()
-        let expectedLater = try newPlayer.picture()
         #expect(try player.componentSize() == newPlayer.componentSize(), "fixed: \(hasFixedSize)")
         #expect(expected.inkBands > 0)
+        #expect(drawn.inkBands == expected.inkBands, "first frame, fixed: \(hasFixedSize)")
+        newPlayer.layOutAgain()
+        let expectedLater = try newPlayer.picture()
         // A failed `==` in `#expect` would print every pixel.
         let isLaterFrame = drawn == expectedLater
         expectFirstFrame(of: text, isDrawn: drawn == expected)
