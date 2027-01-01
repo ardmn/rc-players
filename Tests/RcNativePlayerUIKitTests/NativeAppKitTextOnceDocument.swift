@@ -168,10 +168,14 @@
 
   /// The components of a document.
   enum TextOnceIDs {
-    static func container(_ line: Int) -> Int { 1_000 + line }
-    static func text(_ line: Int) -> Int { 2_000 + line }
-    static func neighbour(_ line: Int) -> Int { 3_000 + line }
-    static func button(_ change: Int) -> Int { 4_000 + change }
+    private static let firstContainer = 1_000
+    private static let firstText = 2_000
+    private static let firstNeighbour = 3_000
+    private static let firstButton = 4_000
+    static func container(_ line: Int) -> Int { firstContainer + line }
+    static func text(_ line: Int) -> Int { firstText + line }
+    static func neighbour(_ line: Int) -> Int { firstNeighbour + line }
+    static func button(_ change: Int) -> Int { firstButton + change }
     static let column = 10
   }
 #endif

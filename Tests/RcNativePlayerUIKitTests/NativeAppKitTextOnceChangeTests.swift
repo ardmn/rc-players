@@ -23,7 +23,9 @@
         let (composed, decomposed) = (
           UnicodeTestStrings.composedEAcute, UnicodeTestStrings.decomposedEAcute
         )
-        let (largeSize, boldWeight, narrowWidth): (Float, Float, Float) = (27, 700, 70)
+        let largeSize: Float = 27
+        let boldWeight: Float = 700
+        let narrowWidth: Float = 70
         return [
           ThereAndBack(
             change: .words(TextOnceWords.short.rawValue), back: .words(TextOnceWords.latin.rawValue)

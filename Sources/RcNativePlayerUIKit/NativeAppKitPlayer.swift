@@ -2722,7 +2722,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// searching again inside the box it produced, where "strictly shorter" would pick a smaller one.
   private var autosizedTexts: [MacAvailableSpace: MacAutosizedText] = [:]
   /// The sizes the label's text was measured at, kept as long as the view.
-  private var textSizes = MacTextSizes()
+  private var textSizes = NativeMacTextSizes()
   /// Whether the marquee can sweep and its content overflows, so it moves and needs frames.
   private var marqueeMoves = false
   private(set) var componentChildren: [NativeMacComponentView]
@@ -3000,7 +3000,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// line-break mode there makes it one line, where TextKit truncates only the last it keeps.
   /// Line breaking is TextKit's own: where it wraps differently from Android, that is an accepted
   /// difference, not something this host imitates.
-  fileprivate static func measuredText(
+  private static func measuredText(
     _ label: NSTextField, text: NativeSwiftTextSnapshot, maxWidth: CGFloat
   ) -> CGSize {
     guard let font = label.font else { return .zero }
@@ -3565,7 +3565,11 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
         // either side and the glyphs start where the measured box does.
         let inset = Self.labelInset
         let measured =
-          node.text.map { textSizes.height(of: label, text: $0, within: content.width) }
+          node.text.map { text in
+            textSizes.height(of: label, text: text, within: content.width) {
+              Self.measuredText(label, text: text, maxWidth: $0)
+            }
+          }
           ?? label.intrinsicContentSize.height
         // An autosized block is sized with unrounded line heights (`autosizeBlockSize`) and TextKit
         // rounds each line up, so clamping a block of several lines to the box would drop its last
@@ -3673,7 +3677,9 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
         autosizedTexts[MacAvailableSpace(available)] = chosen
         return chosen.size
       }
-      return textSizes.size(of: label, text: text, within: available.width)
+      return textSizes.size(of: label, text: text, within: available.width) {
+        Self.measuredText(label, text: text, maxWidth: $0)
+      }
     case .image:
       return imageViews.first?.image.size ?? .zero
     default:
@@ -3864,53 +3870,6 @@ private struct MacAvailableSpace: Hashable {
 private struct MacAutosizedText {
   let fontSize: CGFloat
   let size: CGSize
-}
-
-/// The size a label's text takes at each width it was offered, so one width is laid out once.
-@MainActor private struct MacTextSizes {
-  private static let capacity = 16
-  private var text = ""
-  private var font: NSFont?
-  private var overflow = 0
-  private var lineLimit = 0
-  private var measured: [(offeredWidth: CGFloat, size: CGSize)] = []
-
-  /// The height of the text within `width`.
-  mutating func height(
-    of label: NSTextField, text: NativeSwiftTextSnapshot, within width: CGFloat
-  ) -> CGFloat {
-    size(of: label, text: text, within: width, forHeightOnly: true).height
-  }
-
-  /// The block the text takes within `width`, as `measuredText` lays it out.
-  mutating func size(
-    of label: NSTextField, text: NativeSwiftTextSnapshot, within width: CGFloat,
-    forHeightOnly: Bool = false
-  ) -> CGSize {
-    guard width > 0 else { return .zero }
-    if !NativeRedrawEquality.same(self.text, text.value) || font != label.font
-      || overflow != text.overflow || lineLimit != text.maximumLines
-    {
-      self.text = text.value
-      font = label.font
-      overflow = text.overflow
-      lineLimit = text.maximumLines
-      measured.removeAll(keepingCapacity: true)
-    }
-    // Where dots go depends on the room, so with dots a block's width serves its offer alone.
-    let lineBreak = NativeTextPolicy.lineBreak(overflow: text.overflow)
-    let servesNarrower = forHeightOnly || lineBreak == .clip || lineBreak == .wordWrap
-    if let known = measured.first(where: {
-      let narrowest = servesNarrower ? min($0.size.width, $0.offeredWidth) : $0.offeredWidth
-      return narrowest <= width && width <= $0.offeredWidth
-    }) {
-      return known.size
-    }
-    let size = NativeMacComponentView.measuredText(label, text: text, maxWidth: width)
-    if measured.count == Self.capacity { measured.removeAll(keepingCapacity: true) }
-    measured.append((offeredWidth: width, size: size))
-    return size
-  }
 }
 
 /// The reviewed AppKit performance contract. Budgets travel with the report so a CI artifact can be

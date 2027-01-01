@@ -8,7 +8,9 @@
   @MainActor @Suite(RemovesWrapperPlayers()) struct NativeAppKitTextOnceWidthTests {
     private nonisolated static let allWidths = Array(20...300)
     /// Wide, narrow and repeated widths, for the tests with more kinds of documents.
-    private nonisolated static let sampledWidths = [300, 181, 97, 60, 33, 20, 75, 240, 97]
+    private nonisolated static let sampledWidths = [
+      300, 181, 97, 60, 33, 20, 75, 240, 97,  // lint-ok: R13 arbitrary widths, one repeated
+    ]
 
     /// The widths in the order a window takes them.
     enum Order: CaseIterable {
@@ -107,7 +109,8 @@
     }
 
     @Test func aTextWithoutWidthAndBackIsAsInANewPlayer() throws {
-      let (wide, none) = (200, 0)
+      let wide = 200
+      let none = 0
       for words in TextOnceWords.allCases {
         let document = TextOnceDocument.everyOverflowAndLimit(words.rawValue)
         let player = try TextOncePlayer(document, width: wide)
@@ -123,7 +126,9 @@
     /// More widths than the player has to remember.
     @Test func aTextThatReturnsToFortyWidthsIsPlacedAsInANewPlayer() throws {
       let document = TextOnceDocument.everyOverflowAndLimit(TextOnceWords.latin.rawValue)
-      let (first, step, count) = (40, 5, 40)
+      let first = 40
+      let step = 5
+      let count = 40
       let widths = (0..<count).map { first + $0 * step }
       let player = try TextOncePlayer(document, width: first)
       for width in widths { player.resize(width: width) }
@@ -138,21 +143,21 @@
     }
 
     /// What the document plays instead of a plain text.
-    enum Special: CaseIterable {
+    enum AutosizeOrMarquee: CaseIterable {
       case autosize, marquee
     }
 
-    @Test(arguments: Special.allCases, TextOnceLine.Room.allCases)
+    @Test(arguments: AutosizeOrMarquee.allCases, TextOnceLine.Room.allCases)
     func aResizedAutosizeOrMarqueeIsAsInANewPlayer(
-      special: Special, room: TextOnceLine.Room
+      played: AutosizeOrMarquee, room: TextOnceLine.Room
     ) throws {
       let document = TextOnceDocument(
         TextOnceWords.latin.rawValue,
         lines: TextOnceWords.allCases.map { words in
           TextOnceLine(
-            ownWords: words.rawValue, limit: special == .marquee ? 1 : TextOnceLine.noLimit,
-            room: room, writer: special == .autosize ? .autosize : .plain,
-            marquee: special == .marquee ? .waiting : .none)
+            ownWords: words.rawValue, limit: played == .marquee ? 1 : TextOnceLine.noLimit,
+            room: room, writer: played == .autosize ? .autosize : .plain,
+            marquee: played == .marquee ? .waiting : .none)
         })
       let player = try TextOncePlayer(document, width: Self.sampledWidths[0])
 

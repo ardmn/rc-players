@@ -103,7 +103,7 @@
     /// The lines that are not in their `expected` places, and where they are.
     func misplacedLines(_ expected: [TextOncePlace]) throws -> [String] {
       try zip(document.lines, zip(places(), expected))
-        .filter { $1.0 != $1.1 }
+        .filter { _, place in place.0 != place.1 }
         .map { line, place in "\(line) at \(place.0), expected at \(place.1)" }
     }
 

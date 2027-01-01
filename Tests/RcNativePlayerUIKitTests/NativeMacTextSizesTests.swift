@@ -1,0 +1,37 @@
+#if canImport(AppKit) && !targetEnvironment(macCatalyst)
+  import AppKit
+  import Testing
+
+  @testable import RcNativePlayerCore
+  @testable import RcNativePlayerUIKit
+
+  @MainActor struct NativeMacTextSizesTests {
+    @Test func aFullStoreStartsOver() {
+      let capacity = 16
+      let spacing: CGFloat = 100
+      // Each wider than the block measured at the one before, so none serves another.
+      let widths = (1...capacity + 1).map { CGFloat($0) * spacing }
+      let label = NSTextField(labelWithString: "words")
+      let text = NativeSwiftTextSnapshot(
+        value: "words", colorARGB: 0, size: 12, style: 0, weight: 400, familyID: 0,
+        alignment: .left, overflow: NativeSwiftTextOverflow.clip, maximumLines: 1)
+      var sizes = NativeMacTextSizes()
+      var measurements = 0
+      func measurementsToAnswer(_ widths: [CGFloat]) -> Int {
+        let before = measurements
+        for width in widths {
+          _ = sizes.size(of: label, text: text, within: width) { offered in
+            measurements += 1
+            return CGSize(width: offered, height: 1)
+          }
+        }
+        return measurements - before
+      }
+
+      #expect(measurementsToAnswer(Array(widths.prefix(capacity))) == capacity)
+      #expect(measurementsToAnswer(Array(widths.prefix(capacity))) == 0)
+      #expect(measurementsToAnswer([widths[capacity]]) == 1)
+      #expect(measurementsToAnswer([widths[0]]) == 1)
+    }
+  }
+#endif

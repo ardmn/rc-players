@@ -7,13 +7,22 @@
   private typealias Op = NativeSwiftWireOpcode
 
   private enum Variable {
-    static let (size, weight, family, fixedWidth) = (40, 41, 42, 43)
-    static let (opacity, color, counter, counterWords) = (44, 45, 46, 47)
+    static let size = 40
+    static let weight = 41
+    static let family = 42
+    static let fixedWidth = 43
+    static let opacity = 44
+    static let color = 45
+    static let counter = 46
+    static let counterWords = 47
     static let words = 48
-    static func ownWords(_ line: Int) -> Int { 100 + line }
-    static func label(_ change: Int) -> Int { 300 + change }
+    private static let firstOwnWords = 100
+    private static let firstLabel = 300
+    private static let firstSource = 400
+    static func ownWords(_ line: Int) -> Int { firstOwnWords + line }
+    static func label(_ change: Int) -> Int { firstLabel + change }
     /// The string a press copies.
-    static func source(_ change: Int) -> Int { 400 + change }
+    static func source(_ change: Int) -> Int { firstSource + change }
   }
 
   extension TextOnceDocument {
@@ -143,7 +152,8 @@
     }
 
     private func autosizedText(_ id: Int, _ words: Int) {
-      let (least, greatest): (Float, Float) = (8, 40)
+      let least: Float = 8
+      let greatest: Float = 40
       let properties: [(NativeTestWire) -> Void] = [
         { $0.u8(NativeSwiftTextProperty.componentID).int(id) },
         { $0.u8(NativeSwiftTextProperty.fontSize).float(greatest) },
