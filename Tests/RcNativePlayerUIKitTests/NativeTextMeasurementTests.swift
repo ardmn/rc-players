@@ -25,13 +25,14 @@
     private static let halfTransparentBlack: UInt32 = 0x8000_0000
 
     private func makeCommand(
-      colorARGB: UInt32 = opaqueBlack, overflow: Int = NativeSwiftTextOverflow.ellipsis,
+      value: String = words, colorARGB: UInt32 = opaqueBlack,
+      overflow: Int = NativeSwiftTextOverflow.ellipsis,
       maximumLines: Int = 2, alignment: NativeSwiftTextAlignment = .center,
       sizeIsDensityTyped: Bool = false
     ) -> NativeDrawCommand {
       NativeDrawCommand(
         text: NativeSwiftTextSnapshot(
-          value: Self.words, colorARGB: colorARGB, size: 16, style: 0, weight: 400,
+          value: value, colorARGB: colorARGB, size: 16, style: 0, weight: 400,
           familyID: -1, alignment: alignment, overflow: overflow, maximumLines: maximumLines,
           sizeIsDensityTyped: sizeIsDensityTyped))
     }
@@ -206,11 +207,12 @@
         return label.frame.height
       }
       _ = height(in: 1)
-      label.update(command: makeCommand(maximumLines: .max, alignment: .left), fontNames: [:])
+      label.update(
+        command: makeCommand(value: Self.words + " today", maximumLines: .max), fontNames: [:])
       let low = height(in: 1)
       let layout = try #require(label.textLayout)
 
-      let high = height(in: 1_000)
+      let high = height(in: .greatestFiniteMagnitude)
 
       #expect(low == 1)
       #expect(high == label.preferredSize(maximumWidth: Self.wordWidth).height)
