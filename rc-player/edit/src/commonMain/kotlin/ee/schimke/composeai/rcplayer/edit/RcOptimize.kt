@@ -63,7 +63,8 @@ public fun RcDocument.stripDebugOperations(): RcDocument {
 /**
  * This document with every value producer whose value can never change replaced by a constant
  * holding that value, evaluated exactly as the player evaluates it: integer and float expressions,
- * colour expressions and the channels read from a colour, and merged, formatted and looked-up text.
+ * colour expressions and the channels read from a colour, and merged, cut, formatted and looked-up
+ * text.
  *
  * A producer folds when it always runs, writes an id nothing else writes and nothing earlier in the
  * document reads, and reads only constants — directly or through other foldable producers. Float
@@ -118,6 +119,8 @@ public fun RcDocument.foldConstantExpressions(): RcDocument {
         is RcTextFromFloat ->
           values.text(operation.outId, at = index + 1)?.let { RcTextData(operation.outId, it) }
         is RcTextLookupInt ->
+          values.text(operation.outId, at = index + 1)?.let { RcTextData(operation.outId, it) }
+        is RcTextSubtext ->
           values.text(operation.outId, at = index + 1)?.let { RcTextData(operation.outId, it) }
         else -> null
       }
@@ -223,7 +226,8 @@ private fun RcOperation.isFoldableProducer(): Boolean =
     this is RcColorExpression ||
     this is RcTextMerge ||
     this is RcTextFromFloat ||
-    this is RcTextLookupInt
+    this is RcTextLookupInt ||
+    this is RcTextSubtext
 
 /** The values the player loads when a document opens, wherever in it they sit. */
 private fun RcOperation.isOpenTimeData(): Boolean =

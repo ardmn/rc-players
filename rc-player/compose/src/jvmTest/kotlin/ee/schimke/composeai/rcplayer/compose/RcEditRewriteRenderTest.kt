@@ -4,6 +4,7 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
 import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.edit.colorThemesAsFallbacks
+import ee.schimke.composeai.rcplayer.edit.unwrapSingleChildBoxes
 import ee.schimke.composeai.rcplayer.protocol.RcColorTheme
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
@@ -43,6 +44,19 @@ val RcEditRewriteRenderTest by testSuite {
     val dark = render(swatches, RcPlayerTheme.Dark)
     assertEquals(light.size, dark.size)
     assertTrue(!light.contentEquals(dark), "the fallback did not follow the theme")
+  }
+
+  testSuite("a document without its needless boxes draws the same") {
+    for (file in corpus) {
+      val unwrapped = decode(file).unwrapSingleChildBoxes()
+      if (unwrapped == decode(file)) continue
+      test(file.name) {
+        assertTrue(
+          render(decode(file), RcPlayerTheme.Light)
+            .contentEquals(render(unwrapped, RcPlayerTheme.Light)),
+        )
+      }
+    }
   }
 }
 

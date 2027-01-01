@@ -1,18 +1,5 @@
 import Foundation
 
-/// The previous state of one named float whose tentative frame might be refused.
-@_spi(RemoteComposeController)
-public struct NativeSwiftNamedFloatCheckpoint: Sendable {
-  let session: ObjectIdentifier
-  let variableID: Int
-  let float: Float?
-  let integer: Int?
-  let isOverridden: Bool
-  let isClaimed: Bool
-  let wasWritten: Bool
-  let settle: NativeSwiftScrollSettle?
-}
-
 // A host's writes by name, and carrying them into a new session.
 extension NativeSwiftDocumentSession {
   /// The value of each named variable a write has set since this session opened — the host's,
@@ -145,54 +132,6 @@ extension NativeSwiftDocumentSession {
     return true
   }
 
-  @_spi(RemoteComposeController)
-  public func namedFloatCheckpoint(_ name: String) -> NativeSwiftNamedFloatCheckpoint? {
-    stateLock.lock()
-    defer { stateLock.unlock() }
-    guard let variable = namedVariable(for: name),
-      variable.type == NativeSwiftNamedVariableType.float
-    else { return nil }
-    let variableID = variable.id
-    return NativeSwiftNamedFloatCheckpoint(
-      session: ObjectIdentifier(self), variableID: variableID, float: floats[variableID],
-      integer: integers[variableID],
-      isOverridden: overriddenFloats.contains(variableID),
-      isClaimed: claimedSystemIDs.contains(variableID),
-      wasWritten: writtenFloatIDs.contains(variableID), settle: scrollSettles.settle(of: variableID)
-    )
-  }
-
-  @_spi(RemoteComposeController)
-  public func restoreNamedFloat(_ previous: NativeSwiftNamedFloatCheckpoint) {
-    precondition(previous.session == ObjectIdentifier(self))
-    stateLock.lock()
-    defer { stateLock.unlock() }
-    let variableID = previous.variableID
-    floats[variableID] = previous.float
-    integers[variableID] = previous.integer
-    if previous.isOverridden {
-      overriddenFloats.insert(variableID)
-    } else {
-      overriddenFloats.remove(variableID)
-    }
-    if previous.isClaimed {
-      claimedSystemIDs.insert(variableID)
-    } else {
-      claimedSystemIDs.remove(variableID)
-    }
-    if previous.wasWritten {
-      writtenFloatIDs.insert(variableID)
-    } else {
-      writtenFloatIDs.remove(variableID)
-    }
-    if let settle = previous.settle {
-      scrollSettles.start(settle: settle, of: variableID)
-    } else {
-      scrollSettles.end(of: variableID)
-    }
-    invalidateResolution()
-  }
-
   /// The authoring API addresses user values without the wire format's `USER:` prefix. Keep the
   /// wire spelling available too, so hosts can use either form when a document names it explicitly.
   func namedVariable(for name: String) -> ParsedNamedVariable? {
@@ -248,9 +187,15 @@ extension NativeSwiftDocumentSession {
   /// - Returns: Whether `name` is a variable a host can write.
   @discardableResult
   public func clearNamedValue(_ name: String) -> Bool {
+    clearNamedValue(name, undoably: false)
+  }
+
+  /// - Parameter undoably: whether `undoNamedFloatWrite` may take back the clear of a float.
+  @_spi(RemoteComposeController)
+  public func clearNamedValue(_ name: String, undoably: Bool) -> Bool {
     stateLock.lock()
     defer { stateLock.unlock() }
-    guard let variable = namedVariable(for: name) else { return false }
+    guard let variable = namedVariable(for: name, writtenUndoably: undoably) else { return false }
     let variableID = variable.id
     switch variable.type {
     case NativeSwiftNamedVariableType.float, NativeSwiftNamedVariableType.int:
@@ -291,14 +236,31 @@ extension NativeSwiftDocumentSession {
 
   /// A host write by the name a host addresses it with; see `namedVariable(for:)`. An `.integer`
   /// with a float view is refused: only a restore carries one (`restoreNamedValue`).
+  ///
+  /// - Parameter undoably: whether `undoNamedFloatWrite` may take back a write of a float.
   @_spi(RemoteComposeController)
-  public func setNamedValue(_ value: NativeSwiftNamedValue, for name: String) -> Bool {
+  public func setNamedValue(
+    _ value: NativeSwiftNamedValue, for name: String, undoably: Bool = false
+  ) -> Bool {
     stateLock.lock()
     defer { stateLock.unlock() }
+    guard let variable = namedVariable(for: name, writtenUndoably: undoably) else { return false }
     if case .integer(_, .some) = value { return false }
-    guard let variable = namedVariable(for: name) else { return false }
 
     return write(value, to: variable)
+  }
+
+  /// The variable that a write to `name` changes. Nothing can take back the write before it.
+  private func namedVariable(
+    for name: String, writtenUndoably: Bool
+  ) -> ParsedNamedVariable? {
+    let variable = namedVariable(for: name)
+    if writtenUndoably, let variable, variable.type == NativeSwiftNamedVariableType.float {
+      startUndoableWrite(of: variable.id)
+    } else {
+      writeUndo.forget()
+    }
+    return variable
   }
 
   public func returnCustomText(_ value: String, componentID: Int, propertyID: Int) -> Bool {

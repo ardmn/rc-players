@@ -210,6 +210,11 @@ enum NativeSwiftFloatExpression {
     _ words: [UInt32], values: [Int: Float], variables: [Float] = [],
     arrays: [Int: [Float]]? = nil, opcode: Int, offset: Int
   ) throws -> Float {
+    // A single operand, as the target of most animations is, needs no stack on the heap.
+    if words.count == 1, arrays == nil, !isEncoded(words[0]) || referenceID(words[0]) != nil {
+      let operand = resolve(words[0], values: values)
+      if operand.isFinite { return operand }
+    }
     var stack: [Float] = []
     stack.reserveCapacity(min(words.count, 128))
     // Operands come off as a tuple, oldest first, rather than as a fresh `Array` per operator.

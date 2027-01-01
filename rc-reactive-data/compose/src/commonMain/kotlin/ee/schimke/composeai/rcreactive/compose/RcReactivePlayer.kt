@@ -27,6 +27,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation
 import ee.schimke.composeai.rcplayer.protocol.RcWireExtension
 import ee.schimke.composeai.rcplayer.runtime.RcExtensionValues
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
+import ee.schimke.composeai.rcreactive.ExperimentalRcReactiveData
 import ee.schimke.composeai.rcreactive.RcOptimisticUpdate
 import ee.schimke.composeai.rcreactive.RcReactiveData
 import ee.schimke.composeai.rcreactive.RcReactiveList
@@ -35,6 +36,7 @@ import ee.schimke.composeai.rcreactive.RcReactiveRequest
 import kotlin.random.Random
 
 /** How a player of live data is doing. */
+@ExperimentalRcReactiveData
 public data class RcReactiveStatus(
   /** The creator is there, and has its database. What shows may be old while this is false. */
   val connected: Boolean = false,
@@ -57,6 +59,7 @@ public data class RcReactiveStatus(
  *
  * The creator has to have `RcReactiveFeeds`: nothing else answers.
  */
+@ExperimentalRcReactiveData
 @Stable
 public class RcReactivePlayer(
   public val sources: RcDataSources = RcDataSources(),

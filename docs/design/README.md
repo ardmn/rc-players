@@ -9,13 +9,14 @@ Choose a task below. For published artifacts, dependencies and supported hosts, 
 | Task | Start here | Related guides |
 | --- | --- | --- |
 | Create a document and connect host actions | [Creation bridge](RC_CREATION_BRIDGE.md) | [Input controls](RC_INPUT_COMPONENTS.md), [composition](RC_COMPOSITION.md) |
+| Use rc-players' particles, meshes and shaders from AndroidX's creation library | [One core, two bindings](RC_CREATION_BINDINGS.md) | [Moving between the libraries](../MIGRATING_CREATION.md) |
 | Inspect or edit bytes | [Structural diff](RC_STRUCTURAL_DIFF.md) | [Version quirks](VERSION_QUIRKS.md), [schema generation](RC_CODEGEN.md) |
 | Update an already displayed document | [Changesets and ID remapping](RC_CHANGESETS.md) | [Transitions between versions](RC_VERSION_TRANSITIONS.md) |
 | Deliver updates over a connection | [Stream protocol and recovery](RC_STREAM.md) | [Chat example](RC_STREAM_CHAT.md), [recording and seeking](RC_STREAM_RECORDING.md) |
 | Play a host's JSON, protobuf or XML (experiment) | [Structured data operations](RC_STRUCTURED_DATA.md) | [Creation bridge](RC_CREATION_BRIDGE.md) |
 | Write times and numbers in the reader's language (experiment) | [Localised text](RC_LOCALISED_TEXT.md) | [Vendor operations](RC_OEM_EXTENSIONS.md) |
 | Graph a host's readings as they come (experiment) | [Time series](RC_TIME_SERIES.md) | [A vendor's operations](RC_OEM_EXTENSIONS.md), [streams](RC_STREAM.md) |
-| Host a widget | [Widgets](RC_WIDGETS.md) | [Launcher creation APIs](LAUNCHER_EITHER_API.md), [Wear sessions](RC_WEAR_WIDGET_SESSIONS.md) |
+| Host a widget | [Widgets](RC_WIDGETS.md) | [Older Android](WIDGET_COMPAT.md), [launcher creation APIs](LAUNCHER_EITHER_API.md), [Wear sessions](RC_WEAR_WIDGET_SESSIONS.md) |
 
 ## Players and hosts
 

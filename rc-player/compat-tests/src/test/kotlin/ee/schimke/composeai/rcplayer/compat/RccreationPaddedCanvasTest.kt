@@ -54,14 +54,14 @@ private fun paint(resource: String): List<Drawn> {
   return recorder.drawn
 }
 
-private sealed interface Drawn {
+internal sealed interface Drawn {
   data class Rect(val left: Float, val top: Float, val right: Float, val bottom: Float) : Drawn
 
   data class Circle(val centerX: Float, val centerY: Float, val radius: Float) : Drawn
 }
 
 /** Records the rects and circles painted, in their canvas's coordinates; ignores the rest. */
-private class RecordingPaintContext(context: RemoteContext) : PaintContext(context) {
+internal open class RecordingPaintContext(context: RemoteContext) : PaintContext(context) {
   val drawn = mutableListOf<Drawn>()
 
   override fun drawRect(left: Float, top: Float, right: Float, bottom: Float) {

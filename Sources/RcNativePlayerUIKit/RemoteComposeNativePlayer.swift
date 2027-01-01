@@ -255,11 +255,6 @@
     var hostWrite: UInt64?
   }
 
-  private struct NativeFrameRequest {
-    let time: TimeInterval
-    let wallClock: NativeSwiftWallClock?
-  }
-
   /// A starting value a reopened session was opened without, and why.
   private struct NativeLeftOutValue {
     let value: NativeStartingValue
@@ -277,8 +272,9 @@
   /// One open document and the work queued against it.
   ///
   /// Frames and input run one at a time, in arrival order, on a single pump task, so a frame never
-  /// lands on top of the state a later input produced and an input always resolves at the time of
-  /// the frame on screen. The pump exists only while there is work, and holds no chain of tasks.
+  /// lands on top of the state a later input produced. An input resolves at the time it happens; a
+  /// scroll layout, and any input while the document's time stands still, at the last instant. The
+  /// pump exists only while there is work, and holds no chain of tasks.
   @MainActor
   private final class NativePlayerPresentation {
     let engine: NativePlayerEngine
@@ -286,9 +282,12 @@
     var inputs = NativeBoundedQueue<NativePendingInput>(capacity: nativePlayerInputCapacity)
     var activity = NativePumpActivity.idle
     /// A frame `renderFrame(at:)` accepted; the pump starts it as soon as it is free.
-    var pendingFrame: NativeFrameRequest?
+    var pendingFrame: NativeDocumentInstant?
     /// A `renderFrame(at:)` time that arrived while input was outstanding, retried once it drains.
     var deferredFrameTime: TimeInterval?
+    /// The frames its document asks for. An input adds to them and never takes one away: it does
+    /// no work of a frame, so a frame that was asked for before it still comes.
+    var frameSchedule = NativeFrameSchedule.idle
     /// The task draining this presentation's work, while there is any.
     var pump: Task<Void, Never>?
     /// The starting values it was opened without (each broke a limit). The variable still holds
@@ -316,6 +315,13 @@
       self.resources = resources
       self.leftOut = leftOut
       takenHostWrites = startedFrom.takenHostWrites
+    }
+
+    /// Keeps the frames that the result of an input asks for, also when that result isn't installed.
+    func addFrames(askedForBy update: NativePlayerEngine.Update) {
+      if update.frame?.snapshot.needsContinuousFrames == true {
+        frameSchedule.needsContinuousFrames = true
+      }
     }
 
     var hasOutstandingInput: Bool { activity == .input || !inputs.isEmpty }
@@ -533,8 +539,12 @@
       []
     private let clock: any RemoteComposeNativePlayerClock
     private var animationTimeline = NativeAnimationTimeline()
-    private var frameSchedule = NativeFrameSchedule.idle
-    private var displayLink: CADisplayLink?
+    /// The schedule of the document shown. Nothing while the next one opens or an error shows.
+    private var frameSchedule: NativeFrameSchedule {
+      guard case .presenting(let presentation) = state else { return .idle }
+      return presentation.frameSchedule
+    }
+    private(set) var displayLink: CADisplayLink?
     private lazy var displayLinkTarget = NativeDisplayLinkTarget(owner: self)
     private var delayedWakeTask: Task<Void, Never>?
     private var wakeCountdown = NativeWakeCountdown()
@@ -618,7 +628,7 @@
       hostDensity = automaticHostDensity
       animationTimeline.reset(
         at: clock.now(),
-        active: isSceneActive && window != nil && !UIAccessibility.isReduceMotionEnabled)
+        active: isSceneActive && window != nil && !isReduceMotionEnabled())
       isAccessibilityElement = false
       clipsToBounds = true
       configureErrorLabel()
@@ -660,7 +670,7 @@
         soundPlayer.stopAll()
         animationTimeline.reset(
           at: clock.now(),
-          active: isSceneActive && window != nil && !UIAccessibility.isReduceMotionEnabled)
+          active: isSceneActive && window != nil && !isReduceMotionEnabled())
       }
       documentData = data
       render(data, carryingNamedValues: isSameDocument)
@@ -787,6 +797,15 @@
     /// whether or not the model passes the limits — on the thread building it. A test hook: it
     /// counts the attempts an open makes and checks they stay off the main thread.
     var onFirstFrameModelBuilt: (@Sendable () -> Void)?
+
+    /// Whether the system asks for less motion. A test hook: a test sets the answer.
+    var isReduceMotionEnabled: () -> Bool = { UIAccessibility.isReduceMotionEnabled }
+
+    /// Makes the link that asks for frames. A test hook: a test gives a paused link and asks for
+    /// each frame itself.
+    var makeDisplayLink: (Any, Selector) -> CADisplayLink = {
+      CADisplayLink(target: $0, selector: $1)
+    }
 
     /// Called with each input the open session applied. A test hook: it counts the writes a
     /// session took.
@@ -937,7 +956,7 @@
       }
       carriedNamedValues = startingValues
       // Reduce Motion stops the frames a visibility animation needs, so it lands at once instead.
-      let visibilityAnimations = !UIAccessibility.isReduceMotionEnabled
+      let visibilityAnimations = !isReduceMotionEnabled()
       let task = Task { [weak self] in
         do {
           let startingValues = await startingValues.value
@@ -1231,7 +1250,7 @@
         return
       }
       let frameTime = animationTimeline.advance(to: timeSeconds, at: clock.now())
-      presentation.pendingFrame = NativeFrameRequest(
+      presentation.pendingFrame = NativeDocumentInstant(
         time: frameTime, wallClock: clock.wallClock())
       startPump(for: presentation)
     }
@@ -1424,13 +1443,13 @@
     }
 
     private func presentFrame(
-      _ request: NativeFrameRequest, on presentation: NativePlayerPresentation,
+      _ request: NativeDocumentInstant, on presentation: NativePlayerPresentation,
       generation: UInt64
     ) async {
       do {
         let frame = try await presentation.engine.frame(
           at: request.time, wallClock: request.wallClock,
-          visibilityAnimations: !UIAccessibility.isReduceMotionEnabled)
+          visibilityAnimations: !isReduceMotionEnabled())
         guard generation == self.generation else { return }
         let model = try NativeDocument(
           frame: frame, timeSeconds: request.time, limits: executionLimits,
@@ -1438,15 +1457,7 @@
         try validate(model)
         try Self.validateExecution(model, events: frame.effects)
         guard generation == self.generation else { return }
-        var installError: (any Error)?
-        do {
-          try install(model, for: presentation)
-        } catch {
-          installError = error
-        }
-        // Input from here on resolves at this frame's time, even if installing it failed.
-        await presentation.engine.present(frameTime: request.time)
-        if let installError { throw installError }
+        try install(model, for: presentation)
         dispatch(frame.effects, generation: generation)
       } catch {
         guard generation == self.generation else { return }
@@ -1460,7 +1471,10 @@
     ) async {
       let result: Result<NativePlayerEngine.Update, any Error>
       do {
-        result = .success(try await presentation.engine.apply(pending.input))
+        // A scroll layout belongs to the last frame; every other input happens now.
+        let happensNow = window != nil && !pending.input.isScrollLayout
+        let instant = animationTimeline.inputInstant(on: clock, happensNow: happensNow)
+        result = .success(try await presentation.engine.apply(pending.input, at: instant))
       } catch {
         result = .failure(error)
       }
@@ -1482,9 +1496,14 @@
         // Evaluated first: an optional-chained call skips its argument when a gesture has no reply.
         let outcome = presentInput(
           update, of: pending.input, on: presentation, generation: generation)
-        let restoredFloat =
-          outcome == .failed
-          ? await presentation.engine.restoreNamedFloat(after: update) : false
+        var restoredFloat = false
+        if Self.isNamedWrite(pending.input) {
+          if outcome == .failed {
+            restoredFloat = await presentation.engine.undoNamedWrite()
+          } else {
+            presentation.engine.keepNamedWrite()
+          }
+        }
         recordOutcome(outcome, of: pending, on: presentation, restoredFloat: restoredFloat)
         pending.reply?(outcome == .accepted ? .accepted : .refused)
       case .failure(let error):
@@ -1572,6 +1591,7 @@
           // its own: deliver the events without building this frame.
           var budget = NativeFrameBudget(hostStrings: update.frame?.snapshot.hostStrings ?? [])
           try validateEvents(update.events, budget: &budget)
+          presentation.addFrames(askedForBy: update)
           dispatch(update.events, generation: generation)
           return outcome
         }
@@ -1584,9 +1604,10 @@
         try Self.validateExecution(model, events: update.events)
         try validate(model)
         guard generation == self.generation else { return outcome }
+        presentation.addFrames(askedForBy: update)
         // Checked again: `validate` calls the host's diagnostics handler, which may queue input.
         if !presentation.queuesInputThatInstallsAFrame {
-          try install(model, for: presentation)
+          try install(model, for: presentation, ofInput: true)
         }
         dispatch(update.events, generation: generation)
         return outcome
@@ -1686,7 +1707,7 @@
     }
 
     private func install(
-      _ model: NativeDocument, for presentation: NativePlayerPresentation
+      _ model: NativeDocument, for presentation: NativePlayerPresentation, ofInput: Bool = false
     ) throws {
       try presentation.resources.activateFonts(replacing: installedResources)
       installedResources = presentation.resources
@@ -1725,7 +1746,9 @@
         replaceDocumentView(with: nextView)
       }
       invalidateIntrinsicContentSize()
-      frameSchedule = model.frameSchedule
+      let owesFrame = ofInput && presentation.frameSchedule.needsContinuousFrames
+      presentation.frameSchedule = model.frameSchedule
+      if owesFrame { presentation.frameSchedule.needsContinuousFrames = true }
       wakeCountdown.reset(after: frameSchedule.wakeAfter)
       errorLabel.isHidden = true
       updateFrameDriver()
@@ -1809,7 +1832,7 @@
       if window == nil {
         animationTimeline.pause(at: clock.now())
       } else if isSceneActive {
-        if UIAccessibility.isReduceMotionEnabled {
+        if isReduceMotionEnabled() {
           animationTimeline.pause(at: clock.now())
         } else {
           animationTimeline.resume(at: clock.now())
@@ -1856,15 +1879,15 @@
       let mode = frameSchedule.driverMode(
         isActive: isSceneActive,
         isVisible: window != nil,
-        reduceMotion: UIAccessibility.isReduceMotionEnabled)
+        reduceMotion: isReduceMotionEnabled())
       switch mode {
       case .idle:
         displayLink?.invalidate()
         displayLink = nil
       case .displayLink:
         guard displayLink == nil else { return }
-        let link = CADisplayLink(
-          target: displayLinkTarget, selector: #selector(NativeDisplayLinkTarget.fire))
+        let link = makeDisplayLink(
+          displayLinkTarget, #selector(NativeDisplayLinkTarget.fire))
         if #available(iOS 15.0, *) {
           // A document states whether it animates, not at what rate, so ask for the system's
           // range: full rate on ProMotion and visionOS where the app allows it, 60 Hz elsewhere.
@@ -1898,7 +1921,7 @@
       displayLink = nil
     }
 
-    fileprivate func displayLinkDidFire() {
+    func displayLinkDidFire() {
       if frameSchedule.requestsNextFrame, !frameSchedule.needsContinuousFrames {
         displayLink?.invalidate()
         displayLink = nil
@@ -1915,7 +1938,7 @@
       scheduledFramePending = false
       let now = clock.now()
       let time: TimeInterval
-      if UIAccessibility.isReduceMotionEnabled {
+      if isReduceMotionEnabled() {
         time = animationTimeline.sampleFunctional(at: now)
       } else {
         time = animationTimeline.sample(at: now)
@@ -1926,7 +1949,7 @@
     // MARK: - Lifecycle
 
     @objc private func reduceMotionStatusDidChange() {
-      if UIAccessibility.isReduceMotionEnabled {
+      if isReduceMotionEnabled() {
         animationTimeline.pause(at: clock.now())
       } else if isSceneActive, window != nil {
         animationTimeline.resume(at: clock.now())
@@ -2002,7 +2025,7 @@
 
     @objc private func sceneDidActivate() {
       isSceneActive = true
-      if UIAccessibility.isReduceMotionEnabled {
+      if isReduceMotionEnabled() {
         animationTimeline.pause(at: clock.now())
       } else {
         animationTimeline.resume(at: clock.now())

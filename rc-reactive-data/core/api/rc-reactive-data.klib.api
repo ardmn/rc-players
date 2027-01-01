@@ -1,0 +1,200 @@
+// Klib ABI Dump
+// Targets: [iosArm64, iosSimulatorArm64, macosArm64, wasmJs]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <ee.schimke.composeai:rc-reactive-data>
+open annotation class ee.schimke.composeai.rcreactive/ExperimentalRcReactiveData : kotlin/Annotation { // ee.schimke.composeai.rcreactive/ExperimentalRcReactiveData|null[0]
+    constructor <init>() // ee.schimke.composeai.rcreactive/ExperimentalRcReactiveData.<init>|<init>(){}[0]
+}
+
+sealed interface ee.schimke.composeai.rcreactive/RcReactiveReply { // ee.schimke.composeai.rcreactive/RcReactiveReply|null[0]
+    open fun encode(): kotlin/ByteArray // ee.schimke.composeai.rcreactive/RcReactiveReply.encode|encode(){}[0]
+
+    final class Answer : ee.schimke.composeai.rcreactive/RcReactiveReply { // ee.schimke.composeai.rcreactive/RcReactiveReply.Answer|null[0]
+        constructor <init>(kotlin/Long, kotlin/String?, ee.schimke.composeai.rcdata/RcDataRevision?) // ee.schimke.composeai.rcreactive/RcReactiveReply.Answer.<init>|<init>(kotlin.Long;kotlin.String?;ee.schimke.composeai.rcdata.RcDataRevision?){}[0]
+
+        final val number // ee.schimke.composeai.rcreactive/RcReactiveReply.Answer.number|{}number[0]
+            final fun <get-number>(): kotlin/Long // ee.schimke.composeai.rcreactive/RcReactiveReply.Answer.number.<get-number>|<get-number>(){}[0]
+        final val refused // ee.schimke.composeai.rcreactive/RcReactiveReply.Answer.refused|{}refused[0]
+            final fun <get-refused>(): kotlin/String? // ee.schimke.composeai.rcreactive/RcReactiveReply.Answer.refused.<get-refused>|<get-refused>(){}[0]
+        final val revision // ee.schimke.composeai.rcreactive/RcReactiveReply.Answer.revision|{}revision[0]
+            final fun <get-revision>(): ee.schimke.composeai.rcdata/RcDataRevision? // ee.schimke.composeai.rcreactive/RcReactiveReply.Answer.revision.<get-revision>|<get-revision>(){}[0]
+
+        final fun component1(): kotlin/Long // ee.schimke.composeai.rcreactive/RcReactiveReply.Answer.component1|component1(){}[0]
+        final fun component2(): kotlin/String? // ee.schimke.composeai.rcreactive/RcReactiveReply.Answer.component2|component2(){}[0]
+        final fun component3(): ee.schimke.composeai.rcdata/RcDataRevision? // ee.schimke.composeai.rcreactive/RcReactiveReply.Answer.component3|component3(){}[0]
+        final fun copy(kotlin/Long = ..., kotlin/String? = ..., ee.schimke.composeai.rcdata/RcDataRevision? = ...): ee.schimke.composeai.rcreactive/RcReactiveReply.Answer // ee.schimke.composeai.rcreactive/RcReactiveReply.Answer.copy|copy(kotlin.Long;kotlin.String?;ee.schimke.composeai.rcdata.RcDataRevision?){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcreactive/RcReactiveReply.Answer.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcreactive/RcReactiveReply.Answer.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // ee.schimke.composeai.rcreactive/RcReactiveReply.Answer.toString|toString(){}[0]
+    }
+
+    final class Status : ee.schimke.composeai.rcreactive/RcReactiveReply { // ee.schimke.composeai.rcreactive/RcReactiveReply.Status|null[0]
+        constructor <init>(kotlin/Boolean, kotlin.collections/List<ee.schimke.composeai.rcreactive/RcReactiveList> = ...) // ee.schimke.composeai.rcreactive/RcReactiveReply.Status.<init>|<init>(kotlin.Boolean;kotlin.collections.List<ee.schimke.composeai.rcreactive.RcReactiveList>){}[0]
+
+        final val lists // ee.schimke.composeai.rcreactive/RcReactiveReply.Status.lists|{}lists[0]
+            final fun <get-lists>(): kotlin.collections/List<ee.schimke.composeai.rcreactive/RcReactiveList> // ee.schimke.composeai.rcreactive/RcReactiveReply.Status.lists.<get-lists>|<get-lists>(){}[0]
+        final val live // ee.schimke.composeai.rcreactive/RcReactiveReply.Status.live|{}live[0]
+            final fun <get-live>(): kotlin/Boolean // ee.schimke.composeai.rcreactive/RcReactiveReply.Status.live.<get-live>|<get-live>(){}[0]
+
+        final fun component1(): kotlin/Boolean // ee.schimke.composeai.rcreactive/RcReactiveReply.Status.component1|component1(){}[0]
+        final fun component2(): kotlin.collections/List<ee.schimke.composeai.rcreactive/RcReactiveList> // ee.schimke.composeai.rcreactive/RcReactiveReply.Status.component2|component2(){}[0]
+        final fun copy(kotlin/Boolean = ..., kotlin.collections/List<ee.schimke.composeai.rcreactive/RcReactiveList> = ...): ee.schimke.composeai.rcreactive/RcReactiveReply.Status // ee.schimke.composeai.rcreactive/RcReactiveReply.Status.copy|copy(kotlin.Boolean;kotlin.collections.List<ee.schimke.composeai.rcreactive.RcReactiveList>){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcreactive/RcReactiveReply.Status.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcreactive/RcReactiveReply.Status.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // ee.schimke.composeai.rcreactive/RcReactiveReply.Status.toString|toString(){}[0]
+    }
+
+    final class Taken : ee.schimke.composeai.rcreactive/RcReactiveReply { // ee.schimke.composeai.rcreactive/RcReactiveReply.Taken|null[0]
+        constructor <init>(kotlin/Long, ee.schimke.composeai.rcdata/RcDataRevision?) // ee.schimke.composeai.rcreactive/RcReactiveReply.Taken.<init>|<init>(kotlin.Long;ee.schimke.composeai.rcdata.RcDataRevision?){}[0]
+
+        final val number // ee.schimke.composeai.rcreactive/RcReactiveReply.Taken.number|{}number[0]
+            final fun <get-number>(): kotlin/Long // ee.schimke.composeai.rcreactive/RcReactiveReply.Taken.number.<get-number>|<get-number>(){}[0]
+        final val revision // ee.schimke.composeai.rcreactive/RcReactiveReply.Taken.revision|{}revision[0]
+            final fun <get-revision>(): ee.schimke.composeai.rcdata/RcDataRevision? // ee.schimke.composeai.rcreactive/RcReactiveReply.Taken.revision.<get-revision>|<get-revision>(){}[0]
+
+        final fun component1(): kotlin/Long // ee.schimke.composeai.rcreactive/RcReactiveReply.Taken.component1|component1(){}[0]
+        final fun component2(): ee.schimke.composeai.rcdata/RcDataRevision? // ee.schimke.composeai.rcreactive/RcReactiveReply.Taken.component2|component2(){}[0]
+        final fun copy(kotlin/Long = ..., ee.schimke.composeai.rcdata/RcDataRevision? = ...): ee.schimke.composeai.rcreactive/RcReactiveReply.Taken // ee.schimke.composeai.rcreactive/RcReactiveReply.Taken.copy|copy(kotlin.Long;ee.schimke.composeai.rcdata.RcDataRevision?){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcreactive/RcReactiveReply.Taken.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcreactive/RcReactiveReply.Taken.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // ee.schimke.composeai.rcreactive/RcReactiveReply.Taken.toString|toString(){}[0]
+    }
+
+    final object Companion { // ee.schimke.composeai.rcreactive/RcReactiveReply.Companion|null[0]
+        final fun decode(kotlin/ByteArray): ee.schimke.composeai.rcreactive/RcReactiveReply // ee.schimke.composeai.rcreactive/RcReactiveReply.Companion.decode|decode(kotlin.ByteArray){}[0]
+    }
+}
+
+sealed interface ee.schimke.composeai.rcreactive/RcReactiveRequest { // ee.schimke.composeai.rcreactive/RcReactiveRequest|null[0]
+    open fun encode(): kotlin/ByteArray // ee.schimke.composeai.rcreactive/RcReactiveRequest.encode|encode(){}[0]
+
+    final class Hello : ee.schimke.composeai.rcreactive/RcReactiveRequest { // ee.schimke.composeai.rcreactive/RcReactiveRequest.Hello|null[0]
+        constructor <init>(kotlin/Long) // ee.schimke.composeai.rcreactive/RcReactiveRequest.Hello.<init>|<init>(kotlin.Long){}[0]
+
+        final val client // ee.schimke.composeai.rcreactive/RcReactiveRequest.Hello.client|{}client[0]
+            final fun <get-client>(): kotlin/Long // ee.schimke.composeai.rcreactive/RcReactiveRequest.Hello.client.<get-client>|<get-client>(){}[0]
+
+        final fun component1(): kotlin/Long // ee.schimke.composeai.rcreactive/RcReactiveRequest.Hello.component1|component1(){}[0]
+        final fun copy(kotlin/Long = ...): ee.schimke.composeai.rcreactive/RcReactiveRequest.Hello // ee.schimke.composeai.rcreactive/RcReactiveRequest.Hello.copy|copy(kotlin.Long){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcreactive/RcReactiveRequest.Hello.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcreactive/RcReactiveRequest.Hello.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // ee.schimke.composeai.rcreactive/RcReactiveRequest.Hello.toString|toString(){}[0]
+    }
+
+    final class Mutate : ee.schimke.composeai.rcreactive/RcReactiveRequest { // ee.schimke.composeai.rcreactive/RcReactiveRequest.Mutate|null[0]
+        constructor <init>(kotlin/Long, kotlin/Long, ee.schimke.composeai.rcdata/RcDataMessage) // ee.schimke.composeai.rcreactive/RcReactiveRequest.Mutate.<init>|<init>(kotlin.Long;kotlin.Long;ee.schimke.composeai.rcdata.RcDataMessage){}[0]
+
+        final val message // ee.schimke.composeai.rcreactive/RcReactiveRequest.Mutate.message|{}message[0]
+            final fun <get-message>(): ee.schimke.composeai.rcdata/RcDataMessage // ee.schimke.composeai.rcreactive/RcReactiveRequest.Mutate.message.<get-message>|<get-message>(){}[0]
+        final val number // ee.schimke.composeai.rcreactive/RcReactiveRequest.Mutate.number|{}number[0]
+            final fun <get-number>(): kotlin/Long // ee.schimke.composeai.rcreactive/RcReactiveRequest.Mutate.number.<get-number>|<get-number>(){}[0]
+        final val waiting // ee.schimke.composeai.rcreactive/RcReactiveRequest.Mutate.waiting|{}waiting[0]
+            final fun <get-waiting>(): kotlin/Long // ee.schimke.composeai.rcreactive/RcReactiveRequest.Mutate.waiting.<get-waiting>|<get-waiting>(){}[0]
+
+        final fun component1(): kotlin/Long // ee.schimke.composeai.rcreactive/RcReactiveRequest.Mutate.component1|component1(){}[0]
+        final fun component2(): kotlin/Long // ee.schimke.composeai.rcreactive/RcReactiveRequest.Mutate.component2|component2(){}[0]
+        final fun component3(): ee.schimke.composeai.rcdata/RcDataMessage // ee.schimke.composeai.rcreactive/RcReactiveRequest.Mutate.component3|component3(){}[0]
+        final fun copy(kotlin/Long = ..., kotlin/Long = ..., ee.schimke.composeai.rcdata/RcDataMessage = ...): ee.schimke.composeai.rcreactive/RcReactiveRequest.Mutate // ee.schimke.composeai.rcreactive/RcReactiveRequest.Mutate.copy|copy(kotlin.Long;kotlin.Long;ee.schimke.composeai.rcdata.RcDataMessage){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcreactive/RcReactiveRequest.Mutate.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcreactive/RcReactiveRequest.Mutate.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // ee.schimke.composeai.rcreactive/RcReactiveRequest.Mutate.toString|toString(){}[0]
+    }
+
+    final object Companion { // ee.schimke.composeai.rcreactive/RcReactiveRequest.Companion|null[0]
+        final fun decode(kotlin/ByteArray): ee.schimke.composeai.rcreactive/RcReactiveRequest // ee.schimke.composeai.rcreactive/RcReactiveRequest.Companion.decode|decode(kotlin.ByteArray){}[0]
+    }
+}
+
+final class ee.schimke.composeai.rcreactive/RcOptimisticUpdate : ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation { // ee.schimke.composeai.rcreactive/RcOptimisticUpdate|null[0]
+    constructor <init>(kotlin/String, kotlin/Int, kotlin.collections/List<ee.schimke.composeai.rcreactive/RcOptimisticUpdate.Change>, kotlin.collections/List<ee.schimke.composeai.rcreactive/RcOptimisticUpdate.Change> = ...) // ee.schimke.composeai.rcreactive/RcOptimisticUpdate.<init>|<init>(kotlin.String;kotlin.Int;kotlin.collections.List<ee.schimke.composeai.rcreactive.RcOptimisticUpdate.Change>;kotlin.collections.List<ee.schimke.composeai.rcreactive.RcOptimisticUpdate.Change>){}[0]
+
+    final val changes // ee.schimke.composeai.rcreactive/RcOptimisticUpdate.changes|{}changes[0]
+        final fun <get-changes>(): kotlin.collections/List<ee.schimke.composeai.rcreactive/RcOptimisticUpdate.Change> // ee.schimke.composeai.rcreactive/RcOptimisticUpdate.changes.<get-changes>|<get-changes>(){}[0]
+    final val codec // ee.schimke.composeai.rcreactive/RcOptimisticUpdate.codec|{}codec[0]
+        final fun <get-codec>(): ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<ee.schimke.composeai.rcreactive/RcOptimisticUpdate> // ee.schimke.composeai.rcreactive/RcOptimisticUpdate.codec.<get-codec>|<get-codec>(){}[0]
+    final val extensionId // ee.schimke.composeai.rcreactive/RcOptimisticUpdate.extensionId|{}extensionId[0]
+        final fun <get-extensionId>(): kotlin/String // ee.schimke.composeai.rcreactive/RcOptimisticUpdate.extensionId.<get-extensionId>|<get-extensionId>(){}[0]
+    final val name // ee.schimke.composeai.rcreactive/RcOptimisticUpdate.name|{}name[0]
+        final fun <get-name>(): kotlin/String // ee.schimke.composeai.rcreactive/RcOptimisticUpdate.name.<get-name>|<get-name>(){}[0]
+    final val opcode // ee.schimke.composeai.rcreactive/RcOptimisticUpdate.opcode|{}opcode[0]
+        final fun <get-opcode>(): kotlin/Int // ee.schimke.composeai.rcreactive/RcOptimisticUpdate.opcode.<get-opcode>|<get-opcode>(){}[0]
+    final val refId // ee.schimke.composeai.rcreactive/RcOptimisticUpdate.refId|{}refId[0]
+        final fun <get-refId>(): kotlin/Int // ee.schimke.composeai.rcreactive/RcOptimisticUpdate.refId.<get-refId>|<get-refId>(){}[0]
+    final val unwind // ee.schimke.composeai.rcreactive/RcOptimisticUpdate.unwind|{}unwind[0]
+        final fun <get-unwind>(): kotlin.collections/List<ee.schimke.composeai.rcreactive/RcOptimisticUpdate.Change> // ee.schimke.composeai.rcreactive/RcOptimisticUpdate.unwind.<get-unwind>|<get-unwind>(){}[0]
+
+    final fun component1(): kotlin/String // ee.schimke.composeai.rcreactive/RcOptimisticUpdate.component1|component1(){}[0]
+    final fun component2(): kotlin/Int // ee.schimke.composeai.rcreactive/RcOptimisticUpdate.component2|component2(){}[0]
+    final fun component3(): kotlin.collections/List<ee.schimke.composeai.rcreactive/RcOptimisticUpdate.Change> // ee.schimke.composeai.rcreactive/RcOptimisticUpdate.component3|component3(){}[0]
+    final fun component4(): kotlin.collections/List<ee.schimke.composeai.rcreactive/RcOptimisticUpdate.Change> // ee.schimke.composeai.rcreactive/RcOptimisticUpdate.component4|component4(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/Int = ..., kotlin.collections/List<ee.schimke.composeai.rcreactive/RcOptimisticUpdate.Change> = ..., kotlin.collections/List<ee.schimke.composeai.rcreactive/RcOptimisticUpdate.Change> = ...): ee.schimke.composeai.rcreactive/RcOptimisticUpdate // ee.schimke.composeai.rcreactive/RcOptimisticUpdate.copy|copy(kotlin.String;kotlin.Int;kotlin.collections.List<ee.schimke.composeai.rcreactive.RcOptimisticUpdate.Change>;kotlin.collections.List<ee.schimke.composeai.rcreactive.RcOptimisticUpdate.Change>){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcreactive/RcOptimisticUpdate.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcreactive/RcOptimisticUpdate.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rcreactive/RcOptimisticUpdate.toString|toString(){}[0]
+
+    final class Change { // ee.schimke.composeai.rcreactive/RcOptimisticUpdate.Change|null[0]
+        constructor <init>(kotlin/Int, ee.schimke.composeai.rcdata/RcDataType?, kotlin/Int?) // ee.schimke.composeai.rcreactive/RcOptimisticUpdate.Change.<init>|<init>(kotlin.Int;ee.schimke.composeai.rcdata.RcDataType?;kotlin.Int?){}[0]
+
+        final val refId // ee.schimke.composeai.rcreactive/RcOptimisticUpdate.Change.refId|{}refId[0]
+            final fun <get-refId>(): kotlin/Int // ee.schimke.composeai.rcreactive/RcOptimisticUpdate.Change.refId.<get-refId>|<get-refId>(){}[0]
+        final val type // ee.schimke.composeai.rcreactive/RcOptimisticUpdate.Change.type|{}type[0]
+            final fun <get-type>(): ee.schimke.composeai.rcdata/RcDataType? // ee.schimke.composeai.rcreactive/RcOptimisticUpdate.Change.type.<get-type>|<get-type>(){}[0]
+        final val valueId // ee.schimke.composeai.rcreactive/RcOptimisticUpdate.Change.valueId|{}valueId[0]
+            final fun <get-valueId>(): kotlin/Int? // ee.schimke.composeai.rcreactive/RcOptimisticUpdate.Change.valueId.<get-valueId>|<get-valueId>(){}[0]
+
+        final fun component1(): kotlin/Int // ee.schimke.composeai.rcreactive/RcOptimisticUpdate.Change.component1|component1(){}[0]
+        final fun component2(): ee.schimke.composeai.rcdata/RcDataType? // ee.schimke.composeai.rcreactive/RcOptimisticUpdate.Change.component2|component2(){}[0]
+        final fun component3(): kotlin/Int? // ee.schimke.composeai.rcreactive/RcOptimisticUpdate.Change.component3|component3(){}[0]
+        final fun copy(kotlin/Int = ..., ee.schimke.composeai.rcdata/RcDataType? = ..., kotlin/Int? = ...): ee.schimke.composeai.rcreactive/RcOptimisticUpdate.Change // ee.schimke.composeai.rcreactive/RcOptimisticUpdate.Change.copy|copy(kotlin.Int;ee.schimke.composeai.rcdata.RcDataType?;kotlin.Int?){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcreactive/RcOptimisticUpdate.Change.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcreactive/RcOptimisticUpdate.Change.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // ee.schimke.composeai.rcreactive/RcOptimisticUpdate.Change.toString|toString(){}[0]
+    }
+}
+
+final class ee.schimke.composeai.rcreactive/RcReactiveList { // ee.schimke.composeai.rcreactive/RcReactiveList|null[0]
+    constructor <init>(kotlin/String, kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep>, ee.schimke.composeai.rcdata/RcDataStep) // ee.schimke.composeai.rcreactive/RcReactiveList.<init>|<init>(kotlin.String;kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataStep>;ee.schimke.composeai.rcdata.RcDataStep){}[0]
+
+    final val by // ee.schimke.composeai.rcreactive/RcReactiveList.by|{}by[0]
+        final fun <get-by>(): ee.schimke.composeai.rcdata/RcDataStep // ee.schimke.composeai.rcreactive/RcReactiveList.by.<get-by>|<get-by>(){}[0]
+    final val list // ee.schimke.composeai.rcreactive/RcReactiveList.list|{}list[0]
+        final fun <get-list>(): kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep> // ee.schimke.composeai.rcreactive/RcReactiveList.list.<get-list>|<get-list>(){}[0]
+    final val source // ee.schimke.composeai.rcreactive/RcReactiveList.source|{}source[0]
+        final fun <get-source>(): kotlin/String // ee.schimke.composeai.rcreactive/RcReactiveList.source.<get-source>|<get-source>(){}[0]
+
+    final fun component1(): kotlin/String // ee.schimke.composeai.rcreactive/RcReactiveList.component1|component1(){}[0]
+    final fun component2(): kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep> // ee.schimke.composeai.rcreactive/RcReactiveList.component2|component2(){}[0]
+    final fun component3(): ee.schimke.composeai.rcdata/RcDataStep // ee.schimke.composeai.rcreactive/RcReactiveList.component3|component3(){}[0]
+    final fun copy(kotlin/String = ..., kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep> = ..., ee.schimke.composeai.rcdata/RcDataStep = ...): ee.schimke.composeai.rcreactive/RcReactiveList // ee.schimke.composeai.rcreactive/RcReactiveList.copy|copy(kotlin.String;kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataStep>;ee.schimke.composeai.rcdata.RcDataStep){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcreactive/RcReactiveList.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcreactive/RcReactiveList.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rcreactive/RcReactiveList.toString|toString(){}[0]
+}
+
+final class ee.schimke.composeai.rcreactive/RcRow { // ee.schimke.composeai.rcreactive/RcRow|null[0]
+    constructor <init>(kotlin/String, kotlin/ByteArray, kotlin.collections/Map<ee.schimke.composeai.rcdata/RcDataStep, ee.schimke.composeai.rcdata/RcDataScalar>? = ...) // ee.schimke.composeai.rcreactive/RcRow.<init>|<init>(kotlin.String;kotlin.ByteArray;kotlin.collections.Map<ee.schimke.composeai.rcdata.RcDataStep,ee.schimke.composeai.rcdata.RcDataScalar>?){}[0]
+
+    final val bytes // ee.schimke.composeai.rcreactive/RcRow.bytes|{}bytes[0]
+        final fun <get-bytes>(): kotlin/ByteArray // ee.schimke.composeai.rcreactive/RcRow.bytes.<get-bytes>|<get-bytes>(){}[0]
+    final val fields // ee.schimke.composeai.rcreactive/RcRow.fields|{}fields[0]
+        final fun <get-fields>(): kotlin.collections/Map<ee.schimke.composeai.rcdata/RcDataStep, ee.schimke.composeai.rcdata/RcDataScalar>? // ee.schimke.composeai.rcreactive/RcRow.fields.<get-fields>|<get-fields>(){}[0]
+    final val key // ee.schimke.composeai.rcreactive/RcRow.key|{}key[0]
+        final fun <get-key>(): kotlin/String // ee.schimke.composeai.rcreactive/RcRow.key.<get-key>|<get-key>(){}[0]
+}
+
+final object ee.schimke.composeai.rcreactive/RcReactiveData : ee.schimke.composeai.rcplayer.protocol/RcWireExtension { // ee.schimke.composeai.rcreactive/RcReactiveData|null[0]
+    final const val MAX_PENDING // ee.schimke.composeai.rcreactive/RcReactiveData.MAX_PENDING|{}MAX_PENDING[0]
+        final fun <get-MAX_PENDING>(): kotlin/Int // ee.schimke.composeai.rcreactive/RcReactiveData.MAX_PENDING.<get-MAX_PENDING>|<get-MAX_PENDING>(){}[0]
+
+    final val codecs // ee.schimke.composeai.rcreactive/RcReactiveData.codecs|{}codecs[0]
+        final fun <get-codecs>(): kotlin.collections/List<ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<out ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation>> // ee.schimke.composeai.rcreactive/RcReactiveData.codecs.<get-codecs>|<get-codecs>(){}[0]
+    final val id // ee.schimke.composeai.rcreactive/RcReactiveData.id|{}id[0]
+        final fun <get-id>(): kotlin/String // ee.schimke.composeai.rcreactive/RcReactiveData.id.<get-id>|<get-id>(){}[0]
+}
+
+final fun ee.schimke.composeai.rcreactive/rcJsonChanges(kotlinx.serialization.json/JsonElement, kotlinx.serialization.json/JsonElement, kotlin.collections/Map<kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep>, ee.schimke.composeai.rcdata/RcDataStep.Field> = ...): kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataChange> // ee.schimke.composeai.rcreactive/rcJsonChanges|rcJsonChanges(kotlinx.serialization.json.JsonElement;kotlinx.serialization.json.JsonElement;kotlin.collections.Map<kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataStep>,ee.schimke.composeai.rcdata.RcDataStep.Field>){}[0]
+final fun ee.schimke.composeai.rcreactive/rcRowChanges(kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep>, ee.schimke.composeai.rcdata/RcDataStep, kotlin.collections/List<ee.schimke.composeai.rcreactive/RcRow>, kotlin.collections/List<ee.schimke.composeai.rcreactive/RcRow>, ee.schimke.composeai.rcdata/RcDataFormat): kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataChange> // ee.schimke.composeai.rcreactive/rcRowChanges|rcRowChanges(kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataStep>;ee.schimke.composeai.rcdata.RcDataStep;kotlin.collections.List<ee.schimke.composeai.rcreactive.RcRow>;kotlin.collections.List<ee.schimke.composeai.rcreactive.RcRow>;ee.schimke.composeai.rcdata.RcDataFormat){}[0]

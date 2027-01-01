@@ -45,6 +45,26 @@ import Testing
     #expect(widths == [Float(Self.runActionWrite) * 2], "\(widths)")
   }
 
+  /// `RunActionOperation.java:100-103` runs only `ActionOperation`s, and `PlaySound` is none.
+  @Test func aRunActionKeepsItsWriteAndNoSound() throws {
+    let targetID = System.firstDocumentID
+    let soundID = System.firstDocumentID + 1
+    let session = try ResolutionTestDocument.session { document in
+      document.integerConstant(targetID, 0)
+      document.root { root in
+        root.runAction {
+          $0.u8(NativeSwiftWireOpcode.playSound).int(soundID)
+          $0.setInteger(targetID, to: Self.runActionWrite)
+        }
+      }
+    }
+
+    _ = try session.snapshot(timeSeconds: 0)
+
+    #expect(session.document.runActions.map(\.actions.count) == [1])
+    #expect(session.currentValues().integers[targetID] == Self.runActionWrite)
+  }
+
   /// AndroidX `ValueFloatExpressionChangeActionOperationTest`: [target] + 2.5 from 4, two clicks
   /// give 9.
   @Test func aFloatExpressionActionReadsTheValueTheLastClickWrote() throws {

@@ -212,6 +212,32 @@ val RcParticleRuntimeTest by testSuite {
     assertFailsWith<IllegalArgumentException> { state.forEachParticle(loop) {} }
   }
 
+  test("a comparison's results are charged only to the particles it holds for") {
+    val state =
+      state(
+        definition(10, listOf(indexExpression())),
+        limits = RcParticleExecutionLimits(maxWorkPerFrame = 45),
+      )
+    val result = listOf(reference(VARIABLE), literal(10f), operator(1))
+    // Ten conditions of three words, and one result of three. All ten results would be 70.
+    val last =
+      RcParticleCompare(
+        50,
+        0,
+        literal(-1f),
+        literal(-1f),
+        listOf(reference(VARIABLE), literal(8.5f), operator(2)),
+        listOf(result),
+        emptyList(),
+      )
+    var bodies = 0
+
+    state.compareParticles(last) { bodies++ }
+
+    assertEquals(1, bodies)
+    assertEquals(listOf(19f), state.particleSnapshot(50).last())
+  }
+
   test("reseeding is charged to the per frame work budget") {
     val definition = definition(2, listOf(indexExpression()))
     val state =

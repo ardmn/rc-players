@@ -3,12 +3,17 @@ plugins {
   id("composeai.jvm-conventions")
   id("composeai.testballoon-conventions")
   alias(libs.plugins.kotlin.jvm)
+  id("org.jetbrains.kotlin.plugin.compose")
 }
 
 dependencies {
   implementation(project(":rc-player-protocol"))
   testImplementation(project(":rc-player-runtime"))
+  // Documents the Kotlin creation API writes, played by AndroidX (`RemoteParticlesStateTest`).
+  testImplementation(project(":rc-creation-compose-ui"))
   implementation(libs.compose.remote.core)
+  // The Compose compiler, which the tests need, asks for it in `main` too.
+  implementation(libs.jetbrains.compose.runtime)
   testImplementation(kotlin("test"))
 }
 

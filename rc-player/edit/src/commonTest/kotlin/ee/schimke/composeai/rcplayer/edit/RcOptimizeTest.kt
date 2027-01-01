@@ -23,6 +23,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcTextFromFloat
 import ee.schimke.composeai.rcplayer.protocol.RcTextInputLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextLookupInt
 import ee.schimke.composeai.rcplayer.protocol.RcTextMerge
+import ee.schimke.composeai.rcplayer.protocol.RcTextSubtext
 import ee.schimke.composeai.rcplayer.protocol.RcValueFloatExpressionChangeAction
 import ee.schimke.composeai.rcplayer.runtime.RcDocumentLinker
 import ee.schimke.composeai.rcplayer.runtime.RcFloatExpressionEvaluator
@@ -99,6 +100,19 @@ val RcOptimizeTest by testSuite {
     assertEquals(RcFloatConstant(53, f(1f)), folded[53])
     assertEquals(RcTextData(63, "Steps: ${player.text(62)}"), folded[63])
     assertEquals(RcTextData(67, "one"), folded[67])
+  }
+
+  test("a piece cut from constant text folds, and not one of changing text") {
+    val months = RcTextData(60, "JanFebMar")
+    val start = RcFloatConstant(61, f(3f))
+    val cut = RcTextSubtext(62, 60, ref(61), f(3f))
+    assertEquals(
+      listOf(months, start, RcTextData(62, "Feb")),
+      document(months, start, cut).foldConstantExpressions().operations,
+    )
+    val named = RcNamedVariable(60, RcNamedVariable.STRING_TYPE, "USER:months")
+    val changing = document(months, named, start, cut)
+    assertEquals(changing.operations, changing.foldConstantExpressions().operations)
   }
 
   test("a producer reading a host value folds once the value is hardcoded") {

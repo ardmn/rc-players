@@ -1,0 +1,33 @@
+// Klib ABI Dump
+// Targets: [iosArm64, iosSimulatorArm64, linuxArm64, linuxX64, macosArm64, wasmJs]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <ee.schimke.composeai:rc-extension-expansion>
+abstract interface ee.schimke.composeai.rcexpansion/RcExpansionBody : ee.schimke.composeai.rcplayer.protocol/RcExtensionBody { // ee.schimke.composeai.rcexpansion/RcExpansionBody|null[0]
+    abstract fun repeat(kotlin.collections/Map<kotlin/Int, kotlin/Int> = ..., kotlin.collections/List<ee.schimke.composeai.rcplayer.protocol/RcOperation> = ..., kotlin/Any? = ...) // ee.schimke.composeai.rcexpansion/RcExpansionBody.repeat|repeat(kotlin.collections.Map<kotlin.Int,kotlin.Int>;kotlin.collections.List<ee.schimke.composeai.rcplayer.protocol.RcOperation>;kotlin.Any?){}[0]
+    open fun repeat(kotlin.collections/Map<kotlin/Int, kotlin/Int>) // ee.schimke.composeai.rcexpansion/RcExpansionBody.repeat|repeat(kotlin.collections.Map<kotlin.Int,kotlin.Int>){}[0]
+}
+
+abstract interface ee.schimke.composeai.rcexpansion/RcExtensionExpansion { // ee.schimke.composeai.rcexpansion/RcExtensionExpansion|null[0]
+    abstract fun expand(ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation, ee.schimke.composeai.rcexpansion/RcExpansionBody) // ee.schimke.composeai.rcexpansion/RcExtensionExpansion.expand|expand(ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation;ee.schimke.composeai.rcexpansion.RcExpansionBody){}[0]
+    open fun visit(ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation) // ee.schimke.composeai.rcexpansion/RcExtensionExpansion.visit|visit(ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation){}[0]
+}
+
+final class ee.schimke.composeai.rcexpansion/RcDocumentExpander { // ee.schimke.composeai.rcexpansion/RcDocumentExpander|null[0]
+    constructor <init>(ee.schimke.composeai.rcplayer.protocol/RcDocument, ee.schimke.composeai.rcplayer.protocol/RcWireLimits = ..., ee.schimke.composeai.rcplayer.protocol/RcWireExtensions = ...) // ee.schimke.composeai.rcexpansion/RcDocumentExpander.<init>|<init>(ee.schimke.composeai.rcplayer.protocol.RcDocument;ee.schimke.composeai.rcplayer.protocol.RcWireLimits;ee.schimke.composeai.rcplayer.protocol.RcWireExtensions){}[0]
+
+    final val movedIds // ee.schimke.composeai.rcexpansion/RcDocumentExpander.movedIds|{}movedIds[0]
+        final fun <get-movedIds>(): kotlin.collections/Map<kotlin/Int, kotlin/Int> // ee.schimke.composeai.rcexpansion/RcDocumentExpander.movedIds.<get-movedIds>|<get-movedIds>(){}[0]
+
+    final fun expand(kotlin.collections/Map<kotlin/String, ee.schimke.composeai.rcexpansion/RcExtensionExpansion>): ee.schimke.composeai.rcplayer.protocol/RcDocument // ee.schimke.composeai.rcexpansion/RcDocumentExpander.expand|expand(kotlin.collections.Map<kotlin.String,ee.schimke.composeai.rcexpansion.RcExtensionExpansion>){}[0]
+    final fun next(ee.schimke.composeai.rcplayer.protocol/RcDocument, kotlin/Function1<kotlin/Int, kotlin/Int>): ee.schimke.composeai.rcexpansion/RcDocumentExpander // ee.schimke.composeai.rcexpansion/RcDocumentExpander.next|next(ee.schimke.composeai.rcplayer.protocol.RcDocument;kotlin.Function1<kotlin.Int,kotlin.Int>){}[0]
+}
+
+final class ee.schimke.composeai.rcexpansion/RcExpansionRewriter : ee.schimke.composeai.rcplayer.runtime/RcDocumentRewriter { // ee.schimke.composeai.rcexpansion/RcExpansionRewriter|null[0]
+    constructor <init>(kotlin/String, ee.schimke.composeai.rcplayer.protocol/RcWireExtensions, kotlin/Function0<ee.schimke.composeai.rcexpansion/RcExtensionExpansion>) // ee.schimke.composeai.rcexpansion/RcExpansionRewriter.<init>|<init>(kotlin.String;ee.schimke.composeai.rcplayer.protocol.RcWireExtensions;kotlin.Function0<ee.schimke.composeai.rcexpansion.RcExtensionExpansion>){}[0]
+
+    final fun rewrite(ee.schimke.composeai.rcplayer.protocol/RcDocument, kotlin/Function1<kotlin/Int, kotlin/Int>?): ee.schimke.composeai.rcplayer.runtime/RcRewrittenDocument? // ee.schimke.composeai.rcexpansion/RcExpansionRewriter.rewrite|rewrite(ee.schimke.composeai.rcplayer.protocol.RcDocument;kotlin.Function1<kotlin.Int,kotlin.Int>?){}[0]
+}

@@ -1,11 +1,12 @@
-// Robolectric's Android 15, 16 and 17 platforms, for the host tests that play on the platform's own
+// Robolectric's Android 11, 15, 16 and 17 platforms, for the host tests that play on the platform's own
 // Remote Compose player (`rc-widget/launcher*`), so they run offline. Applied with
 // `apply(from = rootProject.file("gradle/robolectric-platforms.gradle.kts"))`.
 //
-// One configuration each: one would resolve the three versions of the module to the newest.
+// One configuration each: one would resolve the versions of the module to the newest.
 val catalog = extensions.getByType<VersionCatalogsExtension>().named("libs")
 val robolectricPlatforms =
-  listOf("robolectric-sdk35", "robolectric-sdk36", "robolectric-sdk37").mapIndexed { index, alias ->
+  listOf("robolectric-sdk30", "robolectric-sdk35", "robolectric-sdk36", "robolectric-sdk37")
+    .mapIndexed { index, alias ->
     configurations.create("robolectricPlatform$index") {
       isCanBeConsumed = false
       isTransitive = false

@@ -1082,10 +1082,65 @@ public final class ee/schimke/composeai/rccreation/compose/layout/RemotePaintBou
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class ee/schimke/composeai/rccreation/compose/layout/RemoteParticle {
+	public static final field $stable I
+	public final fun getAlpha ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public final fun getCenterX ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public final fun getCenterY ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public final fun getColor ()Lee/schimke/composeai/rccreation/compose/state/RemoteColor;
+	public final fun getHeight ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public final fun getRotationDegrees ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public final fun getSpriteIndex ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public final fun getWidth ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public final fun setAlpha (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)V
+	public final fun setCenterX (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)V
+	public final fun setCenterY (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)V
+	public final fun setColor (Lee/schimke/composeai/rccreation/compose/state/RemoteColor;)V
+	public final fun setHeight (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)V
+	public final fun setRotationDegrees (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)V
+	public final fun setSpriteIndex (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)V
+	public final fun setWidth (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)V
+}
+
+public class ee/schimke/composeai/rccreation/compose/layout/RemoteParticleData {
+	public static final field $stable I
+	public fun <init> ()V
+	protected final fun remoteFloat (F)Lee/schimke/composeai/rccreation/compose/layout/RemoteParticleProperty;
+	public static synthetic fun remoteFloat$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteParticleData;FILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/layout/RemoteParticleProperty;
+}
+
+public final class ee/schimke/composeai/rccreation/compose/layout/RemoteParticleEmitter {
+	public static final field $stable I
+	public fun <init> (FLee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function3;)V
+	public synthetic fun <init> (FLee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function3;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getIntensity ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public final fun getOnSpawn ()Lkotlin/jvm/functions/Function3;
+	public final fun getParticlesPerSecond ()F
+}
+
 public final class ee/schimke/composeai/rccreation/compose/layout/RemoteParticleInitScope {
 	public static final field $stable I
 	public final fun getIndex ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
 	public final fun random ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+}
+
+public final class ee/schimke/composeai/rccreation/compose/layout/RemoteParticleProperty {
+	public static final field $stable I
+	public final fun getValue (Ljava/lang/Object;Lkotlin/reflect/KProperty;)Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public final fun setValue (Ljava/lang/Object;Lkotlin/reflect/KProperty;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)V
+}
+
+public abstract interface annotation class ee/schimke/composeai/rccreation/compose/layout/RemoteParticleScopeMarker : java/lang/annotation/Annotation {
+}
+
+public final class ee/schimke/composeai/rccreation/compose/layout/RemoteParticleSpawnScope {
+	public static final field $stable I
+	public final fun getContainerSize ()Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;
+	public final fun getSpawnCount ()I
+	public final fun getSpawnIndex ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public final fun random ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public final fun random (FF)Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public final fun random (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
 }
 
 public final class ee/schimke/composeai/rccreation/compose/layout/RemoteParticleSystem {
@@ -1098,6 +1153,13 @@ public final class ee/schimke/composeai/rccreation/compose/layout/RemoteParticle
 	public final fun get (I)Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
 	public final fun getCount ()I
 	public final fun getVariables ()Ljava/util/List;
+}
+
+public final class ee/schimke/composeai/rccreation/compose/layout/RemoteParticleUpdateScope {
+	public static final field $stable I
+	public final fun deactivateIf (Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;)V
+	public final fun getContainerSize ()Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;
+	public final fun getDeltaTime ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
 }
 
 public final class ee/schimke/composeai/rccreation/compose/layout/RemoteParticlesKt {
@@ -1113,6 +1175,26 @@ public final class ee/schimke/composeai/rccreation/compose/layout/RemoteParticle
 	public static final fun particlesLoop (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/layout/RemoteParticleSystem;Ljava/util/List;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function1;)V
 	public static synthetic fun particlesLoop$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteCanvas;Lee/schimke/composeai/rccreation/compose/layout/RemoteParticleSystem;Ljava/util/List;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)V
 	public static synthetic fun particlesLoop$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/layout/RemoteParticleSystem;Ljava/util/List;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+}
+
+public final class ee/schimke/composeai/rccreation/compose/layout/RemoteParticlesState {
+	public static final field $stable I
+	public static final field Companion Lee/schimke/composeai/rccreation/compose/layout/RemoteParticlesState$Companion;
+	public static final field MaxOverlappingBursts I
+	public fun <init> (ILkotlin/jvm/functions/Function0;)V
+	public final fun getMaxParticles ()I
+	public final fun spawn (IFLkotlin/jvm/functions/Function3;)Lee/schimke/composeai/rccreation/compose/action/RemoteAction;
+}
+
+public final class ee/schimke/composeai/rccreation/compose/layout/RemoteParticlesState$Companion {
+}
+
+public final class ee/schimke/composeai/rccreation/compose/layout/RemoteParticlesStateKt {
+	public static final fun RemoteParticlesState (I)Lee/schimke/composeai/rccreation/compose/layout/RemoteParticlesState;
+	public static final fun drawParticles-t55hPYs (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/layout/RemoteParticlesState;Lee/schimke/composeai/rccreation/compose/layout/RemoteTextureAtlas;ILee/schimke/composeai/rccreation/compose/layout/RemoteParticleEmitter;Lkotlin/jvm/functions/Function3;)V
+	public static synthetic fun drawParticles-t55hPYs$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/layout/RemoteParticlesState;Lee/schimke/composeai/rccreation/compose/layout/RemoteTextureAtlas;ILee/schimke/composeai/rccreation/compose/layout/RemoteParticleEmitter;Lkotlin/jvm/functions/Function3;ILjava/lang/Object;)V
+	public static final fun particles-t55hPYs (Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;Lee/schimke/composeai/rccreation/compose/layout/RemoteParticlesState;Lee/schimke/composeai/rccreation/compose/layout/RemoteTextureAtlas;ILee/schimke/composeai/rccreation/compose/layout/RemoteParticleEmitter;Lkotlin/jvm/functions/Function3;)Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;
+	public static synthetic fun particles-t55hPYs$default (Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;Lee/schimke/composeai/rccreation/compose/layout/RemoteParticlesState;Lee/schimke/composeai/rccreation/compose/layout/RemoteTextureAtlas;ILee/schimke/composeai/rccreation/compose/layout/RemoteParticleEmitter;Lkotlin/jvm/functions/Function3;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;
 }
 
 public abstract interface class ee/schimke/composeai/rccreation/compose/layout/RemotePattern0 : kotlin/jvm/functions/Function1 {
@@ -1219,6 +1301,21 @@ public final class ee/schimke/composeai/rccreation/compose/layout/RemoteSize$Com
 	public final fun getZero ()Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;
 }
 
+public abstract interface class ee/schimke/composeai/rccreation/compose/layout/RemoteSpriteDrawScope : ee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope {
+	public abstract fun getTint ()Lee/schimke/composeai/rccreation/compose/state/RemotePaint;
+}
+
+public final class ee/schimke/composeai/rccreation/compose/layout/RemoteSpriteDrawScope$DefaultImpls {
+	public static fun clipRect (Lee/schimke/composeai/rccreation/compose/layout/RemoteSpriteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function1;)V
+	public static fun getCenter (Lee/schimke/composeai/rccreation/compose/layout/RemoteSpriteDrawScope;)Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;
+	public static fun getRemoteComposeCreationState (Lee/schimke/composeai/rccreation/compose/layout/RemoteSpriteDrawScope;)Lee/schimke/composeai/rccreation/compose/capture/RemoteComposeCreationState;
+	public static fun getSize (Lee/schimke/composeai/rccreation/compose/layout/RemoteSpriteDrawScope;)Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;
+	public static fun rotate (Lee/schimke/composeai/rccreation/compose/layout/RemoteSpriteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lkotlin/jvm/functions/Function1;)V
+	public static fun scale (Lee/schimke/composeai/rccreation/compose/layout/RemoteSpriteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lkotlin/jvm/functions/Function1;)V
+	public static fun scale (Lee/schimke/composeai/rccreation/compose/layout/RemoteSpriteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lkotlin/jvm/functions/Function1;)V
+	public static fun translate (Lee/schimke/composeai/rccreation/compose/layout/RemoteSpriteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function1;)V
+}
+
 public final class ee/schimke/composeai/rccreation/compose/layout/RemoteTextKt {
 	public static final fun RemoteText-Bu_HUCE (Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;Lee/schimke/composeai/rccreation/compose/state/RemoteColor;Lee/schimke/composeai/rccreation/compose/state/RemoteTextUnit;Lee/schimke/composeai/rccreation/compose/text/RemoteFontStyle;Lee/schimke/composeai/rccreation/compose/text/RemoteFontWeight;Lee/schimke/composeai/rccreation/compose/text/RemoteFontFamily;Lee/schimke/composeai/rccreation/compose/text/RemoteTextAlign;IILjava/lang/String;Lee/schimke/composeai/rccreation/compose/text/RemoteFontVariation$Settings;Lee/schimke/composeai/rccreation/compose/text/RemoteTextStyle;Landroidx/compose/runtime/Composer;III)V
 }
@@ -1242,6 +1339,22 @@ public final class ee/schimke/composeai/rccreation/compose/layout/RemoteTextMeas
 	public final fun measureSingleLine (Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/text/RemoteTextStyle;Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;)Lee/schimke/composeai/rccreation/compose/layout/RemoteSingleLineTextBounds;
 	public static synthetic fun measureSingleLine$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteTextMeasurer;Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/text/RemoteTextStyle;Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/layout/RemoteSingleLineTextBounds;
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rccreation/compose/layout/RemoteTextureAtlas {
+	public static final field $stable I
+	public final fun getSpriteCount ()I
+}
+
+public final class ee/schimke/composeai/rccreation/compose/layout/RemoteTextureAtlasKt {
+	public static final fun RemoteTextureAtlas (Lkotlin/jvm/functions/Function1;)Lee/schimke/composeai/rccreation/compose/layout/RemoteTextureAtlas;
+}
+
+public final class ee/schimke/composeai/rccreation/compose/layout/RemoteTextureAtlasScope {
+	public static final field $stable I
+	public final fun addImage (Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap;)V
+	public final fun addSprite (Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;Lkotlin/jvm/functions/Function1;)V
+	public static synthetic fun addSprite$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteTextureAtlasScope;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 }
 
 public final class ee/schimke/composeai/rccreation/compose/layout/RemoteTime {

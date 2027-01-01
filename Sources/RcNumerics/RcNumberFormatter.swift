@@ -86,10 +86,11 @@ public enum RcNumberFormatter {
     var value = input
     let negative = value < 0
     if negative { value = -value }
-    let raw = characters(
-      value, before: before, after: requestedAfter, rounding: options & Flag.optionsRounding != 0)
     let grouped = group(
-      String(raw.prefix { $0 != "." }), grouping: grouping, separator: separators.group)
+      integerDigits(
+        value, before: before, after: requestedAfter,
+        rounding: options & Flag.optionsRounding != 0),
+      grouping: grouping, separator: separators.group)
     let integerLength = grouped.count
     let integer = pad(grouped, to: before, with: pre)
     let trimAfter =
@@ -142,41 +143,17 @@ public enum RcNumberFormatter {
     !negative ? value : parentheses ? "(\(value))" : "-\(value)"
   }
 
-  private static func characters(_ value: Float, before: Int, after: Int, rounding: Bool) -> String {
+  /// The last `before` digits of the integer part, rounded at `after` places when asked.
+  private static func integerDigits(
+    _ value: Float, before: Int, after: Int, rounding: Bool
+  ) -> String {
     var adjusted = value
-    // Kotlin's Long arithmetic wraps; a document asking for 19 or more places must not trap here.
-    var power: Int64 = 1
-    for _ in 0..<max(after, 0) { power = power &* 10 }
     if rounding {
       var factor: Float = 0.5
       for _ in 0..<max(after, 0) { factor /= 10 }
       adjusted += factor
     }
-    let integer = javaLong(adjusted)
-    let integerText = String(String(integer).suffix(max(min(before, String(integer).count), 0)))
-    var fractional = javaLong((adjusted - Float(integer)) * Float(power))
-    var fractionLength = 0
-    if after > 0 {
-      if fractional == 0 {
-        fractionLength = 1
-      } else {
-        var trimmed = fractional
-        while trimmed > 0, trimmed % 10 == 0 { trimmed /= 10 }
-        while trimmed > 0 {
-          trimmed /= 10
-          fractionLength += 1
-        }
-      }
-    }
-    let count = min(after, fractionLength)
-    var digits = [Character](repeating: "0", count: max(count, 0))
-    for index in stride(from: count - 1, through: 0, by: -1) {
-      // `'0' + remainder`, as the reference writes it: a wrapped, negative power gives a negative
-      // remainder and so a character below '0', never a trap.
-      digits[index] = Character(UnicodeScalar(UInt8(48 + Int(fractional % 10))))
-      fractional /= 10
-    }
-    return integerText + "." + String(digits)
+    return String(String(javaLong(adjusted)).suffix(max(before, 0)))
   }
 
   /// Java's float-to-int conversion: truncating, saturating, NaN to 0.
