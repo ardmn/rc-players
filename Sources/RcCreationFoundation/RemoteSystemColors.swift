@@ -18,10 +18,10 @@ extension RemoteColor {
 
   // MARK: Fills
 
-  /// Thin and small shapes, such as a switch's track: `UIColor.systemFill`.
+  /// Thin and small shapes, such as a slider's track: `UIColor.systemFill`.
   public static let systemFill = adaptive(
     light: .hex(0x787880, opacity: 0.2), dark: .hex(0x787880, opacity: 0.36))
-  /// Medium shapes: `UIColor.secondarySystemFill`.
+  /// Medium shapes, such as the track of a switch that is off: `UIColor.secondarySystemFill`.
   public static let secondarySystemFill = adaptive(
     light: .hex(0x787880, opacity: 0.16), dark: .hex(0x787880, opacity: 0.32))
   /// Large shapes, such as a text field or a segmented control: `UIColor.tertiarySystemFill`.

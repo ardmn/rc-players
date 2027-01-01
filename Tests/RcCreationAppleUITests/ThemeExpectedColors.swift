@@ -75,7 +75,8 @@ struct ExpectedTheme: Sendable {
   var destructive: ExpectedColor
   var onAccent: ExpectedColor
 
-  /// The palette of iOS 18: the colours every control was drawn in before there were themes.
+  /// The palette of iOS 18: the colours every control was drawn in before there were themes, but for
+  /// a switch that is off.
   static let iOS18 = ExpectedTheme(
     label: .pair(0x000000, dark: 0xFFFFFF),
     accent: .pair(0x007AFF, dark: 0x0A84FF),
@@ -91,7 +92,8 @@ struct ExpectedTheme: Sendable {
     groupedRowBackground: .pair(0xFFFFFF, dark: 0x1C1C1E),
     widgetBackground: .pair(0xFFFFFF, dark: 0x000000),
     toggleOn: .pair(0x34C759, dark: 0x30D158),
-    toggleOff: .pair(0x787880, 0.2, dark: 0x787880, 0.36),
+    // What makes the measured E9E9EB and, on black, 262629.
+    toggleOff: .pair(0x787880, 0.16, dark: 0x787880, 0.32),
     thumb: .white(),
     stepperFill: .pair(0x767680, 0.12, dark: 0x767680, 0.24),
     stepperDivider: .pair(0x3C3C43, 0.29, dark: 0x545458, 0.6),

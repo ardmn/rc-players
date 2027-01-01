@@ -102,7 +102,7 @@ func documentAddingProfileForColorTheme(to main: Data) throws -> Data {
     let flag = RemoteVariable("flag", default: false)
 
     let document = try RemoteDocument(width: 390, height: 100) {
-      RemoteToggle("Wi-Fi", isOn: flag)
+      RemoteToggle("Wi-Fi", isOn: flag).withMainsSwitchGrey()
     }.encodedData()
     let expected = try #require(
       Data(base64Encoded: Self.mainToggleDocumentBase64, options: .ignoreUnknownCharacters))
@@ -114,7 +114,7 @@ func documentAddingProfileForColorTheme(to main: Data) throws -> Data {
     let flag = RemoteBinding(RemoteVariable("flag", default: false))
 
     let document = try RemoteDocument(width: 390, height: 100) {
-      RemoteToggle("Wi-Fi", isOn: flag)
+      RemoteToggle("Wi-Fi", isOn: flag).withMainsSwitchGrey()
     }.encodedData()
     let expected = try #require(
       Data(base64Encoded: Self.mainToggleDocumentBase64, options: .ignoreUnknownCharacters))
