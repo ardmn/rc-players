@@ -47,12 +47,9 @@
       ] {
         wire.u8(Op.dataFloat).int(variableID).float(0)
       }
-      if let measuredID {
-        wire.u8(Op.componentValue).int(measuredValueType).int(measuredID)
-          .int(WrapperVariables.measuredValue)
-      }
+      let measured = measuredID.map { (componentID: $0, type: measuredValueType) }
       wire.beginRoot()
-      for item in items { wire.write(item) }
+      for item in items { wire.write(item, measured: measured) }
       wire.end()
       return wire.data
     }
@@ -69,22 +66,30 @@
       end(2)
     }
 
-    fileprivate func write(_ item: WrapperItem) {
+    /// A value that reads a component stands inside it: a reader finds only one it has opened.
+    fileprivate func write(_ item: WrapperItem, measured: (componentID: Int, type: Int)?) {
+      func writeValue(of componentID: Int) {
+        guard let measured, measured.componentID == componentID else { return }
+        u8(Op.componentValue).int(measured.type).int(componentID)
+          .int(WrapperVariables.measuredValue)
+      }
       switch item {
       case .content(let wrapperID, let modifiers, let items):
         u8(Op.layoutContent).int(wrapperID)
         write(modifiers)
-        for child in items { write(child) }
+        writeValue(of: wrapperID)
+        for child in items { write(child, measured: measured) }
         end()
       case .node(let kind, let componentID, let modifiers, let items):
         open(kind, componentID: componentID)
         write(modifiers)
+        writeValue(of: componentID)
         if case .canvas(let draws) = kind {
           u8(Op.layoutCanvasContent).int(componentID + Self.contentIDOffset)
           if draws { fill(.green, side: 10) }
           end()
         }
-        for child in items { write(child) }
+        for child in items { write(child, measured: measured) }
         end()
       }
     }
