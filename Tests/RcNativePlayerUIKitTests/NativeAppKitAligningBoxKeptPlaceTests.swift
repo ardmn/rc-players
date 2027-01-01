@@ -21,7 +21,8 @@
     ) throws {
       for isHiddenFromTheStart in [false, true] {
         let document = document(
-          measuring: valueType, padding: padding, isHiddenFromTheStart: isHiddenFromTheStart)
+          measuring: valueType, box: [Self.boundPadding], values: padding,
+          isHiddenFromTheStart: isHiddenFromTheStart)
         let hide = WrapperReplay.pressStep(at: WrapperScene.toggleMiddle, seconds: 0)
         let pad = WrapperReplay.pressStep(at: WrapperScene.restoreMiddle, seconds: 1)
 
@@ -30,8 +31,46 @@
 
         #expect(hidden.components[Scene.child]?.isGone == true)
         #expect(hidden.measuredValue == Double(padding.before))
+        #expect(padded.components[Scene.child]?.isGone == true)
         #expect(padded.measuredValue == Double(padding.after))
       }
+    }
+
+    /// A child that was laid out before is published without its own offset, and one that never was
+    /// with it (`LayoutComponent.java:674-691`).
+    @Test(
+      arguments: [NativeSwiftComponentValueType.rootX, NativeSwiftComponentValueType.rootY],
+      [false, true])
+    func aHiddenChildIsPublishedWithoutItsOwnOffset(
+      valueType: Int, isHiddenFromTheStart: Bool
+    ) throws {
+      let document = document(
+        measuring: valueType,
+        child: [.operation(.boundOffset(variable: WrapperVariables.offsetX))],
+        values: (0, Self.inset), isHiddenFromTheStart: isHiddenFromTheStart)
+      let hide = WrapperReplay.pressStep(at: WrapperScene.toggleMiddle, seconds: 0)
+      let move = WrapperReplay.pressStep(at: WrapperScene.restoreMiddle, seconds: 1)
+
+      let moved = try WrapperReplay(document, steps: [hide, move], timeSeconds: 2)
+
+      #expect(moved.components[Scene.child]?.isGone == true)
+      #expect(moved.measuredValue == (isHiddenFromTheStart ? Double(Self.inset) : 0))
+    }
+
+    /// One variable is the padding and the time from which the child draws, for which it gets a new
+    /// view.
+    @Test(arguments: [NativeSwiftComponentValueType.rootX, NativeSwiftComponentValueType.rootY])
+    func aHiddenChildInANewViewFollowsThePaddingOfItsBox(valueType: Int) throws {
+      let drawing = WrapperModifier.drawFrom(variable: WrapperVariables.offsetX, side: Self.inset)
+      let document = document(
+        measuring: valueType, box: [Self.boundPadding], child: [drawing], values: (Self.inset, 1))
+      let hide = WrapperReplay.pressStep(at: WrapperScene.toggleMiddle, seconds: 0)
+      let drawAndPad = WrapperReplay.pressStep(at: WrapperScene.restoreMiddle, seconds: 1)
+
+      let replay = try WrapperReplay(document, steps: [hide, drawAndPad], timeSeconds: 2)
+
+      #expect(replay.components[Scene.child]?.isGone == true)
+      #expect(replay.measuredValue == 1)
     }
 
     /// The layout looks through an empty canvas that wraps its content, and puts it at the start of
@@ -53,23 +92,25 @@
       #expect(replay.components[Scene.child]?.frame.origin == .zero)
     }
 
-    /// The first button hides the child, and the second one changes the padding.
+    private static let boundPadding = WrapperModifier.operation(
+      .boundInsets(variable: WrapperVariables.offsetX))
+
+    /// The first button hides the child, and the second one changes the bound variable.
     private func document(
-      measuring valueType: Int, padding: (before: Float, after: Float), isHiddenFromTheStart: Bool
+      measuring valueType: Int, box boxModifiers: [WrapperModifier] = [],
+      child childModifiers: [WrapperModifier] = [], values: (before: Float, after: Float),
+      isHiddenFromTheStart: Bool = false
     ) -> WrapperDocument {
       let child = Scene.painted(
         size: CGSize(width: 20, height: 20),
-        [.visibility(variable: WrapperVariables.firstVisibility)])
+        childModifiers + [.visibility(variable: WrapperVariables.firstVisibility)])
       let box = Scene.aligning(
         Scene.box, BoxAlignment(.start, .start),
-        [
-          .size(width: 50, height: 50),
-          .operation(.boundInsets(variable: WrapperVariables.offsetX)),
-        ], [child])
+        [.size(width: 50, height: 50)] + boxModifiers, [child])
       var document = WrapperScene.document(
         [Scene.inContainer([box])], write: WrapperScene.hiding.0,
-        back: .float(variable: WrapperVariables.offsetX, newValue: padding.after))
-      document.floats[WrapperVariables.offsetX] = padding.before
+        back: .float(variable: WrapperVariables.offsetX, newValue: values.after))
+      document.floats[WrapperVariables.offsetX] = values.before
       if isHiddenFromTheStart {
         document.integers[WrapperVariables.firstVisibility] = NativeSwiftVisibility.gone
       }

@@ -67,6 +67,8 @@
     case insets(BoxInsets)
     /// The same variable at the left and at the top.
     case boundInsets(variable: Int)
+    /// The same variable along both axes.
+    case boundOffset(variable: Int)
     case border, roundedClip, opaqueLayer, animationSpec
     case touchDown, touchUp, touchCancel
     case collapsiblePriority
@@ -98,6 +100,9 @@
       case .boundInsets(let variable):
         let inset = NativeTestWire.reference(variable)
         u8(Op.modifierPadding).int(inset).int(inset).float(0).float(0)
+      case .boundOffset(let variable):
+        let offset = NativeTestWire.reference(variable)
+        u8(Op.modifierOffset).int(offset).int(offset)
       case .border: modifier(.border(width: thin, .blue, shape: .rectangle))
       case .roundedClip: modifier(.roundedClip(radius: thin))
       case .opaqueLayer:

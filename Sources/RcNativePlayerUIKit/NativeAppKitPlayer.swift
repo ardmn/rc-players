@@ -2705,8 +2705,8 @@ private final class NativeMacLeftOutPlace {
   /// What it last arranged its children from; nil before that, and once it is out of date.
   var arrangedFrom: NativeCompositionalMeasurement?
   /// Where the layout manager last put the one child, in the content of the box: a hidden child
-  /// keeps it. Nil for a wrapper that the layout looked through, which covers the box.
-  var childOrigin: CGPoint? = .zero
+  /// keeps it. Nil for one that was hidden from the start, and for a wrapper, which covers the box.
+  var childOrigin: CGPoint?
 
   /// A component keeps the place of its child when it gets a new view.
   init(replacing replaced: NativeMacLeftOutPlace?) {
@@ -3027,8 +3027,6 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
         images: images, fontNames: fontNames, conformanceFontName: conformanceFontName,
         offscreenTargets: offscreenTargets,
         onGesture: onGesture)
-      // A hidden child is not placed again: its new view stands where the old one did.
-      if let origin = childStand { child.stand(at: origin) }
       child.addSubviewsFromTheTopDown()
       child.layoutContext = layoutContext
       return child
@@ -3291,7 +3289,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     if wanted.contains(node.componentID), let measurable {
       let origin =
         parent?.publishedOrigin(of: self, behind: parentPadding, slide: parentShift) ?? .zero
-      let rootOrigin = convert(CGPoint.zero, to: root)
+      let rootOrigin =
+        parent?.hiddenChildOrigin(in: root) ?? convert(CGPoint.zero, to: root)
       result[node.componentID] = NativeSwiftMeasuredSize(
         width: Float(measurable.width), height: Float(measurable.height),
         scroll: scrollMeasurement,
@@ -3848,7 +3847,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       child.layoutCache.committed = key
     }
     // A box that may be left out is never gone: a visibility keeps its view.
-    if child.leftOut != nil, let origin = childStand {
+    if child.leftOut != nil, let origin = childStand(movedBy: child.placedOffset) {
       child.place(at: CGRect(origin: origin, size: child.placedFrame.size), in: document)
     } else {
       standChild()
@@ -3857,10 +3856,14 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
 
   /// Where the one child of this left out box stands in the view around it. Worked out from the
   /// box's own place each time: a sum of moves would gather their rounding.
-  private var childStand: CGPoint? {
+  /// - Parameter offset: The child's own, which a wrapper does not have.
+  private func childStand(movedBy offset: CGPoint) -> CGPoint? {
     guard let leftOut, let child = componentChildren.first else { return nil }
-    guard let origin = leftOut.childOrigin else { return leftOut.frame.origin }
-    let (box, offset) = (leftOut.frame.origin, child.placedOffset)
+
+    let box = leftOut.frame.origin
+    guard !child.isStructural else { return box }
+
+    let origin = leftOut.childOrigin ?? .zero
     let content = layoutContentFrame?.origin ?? .zero
     // In the order in which a placement is worked out, so that both round alike.
     return CGPoint(
@@ -3868,7 +3871,18 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   }
 
   private func standChild() {
-    if let origin = childStand { componentChildren.first?.stand(at: origin) }
+    guard let child = componentChildren.first, let origin = childStand(movedBy: child.placedOffset)
+    else { return }
+    child.stand(at: origin)
+  }
+
+  /// Where a hidden child of this left out box is in `root`. Once it was laid out, its own offset
+  /// moves only what it holds (`LayoutComponent.java:674-682`).
+  private func hiddenChildOrigin(in root: NSView) -> CGPoint? {
+    guard leftOut?.childOrigin != nil, let child = componentChildren.first,
+      child.node.visibility == NativeSwiftVisibility.gone
+    else { return nil }
+    return childStand(movedBy: .zero).flatMap { child.superview?.convert($0, to: root) }
   }
 
   /// Moves this component as it is, without a look at its size or its measurement.
