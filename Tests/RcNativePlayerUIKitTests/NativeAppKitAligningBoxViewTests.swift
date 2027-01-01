@@ -215,6 +215,20 @@
       #expect(player.viewCount(of: Scene.box) == 0)
     }
 
+    @Test func aBoxAroundAScrollWhoseLengthIsReadKeepsItsView() throws {
+      let scroll = WrapperItem.node(
+        .row, componentID: Scene.sibling, [.horizontalScroll], [Scene.painted()])
+      let reader = WrapperItem.node(
+        .box, componentID: Scene.secondBox,
+        [.boundWidth(variable: WrapperVariables.scrollNotchMaximum, height: 1)])
+      let document = WrapperDocument(
+        items: [Scene.inContainer(.row, [], [Scene.aligning(around: [scroll]), reader])])
+
+      let player = try WrapperPlayer(document)
+
+      #expect(player.viewCount(of: Scene.box) == 1)
+    }
+
     @Test func aBoxAroundAHiddenComponentThatHoldsAReadOneKeepsItsView() throws {
       let gone = WrapperModifier.visibility(variable: WrapperVariables.firstVisibility)
       let hidden = WrapperItem.node(

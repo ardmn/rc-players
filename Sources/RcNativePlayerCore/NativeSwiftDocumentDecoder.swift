@@ -279,7 +279,7 @@ enum NativeSwiftDocumentDecoder {
     var nodes: [Int: ParsedNode] = [:]
     /// Every component begun, a repeated id included: what `maximumNodes` bounds.
     var nodeCount = 0
-    var stack: [ParsedNode] = []
+    var stack: [OpenComponent] = []
     var root: ParsedNode?
     var implicitCanvasRoot: ParsedNode?
     var operationCount = 0
@@ -371,9 +371,8 @@ enum NativeSwiftDocumentDecoder {
         throw input.malformed("Nesting depth exceeds \(maximumNestingDepth)")
       }
       nodeCount += 1
-      node.openDepths = (suspendedInputs.count, modifierContainers.count)
       componentSeen = true
-      if let parent = stack.last {
+      if let parent = stack.last?.node {
         node.parent = parent
         parent.children.append(node)
         if node.kind == .content {
@@ -398,7 +397,10 @@ enum NativeSwiftDocumentDecoder {
       // `CoreDocument.mComponentMap.put` does; both stay in the tree. AndroidX's writer gives every
       // `LayoutContent` id -1, so a document with two content slots repeats it.
       nodes[node.componentID] = node
-      stack.append(node)
+      stack.append(
+        OpenComponent(
+          node: node, expansionDepth: suspendedInputs.count,
+          modifierDepth: modifierContainers.count))
     }
 
     /// Installs the synthetic root as `root`, moving the RootLayout read so far under it if there
@@ -1692,7 +1694,7 @@ enum NativeSwiftDocumentDecoder {
         let target: ParsedNode?
         if let functionScope {
           target = functionScope.body
-        } else if let node = stack.last ?? implicitCanvasRoot,
+        } else if let node = stack.last?.node ?? implicitCanvasRoot,
           node.commands.last(where: { $0.kind == NativeSwiftDrawKind.drawToBitmap })?
             .offscreenTarget?.capturesComponent == true
         {
@@ -1901,7 +1903,7 @@ enum NativeSwiftDocumentDecoder {
           configID: configID, properties: properties, offset: opcodeOffset)
         #if os(macOS)
           // A box around a host's control keeps its view, which decides where Tab goes next.
-          stack.last?.keepViewsAround()
+          stack.last?.node.keepViewsAround()
         #endif
         try begin(node)
       case NativeSwiftWireOpcode.dataText:  // Text data
@@ -2031,7 +2033,7 @@ enum NativeSwiftDocumentDecoder {
           let value = try input.int("property bundle value \(index)")
           properties[propertyID] = value
         }
-        if let owner = stack.last {
+        if let owner = stack.last?.node {
           let resolvedOwnerID = contentParentComponentIDs[owner.componentID] ?? owner.componentID
           propertyBundles[resolvedOwnerID] = properties
         }
@@ -2045,7 +2047,7 @@ enum NativeSwiftDocumentDecoder {
         let propertyID = try input.int("property bundle lookup property id")
         let defaultValue = try input.int("property bundle lookup default value")
         let targetComponentID: Int
-        if rawComponentID == NativeSwiftPropertyKey.selfComponentID, let owner = stack.last {
+        if rawComponentID == NativeSwiftPropertyKey.selfComponentID, let owner = stack.last?.node {
           targetComponentID = contentParentComponentIDs[owner.componentID] ?? owner.componentID
         } else {
           targetComponentID = contentParentComponentIDs[rawComponentID] ?? rawComponentID
@@ -2431,10 +2433,11 @@ enum NativeSwiftDocumentDecoder {
         // A spec among a component's own operations is that component's, the last one winning, as
         // the reference binds it. One nested in any body inside the component is not a direct
         // child, and belongs to nobody.
-        if let owner = stack.last, owner.kind != .root,
-          let opened = owner.openDepths, opened.expansion == suspendedInputs.count,
-          opened.modifiers == modifierContainers.count
+        if let opened = stack.last, opened.node.kind != .root,
+          opened.expansionDepth == suspendedInputs.count,
+          opened.modifierDepth == modifierContainers.count
         {
+          let owner = opened.node
           owner.animationSpecID = id
           owner.animationSpec = spec
           #if os(macOS)
@@ -3012,7 +3015,7 @@ enum NativeSwiftDocumentDecoder {
         // Outside any component the semantics describe the document itself, beside its root
         // content description; they attach to the root once there is one. Refusing them refused
         // every document that describes itself this way.
-        let node = stack.last
+        let node = stack.last?.node
         let contentDescriptionID = try input.int("content description id")
         let role = try input.u8("semantic role")
         let textID = try input.int("semantic text id")
@@ -3295,9 +3298,10 @@ enum NativeSwiftDocumentDecoder {
         let boundsID = try input.int("layout compute bounds id")
         let animateChanges = try input.u8("layout compute animate changes") != 0
         let steps = try readLayoutComputeBody()
-        if let owner = stack.last, let opened = owner.openDepths,
-          opened.expansion == suspendedInputs.count, opened.modifiers == modifierContainers.count
+        if let opened = stack.last, opened.expansionDepth == suspendedInputs.count,
+          opened.modifierDepth == modifierContainers.count
         {
+          let owner = opened.node
           owner.layoutComputes.append(
             ParsedLayoutCompute(
               type: type, boundsID: boundsID, animateChanges: animateChanges, steps: steps))
@@ -3753,9 +3757,18 @@ enum NativeSwiftDocumentDecoder {
     }
   }
 
+  /// A component whose end has not been read, with the expansion and modifier-container depths it
+  /// opened at. An operation read at exactly those depths is one of its direct children; anything
+  /// in a conditional, macro, canvas, impulse or modifier body is not.
+  private struct OpenComponent {
+    let node: ParsedNode
+    let expansionDepth: Int
+    let modifierDepth: Int
+  }
+
   /// The open component, marked as having an operation of its own.
   private static func nodeTakingOperation(
-    _ stack: [ParsedNode], input: WireReader
+    _ stack: [OpenComponent], input: WireReader
   ) throws -> ParsedNode {
     let node = try nodeTakingSize(stack, input: input)
     #if os(macOS)
@@ -3766,9 +3779,9 @@ enum NativeSwiftDocumentDecoder {
 
   /// As `nodeTakingOperation`, for one that only gives the component a size or a padding.
   private static func nodeTakingSize(
-    _ stack: [ParsedNode], input: WireReader
+    _ stack: [OpenComponent], input: WireReader
   ) throws -> ParsedNode {
-    guard let node = stack.last else { throw input.malformed("Modifier has no component") }
+    guard let node = stack.last?.node else { throw input.malformed("Modifier has no component") }
     node.hasOwnOperations = true
     return node
   }
@@ -3936,11 +3949,6 @@ final class ParsedNode {
       parent?.keepViewsAround()
     }
   #endif
-
-  /// The expansion and modifier-container depths this component opened at. An operation read at
-  /// exactly those depths, with the component on top of the stack, is one of its direct children;
-  /// anything in a conditional, macro, canvas, impulse or modifier body is not.
-  fileprivate var openDepths: (expansion: Int, modifiers: Int)?
 
   init(kind: NativeSwiftNodeSnapshot.Kind, componentID: Int) {
     self.kind = kind
