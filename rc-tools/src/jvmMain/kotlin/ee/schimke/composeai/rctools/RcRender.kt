@@ -29,7 +29,8 @@ internal val RCRENDER =
 
       rcsed 's/"Hello/"Bonjour/' card.rc | rcrender -s 2 > bonjour.png
 
-    It draws with the desktop player, so a phone's own fonts and its Android player can differ.
+    It draws with the desktop player, so an Android player can differ. Text that names no font is in
+    Roboto Flex, close to a phone's Roboto; serif and monospace are this computer's own.
     What the player cannot draw is reported, and the status is 1 if that is all of a document.
 
     With -i, standard input takes JSON lines: request_frame, resize, mouse_event, key_event,

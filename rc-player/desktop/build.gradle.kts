@@ -45,6 +45,14 @@ dependencies {
   testImplementation(libs.jetbrains.compose.ui.test)
 }
 
+// The web player's default font, read in place rather than copied into a second resources tree.
+tasks.processResources {
+  from(rootProject.file("rc-player/wasm/dist-assets/fonts")) {
+    include("RobotoFlex.ttf", "RobotoFlex-OFL.txt")
+    into("fonts")
+  }
+}
+
 tasks.jar { manifest { attributes("Implementation-Version" to viewerVersion) } }
 
 tasks.test {
