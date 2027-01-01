@@ -12,6 +12,7 @@
     enum UnchangedClip: String, CaseIterable {
       case wholeBox, beforeThePadding, twoClips, afterABackground, onACanvas, onAStateLayout
       case measureVersion4
+      case radiusBelowZeroInMeasureVersion4, radiusBelowZeroAndARectangularClip
       case afterARectangularClip, beforeARectangularClip, afterABorder, beforeABorder
       case afterABackgroundByID, onAContentWrapper, onTheRoot
       case offsetBeforeABackground, offsetBeforeABackgroundWithALargerRadius
@@ -54,6 +55,7 @@
         let round = Self.largerRadius
         let padding = WrapperModifier.padding(8)
         let clip = WrapperModifier.roundedClip(radius: 12)
+        let clipBelowZero = WrapperModifier.roundedClip(radius: -5)
         let smallerClip = WrapperModifier.roundedClip(radius: 6)
         let sized = WrapperModifier.size(width: 40, height: 24)
         let paint = WrapperModifier.background(.red)
@@ -65,6 +67,8 @@
           case .twoClips: [padding, clip, smallerClip, sized, paint]
           case .afterABackground: [padding, paint, clip, sized]
           case .onACanvas, .onAStateLayout, .measureVersion4: [padding, clip, sized, paint]
+          case .radiusBelowZeroInMeasureVersion4: [clipBelowZero, sized]
+          case .radiusBelowZeroAndARectangularClip: [clipBelowZero, .clipRect, sized]
           case .afterARectangularClip: [padding, .clipRect, clip, sized, paint]
           case .beforeARectangularClip: [padding, clip, .clipRect, sized, paint]
           case .afterABorder: [padding, border, clip, sized, paint]
@@ -118,7 +122,15 @@
           case .onAStateLayout: .state
           default: .box
           }
-        let child = WrapperScene.box(WrapperScene.second, .blue, side: WrapperScene.buttonSide)
+        let child =
+          switch self {
+          case .radiusBelowZeroInMeasureVersion4, .radiusBelowZeroAndARectangularClip:
+            // Half of it is outside the box, where the clip cuts it.
+            WrapperItem.node(
+              .box, componentID: WrapperScene.second,
+              [.offset(x: 20, y: 12), sized, .background(.blue)])
+          default: WrapperScene.box(WrapperScene.second, .blue, side: WrapperScene.buttonSide)
+          }
         let component = WrapperItem.node(
           kind, componentID: WrapperScene.first, chain, self == .onACanvas ? [] : [child])
         let item =
@@ -128,7 +140,7 @@
           ]) : component
         var document = WrapperDocument(
           items: [item], rootModifiers: self == .onTheRoot ? [padding, clip] : [],
-          measureVersion: self == .measureVersion4
+          measureVersion: [.measureVersion4, .radiusBelowZeroInMeasureVersion4].contains(self)
             ? NativeSwiftMeasureVersion.enforceConstraints : NativeSwiftMeasureVersion.compositional
         )
         if density != 1 { document.dpDensity = Float(density) }

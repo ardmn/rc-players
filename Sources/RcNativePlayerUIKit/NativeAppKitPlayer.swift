@@ -3172,7 +3172,6 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     // viewport by design, so the viewport has to clip them or the overflow paints outside it. A
     // marquee's text is wider than its box for the same reason. A clip in its place cuts at any
     // radius.
-    let isCutInPlace = node.roundedClip != .none && node.roundedClip != .misplaced
     layer?.masksToBounds =
       node.cornerRadius > 0 || (isCutInPlace && showsMoreThanItsBackground)
       || node.scrollDirection != nil || node.marquee != nil
@@ -3188,11 +3187,19 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     }
   }
 
+  private var isCutInPlace: Bool {
+    node.roundedClip != .none && node.roundedClip != .misplaced
+  }
+
   private func applyCornerRadius() {
     guard let layer else { return }
     let requested = CGFloat(node.cornerRadius)
-    // Match the UIKit clip. The bounds can change independently of the document snapshot.
-    let radius = max(min(requested, min(bounds.width, bounds.height) / 2), 0)
+    // Match the UIKit clip. The bounds can change independently of the document snapshot. A layer
+    // with a radius below 0 cuts at its edge: what does not cut in its place keeps that.
+    let radius =
+      requested > 0
+      ? min(requested, max(min(bounds.width, bounds.height) / 2, 0))
+      : isCutInPlace ? 0 : requested
     if layer.cornerRadius != radius { layer.cornerRadius = radius }
   }
 
@@ -3480,13 +3487,22 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       velocityY: Float(velocity.y))
   }
 
+  /// `point`, in the superview's coordinates, in this view's own.
+  private func pointInside(_ point: CGPoint) -> CGPoint {
+    // AppKit's conversion is dearer through the bounds of a view that stands at its clip.
+    if let box = clipPlace?.box, superview?.isFlipped == true {
+      return CGPoint(x: point.x - box.minX, y: point.y - box.minY)
+    }
+    return superview.map { convert(point, from: $0) } ?? point
+  }
+
   override func hitTest(_ point: NSPoint) -> NSView? {
     // `hitTest` is handed a point in the **superview's** coordinates, and the superview is not
     // always this view's own origin — the document view is flipped while the window's content view
     // is not, so an unconverted point lands mirrored, and a child at a non-zero frame origin lands
     // offset. Convert once, here, and hand the children a point in *this* view's coordinates, which
     // is what their own hit test expects.
-    let local = superview.map { convert(point, from: $0) } ?? point
+    let local = pointInside(point)
     guard !isHidden, alphaValue > 0.01, area.contains(local) || answersPress(nil, at: local)
     else { return nil }
     if childrenArePressed(at: local) {
@@ -3502,7 +3518,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// answers there (`NativeSwiftPressRegion`). A component is entered where its box or any of its
   /// handlers' regions is, since an offset before a handler can carry it outside the box.
   func pressTarget(at point: CGPoint, for kind: NativeSwiftGestureKind) -> Int? {
-    let local = superview.map { convert(point, from: $0) } ?? point
+    let local = pointInside(point)
     guard !isHidden, alphaValue > 0.01, area.contains(local) || answersPress(nil, at: local)
     else { return nil }
     if childrenArePressed(at: local) {
@@ -3558,7 +3574,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// AppKit's hit-test convention; children receive this view's local point because this view is
   /// their superview.
   func scrollTarget(at point: CGPoint) -> NativeMacScrollTarget? {
-    let local = superview.map { convert(point, from: $0) } ?? point
+    let local = pointInside(point)
     guard !isHidden, alphaValue > 0.01, area.contains(local) else { return nil }
     for child in componentChildren.reversed() {
       if let target = child.scrollTarget(at: local) { return target }
