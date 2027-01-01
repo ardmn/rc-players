@@ -171,6 +171,29 @@
           == CGRect(x: CGFloat(reach), y: 0, width: CGFloat(width), height: CGFloat(height)))
     }
 
+    /// AndroidX adds the padding to the written size, so the clip is that much larger
+    /// (`LayoutComponent.java:943-983`).
+    @Test(arguments: squareClips)
+    func aSquareClipUnderAnEarlierMeasureVersionCutsNoContent(clip: WrapperModifier) throws {
+      let (width, height, padding) = (Float(44), Float(30), Float(8))
+      var document = WrapperDocument(items: [
+        .node(
+          .box, componentID: InsetClipContent.componentID,
+          [clip, .padding(padding), .size(width: width, height: height)],
+          [WrapperScene.wrapped([Self.blueBox(width: width, height: height)])])
+      ])
+      document.measureVersion = NativeSwiftMeasureVersion.enforceConstraints
+      document.floats[Self.boundRadius] = 0
+
+      let picture = try WrapperPlayer(document).picture()
+
+      #expect(
+        picture.bounds(of: .blue)
+          == CGRect(
+            x: CGFloat(padding), y: CGFloat(padding), width: CGFloat(width), height: CGFloat(height)
+          ))
+    }
+
     /// A mask around nothing but a background makes each drawing dearer.
     @Test(arguments: squareClips)
     func aSquareClipMasksOnlyWhatShowsMoreThanABackground(clip: WrapperModifier) throws {

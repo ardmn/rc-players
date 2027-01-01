@@ -3926,7 +3926,7 @@ final class ParsedNode {
   /// Paddings, offsets, clips and press handlers in wire order, for `NativeSwiftPressRegion`.
   @exclusivity(unchecked) fileprivate(set) var pressSteps: [ParsedPressStep] = []
   /// What the rounded clip cuts; settled once the component is read to its end.
-  fileprivate(set) var roundedClip = NativeSwiftRoundedClip.none
+  @exclusivity(unchecked) fileprivate(set) var roundedClip = NativeSwiftRoundedClip.none
   /// Whether a modifier or an action was written on the component itself.
   fileprivate(set) var hasOwnOperations = false
   /// A `LayoutContent` with no operation of its own.

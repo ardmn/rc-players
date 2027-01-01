@@ -229,8 +229,8 @@ public struct NativeSwiftImageResourceSnapshot: Sendable {
 public enum NativeSwiftRoundedClip: Equatable, Sendable {
   case none
   case wholeBox
-  /// A clip that the component's one layer can't show, or that the component doesn't paint. It is
-  /// drawn at the box, and at radius 0 not at all.
+  /// A clip that the component's one layer can't show, or that the component doesn't paint, and any
+  /// clip before measure version 5. It is drawn at the box, and at radius 0 not at all.
   case misplaced
   /// A clip inside the layout box, under measure version 5: `position` layout modifiers precede it.
   case inside(position: Int)

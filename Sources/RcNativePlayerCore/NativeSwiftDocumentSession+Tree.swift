@@ -396,8 +396,11 @@ extension NativeSwiftDocumentSession {
       node.pressSteps, values: values, chainIsAsWritten: node.stateIndexID == nil)
     snapshot.pressRegions = press.regions
     snapshot.roundedClip = node.roundedClip
-    if node.roundedClip.insetPosition != nil {
-      if measureVersion >= NativeSwiftMeasureVersion.compositional, let clip = press.clips.first {
+    if measureVersion < NativeSwiftMeasureVersion.compositional {
+      // Its layout can make a box smaller than AndroidX does, by the paddings after the clip.
+      if node.roundedClip != .none { snapshot.roundedClip = .misplaced }
+    } else if node.roundedClip.insetPosition != nil {
+      if let clip = press.clips.first {
         snapshot.insetClipOffset = NativeSwiftPoint(x: clip.offsetX, y: clip.offsetY)
       } else {
         snapshot.roundedClip = .misplaced
