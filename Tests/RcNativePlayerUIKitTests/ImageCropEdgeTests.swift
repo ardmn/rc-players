@@ -13,21 +13,31 @@
     func anEdgeIsAsStrongAsTheShareOfThePixelThatIsCovered(
       box: PixelBox, density: CGFloat
     ) throws {
-      let differences = try Self.differencesOfNewCrops(in: box, density: density)
+      for bitmap in Bitmap.allCases {
+        let difference = try Self.differenceOfNewCrop(of: bitmap, in: box, density: density)
 
-      #expect(differences == [])
+        withKnownIssue("macOS 26 smooths a cut edge of a picture of its own size twice") {
+          #expect(difference == nil, "\(bitmap)")
+        } when: {
+          bitmap == .asLargeAsTheBox && Self.isSmoothedTwice(in: box, density: density)
+        }
+      }
     }
 
-    private static func differencesOfNewCrops(
-      in box: PixelBox, density: CGFloat
-    ) throws -> [String] {
-      try Bitmap.allCases.compactMap { bitmap in
-        let page = ImageCommandPage(
-          try .ofFiveColours(bitmap.size(for: box)), in: box.points(density: density))
-        let shown = try DensityOutput.window.pixels(of: page.view, density: density)
-        let expected = box.cropOnWholePixels(of: bitmap.size(for: box))
-        return Self.difference(of: shown, from: expected).map { "\(bitmap): \($0)" }
-      }
+    private static func differenceOfNewCrop(
+      of bitmap: Bitmap, in box: PixelBox, density: CGFloat
+    ) throws -> String? {
+      let size = bitmap.size(for: box)
+      let page = ImageCommandPage(try .ofFiveColours(size), in: box.points(density: density))
+      let shown = try DensityOutput.window.pixels(of: page.view, density: density)
+      return difference(of: shown, from: box.cropOnWholePixels(of: size))
+    }
+
+    /// Only at densities that no screen of a Mac has: its windows have 1 or 2 pixels a point.
+    private static func isSmoothedTwice(in box: PixelBox, density: CGFloat) -> Bool {
+      if #available(macOS 27, *) { return false }
+      let crop = box.cropOnWholePixels(of: Bitmap.asLargeAsTheBox.size(for: box))
+      return ![1, 2].contains(density) && crop != crop.integral
     }
 
     @Test(arguments: densities)
