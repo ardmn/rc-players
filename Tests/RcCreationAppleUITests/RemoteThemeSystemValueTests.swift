@@ -2,12 +2,12 @@ import RcCreation
 import RcCreationAppleUI
 import Testing
 
-/// The numbers of the library's own themes: iOS 27's against measured pixels, and vibrant's as
-/// WidgetKit draws an accessory widget.
+/// The numbers of the library's own themes: those of iOS 27 and iOS 18 against measured pixels, and
+/// vibrant's as WidgetKit draws an accessory widget.
 @Suite struct RemoteThemeSystemValueTests {
   private static let white = ExpectedColor.white().light.argb
 
-  /// A pixel of iOS 27.2, `0xRRGGBB`, measured in light and in dark over a plain screen.
+  /// A pixel of a SwiftUI application, `0xRRGGBB`, measured in light and in dark over a plain screen.
   struct MeasuredPixel: CustomTestStringConvertible {
     let field: ThemeField
     let light: UInt32
@@ -19,6 +19,7 @@ import Testing
 
     var testDescription: String { field.rawValue }
 
+    /// In iOS 27.2.
     static let iOS27: [MeasuredPixel] = [
       MeasuredPixel(field: .accent, light: 0x0088FF, dark: 0x0091FF),
       MeasuredPixel(field: .destructive, light: 0xFF383C, dark: 0xFF4245),
@@ -28,12 +29,28 @@ import Testing
         field: .separator, light: 0xE8E8E8, dark: 0x38383B, byteStep: 1,
         background: (0xFFFFFF, 0x1C1C1E)),
     ]
+
+    /// An application with the look from before iOS 26, in iOS 26.4. The system's accent and red are
+    /// those of iOS 26 there.
+    static let iOS18: [MeasuredPixel] = [
+      MeasuredPixel(field: .toggleOff, light: 0xE9E9EB, dark: 0x262629, byteStep: 1),
+      MeasuredPixel(field: .stepperFill, light: 0xEEEEEF, dark: 0x1C1C1F, byteStep: 1),
+    ]
   }
 
   @Test(arguments: MeasuredPixel.iOS27)
   func aColorOfIOS27IsTheMeasuredPixel(pixel: MeasuredPixel) throws {
+    try expect(pixel, in: .iOS27)
+  }
+
+  @Test(arguments: MeasuredPixel.iOS18)
+  func aColorOfIOS18IsTheMeasuredPixel(pixel: MeasuredPixel) throws {
+    try expect(pixel, in: .iOS18)
+  }
+
+  private func expect(_ pixel: MeasuredPixel, in theme: RemoteAppleTheme) throws {
     let session = try ThemeSession {
-      ThemeReader.client(pixel.field).view.appleTheme(.iOS27)
+      ThemeReader.client(pixel.field).view.appleTheme(theme)
     }
 
     let light = try #require(try session.colors(in: .light).first)

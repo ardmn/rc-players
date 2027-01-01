@@ -21,7 +21,7 @@ public struct RemoteAppleTheme: Sendable {
   public var separator = RemoteColor.separator
   /// The width of ``separator``'s lines, in points.
   public var separatorThickness: RemoteFloat = 0.5
-  /// The track of a progress view and a gauge, and of a disabled switch that is off.
+  /// The track of a progress view and a gauge.
   public var fill = RemoteColor.systemFill
   /// A segmented control's background, a disabled button's and the track of a disabled switch that
   /// is on.
@@ -35,7 +35,7 @@ public struct RemoteAppleTheme: Sendable {
   /// A switch's on track: green, as iOS draws it, unless changed.
   public var toggleOn = RemoteColor.systemGreen
   /// A switch's off track.
-  public var toggleOff = RemoteColor.systemFill
+  public var toggleOff = RemoteColor.secondarySystemFill
   /// A switch's knob.
   public var thumb = RemoteColor.white
   /// Behind a stepper's two buttons.
@@ -164,7 +164,7 @@ struct ControlTheme: Sendable {
   var secondaryLabel: RemoteColor { isEnabled ? undimmed.secondaryLabel : undimmed.tertiaryLabel }
   var destructive: RemoteColor { isEnabled ? undimmed.destructive : undimmed.tertiaryLabel }
   var toggleOn: RemoteColor { isEnabled ? undimmed.toggleOn : undimmed.tertiaryFill }
-  var toggleOff: RemoteColor { isEnabled ? undimmed.toggleOff : undimmed.fill }
+  var toggleOff: RemoteColor { isEnabled ? undimmed.toggleOff : undimmed.toggleOff.opacity(0.5) }
 }
 
 /// A view built from the theme and tint it is written under: what every control's body is.

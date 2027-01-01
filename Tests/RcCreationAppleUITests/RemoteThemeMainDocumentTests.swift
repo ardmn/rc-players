@@ -4,7 +4,7 @@ import RcCreationAppleUI
 import Testing
 
 /// Without a theme, and in the theme of iOS 18, every built-in view writes the document main
-/// wrote before there were themes (``RecordedMain``).
+/// wrote before there were themes (``RecordedMain``), but for the grey of a switch that is off.
 @Suite struct RemoteThemeMainDocumentTests {
   private func recorded(_ base64: String?) throws -> [UInt8] {
     let text = try #require(base64)
@@ -29,16 +29,33 @@ import Testing
     ThemeReader.borderlessButton.view
   }
 
-  @Test(arguments: ThemeReader.builtIn)
+  private static let switches: [ThemeReader] = [.switchOn, .switchOff]
+  private static let others = ThemeReader.builtIn.filter { !switches.contains($0) }
+
+  @Test(arguments: others)
   func aViewWithoutAThemeWritesMainsDocument(reader: ThemeReader) throws {
     #expect(try document(reader).encode() == recorded(RecordedMain.views[reader]))
   }
 
-  @Test(arguments: ThemeReader.builtIn)
+  @Test(arguments: others)
   func aViewInTheThemeOfIOS18WritesMainsDocument(reader: ThemeReader) throws {
     #expect(
       try document(reader, inside: [.theme(.iOS18)]).encode()
         == recorded(RecordedMain.views[reader]))
+  }
+
+  @Test(arguments: switches)
+  func aSwitchInMainsGreyWritesMainsDocument(reader: ThemeReader) throws {
+    let document = RemoteDocument(
+      width: ThemeSession.documentWidth, height: ThemeSession.documentHeight
+    ) {
+      RemoteVStack {
+        reader.view.inside([.mainsSwitchGrey])
+        reader.view.disabled().inside([.mainsDisabledSwitchGrey])
+      }
+    }
+
+    #expect(try document.encode() == recorded(RecordedMain.views[reader]))
   }
 
   @Test(arguments: [[], [ThemeLayer.theme(.iOS18)]])

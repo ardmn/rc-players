@@ -17,6 +17,16 @@ enum ThemeLayer: Sendable {
   /// What an author chose, which no theme sets.
   static let authorsColor = ExpectedColor.pair(0xAA00BB, dark: 0xCC00DD)
 
+  /// The track that main gave a switch that is off: `systemFill`, more opaque than iOS 18 has it.
+  static let mainsSwitchGrey = field(
+    .toggleOff,
+    ThemeFieldValue(color: .pair(0x787880, 0.2, dark: 0x787880, 0.36), length: 0))
+
+  /// Main did not dim that track on a disabled switch, whose theme is now drawn at half its opacity.
+  static let mainsDisabledSwitchGrey = field(
+    .toggleOff,
+    ThemeFieldValue(color: .pair(0x787880, 0.4, dark: 0x787880, 0.72), length: 0))
+
   func applied(to view: AnyRemoteView) -> AnyRemoteView {
     switch self {
     case .theme(let system): AnyRemoteView(view.appleTheme(system.theme))
@@ -34,6 +44,9 @@ enum ThemeLayer: Sendable {
 }
 
 extension RemoteView {
+  /// This view as main wrote it, whose recorded documents have another grey.
+  func withMainsSwitchGrey() -> AnyRemoteView { inside([.mainsSwitchGrey]) }
+
   /// This view inside `layers`, the outermost first.
   func inside(_ layers: [ThemeLayer]) -> AnyRemoteView {
     layers.reversed().reduce(AnyRemoteView(self)) { view, layer in layer.applied(to: view) }
@@ -65,7 +78,7 @@ struct ExpectedEnvironment: Sendable {
   var controlDestructive: ExpectedColor { isEnabled ? theme.destructive : theme.tertiaryLabel }
   var controlAccent: ExpectedColor { isEnabled ? tint : theme.tertiaryLabel }
   var controlToggleOn: ExpectedColor { isEnabled ? theme.toggleOn : theme.tertiaryFill }
-  var controlToggleOff: ExpectedColor { isEnabled ? theme.toggleOff : theme.fill }
+  var controlToggleOff: ExpectedColor { theme.toggleOff.dimmed(by: isEnabled ? 1 : 0.5) }
 
   private mutating func enter(_ layer: ThemeLayer) {
     switch layer {
