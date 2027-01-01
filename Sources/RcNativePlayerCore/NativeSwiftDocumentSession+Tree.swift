@@ -430,7 +430,7 @@ extension NativeSwiftDocumentSession {
       case .offset(let x, let y):
         box.offsetX += finite(x)
         box.offsetY += finite(y)
-      case .clip(let position):
+      case .clip(let position, _):
         box.chainPosition = chainIsAsWritten ? position : nil
         clips.append(box)
       case .handler(let gesture, let position):

@@ -13,7 +13,8 @@
       case wholeBox, beforeThePadding, twoClips, afterABackground, onACanvas, onAStateLayout
       case measureVersion4
       case radiusBelowZeroInMeasureVersion4, radiusBelowZeroAndARectangularClip
-      case afterARectangularClip, beforeARectangularClip, afterABorder, beforeABorder
+      case beforeARectangularClip, afterABorder, beforeABorder
+      case rectangularClipBeforeAnOffset, rectangularClipBeforeARequiredWidth
       case afterABackgroundByID, onAContentWrapper, onTheRoot
       case offsetBeforeABackground, offsetBeforeABackgroundWithALargerRadius
       case offsetDownAndRightBeforeABackground, offsetBeforeABackgroundAfterAPadding
@@ -69,7 +70,10 @@
           case .onACanvas, .onAStateLayout, .measureVersion4: [padding, clip, sized, paint]
           case .radiusBelowZeroInMeasureVersion4: [clipBelowZero, sized]
           case .radiusBelowZeroAndARectangularClip: [clipBelowZero, .clipRect, sized]
-          case .afterARectangularClip: [padding, .clipRect, clip, sized, paint]
+          case .rectangularClipBeforeAnOffset:
+            [padding, .clipRect, Self.upAndLeft, clip, sized, paint]
+          case .rectangularClipBeforeARequiredWidth:
+            [padding, sized, .clipRect, .requiredWidth(Self.requiredWidth), clip, paint]
           case .beforeARectangularClip: [padding, clip, .clipRect, sized, paint]
           case .afterABorder: [padding, border, clip, sized, paint]
           case .beforeABorder: [padding, clip, border, sized, paint]
@@ -125,7 +129,7 @@
         let child =
           switch self {
           case .radiusBelowZeroInMeasureVersion4, .radiusBelowZeroAndARectangularClip:
-            // Half of it is outside the box, where the clip cuts it.
+            // Most of it is outside the box, where the clip cuts it.
             WrapperItem.node(
               .box, componentID: WrapperScene.second,
               [.offset(x: 20, y: 12), sized, .background(.blue)])

@@ -70,6 +70,8 @@
     case radiusOfZeroWithoutPadding
     /// Skia rounds nothing by a radius below 0.
     case negativeRadius
+    /// The rectangle holds the whole rounded clip, so it cuts nothing more.
+    case rectangularClipAroundThePadding, rectangularClipAtTheClip
 
     static let scrolledDistance: Float = 10
 
@@ -112,6 +114,10 @@
       case .radiusOverHalfTheHeight, .radiusOfZero, .negativeRadius:
         [.padding(Self.inset)] + clip
       case .radiusOfZeroWithoutPadding: clip
+      case .rectangularClipAroundThePadding:
+        (clips ? [.clipRect] : []) + [.padding(Self.inset)] + clip
+      case .rectangularClipAtTheClip:
+        [.padding(Self.inset)] + (clips ? [.clipRect] : []) + clip
       }
     }
 
@@ -135,7 +141,8 @@
       // `ComponentModifiers.java:646-659`: only an offset before the clip moves it.
       case .offsetBeforeTheClip:
         RoundedShape(CGRect(x: 13, y: 15, width: 40, height: 24), radius: radius)
-      case .offsetAfterTheClip:
+      // `ComponentModifiers.java:658-668` applies the clips one after the other.
+      case .offsetAfterTheClip, .rectangularClipAroundThePadding, .rectangularClipAtTheClip:
         RoundedShape(CGRect(x: 8, y: 8, width: 40, height: 24), radius: radius)
       // `CompositionalMeasurePolicy.java:656-676`: centred, 10 further left than the padding of 20.
       case .requiredWidth:

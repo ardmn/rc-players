@@ -1612,7 +1612,7 @@ enum NativeSwiftDocumentDecoder {
         // component clips at all.
         let node = try nodeTakingOperation(stack, input: input)
         node.clipsToBounds = true
-        node.pressSteps.append(.clip(chainPosition: node.layoutModifiers.count))
+        node.pressSteps.append(.clip(chainPosition: node.layoutModifiers.count, isRounded: false))
       case NativeSwiftWireOpcode.modifierGraphicsLayer:  // Graphics layer
         // INT length, then that many [INT tag, value] pairs. The tag's low 10 bits are the
         // attribute id and bits 10-11 its data type: 1 is a float, anything else an int.
@@ -1635,7 +1635,7 @@ enum NativeSwiftDocumentDecoder {
             NativeSwiftWireField.cornerRadius)
         }
         let position = node.layoutModifiers.count
-        node.pressSteps.append(.clip(chainPosition: position))
+        node.pressSteps.append(.clip(chainPosition: position, isRounded: true))
         // A layer can't cut inside the box behind a paint or a scroll.
         let isFirstToPaint =
           node.backgroundARGB == nil && node.backgroundColorID == nil && node.scrollDirection == nil
@@ -3781,6 +3781,10 @@ enum ParsedLayoutModifier {
   case scroll(NativeSwiftScrollDirection)
 
   /// Whether it can move what follows it off the box.
+  fileprivate var isRequiredSize: Bool {
+    if case .constraint(_, required: true, _, _) = self { true } else { false }
+  }
+
   fileprivate var movesWhatFollows: Bool {
     switch self {
     case .padding: true
@@ -3802,11 +3806,15 @@ enum ParsedPressStep {
   case padding(ParsedInsetWords)
   case offset(x: UInt32, y: UInt32)
   /// `chainPosition` counts the layout modifiers written before it (`NativeSwiftChainFrames`).
-  case clip(chainPosition: Int)
+  case clip(chainPosition: Int, isRounded: Bool)
   case handler(NativeSwiftGestureKind, chainPosition: Int)
 
   fileprivate var isClip: Bool {
     if case .clip = self { true } else { false }
+  }
+
+  fileprivate var isRoundedClip: Bool {
+    if case .clip(_, let isRounded) = self { isRounded } else { false }
   }
 
   fileprivate var isOffset: Bool {
@@ -3944,9 +3952,9 @@ final class ParsedNode {
   fileprivate func settleRoundedClip(lastBackground: ParsedChainPlace?) {
     // A wrapper and a state layout paint only their content, and a root's clip has no size.
     guard kind != .content, kind != .root, stateIndexID == nil,
-      let step = pressSteps.firstIndex(where: \.isClip),
-      step == pressSteps.lastIndex(where: \.isClip),
-      case .clip(let position) = pressSteps[step]
+      let step = pressSteps.lastIndex(where: \.isClip),
+      case .clip(let position, isRounded: true) = pressSteps[step],
+      isInsideEarlierClips(ParsedChainPlace(modifiers: position, steps: step))
     else {
       roundedClip = .misplaced
       return
@@ -3961,6 +3969,17 @@ final class ParsedNode {
     {
       roundedClip = .misplaced
     }
+  }
+
+  /// Whether every clip before the one at `clip` is a rectangle around it, which cuts nothing more:
+  /// only an offset or a required size can carry it out of one.
+  private func isInsideEarlierClips(_ clip: ParsedChainPlace) -> Bool {
+    guard let first = pressSteps[..<clip.steps].firstIndex(where: \.isClip),
+      case .clip(let position, _) = pressSteps[first]
+    else { return true }
+
+    return !pressSteps[first..<clip.steps].contains { $0.isRoundedClip || $0.isOffset }
+      && !layoutModifiers[position..<clip.modifiers].contains(where: \.isRequiredSize)
   }
 
   /// Whether the clip has four equal radii, and nothing of the component is drawn outside it or
