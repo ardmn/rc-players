@@ -243,8 +243,8 @@ public struct NativeSwiftNodeSnapshot: Sendable {
   /// in every frame of a document. One with siblings may still be a StateLayout's branch.
   @_spi(RemoteComposeController) public internal(set) var onlyHoldsChildren = false
   #if os(macOS)
-    /// Whether this is a box with sizes and paddings only, no host component inside and no value
-    /// bound to it, in measure version 5. The same in every frame of a document.
+    /// Whether this is a box with sizes and paddings only, with no host component or read component
+    /// inside, in measure version 5. The same in every frame of a document.
     @_spi(RemoteComposeController) public internal(set) var mayOnlyAlign = false
   #endif
   public let componentID: Int

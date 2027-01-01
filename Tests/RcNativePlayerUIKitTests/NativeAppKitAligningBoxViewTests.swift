@@ -196,5 +196,34 @@
 
       #expect(counts == counts.map { _ in 0 })
     }
+
+    /// A place that a document reads is worked out from the frames of views alone.
+    @Test(arguments: BoxPlaces.depths)
+    func everyBoxAroundAReadComponentKeepsItsView(depth: Int) throws {
+      let boxes = Scene.nested(depth: depth, .center, [.padding(1)], [Scene.painted()])
+      let beside = Scene.aligning(Scene.box, .center, [], [Scene.painted(Scene.sibling, .blue)])
+      var document = WrapperDocument(items: [Scene.inContainer(.row, [], [boxes, beside])])
+      document.measuredID = Scene.child
+      let player = try WrapperPlayer(document)
+
+      let counts = (0..<depth).map { player.viewCount(of: Scene.firstNestedBox + $0) }
+
+      #expect(counts == counts.map { _ in 1 })
+      #expect(player.viewCount(of: Scene.box) == 0)
+    }
+
+    @Test func aBoxAroundAHiddenComponentThatHoldsAReadOneKeepsItsView() throws {
+      let gone = WrapperModifier.visibility(variable: WrapperVariables.firstVisibility)
+      let hidden = WrapperItem.node(
+        .row, componentID: Scene.sibling, [gone], [Scene.painted()])
+      var document = WrapperDocument(
+        items: [Scene.inContainer([Scene.aligning(around: [hidden])])])
+      document.integers[WrapperVariables.firstVisibility] = NativeSwiftVisibility.gone
+      document.measuredID = Scene.child
+
+      let player = try WrapperPlayer(document)
+
+      #expect(player.viewCount(of: Scene.box) == 1)
+    }
   }
 #endif

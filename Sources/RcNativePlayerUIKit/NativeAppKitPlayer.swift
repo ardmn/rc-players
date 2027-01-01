@@ -2706,18 +2706,12 @@ private final class NativeMacLeftOutPlace {
   var arrangedFrom: NativeCompositionalMeasurement?
   /// What the layout last did with the one child. A hidden child keeps it.
   enum Child {
-    case neverMeasured
     /// The child covers the box, and the layout looks through it.
     case wrapper
-    /// In the content of the box.
+    /// In the content of the box, at zero until it is measured.
     case measured(at: CGPoint)
   }
-  var child = Child.neverMeasured
-
-  /// A component keeps the place of its child when it gets a new view.
-  init(replacing replaced: NativeMacLeftOutPlace?) {
-    if let replaced { child = replaced.child }
-  }
+  var child = Child.measured(at: .zero)
 }
 
 /// `NativeLayoutItem` is nonisolated so the shared engine runs in tests without views. This view
@@ -2828,7 +2822,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     // Moving a box's one view is cheaper than moving several children.
     leftOut =
       node.mayOnlyAlign && containerPlacesBoxes && viewed.count <= 1
-      ? NativeMacLeftOutPlace(replacing: replaced?.leftOut) : nil
+      ? NativeMacLeftOutPlace() : nil
     let placesBoxes = Self.placesBoxes(node)
     componentChildren = viewed.enumerated().map { place, child in
       // A new frame has the same children in the same places: only their visibility changes.
@@ -3284,26 +3278,27 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   }
 
   /// - Parameters:
-  ///   - parent: what this component stands in, which knows its place; nil at the top.
-  ///   - parentPadding: the inset the parent placed this component against, which a structural
-  ///     wrapper hands on to its children.
+  ///   - parentPadding: the inset the parent placed this component against, which its reported
+  ///     position takes back out, as `layoutTree` does: `POS_X`/`POS_Y` publish what the layout
+  ///     manager assigned, and padding and offset are modifier translation.
   ///   - root: the view whose coordinates `POS_ROOT_X`/`POS_ROOT_Y` are in; the top component.
+  ///   - parentShift: a moving container marquee's slide, which it adds to its children's frames
+  ///     but the reference applies at paint time, so `POS_X` takes it back out as `layoutTree` does.
   func collectMeasuredSizes(
     of wanted: Set<Int>, into result: inout [Int: NativeSwiftMeasuredSize],
-    inherited: CGSize? = nil, parent: NativeMacComponentView? = nil,
-    parentPadding: MacInsets = .zero, root: NSView? = nil, parentShift: CGFloat = 0
+    inherited: CGSize? = nil, parentPadding: MacInsets = .zero, root: NSView? = nil,
+    parentShift: CGFloat = 0
   ) {
     let root = root ?? self
-    let measurable = area.size == .zero ? inherited : area.size
+    let measurable = bounds.size == .zero ? inherited : bounds.size
     if wanted.contains(node.componentID), let measurable {
-      let origin =
-        parent?.publishedOrigin(of: self, behind: parentPadding, slide: parentShift) ?? .zero
-      let rootOrigin =
-        parent?.hiddenChildOrigin(in: root) ?? convert(CGPoint.zero, to: root)
+      let rootOrigin = convert(CGPoint.zero, to: root)
       result[node.componentID] = NativeSwiftMeasuredSize(
         width: Float(measurable.width), height: Float(measurable.height),
         scroll: scrollMeasurement,
-        position: NativeSwiftPoint(x: Float(origin.x), y: Float(origin.y)),
+        position: NativeSwiftPoint(
+          x: Float(frame.origin.x - parentPadding.left - placedOffset.x - parentShift),
+          y: Float(frame.origin.y - parentPadding.top - placedOffset.y)),
         rootPosition: NativeSwiftPoint(x: Float(rootOrigin.x), y: Float(rootOrigin.y)))
     }
     // A structural wrapper carries no padding of its own; its children sit against the nearest
@@ -3312,8 +3307,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     let shift = node.marquee != nil && node.kind != .text ? marqueeOffset : 0
     for child in componentChildren {
       child.collectMeasuredSizes(
-        of: wanted, into: &result, inherited: measurable, parent: self, parentPadding: padding,
-        root: root, parentShift: shift)
+        of: wanted, into: &result, inherited: measurable, parentPadding: padding, root: root,
+        parentShift: shift)
     }
   }
 
@@ -3825,10 +3820,6 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     } else if !arrangement.placements.isEmpty, let origin = measurement.children.first?.origin {
       leftOut.child = .measured(at: origin)
     } else {
-      // A FitBox without a child that fits is measured, and hides itself.
-      if case .neverMeasured = leftOut.child, measurement.children.first?.key != nil {
-        leftOut.child = .measured(at: .zero)
-      }
       standChild()
     }
     apply(arrangement, in: document)
@@ -3860,7 +3851,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       child.layoutCache.committed = key
     }
     // A box that may be left out is never gone: a visibility keeps its view.
-    if child.leftOut != nil, let origin = childStand(movedBy: child.placedOffset) {
+    if child.leftOut != nil, let origin = childStand(of: child) {
       child.place(at: CGRect(origin: origin, size: child.placedFrame.size), in: document)
     } else {
       standChild()
@@ -3869,8 +3860,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
 
   /// Where the one child of this left out box stands in the view around it. Worked out from the
   /// box's own place each time: a sum of moves would gather their rounding.
-  /// - Parameter offset: The child's own, which a wrapper does not have.
-  private func childStand(movedBy offset: CGPoint) -> CGPoint? {
+  private func childStand(of child: NativeMacComponentView) -> CGPoint? {
     guard let leftOut else { return nil }
 
     let box = leftOut.frame.origin
@@ -3878,8 +3868,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     switch leftOut.child {
     case .wrapper: return box
     case .measured(let place): origin = place
-    case .neverMeasured: origin = .zero
     }
+    let offset = child.placedOffset
     let content = layoutContentFrame?.origin ?? .zero
     // In the order in which a placement is worked out, so that both round alike.
     return CGPoint(
@@ -3887,17 +3877,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   }
 
   private func standChild() {
-    guard let child = componentChildren.first, let origin = childStand(movedBy: child.placedOffset)
-    else { return }
+    guard let child = componentChildren.first, let origin = childStand(of: child) else { return }
     child.stand(at: origin)
-  }
-
-  /// Where a hidden child of this left out box is in `root`. Once it was measured, its own offset
-  /// moves only what it holds (`LayoutComponent.java:674-682`).
-  private func hiddenChildOrigin(in root: NSView) -> CGPoint? {
-    guard case .measured = leftOut?.child, let child = componentChildren.first, child.isHidden
-    else { return nil }
-    return childStand(movedBy: .zero).flatMap { child.superview?.convert($0, to: root) }
   }
 
   /// Moves this component as it is, without a look at its size or its measurement.

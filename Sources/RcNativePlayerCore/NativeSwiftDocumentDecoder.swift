@@ -3539,8 +3539,15 @@ enum NativeSwiftDocumentDecoder {
     let boundComponentIDs = Set(componentValues.map(\.componentID))
       .union(measuredScrolls.map(\.componentID))
     #if os(macOS)
-      // A component whose size a value reads keeps its view. Settled here, not in every frame.
-      for componentID in boundComponentIDs { nodes[componentID]?.mayOnlyAlign = false }
+      // A read component and every component around it keep their views: its place is made of theirs.
+      for componentID in boundComponentIDs {
+        var node = nodes[componentID]
+        while let component = node, !component.holdsReadComponent {
+          component.holdsReadComponent = true
+          component.mayOnlyAlign = false
+          node = component.parent
+        }
+      }
     #endif
     return ParsedDocument(
       width: width, height: height, density: density, densityBehavior: densityBehavior,
@@ -3939,6 +3946,8 @@ final class ParsedNode {
     /// As `NativeSwiftNodeSnapshot.mayOnlyAlign`, which only the Mac's player reads; the player
     /// counts the children.
     fileprivate(set) var mayOnlyAlign = false
+    /// Whether a value reads the place or size of this component or of one inside it.
+    fileprivate var holdsReadComponent = false
   #endif
 
   init(kind: NativeSwiftNodeSnapshot.Kind, componentID: Int) {
