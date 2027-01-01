@@ -248,11 +248,12 @@
       document.integers[WrapperVariables.firstVisibility] =
         hidden == .gone ? NativeSwiftVisibility.gone : NativeSwiftVisibility.invisible
       let twins = try BoxTwins(document)
-      let first = twins.player.views(of: [Scene.child])
+      let first = try #require(twins.player.views(of: [Scene.child])[Scene.child])
 
       try twins.both { try $0.press(component: WrapperScene.toggle) }
 
-      #expect(twins.player.views(of: [Scene.child])[Scene.child] !== first[Scene.child])
+      let second = try #require(twins.player.views(of: [Scene.child])[Scene.child])
+      #expect(second !== first)
       try twins.expectSame("replaced while hidden")
       try twins.both { try $0.press(component: WrapperScene.restore) }
       try twins.expectSame("shown")

@@ -157,11 +157,12 @@
         back: WrapperScene.hiding.1, measureVersion: measureVersion)
       document.floats[WrapperVariables.drawStart] = notYet
       let player = try WrapperPlayer(document)
-      let first = player.views(of: [Scene.box])
+      let first = try #require(player.views(of: [Scene.box])[Scene.box])
 
       try player.press(component: WrapperScene.toggle)
 
-      #expect(player.views(of: [Scene.box])[Scene.box] !== first[Scene.box])
+      let second = try #require(player.views(of: [Scene.box])[Scene.box])
+      #expect(second !== first)
       #expect(player.viewCount(of: Scene.box) == 1)
       #expect(player.viewCount(of: Scene.secondBox) == 0)
     }

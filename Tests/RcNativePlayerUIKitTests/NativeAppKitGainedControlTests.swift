@@ -31,7 +31,8 @@
       try player.press(component: WrapperScene.toggle)
 
       #expect(try player.tree()[Scene.box]?.frame.width == inputSize.width)
-      #expect(player.views(of: [Scene.box])[Scene.box] !== first)
+      let second = try #require(player.views(of: [Scene.box])[Scene.box])
+      #expect(second !== first)
     }
   }
 #endif
