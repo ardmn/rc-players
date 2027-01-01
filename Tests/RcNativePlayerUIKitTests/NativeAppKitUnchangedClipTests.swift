@@ -13,20 +13,22 @@
       case wholeBox, beforeThePadding, twoClips, afterABackground, onACanvas, onAStateLayout
       case measureVersion4
       case radiusBelowZeroInMeasureVersion4, radiusBelowZeroAndARectangularClip
-      case beforeARectangularClip, afterABorder, beforeABorder
-      case rectangularClipBeforeAnOffset, rectangularClipBeforeARequiredWidth
+      case afterARectangularClip, beforeARectangularClip, afterABorder, beforeABorder
       case afterABackgroundByID, onAContentWrapper, onTheRoot
       case offsetBeforeABackground, offsetBeforeABackgroundWithALargerRadius
       case offsetDownAndRightBeforeABackground, offsetBeforeABackgroundAfterAPadding
       case offsetBeforeABackgroundByID, offsetAfterARequiredWidth, offsetDownAfterARequiredWidth
       case roundTopLeft, roundTopRight, roundBottomLeft, roundBottomRight
       case requiredWidthAndAPaddingBeforeABackground, requiredHeightAndAPaddingBeforeABackground
-      case paddingBetweenTheClipAndABackground
+      case paddingBetweenTheClipAndABackground, requiredWidthBetweenTheClipAndABackground
+      case offsetBetweenAPaddedClipAndItsContent, requiredWidthBetweenAPaddingAndTheClip
       case wholeBoxInDp, roundTopLeftInDp
 
       private static let upAndLeft = WrapperModifier.offset(x: -6, y: -4)
       /// Past the 40 of the size before it, so the clip after it overhangs the box.
       private static let widerThanTheSize: Float = 50
+      /// Inside the 40 of the size, so the background after it is narrower than the clip.
+      private static let narrowerThanTheSize: Float = 20
       /// Half the height of the size: the roundest a corner can be.
       private static let largerRadius: Float = 12
       /// 10 past each side of the 40 of the size; a padding of 10 comes back to it.
@@ -70,10 +72,7 @@
           case .onACanvas, .onAStateLayout, .measureVersion4: [padding, clip, sized, paint]
           case .radiusBelowZeroInMeasureVersion4: [clipBelowZero, sized]
           case .radiusBelowZeroAndARectangularClip: [clipBelowZero, .clipRect, sized]
-          case .rectangularClipBeforeAnOffset:
-            [padding, .clipRect, Self.upAndLeft, clip, sized, paint]
-          case .rectangularClipBeforeARequiredWidth:
-            [padding, sized, .clipRect, .requiredWidth(Self.requiredWidth), clip, paint]
+          case .afterARectangularClip: [padding, .clipRect, clip, sized, paint]
           case .beforeARectangularClip: [padding, clip, .clipRect, sized, paint]
           case .afterABorder: [padding, border, clip, sized, paint]
           case .beforeABorder: [padding, clip, border, sized, paint]
@@ -117,6 +116,11 @@
             ]
           case .paddingBetweenTheClipAndABackground:
             [padding, smallerClip, .padding(2), sized, paint]
+          case .requiredWidthBetweenTheClipAndABackground:
+            [padding, smallerClip, sized, .requiredWidth(Self.narrowerThanTheSize), paint]
+          case .offsetBetweenAPaddedClipAndItsContent: [padding, clip, Self.upAndLeft, sized]
+          case .requiredWidthBetweenAPaddingAndTheClip:
+            [padding, sized, .requiredWidth(Self.requiredWidth), clip]
           case .wholeBoxInDp: [smallerClip, sized, paint]
           case .roundTopLeftInDp: [.cornerClip(radii: [6, 0, 0, 0]), sized, paint]
           }

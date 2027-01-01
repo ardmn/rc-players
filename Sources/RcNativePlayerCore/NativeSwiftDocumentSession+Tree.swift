@@ -392,27 +392,23 @@ extension NativeSwiftDocumentSession {
       if case .scroll = modifier { return true }
       return false
     }.map { resolvedLayoutModifier($0, values: values) }
-    let press = resolvedPressRegions(
+    snapshot.pressRegions = resolvedPressRegions(
       node.pressSteps, values: values, chainIsAsWritten: node.stateIndexID == nil)
-    snapshot.pressRegions = press.regions
     snapshot.roundedClip = node.roundedClip
-    if measureVersion < NativeSwiftMeasureVersion.compositional {
+    if node.roundedClip != .none, measureVersion < NativeSwiftMeasureVersion.compositional {
       // Its layout can make a box smaller than AndroidX does, by the paddings after the clip.
-      if node.roundedClip != .none { snapshot.roundedClip = .misplaced }
-    } else if node.roundedClip.insetPosition != nil, let clip = press.clips.first {
-      snapshot.insetClipOffset = NativeSwiftPoint(x: clip.offsetX, y: clip.offsetY)
+      snapshot.roundedClip = .misplaced
     }
     return snapshot
   }
 
-  /// `NativeSwiftPressRegion`s and the box at each clip, from a component's press steps with the
-  /// frame's values. A value that is not a finite number moves nothing, as a padding or offset
-  /// that does not resolve.
+  /// `NativeSwiftPressRegion`s from a component's press steps, with the frame's values. A value
+  /// that is not a finite number moves nothing, as a padding or offset that does not resolve.
   /// `chainIsAsWritten` is false when the snapshot's `layoutModifiers` drop some of the wire's, so
   /// a position counted on the wire names no element of the chain the host lays out.
   private func resolvedPressRegions(
     _ steps: [ParsedPressStep], values: [Int: Float], chainIsAsWritten: Bool
-  ) -> (regions: [NativeSwiftPressRegion], clips: [NativeSwiftPressRegion.Box]) {
+  ) -> [NativeSwiftPressRegion] {
     func finite(_ word: UInt32) -> Float {
       let value = NativeSwiftFloatExpression.resolve(word, values: values)
       return value.isFinite ? value : 0
@@ -430,7 +426,7 @@ extension NativeSwiftDocumentSession {
       case .offset(let x, let y):
         box.offsetX += finite(x)
         box.offsetY += finite(y)
-      case .clip(let position, _):
+      case .clip(let position):
         box.chainPosition = chainIsAsWritten ? position : nil
         clips.append(box)
       case .handler(let gesture, let position):
@@ -438,7 +434,7 @@ extension NativeSwiftDocumentSession {
         regions.append(NativeSwiftPressRegion(gesture: gesture, box: box, clips: clips))
       }
     }
-    return (regions, clips)
+    return regions
   }
 
   /// A chain modifier with the frame's values. A value that does not resolve to a finite number is

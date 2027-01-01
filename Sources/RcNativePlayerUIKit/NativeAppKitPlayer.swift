@@ -2966,10 +2966,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     if let position = node.roundedClip.insetPosition,
       let element = layoutCache.committedChainFrames?.frame(at: position)
     {
-      let (scale, placed) = (layoutContext.layoutUnitScale, placedOffset)
       clip = CGRect(
-        x: CGFloat(element.x) + CGFloat(node.insetClipOffset.x) * scale - placed.x,
-        y: CGFloat(element.y) + CGFloat(node.insetClipOffset.y) * scale - placed.y,
+        x: CGFloat(element.x), y: CGFloat(element.y),
         width: CGFloat(element.width), height: CGFloat(element.height))
     }
     let placed = clip.offsetBy(dx: box.minX, dy: box.minY)

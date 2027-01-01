@@ -141,42 +141,6 @@
       #expect(back.isEmpty, "back: \(back.count) px")
     }
 
-    /// An offset after the clip moves the content and not the clip
-    /// (`ComponentModifiers.java:646-659`), with the box as large as before.
-    @Test func theClipStaysWhenTheDocumentMovesItsContent() throws {
-      let offset = WrapperVariables.offsetX
-      let moved = Float(4)  // lint-ok: R13 under the padding
-      let child = WrapperItem.node(
-        .box, componentID: WrapperScene.second, [Self.sized, .background(.red)])
-      let clipped = WrapperItem.node(
-        .box, componentID: WrapperScene.first,
-        [
-          .padding(Self.inset), .roundedClip(radius: Self.clipRadius),
-          .boundOffsetX(variable: offset), Self.sized,
-        ], [WrapperScene.wrapped([child])])
-      let player = try WrapperPlayer(
-        WrapperScene.document(
-          [clipped], write: .float(variable: offset, newValue: moved),
-          back: .float(variable: offset, newValue: 0)))
-      let clip = RoundedShape(
-        CGRect(
-          origin: CGPoint(x: Int(Self.inset), y: Int(Self.inset)), size: Self.contentSize),
-        radius: CGFloat(Self.clipRadius))
-
-      let opened = try player.pixelsThatDiffer(from: clip)
-      try player.press(component: WrapperScene.toggle)
-      let outside = try player.pixelsThatDiffer(from: clip, isSolid: false)
-      let content = try player.picture().bounds(of: .red)
-      try player.press(component: WrapperScene.restore)
-      let restored = try player.pixelsThatDiffer(from: clip)
-
-      #expect(opened.isEmpty, "opened: \(opened.count) px")
-      #expect(outside.isEmpty, "content moved: \(outside.count) px outside the clip")
-      // Its left edge moved by the offset, and the clip cuts its right one.
-      #expect(content == CGRect(x: 12, y: 8, width: 36, height: 24))
-      #expect(restored.isEmpty, "restored: \(restored.count) px")
-    }
-
     /// Where the click stands in the chain.
     enum ClickPlace: CaseIterable {
       case beforeThePadding, beforeTheClip, afterTheClip, onTheChild

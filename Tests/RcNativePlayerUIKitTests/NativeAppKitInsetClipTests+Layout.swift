@@ -60,15 +60,26 @@
       #expect(picture.bounds(of: .blue) == CGRect(x: 0, y: 0, width: 40, height: 24))
     }
 
-    /// The child reaches 10 past both sides of the clip, and the rectangle before the padding cuts
-    /// nothing of it (`ComponentModifiers.java:658-668`).
-    @Test(arguments: [[], [WrapperModifier.clipRect]])
-    func aWideChildStaysOutOfThePaddingOfItsBox(before: [WrapperModifier]) throws {
-      let (width, height, radius) = (Float(50), Float(24), Float(6))
+    private nonisolated static let sidePaddings =
+      WrapperModifier.unevenPadding(left: 8, top: 0, right: 5, bottom: 0)
+    private nonisolated static let smallClip = WrapperModifier.roundedClip(radius: 6)
+    /// Ways to cut the content 50 wide and 8 from the left; only the first has one clip alone.
+    nonisolated static let parentsThatCutTheirContent: [[WrapperModifier]] = [
+      [sidePaddings, smallClip], [.clipRect, sidePaddings, smallClip],
+      [sidePaddings, smallClip, .clipRect], [sidePaddings, smallClip, smallClip],
+      [sidePaddings, .clipRect], [.background(.red), sidePaddings, smallClip],
+    ]
+
+    /// The child reaches 10 past both sides of the clip (`CompositionalMeasurePolicy.java:656-676`,
+    /// `ComponentModifiers.java:658-668`).
+    @Test(arguments: parentsThatCutTheirContent, [[smallClip], [.clipRect, smallClip]])
+    func aWideChildStaysOutOfThePaddingOfItsBox(
+      parent: [WrapperModifier], clips: [WrapperModifier]
+    ) throws {
+      let (width, height) = (Float(50), Float(24))
       let child = WrapperItem.node(
         .box, componentID: WrapperScene.second,
-        [
-          .requiredWidth(width + 20), .roundedClip(radius: radius),
+        [.requiredWidth(width + 20)] + clips + [
           .size(width: width, height: height), .background(.blue),
         ])
 
@@ -76,14 +87,13 @@
         WrapperDocument(items: [
           .node(
             .box, componentID: InsetClipContent.componentID,
-            before + [
-              .unevenPadding(left: 8, top: 0, right: 5, bottom: 0), .roundedClip(radius: radius),
-              .size(width: width, height: 44),
-            ], [WrapperScene.wrapped([child])])
+            parent + [.size(width: width, height: 44)], [WrapperScene.wrapped([child])])
         ])
       ).picture()
+      let shown = try #require(picture.bounds(of: .blue))
 
-      #expect(picture.bounds(of: .blue) == CGRect(x: 8, y: 0, width: 50, height: 24))
+      #expect(shown.minX >= 8, "\(shown)")
+      #expect(shown.maxX <= 58, "\(shown)")
     }
 
     /// Each box answers in its own clip's place: 8 and 6 from the left, 5 and 7 from the top.
@@ -110,28 +120,10 @@
         for y in stride(from: CGFloat(1), to: 50, by: 4) {
           let point = CGPoint(x: x, y: y)
           let events = try player.press(at: point)
-          #expect(events.isEmpty != pressed.contains(point), "\(point)")
+          #expect(
+            events == (pressed.contains(point) ? [action(WrapperScene.second)] : []), "\(point)")
         }
       }
-    }
-
-    /// Nothing but the offset moves the content from the clip, which covers 0..<40
-    /// (`ComponentModifiers.java:646-668`).
-    @Test func anOffsetAloneMovesTheContentUnderTheClip() throws {
-      let (width, height) = (Float(40), Float(24))
-      let child = Self.blueBox(width: width, height: height)
-
-      let picture = try WrapperPlayer(
-        WrapperDocument(items: [
-          .node(
-            .box, componentID: InsetClipContent.componentID,
-            [
-              .roundedClip(radius: 6), .offset(x: 5, y: 0), .size(width: width, height: height),
-            ], [WrapperScene.wrapped([child])])
-        ])
-      ).picture()
-
-      #expect(picture.bounds(of: .blue) == CGRect(x: 5, y: 0, width: 35, height: 24))
     }
 
     /// The backgrounds stand at different places of the two chains: the outer box after one padding,

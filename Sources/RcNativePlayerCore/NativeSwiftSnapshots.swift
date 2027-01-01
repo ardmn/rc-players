@@ -369,8 +369,6 @@ public struct NativeSwiftNodeSnapshot: Sendable {
   public internal(set) var pressRegions: [NativeSwiftPressRegion] = []
   /// What the component's rounded clip cuts, whatever its radius.
   public internal(set) var roundedClip = NativeSwiftRoundedClip.none
-  /// The sum of the offsets written before a clip inside the box, in document units.
-  public internal(set) var insetClipOffset = NativeSwiftPoint(x: 0, y: 0)
 }
 
 /// Where one press handler (a click, multi-click or touch modifier) answers, as Compose UI's

@@ -70,8 +70,6 @@
     case radiusOfZeroWithoutPadding
     /// Skia rounds nothing by a radius below 0.
     case negativeRadius
-    /// The rectangle holds the whole rounded clip, so it cuts nothing more.
-    case rectangularClipAroundThePadding, rectangularClipAtTheClip
 
     static let scrolledDistance: Float = 10
 
@@ -83,6 +81,15 @@
     private static let roomForRequiredWidth: Float = 20
     private static let scrolledHeight: CGFloat = 60
     private static let offset = CGVector(dx: 5, dy: 7)
+
+    /// Whether the clip is drawn as before: one layer can't cut at a viewport and a longer clip, and
+    /// a clip that can leave the component's box would show what the box hides.
+    var isDrawnAsBefore: Bool {
+      switch self {
+      case .scroll, .offsetAfterTheClip, .requiredWidth, .requiredWidthWithoutPadding: true
+      default: false
+      }
+    }
 
     /// The size written after the clip.
     var contentSize: CGSize? {
@@ -114,10 +121,6 @@
       case .radiusOverHalfTheHeight, .radiusOfZero, .negativeRadius:
         [.padding(Self.inset)] + clip
       case .radiusOfZeroWithoutPadding: clip
-      case .rectangularClipAroundThePadding:
-        (clips ? [.clipRect] : []) + [.padding(Self.inset)] + clip
-      case .rectangularClipAtTheClip:
-        [.padding(Self.inset)] + (clips ? [.clipRect] : []) + clip
       }
     }
 
@@ -141,8 +144,7 @@
       // `ComponentModifiers.java:646-659`: only an offset before the clip moves it.
       case .offsetBeforeTheClip:
         RoundedShape(CGRect(x: 13, y: 15, width: 40, height: 24), radius: radius)
-      // `ComponentModifiers.java:658-668` applies the clips one after the other.
-      case .offsetAfterTheClip, .rectangularClipAroundThePadding, .rectangularClipAtTheClip:
+      case .offsetAfterTheClip:
         RoundedShape(CGRect(x: 8, y: 8, width: 40, height: 24), radius: radius)
       // `CompositionalMeasurePolicy.java:656-676`: centred, 10 further left than the padding of 20.
       case .requiredWidth:
