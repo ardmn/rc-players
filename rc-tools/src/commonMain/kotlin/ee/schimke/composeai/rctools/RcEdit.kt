@@ -23,6 +23,7 @@ import ee.schimke.composeai.rcplayer.edit.optimize
 import ee.schimke.composeai.rcplayer.edit.stripDebugOperations
 import ee.schimke.composeai.rcplayer.edit.textOnCircleAsGlyphs
 import ee.schimke.composeai.rcplayer.edit.unwrapSingleBranchStateLayouts
+import ee.schimke.composeai.rcplayer.edit.unwrapSingleChildBoxes
 import ee.schimke.composeai.rcplayer.edit.validateFor
 import ee.schimke.composeai.rcplayer.edit.withoutDefaultAnimations
 import ee.schimke.composeai.rcplayer.edit.withoutExpressionAnimations
@@ -89,6 +90,9 @@ private val EDITS: List<Edit> =
     },
     Edit("states", "keep only the branch a state that cannot change shows") {
       it.collapseConstantStateLayouts().unwrapSingleBranchStateLayouts()
+    },
+    Edit("boxes", "put the one child of a box that adds nothing in its place, to nest less") {
+      it.unwrapSingleChildBoxes()
     },
     Edit("density", "write sizes for one display: see -d") {
       it.hardcodeDensity(display.density, display.fontScale)
