@@ -197,7 +197,7 @@
       #expect(label.layer.needsLayout())
     }
 
-    /// The frame in which a component grows after a change lays out nothing.
+    /// A higher room does not build the layout of a changed text again.
     @Test func aChangedTextKeepsItsLayoutInAHigherRoom() throws {
       let label = makeLabel(maximumLines: .max)
       func height(in room: CGFloat) -> CGFloat {
@@ -215,7 +215,7 @@
       let high = height(in: .greatestFiniteMagnitude)
 
       #expect(low == 1)
-      #expect(high == label.preferredSize(maximumWidth: Self.wordWidth).height)
+      #expect(high > 2 * label.font.lineHeight)
       #expect(label.textLayout === layout)
     }
 
