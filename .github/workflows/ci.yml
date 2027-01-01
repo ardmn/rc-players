@@ -598,6 +598,13 @@ jobs:
             :rc-time-series:compileAndroidMain \
             :rc-time-series-creation:compileAndroidMain \
             :rc-time-series-compose:compileAndroidMain \
+            :rc-structured-data:compileAndroidMain \
+            :rc-structured-data-creation:compileAndroidMain \
+            :rc-structured-data-compose:compileAndroidMain \
+            :rc-reactive-data:compileAndroidMain \
+            :rc-reactive-data-creation:compileAndroidMain \
+            :rc-reactive-data-compose:compileAndroidMain \
+            :rc-extension-expansion:compileAndroidMain \
             :rc-localised-text-compose:compileAndroidMain \
             :rc-player-edit:jvmTest \
             :rc-player-edit-stream:jvmTest \
@@ -894,6 +901,13 @@ jobs:
             :rc-time-series:checkKotlinAbi \
             :rc-time-series-creation:checkKotlinAbi \
             :rc-time-series-compose:checkKotlinAbi \
+            :rc-structured-data:checkKotlinAbi \
+            :rc-structured-data-creation:checkKotlinAbi \
+            :rc-structured-data-compose:checkKotlinAbi \
+            :rc-reactive-data:checkKotlinAbi \
+            :rc-reactive-data-creation:checkKotlinAbi \
+            :rc-reactive-data-compose:checkKotlinAbi \
+            :rc-extension-expansion:checkKotlinAbi \
             :rc-live-media-creation:compileKotlinWasmJs \
             :rc-live-media-compose:compileKotlinWasmJs \
             :rc-structured-data-creation:compileKotlinWasmJs \

@@ -1,0 +1,47 @@
+// Klib ABI Dump
+// Targets: [iosArm64, iosSimulatorArm64, macosArm64, wasmJs]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <ee.schimke.composeai:rc-reactive-data-creation>
+final class ee.schimke.composeai.rcreactive.creation/OptimisticUnwind { // ee.schimke.composeai.rcreactive.creation/OptimisticUnwind|null[0]
+    final val reason // ee.schimke.composeai.rcreactive.creation/OptimisticUnwind.reason|{}reason[0]
+        final fun <get-reason>(): ee.schimke.composeai.rccreation.compose.state/RemoteString // ee.schimke.composeai.rcreactive.creation/OptimisticUnwind.reason.<get-reason>|<get-reason>(){}[0]
+}
+
+final class ee.schimke.composeai.rcreactive.creation/RcLiveList { // ee.schimke.composeai.rcreactive.creation/RcLiveList|null[0]
+    final fun show(kotlin.collections/List<ee.schimke.composeai.rcreactive/RcRow>) // ee.schimke.composeai.rcreactive.creation/RcLiveList.show|show(kotlin.collections.List<ee.schimke.composeai.rcreactive.RcRow>){}[0]
+}
+
+final class ee.schimke.composeai.rcreactive.creation/RcMutation { // ee.schimke.composeai.rcreactive.creation/RcMutation|null[0]
+    constructor <init>(ee.schimke.composeai.rcdata/RcDataEvent, kotlin/Long?, kotlin/Long?) // ee.schimke.composeai.rcreactive.creation/RcMutation.<init>|<init>(ee.schimke.composeai.rcdata.RcDataEvent;kotlin.Long?;kotlin.Long?){}[0]
+
+    final val client // ee.schimke.composeai.rcreactive.creation/RcMutation.client|{}client[0]
+        final fun <get-client>(): kotlin/Long? // ee.schimke.composeai.rcreactive.creation/RcMutation.client.<get-client>|<get-client>(){}[0]
+    final val event // ee.schimke.composeai.rcreactive.creation/RcMutation.event|{}event[0]
+        final fun <get-event>(): ee.schimke.composeai.rcdata/RcDataEvent // ee.schimke.composeai.rcreactive.creation/RcMutation.event.<get-event>|<get-event>(){}[0]
+    final val number // ee.schimke.composeai.rcreactive.creation/RcMutation.number|{}number[0]
+        final fun <get-number>(): kotlin/Long? // ee.schimke.composeai.rcreactive.creation/RcMutation.number.<get-number>|<get-number>(){}[0]
+}
+
+final class ee.schimke.composeai.rcreactive.creation/RcMutationRefused : kotlin/Exception { // ee.schimke.composeai.rcreactive.creation/RcMutationRefused|null[0]
+    constructor <init>(kotlin/String) // ee.schimke.composeai.rcreactive.creation/RcMutationRefused.<init>|<init>(kotlin.String){}[0]
+
+    final val message // ee.schimke.composeai.rcreactive.creation/RcMutationRefused.message|{}message[0]
+        final fun <get-message>(): kotlin/String // ee.schimke.composeai.rcreactive.creation/RcMutationRefused.message.<get-message>|<get-message>(){}[0]
+}
+
+final class ee.schimke.composeai.rcreactive.creation/RcReactiveFeeds { // ee.schimke.composeai.rcreactive.creation/RcReactiveFeeds|null[0]
+    constructor <init>(kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataFeed>, kotlinx.coroutines/CoroutineScope, kotlinx.coroutines.flow/StateFlow<kotlin/Boolean> = ..., kotlin.coroutines/SuspendFunction1<ee.schimke.composeai.rcreactive.creation/RcMutation, kotlin/Unit>) // ee.schimke.composeai.rcreactive.creation/RcReactiveFeeds.<init>|<init>(kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataFeed>;kotlinx.coroutines.CoroutineScope;kotlinx.coroutines.flow.StateFlow<kotlin.Boolean>;kotlin.coroutines.SuspendFunction1<ee.schimke.composeai.rcreactive.creation.RcMutation,kotlin.Unit>){}[0]
+
+    final val data // ee.schimke.composeai.rcreactive.creation/RcReactiveFeeds.data|{}data[0]
+        final fun <get-data>(): ee.schimke.composeai.rcdata.creation/RcDataFeeds // ee.schimke.composeai.rcreactive.creation/RcReactiveFeeds.data.<get-data>|<get-data>(){}[0]
+    final val extensions // ee.schimke.composeai.rcreactive.creation/RcReactiveFeeds.extensions|{}extensions[0]
+        final fun <get-extensions>(): kotlin.collections/List<ee.schimke.composeai.rccreation.bridge/RcStreamExtension> // ee.schimke.composeai.rcreactive.creation/RcReactiveFeeds.extensions.<get-extensions>|<get-extensions>(){}[0]
+
+    final fun list(kotlin/String, kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep>, ee.schimke.composeai.rcdata/RcDataStep): ee.schimke.composeai.rcreactive.creation/RcLiveList // ee.schimke.composeai.rcreactive.creation/RcReactiveFeeds.list|list(kotlin.String;kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataStep>;ee.schimke.composeai.rcdata.RcDataStep){}[0]
+}
+
+final fun ee.schimke.composeai.rcreactive.creation/optimisticUpdate(kotlin/String, ee.schimke.composeai.rcdata.creation/RemoteData<*>, kotlin/Function1<ee.schimke.composeai.rcreactive.creation/OptimisticUnwind, kotlin/Unit>? = ..., kotlin/Function0<kotlin/Unit>): ee.schimke.composeai.rccreation.compose.action/RemoteAction // ee.schimke.composeai.rcreactive.creation/optimisticUpdate|optimisticUpdate(kotlin.String;ee.schimke.composeai.rcdata.creation.RemoteData<*>;kotlin.Function1<ee.schimke.composeai.rcreactive.creation.OptimisticUnwind,kotlin.Unit>?;kotlin.Function0<kotlin.Unit>){}[0]

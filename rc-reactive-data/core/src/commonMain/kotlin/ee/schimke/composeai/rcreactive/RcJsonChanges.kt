@@ -22,6 +22,7 @@ import kotlinx.serialization.json.booleanOrNull
  *
  * A field that is gone is put as null, which is a missing value to a document.
  */
+@ExperimentalRcReactiveData
 public fun rcJsonChanges(
   before: JsonElement,
   after: JsonElement,

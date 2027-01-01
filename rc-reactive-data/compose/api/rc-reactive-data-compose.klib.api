@@ -1,0 +1,44 @@
+// Klib ABI Dump
+// Targets: [iosArm64, iosSimulatorArm64, macosArm64, wasmJs]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <ee.schimke.composeai:rc-reactive-data-compose>
+final class ee.schimke.composeai.rcreactive.compose/RcReactivePlayer { // ee.schimke.composeai.rcreactive.compose/RcReactivePlayer|null[0]
+    constructor <init>(ee.schimke.composeai.rcdata.compose/RcDataSources = ..., kotlin/Long = ..., kotlin/Function1<ee.schimke.composeai.rcdata/RcDataEvent.Action, kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataChange.Set>> = ...) // ee.schimke.composeai.rcreactive.compose/RcReactivePlayer.<init>|<init>(ee.schimke.composeai.rcdata.compose.RcDataSources;kotlin.Long;kotlin.Function1<ee.schimke.composeai.rcdata.RcDataEvent.Action,kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataChange.Set>>){}[0]
+
+    final val extensions // ee.schimke.composeai.rcreactive.compose/RcReactivePlayer.extensions|{}extensions[0]
+        final fun <get-extensions>(): kotlin.collections/List<ee.schimke.composeai.rcplayer.compose/RcPlayerExtension> // ee.schimke.composeai.rcreactive.compose/RcReactivePlayer.extensions.<get-extensions>|<get-extensions>(){}[0]
+    final val sources // ee.schimke.composeai.rcreactive.compose/RcReactivePlayer.sources|{}sources[0]
+        final fun <get-sources>(): ee.schimke.composeai.rcdata.compose/RcDataSources // ee.schimke.composeai.rcreactive.compose/RcReactivePlayer.sources.<get-sources>|<get-sources>(){}[0]
+
+    final var status // ee.schimke.composeai.rcreactive.compose/RcReactivePlayer.status|{}status[0]
+        final fun <get-status>(): ee.schimke.composeai.rcreactive.compose/RcReactiveStatus // ee.schimke.composeai.rcreactive.compose/RcReactivePlayer.status.<get-status>|<get-status>(){}[0]
+}
+
+final class ee.schimke.composeai.rcreactive.compose/RcReactiveStatus { // ee.schimke.composeai.rcreactive.compose/RcReactiveStatus|null[0]
+    constructor <init>(kotlin/Boolean = ..., kotlin/Int = ..., kotlin/String? = ...) // ee.schimke.composeai.rcreactive.compose/RcReactiveStatus.<init>|<init>(kotlin.Boolean;kotlin.Int;kotlin.String?){}[0]
+
+    final val connected // ee.schimke.composeai.rcreactive.compose/RcReactiveStatus.connected|{}connected[0]
+        final fun <get-connected>(): kotlin/Boolean // ee.schimke.composeai.rcreactive.compose/RcReactiveStatus.connected.<get-connected>|<get-connected>(){}[0]
+    final val pending // ee.schimke.composeai.rcreactive.compose/RcReactiveStatus.pending|{}pending[0]
+        final fun <get-pending>(): kotlin/Int // ee.schimke.composeai.rcreactive.compose/RcReactiveStatus.pending.<get-pending>|<get-pending>(){}[0]
+    final val refused // ee.schimke.composeai.rcreactive.compose/RcReactiveStatus.refused|{}refused[0]
+        final fun <get-refused>(): kotlin/String? // ee.schimke.composeai.rcreactive.compose/RcReactiveStatus.refused.<get-refused>|<get-refused>(){}[0]
+
+    final fun component1(): kotlin/Boolean // ee.schimke.composeai.rcreactive.compose/RcReactiveStatus.component1|component1(){}[0]
+    final fun component2(): kotlin/Int // ee.schimke.composeai.rcreactive.compose/RcReactiveStatus.component2|component2(){}[0]
+    final fun component3(): kotlin/String? // ee.schimke.composeai.rcreactive.compose/RcReactiveStatus.component3|component3(){}[0]
+    final fun copy(kotlin/Boolean = ..., kotlin/Int = ..., kotlin/String? = ...): ee.schimke.composeai.rcreactive.compose/RcReactiveStatus // ee.schimke.composeai.rcreactive.compose/RcReactiveStatus.copy|copy(kotlin.Boolean;kotlin.Int;kotlin.String?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcreactive.compose/RcReactiveStatus.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcreactive.compose/RcReactiveStatus.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rcreactive.compose/RcReactiveStatus.toString|toString(){}[0]
+}
+
+final val ee.schimke.composeai.rcreactive.compose/ee_schimke_composeai_rcreactive_compose_RcReactivePlayer$stableprop // ee.schimke.composeai.rcreactive.compose/ee_schimke_composeai_rcreactive_compose_RcReactivePlayer$stableprop|#static{}ee_schimke_composeai_rcreactive_compose_RcReactivePlayer$stableprop[0]
+final val ee.schimke.composeai.rcreactive.compose/ee_schimke_composeai_rcreactive_compose_RcReactiveStatus$stableprop // ee.schimke.composeai.rcreactive.compose/ee_schimke_composeai_rcreactive_compose_RcReactiveStatus$stableprop|#static{}ee_schimke_composeai_rcreactive_compose_RcReactiveStatus$stableprop[0]
+
+final fun ee.schimke.composeai.rcreactive.compose/ee_schimke_composeai_rcreactive_compose_RcReactivePlayer$stableprop_getter(): kotlin/Int // ee.schimke.composeai.rcreactive.compose/ee_schimke_composeai_rcreactive_compose_RcReactivePlayer$stableprop_getter|ee_schimke_composeai_rcreactive_compose_RcReactivePlayer$stableprop_getter(){}[0]
+final fun ee.schimke.composeai.rcreactive.compose/ee_schimke_composeai_rcreactive_compose_RcReactiveStatus$stableprop_getter(): kotlin/Int // ee.schimke.composeai.rcreactive.compose/ee_schimke_composeai_rcreactive_compose_RcReactiveStatus$stableprop_getter|ee_schimke_composeai_rcreactive_compose_RcReactiveStatus$stableprop_getter(){}[0]

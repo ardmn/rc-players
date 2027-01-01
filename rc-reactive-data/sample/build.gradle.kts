@@ -15,6 +15,7 @@ kotlin {
     optIn.addAll(
       "ee.schimke.composeai.rccreation.bridge.ExperimentalRcCreationApi",
       "ee.schimke.composeai.rcdata.ExperimentalRcStructuredData",
+      "ee.schimke.composeai.rcreactive.ExperimentalRcReactiveData",
       "ee.schimke.composeai.rcplayer.compose.ExperimentalRcPlayerApi",
       "ee.schimke.composeai.rcplayer.protocol.ExperimentalRcWireExtension",
     )

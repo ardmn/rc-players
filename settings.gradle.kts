@@ -252,7 +252,7 @@ include(":rc-player-edit-stream-js-dist")
 project(":rc-player-edit-stream-js-dist").projectDir = file("rc-player/edit-stream-js-dist")
 
 // What an extension can be built on beside the player's hooks, itself built on nothing but them:
-// containers that repeat over what the host holds. Not published. See docs/design/RC_OEM_EXTENSIONS.md.
+// containers that repeat over what the host holds. Experimental. See docs/design/RC_OEM_EXTENSIONS.md.
 include(":rc-extension-expansion")
 
 project(":rc-extension-expansion").projectDir = file("rc-extensions/expansion")
@@ -342,7 +342,7 @@ project(":rc-localised-text-compose").projectDir = file("rc-extensions/localised
 
 // Experimental operations that read JSON, protobuf and XML inside a document, as an AndroidX OEM
 // extension: the operations and the binder, a recorder over the creation library, a player, and a
-// sample. None of it is published. See docs/design/RC_STRUCTURED_DATA.md.
+// sample. All but the sample is published. See docs/design/RC_STRUCTURED_DATA.md.
 include(":rc-structured-data")
 
 project(":rc-structured-data").projectDir = file("rc-structured-data/core")
@@ -361,7 +361,7 @@ project(":rc-structured-data-sample").projectDir = file("rc-structured-data/samp
 
 // A database's live queries in a document, over structured data: rows as keyed changes, mutations
 // that are pending, answered or refused, and whether it is all connected. It has no operations of its
-// own. None of it is published. See docs/design/RC_REACTIVE_DATA.md.
+// own. All but the sample is published. See docs/design/RC_REACTIVE_DATA.md.
 include(":rc-reactive-data")
 
 project(":rc-reactive-data").projectDir = file("rc-reactive-data/core")

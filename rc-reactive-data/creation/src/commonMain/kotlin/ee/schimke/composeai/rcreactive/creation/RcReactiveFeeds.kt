@@ -12,6 +12,7 @@ import ee.schimke.composeai.rcdata.creation.RcDataFeeds
 import ee.schimke.composeai.rcdata.get
 import ee.schimke.composeai.rcplayer.protocol.RcWireExtension
 import ee.schimke.composeai.rcplayer.protocol.RcWireExtensions
+import ee.schimke.composeai.rcreactive.ExperimentalRcReactiveData
 import ee.schimke.composeai.rcreactive.RcReactiveData
 import ee.schimke.composeai.rcreactive.RcReactiveList
 import ee.schimke.composeai.rcreactive.RcReactiveReply
@@ -47,6 +48,7 @@ import kotlinx.coroutines.withContext
  * tell that it is the same, where a database is to keep them; they are null from a player without
  * [RcReactiveData], which never sends one twice.
  */
+@ExperimentalRcReactiveData
 public class RcMutation(
   public val event: RcDataEvent,
   public val client: Long?,
@@ -54,6 +56,7 @@ public class RcMutation(
 )
 
 /** Thrown by a mutation that is not to be made; [message] is told to the player that asked. */
+@ExperimentalRcReactiveData
 public class RcMutationRefused(override val message: String) : Exception(message)
 
 /**
@@ -68,6 +71,7 @@ public class RcMutationRefused(override val message: String) : Exception(message
  *
  * [live] says whether the database is reached; players are told.
  */
+@ExperimentalRcReactiveData
 public class RcReactiveFeeds(
   feeds: List<RcDataFeed>,
   private val scope: CoroutineScope,
@@ -254,6 +258,7 @@ private class Reply(val reply: RcReactiveReply) {
 }
 
 /** A query's rows in a source: [RcReactiveFeeds.list]. Not for two threads at once. */
+@ExperimentalRcReactiveData
 public class RcLiveList
 internal constructor(
   private val data: RcDataFeeds,

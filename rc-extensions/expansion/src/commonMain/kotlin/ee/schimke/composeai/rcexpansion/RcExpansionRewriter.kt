@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcexpansion
 
+import ee.schimke.composeai.rcplayer.protocol.ExperimentalRcWireExtension
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation
 import ee.schimke.composeai.rcplayer.protocol.RcWireExtensions
@@ -18,6 +19,7 @@ import ee.schimke.composeai.rcplayer.runtime.RcRewrittenDocument
  * [extensions] are what `createRewriter` is given. They encode the operations, of any extension,
  * that have no codec of their own ([RcExtensionOperation.codec]).
  */
+@ExperimentalRcWireExtension
 public class RcExpansionRewriter(
   private val extensionId: String,
   private val extensions: RcWireExtensions,
