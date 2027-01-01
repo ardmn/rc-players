@@ -84,8 +84,8 @@ public fun RcDocument.innermostClicks(): RcDocument {
     if (others.isEmpty()) return
     val targets =
       clickable.flatMap { it.placed(node) }.filter { it.node.hasClick() }.mapNotNull { it.bounds }
-    for ((part, bounds) in others.flatMap { it.placed(node) }) {
-      val under = part.fillsItsParent() || bounds != null && targets.any(bounds::isUnder)
+    for ((part, bounds, fills) in others.flatMap { it.placed(node) }) {
+      val under = fills || bounds != null && targets.any(bounds::isUnder)
       visit(part, if (under) emptyList() else passed)
     }
   }
@@ -117,8 +117,12 @@ private fun RcOperationNode.layoutChildren(): List<RcOperationNode> = children.f
 private const val BOX_START = 1
 private const val BOX_TOP = 4
 
-/** A part of a box, and where it is in the box, if literals say. */
-private data class PlacedPart(val node: RcOperationNode, val bounds: PartBounds?)
+/** A part of a box, where it is in the box, if literals say, and whether it fills the box. */
+private data class PlacedPart(
+  val node: RcOperationNode,
+  val bounds: PartBounds?,
+  val fills: Boolean,
+)
 
 /** Where a part's corner is, and its far sides when it has a literal size. */
 private data class PartBounds(
@@ -143,13 +147,16 @@ private data class PartBounds(
 /**
  * This child of the box [parent], or what it lays out while it is padded and has no click: the
  * padding is often what places it in the box, and is over the other children there. [left] and
- * [top] are where [parent]'s content is, or null when that isn't known.
+ * [top] are where [parent]'s content is, or null when that isn't known, and [parentFills] is
+ * whether it is as big as the box.
  */
 private fun RcOperationNode.placed(
   parent: RcOperationNode,
   left: Float? = 0f,
   top: Float? = 0f,
+  parentFills: Boolean = true,
 ): List<PlacedPart> {
+  val fills = parentFills && fillsItsParent()
   val box = parent.operation as? RcBoxLayout
   var x = left?.takeIf { box?.horizontalPositioning == BOX_START }
   var y = top?.takeIf { box?.verticalPositioning == BOX_TOP }
@@ -159,16 +166,16 @@ private fun RcOperationNode.placed(
   if (padding.isNotEmpty() && parts.isNotEmpty() && !hasClick()) {
     x = padding.fold(x) { at, it -> at?.plusLiteral(it.left) }
     y = padding.fold(y) { at, it -> at?.plusLiteral(it.top) }
-    return parts.flatMap { it.placed(this, x, y) }
+    return parts.flatMap { it.placed(this, x, y, fills) }
   }
   if (x == null || y == null || modifiers.any { it is RcOffsetModifier }) {
-    return listOf(PlacedPart(this, null))
+    return listOf(PlacedPart(this, null, fills))
   }
   val width = modifiers.filterIsInstance<RcWidthModifier>().singleOrNull()
   val height = modifiers.filterIsInstance<RcHeightModifier>().singleOrNull()
   val right = width?.takeIf { it.type == RcDimensionType.EXACT }?.let { x.plusLiteral(it.value) }
   val bottom = height?.takeIf { it.type == RcDimensionType.EXACT }?.let { y.plusLiteral(it.value) }
-  return listOf(PlacedPart(this, PartBounds(x, y, right, bottom)))
+  return listOf(PlacedPart(this, PartBounds(x, y, right, bottom), fills))
 }
 
 /** This moved on by [word], or null when that is read from a value. */

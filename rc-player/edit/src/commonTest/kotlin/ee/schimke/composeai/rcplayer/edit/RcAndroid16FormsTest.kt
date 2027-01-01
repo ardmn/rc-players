@@ -70,6 +70,25 @@ val RcAndroid16FormsTest by testSuite {
       assertEquals(mapOf(12 to TOGGLE, 13 to OPEN), stack.innermostClicks().clicks())
     }
 
+    test("a picture filling a padded part of a box keeps the click, unless that part fills it") {
+      val one = RcFloatWord.literal(1f)
+      val filling =
+        listOf(
+          RcWidthModifier(RcDimensionType.FILL, one),
+          RcHeightModifier(RcDimensionType.FILL, one),
+        )
+      val padding = RcPaddingModifier(one, one, one, one)
+      val picture = box(14).let { it.take(1) + filling + it.drop(1) }
+      fun part(sizes: List<RcOperation>) =
+        box(11, *picture.toTypedArray()).let { it.take(1) + sizes + padding + it.drop(1) }
+      fun clicks(part: List<RcOperation>) =
+        document(*clickable(10, OPEN, part, clickable(12, TOGGLE)).root())
+          .innermostClicks()
+          .clicks()
+      assertEquals(mapOf(12 to TOGGLE, 14 to OPEN), clicks(part(emptyList())))
+      assertEquals(mapOf(12 to TOGGLE), clicks(part(filling)))
+    }
+
     test("a label placed over a control by its padding takes the click without it") {
       val zero = RcFloatWord.literal(0f)
       val placed = RcPaddingModifier(RcFloatWord.literal(40f), RcFloatWord.literal(60f), zero, zero)
