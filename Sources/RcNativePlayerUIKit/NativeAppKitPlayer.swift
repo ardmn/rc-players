@@ -2956,13 +2956,12 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       // The frame is the clip, so AppKit can't see the box change its size.
       if clipPlace.box.size != newValue.size { needsLayout = true }
       clipPlace.box = newValue
-      standAtClip()
+      standAtClip(in: newValue)
     }
   }
 
   /// Stands an inset view at its clip, whose place its parent measured with the box.
-  private func standAtClip() {
-    guard let box = clipPlace?.box else { return }
+  private func standAtClip(in box: CGRect) {
     var clip = CGRect(origin: .zero, size: box.size)
     if let position = node.roundedClip.insetPosition,
       let element = layoutCache.committedChainFrames?.frame(at: position)
