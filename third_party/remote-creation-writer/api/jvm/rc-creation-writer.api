@@ -74,6 +74,7 @@ public final class ee/schimke/composeai/rccreation/common/AnimatedFloatExpressio
 	public final fun getMIN ()F
 	public final fun getMOD ()F
 	public final fun getMUL ()F
+	public final fun getNOISE_FROM ()F
 	public final fun getNOP ()F
 	public final fun getPINGPONG ()F
 	public final fun getPOW ()F
@@ -700,7 +701,11 @@ public final class ee/schimke/composeai/rccreation/common/RcJournaledSet : ee/sc
 public final class ee/schimke/composeai/rccreation/common/RcPaint {
 	public fun <init> (Lee/schimke/composeai/rccreation/common/RemoteWriter;)V
 	public final fun commit ()V
+	public final fun setAntiAlias (Z)Lee/schimke/composeai/rccreation/common/RcPaint;
+	public final fun setBlendMode (I)Lee/schimke/composeai/rccreation/common/RcPaint;
 	public final fun setColor (I)Lee/schimke/composeai/rccreation/common/RcPaint;
+	public final fun setColorId (I)Lee/schimke/composeai/rccreation/common/RcPaint;
+	public final fun setLinearGradient (FFFF[I[FI)Lee/schimke/composeai/rccreation/common/RcPaint;
 	public final fun setStrokeCap (I)Lee/schimke/composeai/rccreation/common/RcPaint;
 	public final fun setStrokeJoin (I)Lee/schimke/composeai/rccreation/common/RcPaint;
 	public final fun setStrokeWidth (F)Lee/schimke/composeai/rccreation/common/RcPaint;
@@ -759,6 +764,7 @@ public final class ee/schimke/composeai/rccreation/common/RcRenderJournal {
 	public static final field WRITER_KEYED_IDS I
 	public static final field WRITER_LAST_COMPONENT_ID I
 	public static final field WRITER_NAMED_IDS I
+	public static final field WRITER_NEXT_ARRAY_ID I
 	public static final field WRITER_NEXT_COMPONENT_ID I
 	public static final field WRITER_NEXT_DATA_ID I
 	public static final field WRITER_PAINT_RESET I
@@ -1181,12 +1187,19 @@ public final class ee/schimke/composeai/rccreation/common/RemoteDocumentWriter :
 	public fun particlesComparison (FSFF[F[[F[[FLkotlin/jvm/functions/Function0;)V
 	public fun particlesLoop (F[F[[FLkotlin/jvm/functions/Function0;)V
 	public fun particlesLoopEnd ()V
+	public fun pathAppend (I[F)V
+	public fun pathAppendClose (I)V
+	public fun pathAppendLineTo (IFF)V
+	public fun pathAppendMoveTo (IFF)V
+	public fun pathAppendQuadTo (IFFFF)V
+	public fun pathCreate (FF)I
 	public fun reserveFloatVariable ()F
 	public final fun reservePart (J)V
 	public fun restore ()V
 	public final fun root (Lkotlin/jvm/functions/Function1;)V
 	public fun rotate (F)V
 	public fun rotate (FFF)V
+	public fun runAction (Ljava/util/List;)V
 	public fun save ()V
 	public fun scale (FF)V
 	public fun scale (FFFF)V
@@ -1207,7 +1220,9 @@ public final class ee/schimke/composeai/rccreation/common/RemoteDocumentWriter :
 	public fun startExtension (Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Ljava/util/Set;)V
 	public fun startFitBox (Lee/schimke/composeai/rccreation/common/RemoteModifierData;II)V
 	public fun startFlow (Lee/schimke/composeai/rccreation/common/RemoteModifierData;IIII)V
+	public fun startLoop (F)F
 	public fun startLoop (IFFF)V
+	public fun startLoopVar (FFF)F
 	public fun startParticlesComparison (FSFF[F[[F[[F)V
 	public fun startParticlesLoop (F[F[[F)V
 	public fun startRoot ()V
@@ -1891,10 +1906,17 @@ public abstract interface class ee/schimke/composeai/rccreation/common/RemoteWri
 	public fun particlesComparison (FSFF[F[[F[[FLkotlin/jvm/functions/Function0;)V
 	public fun particlesLoop (F[F[[FLkotlin/jvm/functions/Function0;)V
 	public abstract fun particlesLoopEnd ()V
+	public fun pathAppend (I[F)V
+	public fun pathAppendClose (I)V
+	public fun pathAppendLineTo (IFF)V
+	public fun pathAppendMoveTo (IFF)V
+	public fun pathAppendQuadTo (IFFFF)V
+	public fun pathCreate (FF)I
 	public abstract fun reserveFloatVariable ()F
 	public abstract fun restore ()V
 	public fun rotate (F)V
 	public abstract fun rotate (FFF)V
+	public abstract fun runAction (Ljava/util/List;)V
 	public abstract fun save ()V
 	public fun scale (FF)V
 	public abstract fun scale (FFFF)V
@@ -1915,7 +1937,9 @@ public abstract interface class ee/schimke/composeai/rccreation/common/RemoteWri
 	public static synthetic fun startExtension$default (Lee/schimke/composeai/rccreation/common/RemoteWriter;Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Ljava/util/Set;ILjava/lang/Object;)V
 	public abstract fun startFitBox (Lee/schimke/composeai/rccreation/common/RemoteModifierData;II)V
 	public abstract fun startFlow (Lee/schimke/composeai/rccreation/common/RemoteModifierData;IIII)V
+	public fun startLoop (F)F
 	public abstract fun startLoop (IFFF)V
+	public fun startLoopVar (FFF)F
 	public abstract fun startParticlesComparison (FSFF[F[[F[[F)V
 	public abstract fun startParticlesLoop (F[F[[F)V
 	public abstract fun startRoot ()V
@@ -1973,6 +1997,12 @@ public final class ee/schimke/composeai/rccreation/common/RemoteWriter$DefaultIm
 	public static fun particlesComparison (Lee/schimke/composeai/rccreation/common/RemoteWriter;FSFF[F[[FLkotlin/jvm/functions/Function0;)V
 	public static fun particlesComparison (Lee/schimke/composeai/rccreation/common/RemoteWriter;FSFF[F[[F[[FLkotlin/jvm/functions/Function0;)V
 	public static fun particlesLoop (Lee/schimke/composeai/rccreation/common/RemoteWriter;F[F[[FLkotlin/jvm/functions/Function0;)V
+	public static fun pathAppend (Lee/schimke/composeai/rccreation/common/RemoteWriter;I[F)V
+	public static fun pathAppendClose (Lee/schimke/composeai/rccreation/common/RemoteWriter;I)V
+	public static fun pathAppendLineTo (Lee/schimke/composeai/rccreation/common/RemoteWriter;IFF)V
+	public static fun pathAppendMoveTo (Lee/schimke/composeai/rccreation/common/RemoteWriter;IFF)V
+	public static fun pathAppendQuadTo (Lee/schimke/composeai/rccreation/common/RemoteWriter;IFFFF)V
+	public static fun pathCreate (Lee/schimke/composeai/rccreation/common/RemoteWriter;FF)I
 	public static fun rotate (Lee/schimke/composeai/rccreation/common/RemoteWriter;F)V
 	public static fun scale (Lee/schimke/composeai/rccreation/common/RemoteWriter;FF)V
 	public static fun setColorName (Lee/schimke/composeai/rccreation/common/RemoteWriter;ILjava/lang/String;)V
@@ -1980,6 +2010,8 @@ public final class ee/schimke/composeai/rccreation/common/RemoteWriter$DefaultIm
 	public static fun setStringName (Lee/schimke/composeai/rccreation/common/RemoteWriter;ILjava/lang/String;)V
 	public static fun startExtension (Lee/schimke/composeai/rccreation/common/RemoteWriter;Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Ljava/util/Set;)V
 	public static synthetic fun startExtension$default (Lee/schimke/composeai/rccreation/common/RemoteWriter;Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Ljava/util/Set;ILjava/lang/Object;)V
+	public static fun startLoop (Lee/schimke/composeai/rccreation/common/RemoteWriter;F)F
+	public static fun startLoopVar (Lee/schimke/composeai/rccreation/common/RemoteWriter;FFF)F
 	public static fun textCreateId (Lee/schimke/composeai/rccreation/common/RemoteWriter;Ljava/lang/String;)I
 }
 

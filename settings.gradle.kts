@@ -205,6 +205,12 @@ include(":rc-creation-bridge")
 
 project(":rc-creation-bridge").projectDir = file("rc-creation/bridge")
 
+// What `:rc-creation-compose` adds to AndroidX's creation library, for AndroidX's own library:
+// generated from the same source (docs/design/RC_CREATION_BINDINGS.md).
+include(":rc-creation-androidx")
+
+project(":rc-creation-androidx").projectDir = file("rc-creation/androidx")
+
 // Build-only: compiles one source set against `:rc-creation-compose` and AndroidX's own
 // `remote-creation-compose` together, on Android and on the JVM, and checks the two share no class.
 include(":rc-creation-coexistence-check")

@@ -14,17 +14,21 @@ and the player that shows it. Nothing is shared between them, so any one can be 
 | [`LiveMedia`](src/main/kotlin/ee/schimke/composeai/rcsamples/LiveMedia.kt) | A camera that plays inside a card, under the card's own text and pause button |
 | [`MediaControls`](src/main/kotlin/ee/schimke/composeai/rcsamples/MediaControls.kt) | A video with buttons and a seek bar the card draws itself, over the player's commands |
 | [`LocalisedText`](src/main/kotlin/ee/schimke/composeai/rcsamples/LocalisedText.kt) | One document that is in each reader's language: times that count down, dates, numbers and patterns |
+| [`Particles`](src/main/kotlin/ee/schimke/composeai/rcsamples/Particles.kt) | Compose Foundation's particle API in a document: snow that settles on a card, a fire, and fireworks at a tap |
 | [`TimeSeries`](src/main/kotlin/ee/schimke/composeai/rcsamples/TimeSeries.kt) | A graph of a room's temperature that takes one new reading at a time, and shows the value under a finger |
 
 ![Five of the samples, after some taps](../../renders/feature-samples/samples.png)
 
 ![TimeSeries, after a new reading](../../renders/time-series/sample.png)
 
+![Particles, after two taps](../../renders/cmp-particles-state/sample.png)
+
 ```sh
 ./gradlew :rc-feature-samples:run -Psample=LiveQuery
 ```
 
-The features are experimental and only the Compose player has them. `HostList`,
+The features are experimental and only the Compose player has them, except `Particles`: any player
+of the AndroidX or widgets operations plays its document. `HostList`,
 `StructuredData`, `StreamedData` and `LiveQuery` need modules that are not published yet.
 
 `SamplesTest` taps through each one. `-Prc.samples.renders=<directory>` keeps its pictures.

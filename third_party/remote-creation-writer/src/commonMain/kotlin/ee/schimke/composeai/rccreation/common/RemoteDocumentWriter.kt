@@ -86,6 +86,7 @@ private constructor(
       value?.register(
         journalOwner,
         RcRenderJournal.WRITER_NEXT_DATA_ID,
+        RcRenderJournal.WRITER_NEXT_ARRAY_ID,
         RcRenderJournal.WRITER_NEXT_COMPONENT_ID,
         RcRenderJournal.WRITER_LAST_COMPONENT_ID,
         RcRenderJournal.WRITER_PAINT_RESET,
@@ -141,6 +142,7 @@ private constructor(
   private fun register(table: Int): Register<*> =
     when (table) {
       RcRenderJournal.WRITER_NEXT_DATA_ID -> nextDataIdCell
+      RcRenderJournal.WRITER_NEXT_ARRAY_ID -> nextArrayIdCell
       RcRenderJournal.WRITER_NEXT_COMPONENT_ID -> nextComponentIdCell
       RcRenderJournal.WRITER_LAST_COMPONENT_ID -> lastComponentIdCell
       RcRenderJournal.WRITER_PAINT_RESET -> paintResetPendingCell
@@ -248,6 +250,9 @@ private constructor(
   private var lastComponentId by lastComponentIdCell
   private val nextDataIdCell = Register(RcRenderJournal.WRITER_NEXT_DATA_ID, FirstDataId)
   private var nextDataId by nextDataIdCell
+  private val nextArrayIdCell =
+    Register(RcRenderJournal.WRITER_NEXT_ARRAY_ID, ArrayIds or FirstDataId)
+  private var nextArrayId by nextArrayIdCell
   private val paintResetPendingCell = Register(RcRenderJournal.WRITER_PAINT_RESET, true)
   private var paintResetPending by paintResetPendingCell
   // LOCAL PATCH (rc-players): keyed by [scoped], so under a data id scope a value is shared only
@@ -367,6 +372,21 @@ private constructor(
     return id
   }
 
+  /**
+   * An id for a list or an array of floats, in the range
+   * `RemoteComposeState.createNextAvailableId(TYPE_ARRAY)` gives them, counted apart from the
+   * others as it does. An expression names an array by its id as a NaN, and a player reads one
+   * below that range as a number.
+   */
+  private fun newArrayId(): Int {
+    val scoped = scopedId { it or ArrayIds >= nextArrayId }
+    var id = scoped?.or(ArrayIds) ?: nextArrayId++
+    // The counter skips what a scope was given, as [allocateId]'s does.
+    while (scoped == null && id xor ArrayIds in keyedIds) id = nextArrayId++
+    undefinedId = id
+    return id
+  }
+
   // LOCAL PATCH (rc-players): keyed data ids. A document that changes by edits (rc-players'
   // RC_STREAM.md) keeps an id for each value only if inserting or removing a component elsewhere
   // does not renumber it, which a counter does. Under a scope (the composition key of the
@@ -395,21 +415,33 @@ private constructor(
 
   private data class ScopedKey(val scope: Long, val key: Any)
 
+  /**
+   * The next id of the scope being written, of those a counter has not given out ([unused]), or
+   * null outside a scope.
+   */
+  private inline fun scopedId(unused: (Int) -> Boolean): Int? {
+    if (idScope == 0L) return null
+    val ordinal = scopeOrdinals[idScope] ?: 0
+    scopeOrdinals[idScope] = ordinal + 1
+    return keyedDataId(idScope, ordinal, unused)
+  }
+
   private fun allocateId(): Int {
-    if (idScope != 0L) {
-      val ordinal = scopeOrdinals[idScope] ?: 0
-      scopeOrdinals[idScope] = ordinal + 1
-      keyedDataId(idScope, ordinal)?.let {
+    scopedId { it >= nextDataId }
+      ?.let {
         return it
       }
-    }
     while (true) {
       val id = nextDataId++
       if (id !in keyedIds) return id
     }
   }
 
-  private fun keyedDataId(scope: Long, ordinal: Int): Int? {
+  private inline fun keyedDataId(
+    scope: Long,
+    ordinal: Int,
+    unused: (Int) -> Boolean,
+  ): Int? {
     var h = scope xor (ordinal.toLong() * -0x61c8864680b583ebL)
     h = (h xor (h ushr 33)) * -0xae502812aa7333L
     h = h xor (h ushr 33)
@@ -418,7 +450,7 @@ private constructor(
     for (probe in 0 until KeyedDataIdProbes) {
       val id = KeyedDataIdFirst + ((home + probe) % slots).toInt()
       // Not one the counter gave out already; the counter skips the keyed ones.
-      if (id >= nextDataId && keyedIds.add(id)) return id
+      if (unused(id) && keyedIds.add(id)) return id
     }
     return null
   }
@@ -1280,6 +1312,12 @@ private constructor(
     paintResetPending = true
   }
 
+  override fun runAction(actions: List<RemoteActionData>) {
+    operation(RunAction)
+    actions.forEach(::writeAction)
+    containerEnd()
+  }
+
   /**
    * Retires what the impulse pass that ends declared, as a body's end does: the initial pass runs
    * on the window's first frame only and the process on the frames of the window, so a value either
@@ -1752,7 +1790,7 @@ private constructor(
   }
 
   override fun addFloatArray(values: FloatArray): Float {
-    val id = newId()
+    val id = newArrayId()
     declaration(FloatList, id, inBody(values))
     wire.writeInt(id)
     wire.writeInt(values.size)
@@ -1761,7 +1799,7 @@ private constructor(
   }
 
   override fun addList(ids: IntArray): Float {
-    val id = newId()
+    val id = newArrayId()
     declaration(IdList, id, ids.any(::inBody))
     wire.writeInt(id)
     wire.writeInt(ids.size)
@@ -1770,7 +1808,7 @@ private constructor(
   }
 
   override fun addDynamicFloatArray(size: Float): Float {
-    val id = newId()
+    val id = newArrayId()
     declaration(DynamicFloatList, id, inBody(size))
     wire.writeInt(id)
     wire.writeFloat(size)
@@ -2254,6 +2292,26 @@ private constructor(
       pathData.forEach(wire::writeFloat)
       id
     }
+  }
+
+  /**
+   * As `RemoteComposeWriter.pathCreate`. This and [pathAppend] are operations, not declarations:
+   * they change the path when the player reaches them, so they stay where they are called.
+   */
+  override fun pathCreate(x: Float, y: Float): Int {
+    val id = newId()
+    operation(PathCreate)
+    wire.writeInt(id)
+    wire.writeFloat(x)
+    wire.writeFloat(y)
+    return id
+  }
+
+  override fun pathAppend(pathId: Int, vararg data: Float) {
+    operation(PathAppend)
+    wire.writeInt(pathId)
+    wire.writeInt(data.size)
+    data.forEach(wire::writeFloat)
   }
 
   override fun addShader(
@@ -3136,6 +3194,9 @@ private constructor(
 
     /** The first id a writer gives out, as `RemoteComposeState.START_ID`. */
     private const val FirstDataId = 42
+
+    /** Set in an array's id, as `RemoteComposeState.START_ARRAY`. */
+    private const val ArrayIds = 0x200000
     private const val KeyedDataIdFirst = 0x8000
     private const val KeyedDataIdEnd = 0x10000
     private const val KeyedDataIdProbes = 1024
@@ -3209,6 +3270,7 @@ private constructor(
     private const val ParticlesCreate = 161
     private const val ParticlesLoop = 163
     private const val ImpulseStart = 164
+    private const val RunAction = 236
     private const val ImpulseProcess = 165
     private const val ParticlesCompare = 194
     /** `ParticlesCreate.MAX_EQU_LENGTH`, and what rc-players' players read of each equation. */
@@ -3236,6 +3298,8 @@ private constructor(
     private const val DrawOval = 56
     private const val DrawTextOnCircleOp = 57
     private const val DataPath = 123
+    private const val PathCreate = 159
+    private const val PathAppend = 160
     private const val DataShader = 45
     private const val AddMesh2DOp = 104
     private const val DrawMesh2DOp = 105

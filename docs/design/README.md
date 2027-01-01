@@ -9,6 +9,7 @@ Choose a task below. For published artifacts, dependencies and supported hosts, 
 | Task | Start here | Related guides |
 | --- | --- | --- |
 | Create a document and connect host actions | [Creation bridge](RC_CREATION_BRIDGE.md) | [Input controls](RC_INPUT_COMPONENTS.md), [composition](RC_COMPOSITION.md) |
+| Use rc-players' particles, meshes and shaders from AndroidX's creation library | [One core, two bindings](RC_CREATION_BINDINGS.md) | [Moving between the libraries](../MIGRATING_CREATION.md) |
 | Inspect or edit bytes | [Structural diff](RC_STRUCTURAL_DIFF.md) | [Version quirks](VERSION_QUIRKS.md), [schema generation](RC_CODEGEN.md) |
 | Update an already displayed document | [Changesets and ID remapping](RC_CHANGESETS.md) | [Transitions between versions](RC_VERSION_TRANSITIONS.md) |
 | Deliver updates over a connection | [Stream protocol and recovery](RC_STREAM.md) | [Chat example](RC_STREAM_CHAT.md), [recording and seeking](RC_STREAM_RECORDING.md) |

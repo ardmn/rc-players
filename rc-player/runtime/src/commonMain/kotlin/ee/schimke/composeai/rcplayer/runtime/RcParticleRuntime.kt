@@ -12,7 +12,11 @@ public data class RcParticleExecutionLimits(
   /** Maximum updates before a non-restarting particle is frozen at its last evolved value. */
   val maxLifetimeFrames: Int = 3_600,
   val maxNestingDepth: Int = 8,
-  val maxWorkPerFrame: Int = 20_000,
+  /**
+   * Expression words evaluated for particles in one frame. A thousand particles with a velocity, an
+   * age and a few forces take about 60,000.
+   */
+  val maxWorkPerFrame: Int = 100_000,
 ) {
   init {
     require(maxParticles >= 0)
@@ -126,11 +130,13 @@ internal class RcParticleRuntime(
     var changed = false
     nested {
       if (compare.secondEquations.isEmpty()) {
+        val resultWork = compare.firstEquations.sumOf { it.size }
         for (index in start until end) {
-          consume(1 + compare.condition.size + compare.firstEquations.sumOf { it.size })
+          consume(1 + compare.condition.size)
           val particle = system.particles[index]
           publish(system, particle)
           if (evaluate(compare.condition, system, particle) > 0f) {
+            consume(resultWork)
             val previous = particle.copyOf()
             compare.firstEquations.forEachIndexed { variableIndex, equation ->
               particle[variableIndex] = evaluate(equation, system, previous)

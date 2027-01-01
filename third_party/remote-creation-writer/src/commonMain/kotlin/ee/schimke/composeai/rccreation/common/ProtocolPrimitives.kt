@@ -335,6 +335,7 @@ public class AnimatedFloatExpression {
     public val A_LEN: Float = op(37)
     public val A_SPLINE: Float = op(38)
     public val RAND: Float = op(39)
+    public val NOISE_FROM: Float = op(41)
     public val RAND_IN_RANGE: Float = op(42)
     public val SQUARE_SUM: Float = op(43)
     public val STEP: Float = op(44)

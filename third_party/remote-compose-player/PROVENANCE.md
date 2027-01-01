@@ -139,6 +139,15 @@ Local deltas over that snapshot (filed upstream unless noted):
   This player took it as pixels, so a DP document's text drew at one pixel per sp, half size or less
   on a high-density screen, while its padding and sizes scaled. A variable size is still the pixels
   it evaluates to. Covered by `src/density.test.ts`. Not yet filed upstream.
+- **Bitmap fonts are read, and text is measured in them** (`src/core/operations/BitmapFontData.ts`,
+  `BitmapTextMeasure.ts`). Both were stubs that did nothing, and the font's stub expected the kerning
+  table from version 2, when the reference's `VERSION_2` is 1. A font with kerning therefore lost the
+  rest of its document. Flexpress reads changing text by measuring it in a hidden bitmap font, so none
+  of its text effects drew. Drawing text in a bitmap font is still not implemented. Covered by
+  `src/bitmap-font.test.ts`. Not yet filed upstream.
+- **Setting a name sets every variable that has it** (`src/web/WebRemoteContext.ts`). A value shared by
+  several canvases is declared in each of them, and only the last one changed; AndroidX's player keeps
+  a list for each name. Covered by `src/named-variables.test.ts`.
 
 - **Document-fetch HTTP errors** (`src/web/main.ts`). Reject failed HTTP responses before reading
   their bodies or replacing the current document. The error reports the HTTP status without

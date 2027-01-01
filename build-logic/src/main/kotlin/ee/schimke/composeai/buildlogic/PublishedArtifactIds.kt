@@ -30,6 +30,7 @@ object PublishedArtifactIds {
       ":rc-player-aot" to "rc-player-aot",
       ":rc-player-aot-gradle-plugin" to "rc-player-aot-gradle-plugin",
       ":rc-creation-bridge" to "rc-creation-bridge",
+      ":rc-creation-androidx" to "rc-creation-androidx",
       ":rc-widget-core" to "rc-widget-core",
       ":rc-widget-creation" to "rc-widget-creation",
       ":rc-widget-creation-androidx" to "rc-widget-creation-androidx",

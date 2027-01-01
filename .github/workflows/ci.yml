@@ -879,6 +879,7 @@ jobs:
             :rc-creation-foundation:verifyPublishedCapabilities \
             :rc-creation-wear-material3:verifyPublishedCapabilities \
             :rc-creation-bridge:checkKotlinAbi \
+            :rc-creation-androidx:checkKotlinAbi \
             :rc-player-embedded:checkKotlinAbi \
             :rc-player-embedded:compileKotlinWasmJs \
             :rc-localised-text:checkKotlinAbi \
