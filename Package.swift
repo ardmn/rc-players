@@ -120,7 +120,11 @@ var targets: [Target] = [
       "RcWireOperations",  // lint-ok: a target name
     ]
       + (coreOnly
-        ? [] : ["RcCreationAppleUI", "RcNativePlayerUIKit"])),  // lint-ok: target names
+        ? []
+        : [
+          "RcCreationAppleUI", "RcNativePlayerUIKit",  // lint-ok: target names
+          "RcNativePlayerTestDocuments",  // lint-ok: a target name
+        ])),
   .testTarget(
     name: "RcCreationAppleUITests",
     dependencies: [
