@@ -2704,7 +2704,7 @@ extension NSView {
 /// The place of a box left out of the window, which only such a box has: its view has no frame.
 private final class NativeMacLeftOutPlace {
   var frame = CGRect.zero
-  /// What it last arranged its children from, empty before version 5; nil once that is out of date.
+  /// What it last arranged its children from; nil before that, and once it is out of date.
   var arrangedFrom: NativeCompositionalMeasurement?
 }
 

@@ -23,9 +23,7 @@
       var document = WrapperScene.document(
         [root],
         write: .float(variable: WrapperVariables.width, newValue: WrapperScene.parentSide),
-        back: WrapperScene.hiding.0,
-        measureVersion: Bool.random(using: &random)
-          ? NativeSwiftMeasureVersion.enforceConstraints : NativeSwiftMeasureVersion.compositional)
+        back: WrapperScene.hiding.0)
       document.integers[WrapperVariables.stateIndex] = Int.random(in: 0...1, using: &random)
       return document
     }
@@ -148,10 +146,9 @@
     }
 
     /// The list was recorded when the decoder still chose these boxes (commit 3c0060449). Its seeds
-    /// are its own, however many documents the test above generates. In a document older than measure
-    /// version 5 every component has one.
+    /// are its own, however many documents the test above generates.
     @Test func theSameComponentsHaveNoViewAsRecorded() throws {
-      var (documentsWithBoxes, documentsOfVersion5) = (0, 0)
+      var documentsWithBoxes = 0
 
       for (seed, recorded) in LeftOutComponents.recorded.enumerated() {
         var random = RandomBoxDocument(seed: UInt64(seed))
@@ -159,17 +156,12 @@
         let player = try WrapperPlayer(document)
         let leftOut = document.componentIDs.filter { player.viewCount(of: $0) == 0 }
 
-        guard document.measureVersion == NativeSwiftMeasureVersion.compositional else {
-          #expect(leftOut.isEmpty, "seed \(seed)")
-          continue
-        }
         #expect(leftOut == recorded, "seed \(seed)")
-        documentsOfVersion5 += 1
         if leftOut.count > 1 { documentsWithBoxes += 1 }
       }
 
       // The comparison with every box kept says something only about documents with such boxes.
-      #expect(documentsWithBoxes > documentsOfVersion5 / 2)
+      #expect(documentsWithBoxes > LeftOutComponents.recorded.count / 2)
     }
   }
 #endif
