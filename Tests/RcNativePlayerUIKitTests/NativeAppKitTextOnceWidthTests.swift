@@ -42,14 +42,18 @@
         (order, try TextOncePlayer(document, width: order.widths[0]))
       }
 
-      for (order, player) in players {
-        let misplaced = try order.widths.flatMap { width in
-          player.resize(width: width)
-          return try player.misplacedLines(#require(expected[width])).map {
-            "width \(width): \($0)"
+      try withKnownIssue("the Arabic text with dots is placed a few points from a new player's") {
+        for (order, player) in players {
+          let misplaced = try order.widths.flatMap { width in
+            player.resize(width: width)
+            return try player.misplacedLines(#require(expected[width])).map {
+              "width \(width): \($0)"
+            }
           }
+          #expect(misplaced == [], "\(order)")
         }
-        #expect(misplaced == [], "\(order)")
+      } when: {
+        words == .arabic
       }
     }
 

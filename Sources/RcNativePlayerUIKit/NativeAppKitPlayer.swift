@@ -3891,8 +3891,10 @@ private struct MacAutosizedText {
     if !NativeRedrawEquality.same(self.text, text.value) || font != label.font
       || overflow != text.overflow || lineLimit != text.maximumLines
     {
-      (self.text, font, overflow, lineLimit) =
-        (text.value, label.font, text.overflow, text.maximumLines)
+      self.text = text.value
+      font = label.font
+      overflow = text.overflow
+      lineLimit = text.maximumLines
       measured.removeAll(keepingCapacity: true)
     }
     // Where dots go depends on the room, so with dots a block's width serves its offer alone.
