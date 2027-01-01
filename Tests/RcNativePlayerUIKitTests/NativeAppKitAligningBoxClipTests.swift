@@ -18,12 +18,11 @@
     private static let radius: Float = 10
     private static let largerSide = WrapperDocument.side + 40
 
-    /// A row, which gets no offset in the twin: an offset after a clip would misplace it.
     private static func clipped(
       _ componentID: Int, _ color: WrapperColor, _ size: CGSize, _ items: [WrapperItem] = []
     ) -> WrapperItem {
       .node(
-        .row, componentID: componentID,
+        .box, componentID: componentID,
         [
           Scene.size(size), .boundPadding(variable: WrapperVariables.padding),
           .roundedClip(radius: radius), .background(color), .click(action: componentID),

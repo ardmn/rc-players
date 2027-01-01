@@ -94,13 +94,14 @@
   }
 
   extension WrapperItem {
+    /// The offset comes first: after a rounded clip it would change where the clip cuts.
     fileprivate var withEveryBoxKept: WrapperItem {
       switch self {
       case .content(let wrapperID, let modifiers, let items):
         .content(wrapperID: wrapperID, modifiers, items.map(\.withEveryBoxKept))
       case .node(let kind, let componentID, let modifiers, let items):
         .node(
-          kind, componentID: componentID, kind.isBox ? modifiers + [.keepsTheView] : modifiers,
+          kind, componentID: componentID, kind.isBox ? [.keepsTheView] + modifiers : modifiers,
           items.map(\.withEveryBoxKept))
       }
     }
