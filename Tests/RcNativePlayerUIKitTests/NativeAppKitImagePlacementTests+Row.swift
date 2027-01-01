@@ -71,6 +71,7 @@
     @Test(arguments: PictureInABox.all)
     func onlyASideThatFillsItsBoxEndsWithIt(scene: PictureInABox) throws {
       let corner = CGPoint(x: 10, y: 10)
+      let place = scene.place?.offsetBy(dx: corner.x, dy: corner.y)
 
       for scale in scene.scales {
         for output in DensityOutput.allCases {
@@ -80,9 +81,21 @@
           let shown = try output.pixels(of: page.view, density: 1)
 
           let painted = shown.paintedBounds(pixelsPerPoint: 1)?.integral
-          #expect(
-            painted == scene.place?.offsetBy(dx: corner.x, dy: corner.y), "\(scale), \(output)")
+          #expect(painted == place, "\(scale), \(output)")
         }
+      }
+    }
+
+    /// The places that the other tests of this target work out.
+    @Test(arguments: PictureInABox.all)
+    func theExpectedPlaceOfAPictureIsTheWrittenOne(scene: PictureInABox) {
+      let box = CGRect(origin: .zero, size: scene.boxSize)
+
+      for scale in scene.scales {
+        let expected = ImagePlace(scene.bitmap, in: box, scale, pixelsPerPoint: 1)
+          .reachingTheEdges(scaledBy: scale, pixelsPerPoint: 1).onWholePixels
+
+        #expect(expected.visiblePicture == scene.place, "\(scale)")
       }
     }
 
@@ -103,6 +116,17 @@
         PictureInABox(
           BitmapSize(width: 80, height: 20), [.fit, .inside, .fillWidth, .fillHeight],
           in: CGSize(width: 35, height: 8.75), at: CGRect(x: 0, y: 0, width: 35, height: 9)),
+        // Of the proportion of its box, but for the last digits of a `Float`.
+        PictureInABox(
+          BitmapSize(width: 80, height: 20), [.fit, .inside],
+          in: CGSize(width: 35.00001, height: 8.75), at: CGRect(x: 0, y: 0, width: 35, height: 9)),
+        // Nearly of the proportion of its box: 75.999 rows, and 139.99 columns from a cut row.
+        PictureInABox(
+          BitmapSize(width: 1216, height: 915), [.fit, .inside, .fillWidth],
+          in: CGSize(width: 101, height: 76), at: CGRect(x: 0, y: 0, width: 101, height: 75)),
+        PictureInABox(
+          BitmapSize(width: 160, height: 2), [.fit, .inside, .fillHeight],
+          in: CGSize(width: 140.01, height: 1.75), at: CGRect(x: 30, y: 0, width: 80, height: 2)),
         // Its free side is as long as the whole pixels of the box.
         PictureInABox(
           BitmapSize(width: 80, height: 1), [.fit, .fillWidth],

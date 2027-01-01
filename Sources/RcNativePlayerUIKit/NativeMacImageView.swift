@@ -287,11 +287,10 @@
       of room: CGSize, unitsPerPoint: CGFloat
     ) -> (across: Bool, down: Bool) {
       let (width, height) = (image.size.width, image.size.height)
-      // 0 where the picture has the proportion of its room, but for the rounding of the room.
-      let excessWidth = width * room.height - height * room.width
-      let rounding = (width + height) * Self.roomRounding * unitsPerPoint
-      let isAsWide = excessWidth >= -rounding
-      let isAsHigh = excessWidth <= rounding
+      let (pictureAcross, roomAcross) = (width * room.height, room.width * height)
+      let rounding = roomAcross * Self.roundingOfProportion
+      let isAsWide = pictureAcross >= roomAcross - rounding
+      let isAsHigh = pictureAcross <= roomAcross + rounding
       switch drawCommand.scaleType {
       case NativeSwiftImageScaleType.fillBounds: return (true, true)
       case NativeSwiftImageScaleType.fitWidth: return (true, isAsHigh)
@@ -396,6 +395,9 @@
     /// AndroidX rounds a room to `Float` at each share and padding: below 2048 points by 1/16384 at
     /// most. This is for eight of them.
     private static let roomRounding: CGFloat = 8 / 16_384
+
+    /// What a few lengths kept as `Float` leave between a picture and a room of its proportion.
+    private static let roundingOfProportion = CGFloat(8 * Float.ulpOfOne)
 
     private func show(alpha: Float) {
       let opacity = CGFloat(min(max(alpha, 0), 1))
