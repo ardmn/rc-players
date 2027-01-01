@@ -188,6 +188,7 @@ kotlinx-coroutines = "1.11.0"
 # document host under a `ViewModel` and `collectAsStateWithLifecycle` with it, and
 # `rc-widget/wear-live` content collects with it on Android.
 androidx-lifecycle = "2.11.1"
+androidx-savedstate = "1.4.0"
 kotlinx-datetime = "0.8.0"
 # Formats localised text on a desktop JVM, which has no ICU of its own (`:rc-localised-text-compose`).
 icu4j = "78.3"
@@ -341,6 +342,8 @@ androidx-compose-ui-text-google-fonts-cmp = { module = "androidx.compose.ui:ui-t
 androidx-compose-ui-test-manifest-cmp = { module = "androidx.compose.ui:ui-test-manifest", version.ref = "androidx-compose-for-cmp" }
 androidx-compose-foundation-cmp = { module = "androidx.compose.foundation:foundation", version.ref = "androidx-compose-for-cmp" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version = "1.13.1" }
+androidx-lifecycle-runtime = { module = "androidx.lifecycle:lifecycle-runtime", version.ref = "androidx-lifecycle" }
+androidx-savedstate = { module = "androidx.savedstate:savedstate", version.ref = "androidx-savedstate" }
 androidx-lifecycle-viewmodel = { module = "androidx.lifecycle:lifecycle-viewmodel", version.ref = "androidx-lifecycle" }
 androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "androidx-lifecycle" }
 androidx-benchmark-macro-junit4 = { module = "androidx.benchmark:benchmark-macro-junit4", version.ref = "androidx-benchmark" }
