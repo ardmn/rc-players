@@ -105,6 +105,29 @@
       #expect(label.startLayout === start)
     }
 
+    /// The cache is full, and one of its widths gets the whole text for a higher room.
+    @Test(arguments: [false, true])
+    func aWidthMeasuredAnewForgetsNoOther(wasLowBefore: Bool) throws {
+      let text = TextInRoom(
+        words: String(repeating: "W", count: 500), overflow: NativeSwiftTextOverflow.clip,
+        maximumLines: .max)
+      let label = text.label()
+      let widths = (0..<NativeTextLabel.measurementCacheLimit)
+        .map { TextInRoom.width - CGFloat($0) }
+      let last = try #require(widths.last)
+      for width in wasLowBefore ? widths : widths.dropLast() {
+        _ = label.heightPlaced(in: TextInRoom.lowRoom, width: width)
+      }
+      _ = label.heightPlaced(in: .greatestFiniteMagnitude, width: last)
+      let layouts = LayoutCount()
+      try #require(label.startLayout).manager.delegate = layouts
+      try #require(label.textLayout).manager.delegate = layouts
+
+      for width in widths { _ = label.heightPlaced(in: TextInRoom.lowRoom, width: width) }
+
+      #expect(layouts.count == 0)
+    }
+
     /// A letter is never cut from its marks, and all of this text is one letter.
     @Test func aTextOfOneLetterWithManyMarksIsMeasuredOnce() {
       let marked = TextInRoom(

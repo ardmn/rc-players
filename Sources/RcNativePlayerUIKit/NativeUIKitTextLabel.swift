@@ -40,7 +40,7 @@
       let size: CGSize
       let isWhole: Bool
     }
-    private static let measurementCacheLimit = 16
+    static let measurementCacheLimit = 16
     /// The TextKit stack the current text is measured with, built at the first measurement after
     /// the text changes and reused for every width until it changes again.
     private(set) var textLayout: NativeTextKitLayout?
@@ -134,7 +134,7 @@
     }
 
     private func remember(_ measurement: Measurement, at width: CGFloat) {
-      if measurementCache.count >= Self.measurementCacheLimit {
+      if measurementCache[width] == nil, measurementCache.count >= Self.measurementCacheLimit {
         measurementCache.removeAll(keepingCapacity: true)
       }
       measurementCache[width] = measurement
