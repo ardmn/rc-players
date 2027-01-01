@@ -30,7 +30,7 @@
     func aFrameSetsTheWidthOfASwitch(version: Int) throws {
       let shown = try tracks(version) { toggle.frame(width: 300) }
 
-      #expect(shown == [[251, 302]])
+      #expect(shown == [[251, 302]])  // lint-ok: AndroidX places
     }
 
     @Test(arguments: measureVersions)
@@ -42,7 +42,7 @@
         }
       }
 
-      #expect(shown == [[101, 152], [255, 306]])
+      #expect(shown == [[101, 152], [255, 306]])  // lint-ok: AndroidX places
     }
 
     @Test(arguments: measureVersions)
@@ -59,8 +59,8 @@
       let shown = try player.onlySwitch()
       let beside = try player.frame { $0.text?.value == "x" }
 
-      #expect(shown.track.moved(byX: shown.row.x).maxX == 202)
-      #expect(beside.x == 204)
+      #expect(shown.track.moved(byX: shown.row.x).maxX == 202)  // lint-ok: AndroidX places
+      #expect(beside.x == 204)  // lint-ok: AndroidX places
     }
 
     @Test(arguments: measureVersions)
@@ -69,16 +69,18 @@
         RemoteList { RemoteSection { toggle.frame(width: 200) } }
       }
 
-      #expect(shown == [[183, 234]])
+      #expect(shown == [[183, 234]])  // lint-ok: AndroidX places
     }
 
     /// The places are AndroidX's, in both versions.
     @Test(arguments: measureVersions)
     func aPaddingStandsAroundAFramedSwitch(version: Int) throws {
-      let shown = try tracks(version) { toggle.frame(width: 268).padding(.horizontal, 16) }
+      let shown = try tracks(version) {
+        toggle.frame(width: 268).padding(.horizontal, 16)  // lint-ok: given
+      }
 
       withKnownIssue("Under version 4 our layout takes the padding out of the frame's width") {
-        #expect(shown == [[235, 286]])
+        #expect(shown == [[235, 286]])  // lint-ok: AndroidX places
       } when: {
         version == NativeSwiftMeasureVersion.enforceConstraints
       }
@@ -95,7 +97,7 @@
 
       let background = try player.frame { $0.backgroundARGB.map { UInt32($0) } == blue }
 
-      #expect([background.x, background.maxX] == [0, 300])
+      #expect([background.x, background.maxX] == [0, 300])  // lint-ok: given
     }
 
     /// A version 4 player of AndroidX gives a weighted row its parent's width, not its frame's.
