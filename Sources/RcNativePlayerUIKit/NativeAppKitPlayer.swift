@@ -3758,8 +3758,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       for placement in arrangement.placements { placement.item.frame = placement.frame }
       return
     }
-    if distance != .zero {
-      // Not placed again, but a hidden child keeps its place in the box.
+    if distance != .zero, arrangement.placements.isEmpty {
+      // A hidden child with no new place keeps its old one in the box.
       for child in componentChildren where child.isHidden { child.move(by: distance) }
     }
     for placement in arrangement.placements {

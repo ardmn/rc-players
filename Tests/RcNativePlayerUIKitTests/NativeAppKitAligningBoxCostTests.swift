@@ -189,6 +189,43 @@
       #expect(opened.frame(of: Scene.child) == expected)
     }
 
+    /// A box that a larger player moves and widens, around a FitBox that hides itself: its one
+    /// alternative is twice as large as it is.
+    private var hidingFitBox: WrapperDocument {
+      let tooLarge = CGSize(width: Scene.childSize.width * 2, height: Scene.childSize.height * 2)
+      let fitBox = WrapperItem.node(
+        .fitBox, componentID: Scene.sibling, [Scene.size(Scene.childSize)],
+        [Scene.painted(size: tooLarge)])
+      let boxHeight = Float(Scene.boxSize.height)
+      let box = Scene.aligning(
+        Scene.box, .center, [.operation(.fillWidth), .operation(.height(boxHeight))], [fitBox])
+      let above = WrapperItem.node(
+        .box, componentID: Scene.secondBox, [.operation(.fillWidth), .operation(.weightHeight)])
+      let column = WrapperItem.node(
+        .column, componentID: Scene.container,
+        [.operation(.fillWidth), .operation(.fillHeight)], [above, box])
+      return WrapperDocument(items: [column])
+    }
+
+    @Test(arguments: WrapperScene.measureVersions)
+    func aHiddenFitBoxInABoxThatMovesAndWidensIsWrittenOnce(measureVersion: Int) throws {
+      var document = hidingFitBox
+      document.measureVersion = measureVersion
+      let player = try WrapperPlayer(document)
+      try #require(player.viewCount(of: Scene.box) == 0)
+      let fitBox = try #require(player.views(of: [Scene.sibling])[Scene.sibling])
+      try #require(fitBox.isHidden)
+      let changes = FrameChanges(of: [fitBox])
+      let larger = CGSize(width: WrapperDocument.side * 3 / 2, height: WrapperDocument.side * 2)
+
+      player.resizeWithoutAFrame(larger)
+
+      #expect(changes.count == 1)
+      let opened = try WrapperPlayer(document, openedAt: larger)
+      let expected = try #require(opened.views(of: [Scene.sibling])[Scene.sibling])
+      #expect(fitBox.frame == expected.frame)
+    }
+
     @Test(arguments: WrapperScene.measureVersions)
     func aWiderPlayerWritesNoFrameOfAChildThatKeepsIt(measureVersion: Int) throws {
       var document = document
