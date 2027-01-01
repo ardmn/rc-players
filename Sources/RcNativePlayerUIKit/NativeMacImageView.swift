@@ -37,7 +37,8 @@
       setAccessibilityRole(.image)
       show(alpha: alpha)
       describe(draw)
-      showPicture()
+      // Nothing can be seen before the first layout, which shows the picture.
+      layerContentsRedrawPolicy = .onSetNeedsDisplay
     }
 
     @available(*, unavailable)
