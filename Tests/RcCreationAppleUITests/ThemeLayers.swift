@@ -17,6 +17,11 @@ enum ThemeLayer: Sendable {
   /// What an author chose, which no theme sets.
   static let authorsColor = ExpectedColor.pair(0xAA00BB, dark: 0xCC00DD)
 
+  /// The track that main gave a switch that is off: `systemFill`, darker than the track of iOS 18.
+  static let mainsSwitchGrey = field(
+    .toggleOff,
+    ThemeFieldValue(color: .pair(0x787880, 0.2, dark: 0x787880, 0.36), length: 0))
+
   func applied(to view: AnyRemoteView) -> AnyRemoteView {
     switch self {
     case .theme(let system): AnyRemoteView(view.appleTheme(system.theme))
@@ -34,6 +39,9 @@ enum ThemeLayer: Sendable {
 }
 
 extension RemoteView {
+  /// This view as main wrote it, whose recorded documents have another grey.
+  func withMainsSwitchGrey() -> AnyRemoteView { inside([.mainsSwitchGrey]) }
+
   /// This view inside `layers`, the outermost first.
   func inside(_ layers: [ThemeLayer]) -> AnyRemoteView {
     layers.reversed().reduce(AnyRemoteView(self)) { view, layer in layer.applied(to: view) }

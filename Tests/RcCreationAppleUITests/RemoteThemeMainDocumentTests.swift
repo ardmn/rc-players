@@ -47,11 +47,9 @@ import Testing
   /// Main drew the track in `systemFill`, which is darker than the track of iOS 18.
   @Test(arguments: switches)
   func aSwitchWithMainsGreyWritesMainsDocument(reader: ThemeReader) throws {
-    let systemFill = ExpectedColor.pair(0x787880, 0.2, dark: 0x787880, 0.36)
-    let mainsGrey = ThemeLayer.field(.toggleOff, ThemeFieldValue(color: systemFill, length: 0))
-
     #expect(
-      try document(reader, inside: [mainsGrey]).encode() == recorded(RecordedMain.views[reader]))
+      try document(reader, inside: [.mainsSwitchGrey]).encode()
+        == recorded(RecordedMain.views[reader]))
     #expect(try document(reader).encode() == document(reader, inside: [.theme(.iOS18)]).encode())
   }
 

@@ -211,9 +211,11 @@ extension RemoteToggle: TitledToggle {}
     }
   }
 
-  /// The document `content` writes on a control row.
+  /// The document `content` writes on a control row, its switches in the grey of main.
   private static func document(@RemoteViewBuilder _ content: () -> some RemoteView) throws -> Data {
-    try RemoteDocument(width: phoneWidth, height: controlRowHeight, content: content).encodedData()
+    try RemoteDocument(width: phoneWidth, height: controlRowHeight) {
+      content().withMainsSwitchGrey()
+    }.encodedData()
   }
 
   /// Main's 1133-byte document for `RemoteToggle("Wi-Fi", isOn: flag)` on a control row,
