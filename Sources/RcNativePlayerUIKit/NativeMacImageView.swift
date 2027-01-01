@@ -74,7 +74,7 @@
         } else {
           placeOnPage
         }
-      guard !place.isEmpty, let bitmap else { return }
+      guard !place.isEmpty else { return }
 
       var (picture, cut) = (place.offsetBy(dx: room.minX, dy: room.minY), room)
       if hasPixels || isLayer, let grid = PixelGrid(toPixels, viewOrigin: frame.origin) {
@@ -91,6 +91,8 @@
           if hasPixels { cut = context.convertToUserSpace(pixels.rect) }
         }
       }
+      guard dirtyRect.intersects(picture.intersection(cut)), let bitmap else { return }
+
       if !cut.contains(picture) { cut.clip() }
       // Quartz draws a bitmap with its first row at the largest y.
       context.translateBy(x: picture.minX, y: picture.maxY)

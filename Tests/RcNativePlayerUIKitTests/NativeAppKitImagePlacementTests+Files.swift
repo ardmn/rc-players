@@ -165,11 +165,15 @@
     }
 
     /// For a part of a page AppKit asks each of its views, and gives the part in the view's own
-    /// coordinates.
-    @Test(arguments: ImageScale.allCases)
-    func aPictureOutsideTheDrawnPartIsNotRead(scale: ImageScale) throws {
+    /// coordinates. The view has the 27 rows of the picture; the box begins 7 rows above it, where
+    /// the second part is.
+    @Test(
+      arguments: [
+        CGRect(x: -60, y: 0, width: 40, height: 40), CGRect(x: 0, y: -7, width: 40, height: 6),
+      ])
+    func aPictureOutsideTheDrawnPartIsNotRead(part: CGRect) throws {
       let picture = CountedPicture(.landscape)
-      let view = NativeMacImageView(image: picture.image, draw: drawCommand(scale), alpha: 1)
+      let view = NativeMacImageView(image: picture.image, draw: drawCommand(.fit), alpha: 1)
       let box = CGRect(x: 0, y: 0, width: 40, height: 40)
       view.place(in: box)
       let bitmap = try #require(
@@ -181,7 +185,7 @@
       defer { NSGraphicsContext.restoreGraphicsState() }
       NSGraphicsContext.current = NSGraphicsContext(cgContext: bitmap, flipped: true)
 
-      view.draw(box.offsetBy(dx: -box.width - 20, dy: 0))
+      view.draw(part)
       let readingsOutside = picture.drawCount
       view.draw(box)
 
@@ -190,26 +194,31 @@
     }
 
     /// The parts of a page put together are the page: none loses a row at an edge that is rounded.
-    @Test(arguments: ImageScale.allCases, [1, 2])
-    func aPageDrawnInPartsIsThePage(scale: ImageScale, pixelsPerPoint: Int) throws {
-      let content = ImageViewPage.Content(
-        box: CGRect(x: 10.4, y: 10.6, width: 40.3, height: 40.3),
-        bitmap: BitmapSize(width: 30, height: 20), scale: scale)
+    /// At three pixels a point the second box ends within a row that its picture fills.
+    @Test(
+      arguments: ImageScale.allCases,
+      [
+        (box: CGRect(x: 10.4, y: 10.6, width: 40.3, height: 40.3), pixelsPerPoint: 1),
+        (CGRect(x: 10.4, y: 10.6, width: 40.3, height: 40.3), 2),
+        (CGRect(x: 1.6, y: 2.6, width: 20, height: 21), 3),
+      ])
+    func aPageDrawnInPartsIsThePage(
+      scale: ImageScale, drawn: (box: CGRect, pixelsPerPoint: Int)
+    ) throws {
+      let content = ImageViewPage.Content(box: drawn.box, bitmap: .landscape, scale: scale)
       let view = try ImageViewPage(content).view
       let (width, height) = (160, 64)
       view.frame = CGRect(x: 0, y: 0, width: width, height: height)
-      let partHeight = 1
 
       let whole = try PlacementWindow.bitmap(
-        of: view, shown: view.bounds, pixelsPerPoint: pixelsPerPoint)
-      let parts = try (0..<height).flatMap { row in
+        of: view, shown: view.bounds, pixelsPerPoint: drawn.pixelsPerPoint)
+      let parts = try (0..<height).map { row in
         try PlacementWindow.bitmap(
-          of: view, shown: CGRect(x: 0, y: row, width: width, height: partHeight),
-          pixelsPerPoint: pixelsPerPoint
-        ).bytes
+          of: view, shown: CGRect(x: 0, y: row, width: width, height: 1),
+          pixelsPerPoint: drawn.pixelsPerPoint)
       }
 
-      #expect(parts == whole.bytes)
+      #expect(whole.consists(of: parts))
     }
   }
 #endif
