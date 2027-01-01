@@ -89,41 +89,27 @@
       #expect(changes.count == 1)
     }
 
-    /// The box is as tall as the player less the part above it, so a taller player only moves it.
-    private func movingBox(childCount: Int) -> WrapperDocument {
+    /// The box stands at the foot of the player, so a taller one only moves it. Its child is in the
+    /// middle of it (`BoxLayout.java:221-242`).
+    @Test func aBoxThatOnlyMovesChangesTheFrameOfItsChildOnce() throws {
       let above = WrapperItem.node(
         .box, componentID: Scene.sibling, [.operation(.fillWidth), .operation(.weightHeight)])
-      let children = (0..<childCount).map { Scene.painted(Self.firstChild + $0) }
       let column = WrapperItem.node(
         .column, componentID: Scene.container,
         [.operation(.fillWidth), .operation(.fillHeight)],
-        [above, Scene.aligning(around: children)])
-      return WrapperDocument(items: [column])
-    }
-
-    /// Frame changes of the box and of its children when the player gets taller.
-    private func changesOfAMove(
-      _ document: WrapperDocument, childCount: Int
-    ) throws -> Int {
-      let player = try WrapperPlayer(document)
-      let componentIDs = [Scene.box] + (0..<childCount).map { Self.firstChild + $0 }
-      let changes = FrameChanges(of: Array(player.views(of: componentIDs).values))
+        [above, Scene.aligning(around: [Scene.painted()])])
+      let player = try WrapperPlayer(WrapperDocument(items: [column]))
+      let child = try #require(player.views(of: [Scene.child])[Scene.child])
+      let changes = FrameChanges(of: [child])
       let taller = CGSize(width: WrapperDocument.side, height: WrapperDocument.side * 2)
 
       player.resizeWithoutAFrame(taller)
 
-      return changes.count
-    }
-
-    @Test(arguments: [1, 3])
-    func aBoxThatOnlyMovesCostsNoMoreThanWithItsView(childCount: Int) throws {
-      let document = movingBox(childCount: childCount)
-
-      let withTheView = try changesOfAMove(document.withEveryBoxKept, childCount: childCount)
-      let changed = try changesOfAMove(document, childCount: childCount)
-
-      #expect(withTheView > 0)
-      #expect(changed <= withTheView)
+      let inTheBox = CGRect(origin: Scene.centredChildOrigin, size: Scene.childSize)
+      #expect(changes.count == 1)
+      #expect(
+        player.frame(of: Scene.child)
+          == inTheBox.offsetBy(dx: 0, dy: taller.height - Scene.boxSize.height))
     }
 
     /// Components of one kind beside each other, inside `depth` bare wrappers.

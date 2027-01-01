@@ -3791,7 +3791,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     if let last, leftOut.frame.size == frame.size, Self.placesTheSame(last, measurement) {
       // A new measurement takes the move down with it, so that each child is written once.
       if last !== measurement {
-        keepPlaces(measuredAs: measurement, movedBy: distance, in: document)
+        keepPlace(measuredAs: measurement, movedBy: distance, in: document)
       } else if distance != .zero {
         for child in componentChildren { child.move(by: distance) }
       }
@@ -3820,27 +3820,25 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
         }
   }
 
-  /// The children stay; a left out box among them looks at what the new measurement asks of it.
-  private func keepPlaces(
+  /// The one child of this left out box stays; if it is left out too, it looks at what the new
+  /// measurement asks of it.
+  private func keepPlace(
     measuredAs measurement: NativeCompositionalMeasurement, movedBy distance: CGPoint,
     in document: NativeMacDocumentView?
   ) {
-    func keep(_ child: NativeMacComponentView, as state: NativeCompositionalMeasurement.Child) {
-      if let key = state.key { child.layoutCache.committed = key }
-      guard child.leftOut != nil, !state.isGone else { return }
+    guard let child = componentChildren.first else { return }
+    // First the key, from which a child that is left out finds its own measurement.
+    if !child.isStructural, let key = measurement.children.first?.key {
+      child.layoutCache.committed = key
+    }
+    // A box that may be left out is never gone: a visibility keeps its view.
+    if child.leftOut != nil {
       var moved = child.placedFrame
-      if distance != .zero {
-        moved.origin = CGPoint(x: moved.origin.x + distance.x, y: moved.origin.y + distance.y)
-      }
+      moved.origin = CGPoint(x: moved.origin.x + distance.x, y: moved.origin.y + distance.y)
       child.place(at: moved, in: document)
+    } else if distance != .zero {
+      child.move(by: distance)
     }
-    // A left out box that holds one has no other child: no list, and that child takes the move.
-    if holdsLeftOut, let child = componentChildren.first, let state = measurement.children.first {
-      if state.isGone, distance != .zero { child.move(by: distance) }
-      return keep(child, as: state)
-    }
-    if distance != .zero { componentChildren.forEach { $0.move(by: distance) } }
-    for (child, state) in zip(flattenedLayoutItems, measurement.children) { keep(child, as: state) }
   }
 
   private func move(by distance: CGPoint) {
