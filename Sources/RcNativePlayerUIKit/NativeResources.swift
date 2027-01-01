@@ -225,7 +225,8 @@ enum NativeImageGeometry {
 
   /// AndroidX's `ImageScaling.adjustDrawToType` (ImageScaling.java:134-232): sizes and offsets cast
   /// as its `int` math does, in `CGFloat` so a huge value neither traps nor wraps; aspects compared
-  /// on the unrounded destination, as its `float` math does. Non-finite input gives `.zero`.
+  /// on the unrounded destination, as its `float` math does. `.zero` for a rectangle that is
+  /// not finite, and for a factor that is not in a fixed scale, the only one to use it.
   ///
   /// Without `cutsToWholePixels` nothing is cast: a caller that measures in points would lose a
   /// whole point. A length of the destination within `roomRounding` of a whole one is cast to it.
@@ -253,9 +254,7 @@ enum NativeImageGeometry {
     guard
       source.minX.isFinite, source.minY.isFinite, source.width.isFinite, source.height.isFinite,
       destination.minX.isFinite, destination.minY.isFinite,
-      destination.width.isFinite, destination.height.isFinite,
-      // No other scale type uses it.
-      scaleFactor.isFinite || scaleType != NativeSwiftImageScaleType.fixed
+      destination.width.isFinite, destination.height.isFinite
     else { return .zero }
     let sourceWidth = truncatedToInt32(source.width)
     let sourceHeight = truncatedToInt32(source.height)
@@ -314,6 +313,8 @@ enum NativeImageGeometry {
       }
     case NativeUIKitImageScaleType.fillBounds: break
     case NativeUIKitImageScaleType.fixed:
+      guard scaleFactor.isFinite else { return .zero }
+
       width = ownLength(singlePrecisionProduct(sourceWidth, scaleFactor))
       height = ownLength(singlePrecisionProduct(sourceHeight, scaleFactor))
     default: return .zero
