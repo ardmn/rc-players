@@ -156,12 +156,13 @@
     }
 
     func drawCommand(
-      _ scale: ImageScale, of imageID: Int = 1, described description: String? = nil
+      _ scale: ImageScale, of imageID: Int = 1, scaleFactor: Float = 1,
+      described description: String? = nil
     ) -> NativeSwiftImageDrawSnapshot {
       NativeSwiftImageDrawSnapshot(
         imageID: imageID, sourceLeft: 0, sourceTop: 0, sourceRight: 0, sourceBottom: 0,
         destinationLeft: 0, destinationTop: 0, destinationRight: 0, destinationBottom: 0,
-        scaleType: scale.rawValue, scaleFactor: 1, contentDescription: description,
+        scaleType: scale.rawValue, scaleFactor: scaleFactor, contentDescription: description,
         sourceIsWholeBitmap: true)
     }
 

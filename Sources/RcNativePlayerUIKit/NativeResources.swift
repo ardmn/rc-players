@@ -253,7 +253,9 @@ enum NativeImageGeometry {
     guard
       source.minX.isFinite, source.minY.isFinite, source.width.isFinite, source.height.isFinite,
       destination.minX.isFinite, destination.minY.isFinite,
-      destination.width.isFinite, destination.height.isFinite, scaleFactor.isFinite
+      destination.width.isFinite, destination.height.isFinite,
+      // No other scale type uses it.
+      scaleFactor.isFinite || scaleType != NativeSwiftImageScaleType.fixed
     else { return .zero }
     let sourceWidth = truncatedToInt32(source.width)
     let sourceHeight = truncatedToInt32(source.height)

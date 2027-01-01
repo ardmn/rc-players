@@ -131,7 +131,10 @@
     }
 
     /// The window of a drawing is never on a screen, and its pixels are not those of the drawing.
-    private var hasScreen: Bool { window != nil && !(window is NativeMacDrawingWindow) }
+    private var windowOnScreen: NSWindow? {
+      let window = window
+      return window is NativeMacDrawingWindow ? nil : window
+    }
 
     override func viewDidUnhide() {
       super.viewDidUnhide()
@@ -166,7 +169,8 @@
     /// AppKit calls it for another screen scale and when the view comes into a window.
     override func viewDidChangeBackingProperties() {
       super.viewDidChangeBackingProperties()
-      let density = hasScreen ? window?.backingScaleFactor : windowDensity
+      let screenWindow = windowOnScreen
+      let density = screenWindow?.backingScaleFactor ?? windowDensity
       let isAnotherDensity = density != windowDensity
       windowDensity = density
       // The first layout does the rest.
@@ -176,17 +180,17 @@
       if isPainted, isAnotherDensity || (isPaintedZoomed && !isZoom(pixelsAlongX, pixelsAlongY)) {
         needsDisplay = true
       }
-      if isAnotherDensity || !isPlacedForWindow || !hasScreen {
+      if isAnotherDensity || !isPlacedForWindow || screenWindow == nil {
         putInPlace()
       } else {
         chooseFilter(for: placeInBox.size)
       }
-      if !isPainted, !isFilled { fillLayer() }
+      if !isPainted, screenWindow == nil || !isFilled { fillLayer() }
     }
 
     /// Whether the layer has all it needs in a window on a screen, as when its view comes back.
     private var isFilled: Bool {
-      hasScreen && isOnScreen && layerContentsRedrawPolicy == .never && layer?.contents != nil
+      isOnScreen && layerContentsRedrawPolicy == .never && layer?.contents != nil
     }
 
     /// AppKit tells only this to a view that leaves its window. Its layers can still be drawn.
@@ -274,6 +278,7 @@
     /// The place in the pixels of the window, or of the one that the view has left, as long as the
     /// picture covers one of them.
     private var placeInLastWindow: CGRect? {
+      let window = window
       guard let windowDensity, !(window is NativeMacDrawingWindow) else { return nil }
 
       let place = placeOfWholePicture(unitsPerPoint: windowDensity)

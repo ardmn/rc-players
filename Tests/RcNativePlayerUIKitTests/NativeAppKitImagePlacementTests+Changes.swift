@@ -66,6 +66,31 @@
       #expect(try shownBitmap(of: view) == .square)
     }
 
+    /// Only a fixed scale multiplies by the factor (`ImageScaling.java:214-216`). A document can work
+    /// out any number for it.
+    @Test(arguments: ImageScale.allCases.filter { $0 != .fixedScale }, [Float.infinity, .nan, 3])
+    func aFactorThatTheScaleTypeDoesNotUseChangesNothing(
+      scale: ImageScale, scaleFactor: Float
+    ) throws {
+      let box = CGRect(x: 0, y: 0, width: 90, height: 90)
+      let picture = CountedPicture(.landscape)
+      let view = NativeMacImageView(image: picture.image, draw: drawCommand(scale), alpha: 1)
+      let window = OffscreenWindow(contentSize: box.size, pixelsPerPoint: 1)
+      let content = try #require(window.contentView)
+      content.addSubview(view)
+      view.place(in: box)
+      let (frame, drawing) = (view.frame, try PlacementWindow.bitmap(of: content, shown: box))
+
+      let command = drawCommand(scale, scaleFactor: scaleFactor)
+      view.update(image: picture.image, draw: command, alpha: 1)
+      let drawingAfter = try PlacementWindow.bitmap(of: content, shown: box)
+
+      #expect(view.frame == frame)
+      #expect(drawing.paintedBounds(pixelsPerPoint: 1) != nil)
+      #expect(
+        drawingAfter.paintedBounds(pixelsPerPoint: 1) == drawing.paintedBounds(pixelsPerPoint: 1))
+    }
+
     /// A crop is painted and any other picture is its layer's, in the same view.
     @Test func aPictureThatBecomesACropAndBackIsShownEachTime() throws {
       let surroundings = ImageSurroundings.exact(.square)
