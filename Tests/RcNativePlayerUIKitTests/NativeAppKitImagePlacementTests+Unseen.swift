@@ -84,6 +84,9 @@
       page.wantsLayer = true
       page.addSubview(view)
       window.contentView?.addSubview(page)
+      // AppKit puts the layers into each other when the window is shown.
+      window.displayIfNeeded()
+      CATransaction.flush()
 
       page.removeFromSuperview()
       let countWithoutRoom = picture.drawCount
