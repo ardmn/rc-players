@@ -149,7 +149,7 @@
         ImagePlace(
           picture.size, in: box.content(around: picture.size), scale,
           pixelsPerPoint: pixelsPerPoint
-        ).reachingTheEdges(scaledBy: scale)
+        ).reachingTheEdges(scaledBy: scale, pixelsPerPoint: CGFloat(pixelsPerPoint))
       }
 
       func place(in output: ImageDrawingOutput) -> ImagePlace {

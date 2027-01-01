@@ -259,18 +259,20 @@
       unitsPerPoint: CGFloat, inWholeUnits: Bool = true
     ) -> CGRect {
       let room = CGSize(width: box.width * unitsPerPoint, height: box.height * unitsPerPoint)
-      var place = place(in: room, unitsPerPoint: unitsPerPoint, inWholeUnits: inWholeUnits)
-      if inWholeUnits, isScaledToStayInBox, !place.isEmpty,
-        room != CGRect(origin: .zero, size: room).integral.size
-      {
+      var place = NativeImageGeometry.destination(
+        source: CGRect(origin: .zero, size: image.size),
+        destination: CGRect(origin: .zero, size: room),
+        scaleType: drawCommand.scaleType, scaleFactor: CGFloat(drawCommand.scaleFactor),
+        cutsToWholePixels: inWholeUnits, roomRounding: Self.roomRounding * unitsPerPoint,
+        ownScale: unitsPerPoint)
+      if inWholeUnits, !place.isEmpty {
         // Cut to whole units it would end before its box, and leave a line of the background before
         // the picture beside it.
-        let uncut = self.place(in: room, unitsPerPoint: unitsPerPoint, inWholeUnits: false)
-        let rounding = Self.roomRounding * unitsPerPoint
-        if uncut.width >= room.width - rounding, place.width < room.width {
+        let fills = filledSides(of: room, unitsPerPoint: unitsPerPoint)
+        if fills.across, place.width < room.width {
           (place.origin.x, place.size.width) = (0, room.width)
         }
-        if uncut.height >= room.height - rounding, place.height < room.height {
+        if fills.down, place.height < room.height {
           (place.origin.y, place.size.height) = (0, room.height)
         }
       }
@@ -279,23 +281,27 @@
         width: place.width / unitsPerPoint, height: place.height / unitsPerPoint)
     }
 
-    /// Not a crop, which the edges of its box cut, nor a picture of its own size.
-    private var isScaledToStayInBox: Bool {
+    /// The sides of `room` that the scale type makes the picture as long as, before anything is
+    /// rounded. A crop is cut by its box instead.
+    private func filledSides(
+      of room: CGSize, unitsPerPoint: CGFloat
+    ) -> (across: Bool, down: Bool) {
+      let (width, height) = (image.size.width, image.size.height)
+      // 0 where the picture has the proportion of its room, but for the rounding of the room.
+      let excessWidth = width * room.height - height * room.width
+      let rounding = (width + height) * Self.roomRounding * unitsPerPoint
+      let isAsWide = excessWidth >= -rounding
+      let isAsHigh = excessWidth <= rounding
       switch drawCommand.scaleType {
-      case NativeSwiftImageScaleType.none, NativeSwiftImageScaleType.fixed,
-        NativeSwiftImageScaleType.crop:
-        false
-      default: true
+      case NativeSwiftImageScaleType.fillBounds: return (true, true)
+      case NativeSwiftImageScaleType.fitWidth: return (true, isAsHigh)
+      case NativeSwiftImageScaleType.fitHeight: return (isAsWide, true)
+      case NativeSwiftImageScaleType.fit: return (isAsWide, isAsHigh)
+      case NativeSwiftImageScaleType.inside:
+        let hasOwnSize = width * unitsPerPoint < room.width && height * unitsPerPoint < room.height
+        return hasOwnSize ? (false, false) : (isAsWide, isAsHigh)
+      default: return (false, false)
       }
-    }
-
-    private func place(in room: CGSize, unitsPerPoint: CGFloat, inWholeUnits: Bool) -> CGRect {
-      NativeImageGeometry.destination(
-        source: CGRect(origin: .zero, size: image.size),
-        destination: CGRect(origin: .zero, size: room),
-        scaleType: drawCommand.scaleType, scaleFactor: CGFloat(drawCommand.scaleFactor),
-        cutsToWholePixels: inWholeUnits, roomRounding: Self.roomRounding * unitsPerPoint,
-        ownScale: unitsPerPoint)
     }
 
     private static let wholePart = CGRect(x: 0, y: 0, width: 1, height: 1)

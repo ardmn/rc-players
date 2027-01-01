@@ -37,47 +37,96 @@
       }
     }
 
-    /// The side that decides the scale ends with the box; the free one is cut to whole pixels by
-    /// ImageScaling.java:134-232.
-    @Test(
-      arguments: [
-        // As wide and as high as its box.
-        (
-          BitmapSize(width: 80, height: 20), [.fit, .inside, .fillWidth, .fillHeight],
-          CGSize(width: 35, height: 8.75), CGSize(width: 35, height: 9)
-        ),
-        (
-          BitmapSize(width: 20, height: 80), [.fit, .inside, .fillWidth, .fillHeight],
-          CGSize(width: 8.75, height: 35), CGSize(width: 9, height: 35)
-        ),
-        (
-          BitmapSize(width: 1, height: 80), [.fit, .fillHeight],
-          CGSize(width: 1.75, height: 80), CGSize(width: 1, height: 80)
-        ),
-        (
-          BitmapSize(width: 80, height: 1), [.fit, .fillWidth],
-          CGSize(width: 80, height: 1.75), CGSize(width: 80, height: 1)
-        ),
-        (BitmapSize(width: 60, height: 40), [.fillBounds], CGSize(width: 0.75, height: 80), nil),
-        (BitmapSize(width: 60, height: 40), [.fillBounds], CGSize(width: 80, height: 0.75), nil),
-      ] as [(BitmapSize, [ImageScale], CGSize, CGSize?)])
-    func onlyASideThatFillsItsBoxEndsWithIt(
-      bitmap: BitmapSize, scales: [ImageScale], boxSize: CGSize, painted: CGSize?
-    ) throws {
+    /// The boxes have whole points, and the bitmap a pixel more than its page has points: 512.25
+    /// pixels across and 1.0005 down for each.
+    @Test(arguments: [ImageScale.fit, .inside, .fillHeight, .fillWidth, .fillBounds])
+    func picturesOfTheProportionOfTheirBoxLeaveNoLine(scale: ImageScale) throws {
+      let boxSize = CGSize(width: 512, height: 1)
+      let page = CGSize(width: 2048, height: 100)
+      let image = try NSImage.ofFiveColours(BitmapSize(width: 1024, height: 2))
+      let row = PictureRow(frame: CGRect(origin: .zero, size: page))
+      let count = 3
+      for index in 0..<count {
+        let picture = NativeMacImageView(image: image, draw: drawCommand(scale), alpha: 1)
+        row.addSubview(picture)
+        let corner = CGPoint(x: CGFloat(index) * boxSize.width, y: 0)
+        picture.place(in: CGRect(origin: corner, size: boxSize))
+      }
+
+      // The window gives its size to the view in it: the page has another one.
+      let content = NSView()
+      content.addSubview(row)
+      let shown = try PlacementWindow.showing(content) {
+        try DensityDrawing(
+          of: row, pixelsWide: Int(page.width) + 1, pixelsHigh: Int(page.height)
+        ).pixels
+      }
+
+      let empty = (0..<Int(boxSize.width) * count).filter { shown.isPage(x: $0, y: 0) }
+      #expect(empty.isEmpty, "\(empty)")
+    }
+
+    /// The side that decides the scale ends with the box; the free one, and a picture of its own
+    /// size, are in the whole pixels of ImageScaling.java:134-232.
+    @Test(arguments: PictureInABox.all)
+    func onlyASideThatFillsItsBoxEndsWithIt(scene: PictureInABox) throws {
       let corner = CGPoint(x: 10, y: 10)
 
-      for scale in scales {
+      for scale in scene.scales {
         for output in DensityOutput.allCases {
-          let page = try ImageViewPage(
-            .init(box: CGRect(origin: corner, size: boxSize), bitmap: bitmap, scale: scale))
+          let box = CGRect(origin: corner, size: scene.boxSize)
+          let page = try ImageViewPage(.init(box: box, bitmap: scene.bitmap, scale: scale))
 
           let shown = try output.pixels(of: page.view, density: 1)
 
-          let expected = painted.map { CGRect(origin: corner, size: $0) }
-          let bounds = shown.paintedBounds(pixelsPerPoint: 1)
-          #expect(bounds?.integral == expected, "\(scale), \(output)")
+          let painted = shown.paintedBounds(pixelsPerPoint: 1)?.integral
+          #expect(
+            painted == scene.place?.offsetBy(dx: corner.x, dy: corner.y), "\(scale), \(output)")
         }
       }
+    }
+
+    /// A picture, and its place from the corner of its box; nil when it has no pixel.
+    struct PictureInABox: CustomTestStringConvertible {
+      let bitmap: BitmapSize
+      let scales: [ImageScale]
+      let boxSize: CGSize
+      let place: CGRect?
+
+      private init(_ bitmap: BitmapSize, _ scales: [ImageScale], in box: CGSize, at place: CGRect?)
+      {
+        (self.bitmap, self.scales, boxSize, self.place) = (bitmap, scales, box, place)
+      }
+
+      private static let scenesAcross = [
+        // As wide and as high as its box.
+        PictureInABox(
+          BitmapSize(width: 80, height: 20), [.fit, .inside, .fillWidth, .fillHeight],
+          in: CGSize(width: 35, height: 8.75), at: CGRect(x: 0, y: 0, width: 35, height: 9)),
+        // Its free side is as long as the whole pixels of the box.
+        PictureInABox(
+          BitmapSize(width: 80, height: 1), [.fit, .fillWidth],
+          in: CGSize(width: 80, height: 1.75), at: CGRect(x: 0, y: 0, width: 80, height: 1)),
+        // Of its own size.
+        PictureInABox(
+          BitmapSize(width: 60, height: 40), [.inside],
+          in: CGSize(width: 60.75, height: 90), at: CGRect(x: 0, y: 25, width: 60, height: 40)),
+        PictureInABox(
+          BitmapSize(width: 60, height: 40), [.fillBounds],
+          in: CGSize(width: 0.75, height: 80), at: nil),
+      ]
+
+      static let all = scenesAcross + scenesAcross.map(\.turned)
+
+      private var turned: PictureInABox {
+        PictureInABox(
+          BitmapSize(width: bitmap.height, height: bitmap.width),
+          scales.map { [.fillWidth: .fillHeight, .fillHeight: .fillWidth][$0] ?? $0 },
+          in: CGSize(width: boxSize.height, height: boxSize.width),
+          at: place.map { CGRect(x: $0.minY, y: $0.minX, width: $0.height, height: $0.width) })
+      }
+
+      var testDescription: String { "\(bitmap) in \(boxSize)" }
     }
 
     private final class PictureRow: NSView {
