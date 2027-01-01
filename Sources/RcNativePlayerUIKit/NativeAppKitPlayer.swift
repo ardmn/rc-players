@@ -3793,7 +3793,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       if last !== measurement {
         keepPlaces(measuredAs: measurement, movedBy: distance, in: document)
       } else if distance != .zero {
-        componentChildren.forEach { $0.move(by: distance) }
+        for child in componentChildren { child.move(by: distance) }
       }
       leftOut.frame = frame
       return
