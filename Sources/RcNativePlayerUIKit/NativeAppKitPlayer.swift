@@ -3214,7 +3214,11 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private func radius(cutting size: CGSize) -> CGFloat {
     let requested = CGFloat(node.cornerRadius)
     guard requested > 0 else { return isCutInPlace ? 0 : requested }
-    return min(requested, max(min(size.width, size.height) / 2, 0))
+
+    // A whole box keeps its radius in a document in dp, so that it is cut as before.
+    let isInset = clipPlace.map { $0.box.size != size } ?? false
+    let scaled = isInset ? requested * layoutContext.layoutUnitScale : requested
+    return min(scaled, max(min(size.width, size.height) / 2, 0))
   }
 
   /// Whether the component keeps its place without being drawn. Not `alphaValue`, which a fade

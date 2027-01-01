@@ -174,13 +174,37 @@
         return pixels.pointsThatDiffer(from: shape.scaled(by: pixelsPerUnit))
       }
 
-      let unscaled = misplaced(from: 6)
       let scaled = misplaced(from: 12)
 
-      #expect(unscaled.isEmpty, "\(unscaled.count) px")
-      withKnownIssue("the Mac player does not scale the radius of a clip in dp") {
+      withKnownIssue("the Mac player does not scale the radius of a clip at the edge of its box") {
         #expect(scaled.isEmpty, "\(scaled.count) px")
+      } when: {
+        clip.origin == .zero
       }
+    }
+
+    /// The clip stands at 30 and is 180 wide with the radius 66, so that its corner shows the square.
+    @Test func aSquareInTheCornerOfAClipShowsInADocumentOfLowDensity() throws {
+      let density: Float = 0.75
+      let square = WrapperItem.node(
+        .box, componentID: WrapperScene.second,
+        [.offset(x: 28, y: 28), .size(width: 4, height: 4), .background(.blue)])
+      var document = WrapperDocument(items: [
+        .node(
+          .box, componentID: InsetClipContent.componentID,
+          [.padding(40), .roundedClip(radius: 88), .size(width: 240, height: 240)],
+          [WrapperScene.wrapped([square])])
+      ])
+      document.dpDensity = density
+      let window = CGSize(width: 240, height: 240)
+
+      let frame = try NativeAppKitWindowController.renderFrame(
+        data: document.wireData, viewport: window, executionLimits: .init(),
+        density: CGFloat(density))
+      let image = try #require(NSBitmapImageRep(data: frame.png)?.cgImage)
+      let shown = try WrapperPicture(image, pointsWide: window.width).bounds(of: .blue)
+
+      #expect(shown == CGRect(x: 51, y: 51, width: 3, height: 3))
     }
   }
 
