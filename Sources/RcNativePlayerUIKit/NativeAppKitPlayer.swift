@@ -3790,8 +3790,11 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     leftOut.arrangedFrom = measurement
     if let last, leftOut.frame.size == frame.size, Self.placesTheSame(last, measurement) {
       // A new measurement takes the move down with it, so that each child is written once.
-      if last === measurement, distance != .zero { move(by: distance) }
-      if last !== measurement { keepPlaces(measuredAs: measurement, movedBy: distance, in: document) }
+      if last !== measurement {
+        keepPlaces(measuredAs: measurement, movedBy: distance, in: document)
+      } else if distance != .zero {
+        componentChildren.forEach { $0.move(by: distance) }
+      }
       leftOut.frame = frame
       return
     }
@@ -3822,23 +3825,28 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     measuredAs measurement: NativeCompositionalMeasurement, movedBy distance: CGPoint,
     in document: NativeMacDocumentView?
   ) {
-    // A left out box that holds one has no other child: no list, and that child takes the move.
-    let items = holdsLeftOut ? componentChildren : flattenedLayoutItems
-    if distance != .zero, !(holdsLeftOut && measurement.children.first?.isGone == false) {
-      componentChildren.forEach { $0.move(by: distance) }
-    }
-    for (child, state) in zip(items, measurement.children) {
+    func keep(_ child: NativeMacComponentView, as state: NativeCompositionalMeasurement.Child) {
       if let key = state.key { child.layoutCache.committed = key }
-      guard child.leftOut != nil, !state.isGone else { continue }
+      guard child.leftOut != nil, !state.isGone else { return }
       var moved = child.placedFrame
-      moved.origin = CGPoint(x: moved.origin.x + distance.x, y: moved.origin.y + distance.y)
+      if distance != .zero {
+        moved.origin = CGPoint(x: moved.origin.x + distance.x, y: moved.origin.y + distance.y)
+      }
       child.place(at: moved, in: document)
     }
+    // A left out box that holds one has no other child: no list, and that child takes the move.
+    if holdsLeftOut, let child = componentChildren.first, let state = measurement.children.first {
+      if state.isGone, distance != .zero { child.move(by: distance) }
+      return keep(child, as: state)
+    }
+    if distance != .zero { componentChildren.forEach { $0.move(by: distance) } }
+    for (child, state) in zip(flattenedLayoutItems, measurement.children) { keep(child, as: state) }
   }
 
   private func move(by distance: CGPoint) {
     guard let leftOut else {
-      return setFrameOrigin(CGPoint(x: frame.minX + distance.x, y: frame.minY + distance.y))
+      let origin = frame.origin
+      return setFrameOrigin(CGPoint(x: origin.x + distance.x, y: origin.y + distance.y))
     }
     leftOut.frame = leftOut.frame.offsetBy(dx: distance.x, dy: distance.y)
     componentChildren.forEach { $0.move(by: distance) }
