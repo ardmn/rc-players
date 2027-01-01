@@ -71,24 +71,30 @@
     func thePixelsOfABitmapDoNotDecideWhichSideFillsItsBox(isAcross: Bool) throws {
       let length: CGFloat = 128
       let depth: CGFloat = 1.998046875
-      let page = try ImageViewPage(
-        .init(
-          box: isAcross
-            ? CGRect(x: 0, y: 0, width: length, height: depth)
-            : CGRect(x: 0, y: 0, width: depth, height: length),
-          bitmap: isAcross
-            ? BitmapSize(width: 1025, height: 16) : BitmapSize(width: 16, height: 1025),
-          scale: .fit))
+      let scene = ImageViewPage.Content(
+        box: isAcross
+          ? CGRect(x: 0, y: 0, width: length, height: depth)
+          : CGRect(x: 0, y: 0, width: depth, height: length),
+        bitmap: isAcross
+          ? BitmapSize(width: 1025, height: 16) : BitmapSize(width: 16, height: 1025),
+        scale: .fit)
+      let page = try ImageViewPage(scene)
 
       let wrong = try PlacementWindow.showing(page.view) {
         let points = Int(page.view.bounds.width)
         return try (points...2 * points).filter { pixels in
+          let density = CGFloat(pixels) / CGFloat(points)
           let shown = try DensityDrawing(of: page.view, pixelsWide: pixels, pixelsHigh: pixels)
             .pixels
           // Colours mixed across two columns look like a share of the page.
           let painted = try #require(shown.paintedBounds(pixelsPerPoint: 1)?.integral)
-          let paintedLength = isAcross ? painted.width : painted.height
-          return paintedLength != (length * CGFloat(pixels) / CGFloat(points)).rounded()
+          // The place that the other tests of this target work out.
+          let worked = ImagePlace(scene.bitmap, in: scene.box, scene.scale, density: density)
+            .reachingTheEdges(scaledBy: scene.scale, ofBoxInPoints: scene.box.size)
+            .onWholePixels.picture
+          return [painted, worked].contains {
+            (isAcross ? $0.width : $0.height) != (length * density).rounded()
+          }
         }
       }
 
