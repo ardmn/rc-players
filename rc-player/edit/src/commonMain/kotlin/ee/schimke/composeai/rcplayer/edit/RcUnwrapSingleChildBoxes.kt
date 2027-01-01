@@ -91,7 +91,7 @@ private fun RcDocument.unwrapOnce(): RcDocument? {
     node.children.forEach { visit(it, inside, keepInside) }
   }
   tree.forEach { visit(it, parent = null, keep = false) }
-  if (measuredAs.isEmpty()) return null
+  if (removed.none { it }) return null
 
   return copy(
     operations =
@@ -133,8 +133,9 @@ private fun unwrapping(
   if (!content.children.all { it === child || it.isValue() }) return null
   if (!child.children.all { it.isValue() || it.operation.opcode in LEAVES_THE_PLACE }) return null
 
-  val childId = child.operation.declaredComponentId() ?: return null
-  val removedComponents = listOfNotNull(box.componentId, content.operation.declaredComponentId())
+  val childId = child.operation.declaredComponentId()?.takeIf { it != NO_ID } ?: return null
+  val removedComponents =
+    listOfNotNull(box.componentId, content.operation.declaredComponentId()).filter { it != NO_ID }
   if (childId in pinned || removedComponents.any { it in pinned }) return null
 
   val replaced = mutableMapOf<Int, RcOperation>()
@@ -201,6 +202,9 @@ private fun RcOperation.canTakeThePlaceOfItsBox(): Boolean =
     this is RcTextLayout ||
     this is RcCoreText ||
     this is RcImageLayout
+
+/** What a component without an id says: nothing measures it by that. */
+private const val NO_ID = -1
 
 /** The sizes a component has whatever its parent gives it, up to the space there is. */
 private val OWN_SIZES = setOf(RcDimensionType.EXACT, RcDimensionType.EXACT_DP, RcDimensionType.WRAP)

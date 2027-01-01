@@ -58,6 +58,17 @@ val RcUnwrapSingleChildBoxesTest by testSuite {
     )
   }
 
+  test("a measurement of no component stays one") {
+    val unbound = RcComponentValue(RcComponentValue.WIDTH, -1, 71)
+    assertUnwraps(
+      from =
+        listOf(RcBoxLayout(20, -1, 0, 0), RcLayoutContent(-1)) +
+          boxed(30, exact) +
+          listOf(END, END, unbound),
+      to = boxed(30, exact) + unbound,
+    )
+  }
+
   val style = RcTextStyle(listOf(RcTextStyleProperty.IntValue(1, 5)))
   val halfWidth = RcWidthModifier(RcDimensionType.FILL, RcFloatWord.literal(0.5f))
   val weightedHeight = RcHeightModifier(RcDimensionType.WEIGHT, one)
