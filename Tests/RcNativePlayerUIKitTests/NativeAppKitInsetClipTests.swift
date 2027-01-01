@@ -188,6 +188,30 @@
       }
     }
 
+    /// The player cuts all corners with the largest radius; at the edge of the box it is not scaled.
+    @Test func aClipOfFourRadiiInADocumentInDpKeepsItsRadius() throws {
+      let density: Float = 2
+      let radius: Float = 6
+      var document = WrapperDocument(items: [
+        .node(
+          .box, componentID: InsetClipContent.componentID,
+          [
+            .cornerClip(radii: [radius, 0, 0, 0]), .size(width: 40, height: 24), .background(.red),
+          ])
+      ])
+      document.dpDensity = density
+
+      let frame = try NativeAppKitWindowController.renderFrame(
+        data: document.wireData, executionLimits: .init(), density: CGFloat(density))
+
+      let pixels = try DrawnPixels(png: frame.png)
+      let scale = CGFloat(pixels.width) / CGFloat(WrapperDocument.side)
+      let shape = RoundedShape(
+        CGRect(x: 0, y: 0, width: 80, height: 48), radius: CGFloat(radius))
+      let misplaced = pixels.pointsThatDiffer(from: shape.scaled(by: scale))
+      #expect(misplaced.isEmpty, "\(misplaced.count) px")
+    }
+
     /// The clip stands at 30 and is 180 wide with the radius 66, so that its corner shows the square.
     @Test func aSquareInTheCornerOfAClipShowsInADocumentOfLowDensity() throws {
       let density: Float = 0.75
