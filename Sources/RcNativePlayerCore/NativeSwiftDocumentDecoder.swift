@@ -3942,7 +3942,7 @@ final class ParsedNode {
 
   /// Decides what the rounded clip cuts, once the component is read to its end.
   fileprivate func settleRoundedClip(lastBackground: ParsedChainPlace?) {
-    // Only the content of a wrapper, a state layout and the root is painted, not their modifiers.
+    // A wrapper and a state layout paint only their content, and a root's clip has no size.
     guard kind != .content, kind != .root, stateIndexID == nil,
       let step = pressSteps.firstIndex(where: \.isClip),
       step == pressSteps.lastIndex(where: \.isClip),
