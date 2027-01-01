@@ -62,7 +62,7 @@ public struct RemoteProgressView: RemoteView {
         case (.linear, let fraction?):
           RemoteCanvas { context, size in
             let radius = Double(2)
-            context.fill(.roundedRect(size.bounds, cornerRadius: radius), with: theme.fill)
+            context.fill(.roundedRect(size.bounds, cornerRadius: radius), with: theme.undimmed.fill)
             context.fill(
               .roundedRect(
                 RemoteRect(x: 0, y: 0, width: size.width * fraction, height: size.height),
@@ -75,7 +75,7 @@ public struct RemoteProgressView: RemoteView {
             let radius = size.width / 2 - RemoteFloat(Self.ringLineWidth / 2)
             if let fraction {
               context.stroke(
-                .circle(center: size.center, radius: radius), with: theme.fill,
+                .circle(center: size.center, radius: radius), with: theme.undimmed.fill,
                 lineWidth: Self.ringLineWidth)
               // From twelve o'clock, clockwise.
               context.stroke(
@@ -166,7 +166,7 @@ public struct RemoteGauge: RemoteView {
             let sweep: RemoteFloat = isOpen ? Self.openSweep : 360
             context.stroke(
               .arc(center: size.center, radius: radius, startAngle: start, sweep: sweep),
-              with: theme.fill, lineWidth: Self.ringLineWidth, lineCap: .round)
+              with: theme.undimmed.fill, lineWidth: Self.ringLineWidth, lineCap: .round)
             context.stroke(
               .arc(
                 center: size.center, radius: radius, startAngle: start,
@@ -192,7 +192,7 @@ public struct RemoteGauge: RemoteView {
           }
           RemoteCanvas { context, size in
             let radius = Double(3)
-            context.fill(.roundedRect(size.bounds, cornerRadius: radius), with: theme.fill)
+            context.fill(.roundedRect(size.bounds, cornerRadius: radius), with: theme.undimmed.fill)
             context.fill(
               .roundedRect(
                 RemoteRect(x: 0, y: 0, width: size.width * gauge.fraction, height: size.height),

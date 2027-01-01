@@ -71,22 +71,41 @@ public struct RemoteDivider: RemoteView {
     case horizontal, vertical
   }
 
+  // In this order they take the least room: each row that may show a divider reserves it.
+  let thickness: RemoteFloat?
+  let color: RemoteColor?
   let axis: Axis
-  let color: RemoteColor
 
-  /// The line's thickness: one pixel at Apple's 2× and 3× scales rounds to this.
-  static let thickness: RemoteFloat = 0.5
-
-  public init(_ axis: Axis = .horizontal, color: RemoteColor = .separator) {
+  /// - Parameters:
+  ///   - axis: The direction the line runs.
+  ///   - color: The line's colour, or the theme's `dividerColor` unless given.
+  ///   - thickness: The line's width in points, or the theme's `dividerThickness` unless given.
+  public init(
+    _ axis: Axis = .horizontal, color: RemoteColor? = nil, thickness: RemoteFloat? = nil
+  ) {
     self.axis = axis
     self.color = color
+    self.thickness = thickness
   }
 
   public var body: some RemoteView {
-    switch axis {
-    case .horizontal: color.frame(maxWidth: .infinity, height: Self.thickness)
-    case .vertical: color.frame(width: Self.thickness, maxHeight: .infinity)
+    let divider = self
+    return RemoteEnvironmentReader { environment in
+      let theme = environment.baseTheme
+      let color = divider.color ?? theme.dividerColor
+      let thickness = divider.thickness ?? theme.dividerThickness
+      switch divider.axis {
+      case .horizontal: color.frame(maxWidth: .infinity, height: thickness)
+      case .vertical: color.frame(width: thickness, maxHeight: .infinity)
+      }
     }
+  }
+}
+
+/// Written without the search for states that a view of an application needs: a divider has none.
+extension RemoteDivider: RemotePrimitive {
+  package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
+    try writer.write(body)
   }
 }
 

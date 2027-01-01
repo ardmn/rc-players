@@ -31,13 +31,8 @@ func documentAddingProfileForColorTheme(to main: Data) throws -> Data {
     try WireDocument.load(from: document.encode()).operations
   }
 
-  /// Every node under `node`, depth first.
-  private func flatten(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
-    [node] + node.children.flatMap(flatten)
-  }
-
   private func nodes(_ session: NativeSwiftDocumentSession) throws -> [NativeSwiftNodeSnapshot] {
-    flatten(try session.snapshot().root)
+    try session.snapshot().root.allNodes
   }
 
   /// Whether each node painted `argb` is shown: neither it nor an ancestor is gone.
@@ -107,7 +102,7 @@ func documentAddingProfileForColorTheme(to main: Data) throws -> Data {
     let flag = RemoteVariable("flag", default: false)
 
     let document = try RemoteDocument(width: 390, height: 100) {
-      RemoteToggle("Wi-Fi", isOn: flag)
+      RemoteToggle("Wi-Fi", isOn: flag).withMainsSwitchGrey()
     }.encodedData()
     let expected = try #require(
       Data(base64Encoded: Self.mainToggleDocumentBase64, options: .ignoreUnknownCharacters))
@@ -119,7 +114,7 @@ func documentAddingProfileForColorTheme(to main: Data) throws -> Data {
     let flag = RemoteBinding(RemoteVariable("flag", default: false))
 
     let document = try RemoteDocument(width: 390, height: 100) {
-      RemoteToggle("Wi-Fi", isOn: flag)
+      RemoteToggle("Wi-Fi", isOn: flag).withMainsSwitchGrey()
     }.encodedData()
     let expected = try #require(
       Data(base64Encoded: Self.mainToggleDocumentBase64, options: .ignoreUnknownCharacters))
