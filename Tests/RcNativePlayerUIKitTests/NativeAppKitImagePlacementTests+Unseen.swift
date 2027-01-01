@@ -57,55 +57,6 @@
       #expect(part.wrong == 0)
     }
 
-    /// One row high, which half as large is none: `ImageScaling.java:189-209` counts in whole numbers.
-    private static func contentOfOneRow(_ scale: ImageScale) -> ImageViewPage.Content {
-      scale == .crop
-        ? ImageViewPage.Content(
-          box: CGRect(x: 40, y: 60, width: 80, height: 1),
-          bitmap: BitmapSize(width: 80, height: 1), scale: scale)
-        : ImageViewPage.Content(
-          box: CGRect(x: 60, y: 60, width: 33, height: 45),
-          bitmap: BitmapSize(width: 200, height: 7), scale: scale)
-    }
-
-    @Test(arguments: ImageDrawingDensityTests.ZoomedParent.allCases, [ImageScale.fit, .crop])
-    func aPictureWithoutAPixelOfAZoomedOutWindowIsNotPainted(
-      parent: ImageDrawingDensityTests.ZoomedParent, scale: ImageScale
-    ) throws {
-      let atFullSize = try ImageViewPage(Self.contentOfOneRow(scale))
-      let zoomedOut = try ImageViewPage(Self.contentOfOneRow(scale))
-
-      let painted = try [(atFullSize, CGFloat(1)), (zoomedOut, 0.5)].map { page, zoom in
-        let root = parent.root(around: page.view)
-        return try PlacementWindow.showing(root) {
-          parent.zoom(root, to: zoom)
-          return try ImageDrawingOutput.layer.pixels(of: root).paintedBounds(pixelsPerPoint: 1)
-        }
-      }
-
-      #expect(painted[0]?.height == 1)
-      #expect(painted[1] == nil)
-    }
-
-    /// Drawing the same picture again changes nothing.
-    @Test(arguments: ImageDrawingDensityTests.ZoomedParent.allCases, [ImageScale.fit, .crop])
-    func aPictureWithoutAPixelStaysAwayWhenItIsDrawnAgain(
-      parent: ImageDrawingDensityTests.ZoomedParent, scale: ImageScale
-    ) throws {
-      let page = try ImageViewPage(Self.contentOfOneRow(scale))
-      let root = parent.root(around: page.view)
-
-      let painted = try PlacementWindow.showing(root) {
-        parent.zoom(root, to: 0.5)
-        return try (1...3).map { _ in
-          page.imageView.needsDisplay = true
-          return try ImageDrawingOutput.layer.pixels(of: root).paintedBounds(pixelsPerPoint: 1)
-        }
-      }
-
-      #expect(painted == [nil, nil, nil])
-    }
-
     /// The drawing puts the layers into each other, and they stay so when the page leaves. The picture
     /// is 0.18 points high: no row at one pixel a point, nor at two.
     @Test func theEndOfADrawingAsksForNoBitmap() throws {

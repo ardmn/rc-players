@@ -17,7 +17,7 @@
     private var box = CGRect.zero
     /// The whole picture on the screen, from the corner of `box`: a box that moves takes it along.
     private var placeInBox = CGRect.zero
-    /// Whether the picture covers a pixel of the screen.
+    /// Whether the picture covers a pixel of the screen, were no parent zoomed.
     private var isOnScreen = false
     /// Pixels a point of the window, whatever the zoom.
     private var windowDensity: CGFloat = 1
@@ -112,12 +112,10 @@
       Float(across) != Float(windowDensity) || Float(down) != Float(windowDensity)
     }
 
-    override func updateLayer() { layer?.contents = isOnScreen && canBeSeen ? bitmap : nil }
-
-    /// A layer that nobody can see stays empty: finding its bitmap costs. A drawing paints by
-    /// `draw(_:)`, which AppKit does not call under an alpha of 0.
-    private var canBeSeen: Bool {
-      !(window is NativeMacDrawingWindow) && !isHiddenOrHasHiddenAncestor
+    /// The layer of a drawing's window stays empty: a drawing paints by `draw(_:)`, and finding the
+    /// bitmap costs.
+    override func updateLayer() {
+      layer?.contents = isOnScreen && !(window is NativeMacDrawingWindow) ? bitmap : nil
     }
 
     /// The window of a drawing is never on a screen, and its pixels are not those of the drawing.
@@ -129,12 +127,13 @@
     }
 
     /// The layer's bitmap is set here and not on demand: a drawing into a bitmap would answer the
-    /// demand with a painted copy, and leave it in the layer. Only a layer that stands in no tree
-    /// waits to be asked, since most such views come into a window first.
+    /// demand with a painted copy, and leave it in the layer. Only a layer that is hidden or stands in
+    /// no tree waits to be asked: it may never be seen, and finding its bitmap costs.
     private func fillLayer() {
       let isInTree = window != nil || layer?.superlayer != nil
-      layerContentsRedrawPolicy = isInTree ? .never : .onSetNeedsDisplay
-      if isInTree { updateLayer() } else { needsDisplay = true }
+      let canBeSeen = isInTree && !isHiddenOrHasHiddenAncestor
+      layerContentsRedrawPolicy = canBeSeen ? .never : .onSetNeedsDisplay
+      if canBeSeen { updateLayer() } else { needsDisplay = true }
     }
 
     /// Found only when it is shown: a document can hold many hidden pictures.
@@ -201,13 +200,13 @@
       }
     }
 
+    /// A zoom of a parent changes no place: AppKit does not tell of each.
     private func putInPlace() {
-      let pixelsPerPoint = pixelsAlongX
       // A crop fills its box, and finds its place there when it is painted.
       placeInBox =
         isPainted
         ? CGRect(origin: .zero, size: box.size)
-        : hasScreen ? placeOnScreen(pixelsPerPoint: pixelsPerPoint) : placeWithoutWindow
+        : hasScreen ? placeOfWholePicture(unitsPerPoint: windowDensity) : placeWithoutWindow
       let whole = placeInBox.offsetBy(dx: box.minX, dy: box.minY)
       let shown = shownPart(of: whole)
       let wasOnScreen = isOnScreen
@@ -217,7 +216,7 @@
       if isOnScreen != wasOnScreen, !isPainted { fillLayer() }
       let part = shown.map { NativeImageGeometry.part(of: whole, in: $0) } ?? Self.wholePart
       if layer?.contentsRect != part { layer?.contentsRect = part }
-      chooseFilter(for: whole.size, pixelsAlongX: pixelsPerPoint)
+      chooseFilter(for: whole.size)
     }
 
     /// What the box leaves of the picture at `place`; nil for a picture without a pixel of the screen.
@@ -228,7 +227,7 @@
 
     /// As an `NSImageView`: without `.trilinear` a layer skips pixels of a picture that it makes more
     /// than twice smaller, and with it a picture that is reduced less is blurred.
-    private func chooseFilter(for size: CGSize, pixelsAlongX: CGFloat) {
+    private func chooseFilter(for size: CGSize) {
       let width = size.width * pixelsAlongX
       let height = size.height * pixelsAlongY
       // The last digits of a turned length are off; `Float` rounds them away.
