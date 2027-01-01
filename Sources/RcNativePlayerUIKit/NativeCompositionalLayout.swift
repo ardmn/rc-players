@@ -1368,14 +1368,14 @@ extension NativeLayoutEngine {
     return compositionalMeasurement(of: item, .exactly(bounds.size))
   }
 
-  /// `arrange(_:in:)` under measure version 5.
-  func arrangeCompositional<Item: NativeLayoutItem>(_ item: Item, in bounds: CGRect)
-    -> NativeLayoutArrangement<Item>
-  {
+  /// `arrange(_:in:)` under measure version 5, from `measured` when the caller already asked for it.
+  func arrangeCompositional<Item: NativeLayoutItem>(
+    _ item: Item, in bounds: CGRect, from measured: NativeCompositionalMeasurement? = nil
+  ) -> NativeLayoutArrangement<Item> {
     var result = NativeLayoutArrangement<Item>()
     let node = item.layoutNode
     guard !Self.isStructural(node) else { return result }
-    let measurement = committedMeasurement(of: item, in: bounds)
+    let measurement = measured ?? committedMeasurement(of: item, in: bounds)
     let content = measurement.contentFrame.offsetBy(dx: bounds.minX, dy: bounds.minY)
     result.contentFrame = content
     result.chainFrames = measurement.chainFrames

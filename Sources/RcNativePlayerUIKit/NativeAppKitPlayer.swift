@@ -3783,9 +3783,9 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     let distance = CGPoint(x: frame.minX - leftOut.frame.minX, y: frame.minY - leftOut.frame.minY)
     let engine = NativeLayoutEngine(context: layoutContext)
     let bounds = CGRect(origin: .zero, size: frame.size)
+    let isCompositional = engine.usesCompositionalMeasure(layoutNode)
     let measurement =
-      engine.usesCompositionalMeasure(layoutNode)
-      ? engine.committedMeasurement(of: self, in: bounds) : Self.noMeasurement
+      isCompositional ? engine.committedMeasurement(of: self, in: bounds) : Self.noMeasurement
     let last = leftOut.arrangedFrom
     leftOut.arrangedFrom = measurement
     if let last, leftOut.frame.size == frame.size, Self.placesTheSame(last, measurement) {
@@ -3795,7 +3795,10 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       return
     }
     leftOut.frame = frame
-    let arrangement = engine.arrange(self, in: bounds)
+    let arrangement =
+      isCompositional
+      ? engine.arrangeCompositional(self, in: bounds, from: measurement)
+      : engine.arrange(self, in: bounds)
     layoutContentFrame = arrangement.contentFrame
     prepareStructuralChildren()
     apply(arrangement, movedBy: distance, in: document)
