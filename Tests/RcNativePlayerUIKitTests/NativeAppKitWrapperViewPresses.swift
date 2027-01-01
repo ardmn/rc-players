@@ -46,6 +46,7 @@
     func recognizers(
       reachedAt point: CGPoint, _ kind: PressKind
     ) throws -> [(view: NSView, recognizer: NSGestureRecognizer)] {
+      let window = try #require(view.window)
       let event = try #require(
         NSEvent.mouseEvent(
           with: .leftMouseDown, location: view.convert(point, to: nil), modifierFlags: [],

@@ -23,9 +23,10 @@
 
     /// What a press at each point of a grid would reach; nothing is sent.
     private func gridPresses() throws -> [String] {
-      let points = stride(from: gridStep / 2, to: Int(view.bounds.width), by: gridStep)
-      return try points.flatMap { y in
-        try points.map { x in try receivers(at: CGPoint(x: x, y: y)) }
+      let columns = stride(from: gridStep / 2, to: Int(view.bounds.width), by: gridStep)
+      let rows = stride(from: gridStep / 2, to: Int(view.bounds.height), by: gridStep)
+      return try rows.flatMap { y in
+        try columns.map { x in try receivers(at: CGPoint(x: x, y: y)) }
       }
     }
 
@@ -40,6 +41,7 @@
       let frames = document.componentIDs.compactMap { componentID in
         frame(of: componentID).map { (componentID, $0) }
       }
+      let window = try #require(view.window)
       let voiceOver = elements().map { element in
         "\(element.accessibilityLabel() ?? "") \(element.accessibilityRole()?.rawValue ?? "") "
           + "\(element.accessibilityFrame().offsetBy(dx: -window.frame.minX, dy: -window.frame.minY))"

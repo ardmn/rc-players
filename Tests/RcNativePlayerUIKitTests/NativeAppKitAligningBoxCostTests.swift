@@ -223,7 +223,7 @@
     }
 
     @Test(arguments: WrapperScene.measureVersions)
-    func aHiddenFitBoxInABoxThatMovesAndWidensIsWrittenOnce(measureVersion: Int) throws {
+    func aHiddenFitBoxInABoxThatMovesAndWidensChangesItsFrameOnce(measureVersion: Int) throws {
       var document = hidingFitBox
       document.measureVersion = measureVersion
       let player = try WrapperPlayer(document)

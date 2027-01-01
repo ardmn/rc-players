@@ -14,7 +14,7 @@
     static let fineGridStep = 10
 
     let view: NSView
-    var window: NSWindow { WrapperWindow.window }
+    var window: NSWindow? { view.window }
     let document: WrapperDocument
     private let log = Log()
     /// Points between the presses of `observe`.
