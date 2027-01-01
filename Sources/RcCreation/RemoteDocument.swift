@@ -36,7 +36,7 @@ public enum RemoteEncodingError: Error, Sendable, Hashable {
   /// A number format whose digit counts are outside 0...16.
   case invalidNumberFormat(integerDigits: Int, decimals: Int)
   /// A number is a NaN or an infinity. On the wire a NaN is a reference to a variable, so it
-  /// cannot be written as a value.
+  /// cannot be written as a value. Also a variable as a theme's `iconSize`, which takes a number.
   case nonFiniteValue
   /// An integer does not fit in the 32 bits the wire carries.
   case integerOutOfRange(Int)
@@ -133,7 +133,7 @@ public struct RemoteDocument: Sendable {
         WireHeaderProperty(
           key: HeaderProperty.docContentDescription, value: .string(accessibilityLabel)))
     }
-    let operations = writer.operations
+    let operations = writer.takeOperations()
     let document = WireDocument(
       width: Int32(pixelWidth), height: Int32(pixelHeight),
       capabilities: Self.requiredProfile(of: operations), isModernHeader: true,

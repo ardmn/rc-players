@@ -53,14 +53,14 @@
   /// The name the frame model and the sample harnesses know the engine's frame type by.
   typealias NativeSnapshotSessionHandle = NativePlayerEngine
 
-  /// Serial owner of one open document: the retained pure-Swift session, the time of the frame the
-  /// host last presented, and the application of host input against that time.
+  /// Serial owner of one open document: the retained pure-Swift session and the application of host
+  /// input to it.
   ///
   /// Every method is synchronous inside the actor, so no two operations on the session interleave.
   /// Ordering between operations is the caller's: the UIKit player feeds frames and input to one
   /// engine from a single serial pump, and never has more than one call outstanding.
   actor NativePlayerEngine {
-    /// One unit of host input, applied at the engine's presented frame time.
+    /// One unit of host input, applied at the document time the host gives it.
     enum Input: Sendable {
       var isScrollLayout: Bool {
         if case .scrollLayout = self { true } else { false }
@@ -134,7 +134,6 @@
       let events: [RemoteComposeNativePlayerEvent]
       /// The document time `frame` was resolved at.
       let timeSeconds: TimeInterval
-      var beforeNamedFloat: NativeSwiftNamedFloatCheckpoint?
     }
 
     /// The open document's state. Read through `changingSession()` by anything that may change
@@ -147,19 +146,15 @@
     /// The whole-document resolves and session copies this engine's frames cost, its own and its
     /// frames' refinements. Internal: tests and measurements read it.
     nonisolated let workCount: NativeSessionWorkCount
-    /// The host's wall clock, as of the last frame. Input updates re-resolve the document, and a
-    /// geometry that reads a calendar field has to resolve against the same instant a frame did.
-    private var wallClock: NativeSwiftWallClock?
-    /// The time of the frame the host last presented. Input resolves against it, so the frame an
-    /// input produces continues the one on screen rather than one the host resolved but dropped.
-    private(set) var frameTime: TimeInterval = 0
+    /// The instant of the last frame or input, at which an input without one of its own happens.
+    private var lastInstant: NativeDocumentInstant
 
     private init(
-      session: NativeSwiftDocumentSession, wallClock: NativeSwiftWallClock?,
+      session: NativeSwiftDocumentSession, openedAt instant: NativeDocumentInstant,
       workCount: NativeSessionWorkCount, firstFrameCopy: NativeFrameSessionCopy?
     ) {
       liveSession = session
-      self.wallClock = wallClock
+      lastInstant = instant
       self.workCount = workCount
       latestFrameCopy = firstFrameCopy
     }
@@ -238,8 +233,8 @@
         try Task.checkCancellation()
         return (
           NativePlayerEngine(
-            session: session, wallClock: wallClock, workCount: workCount,
-            firstFrameCopy: frame.sessionCopy),
+            session: session, openedAt: NativeDocumentInstant(time: 0, wallClock: wallClock),
+            workCount: workCount, firstFrameCopy: frame.sessionCopy),
           frame
         )
       } catch is CancellationError {
@@ -280,34 +275,28 @@
       visibilityAnimations: Bool = true
     ) async throws -> Frame {
       do {
-        self.wallClock = wallClock
+        lastInstant = NativeDocumentInstant(time: timeSeconds, wallClock: wallClock)
         changingSession().setVisibilityAnimationsEnabled(visibilityAnimations)
-        return try resolvedFrame(at: timeSeconds)
+        return try resolvedFrame(at: timeSeconds, isFrame: true)
       } catch {
         throw RemoteComposeNativePlayerError.decode(error.localizedDescription)
       }
     }
 
-    /// Record that the host presented the frame it resolved at `timeSeconds`.
-    func present(frameTime timeSeconds: TimeInterval) {
-      frameTime = timeSeconds
-    }
-
-    /// Apply one host input at the presented frame time and resolve the resulting frame.
-    func apply(_ input: Input) throws -> Update {
-      let time = frameTime
+    /// Apply one host input and resolve the resulting frame.
+    ///
+    /// - Parameter instant: when the input happens; nil for one that is no event in time, or that
+    ///   comes while the document's time stands: it happens at the last instant.
+    func apply(_ input: Input, at instant: NativeDocumentInstant?) throws -> Update {
+      if let instant { lastInstant = instant }
+      let time = lastInstant.time
       switch input {
       case .setNamed(let name, let namedValue):
-        if case .float = namedValue {
-          return try applyNamedWrite(name, at: time) {
-            $0.setNamedValue(namedValue.coreValue, for: name)
-          }
+        return try applyNamedWrite(at: time) {
+          $0.setNamedValue(namedValue.coreValue, for: name, undoably: true)
         }
-        return try update(
-          accepted: changingSession().setNamedValue(namedValue.coreValue, for: name),
-          timeSeconds: time)
       case .clearNamed(let name):
-        return try applyNamedWrite(name, at: time) { $0.clearNamedValue(name) }
+        return try applyNamedWrite(at: time) { $0.clearNamedValue(name, undoably: true) }
       case .gesture(let kind, let componentID, let sample):
         return try gesture(kind, componentID: componentID, sample: sample, at: time)
       case .clickAreas(let x, let y):
@@ -324,23 +313,26 @@
     }
 
     private func applyNamedWrite(
-      _ name: String, at time: TimeInterval, write: (NativeSwiftDocumentSession) -> Bool
+      at time: TimeInterval, write: (NativeSwiftDocumentSession) -> Bool
     ) throws -> Update {
       let session = changingSession()
-      let previous = session.namedFloatCheckpoint(name)
       do {
-        var result = try update(accepted: write(session), timeSeconds: time)
-        result.beforeNamedFloat = previous
-        return result
+        return try update(accepted: write(session), timeSeconds: time)
       } catch {
-        if let previous { session.restoreNamedFloat(previous) }
+        _ = session.undoNamedFloatWrite()
         throw error
       }
     }
 
-    func restoreNamedFloat(after update: Update) -> Bool {
-      guard let previous = update.beforeNamedFloat else { return false }
-      changingSession().restoreNamedFloat(previous)
+    /// Lets go of what the last named write replaced: its frame was not refused. The session has a
+    /// lock of its own, so the player need not wait for the actor between a write and its answer.
+    nonisolated func keepNamedWrite() { liveSession.keepNamedFloatWrite() }
+
+    /// Takes back the last named write if it is of a float, before the engine's next frame or
+    /// input. The refused frame is never shown, so it needs no copy of the session.
+    func undoNamedWrite() -> Bool {
+      guard liveSession.undoNamedFloatWrite() else { return false }
+      latestFrameCopy = nil
       return true
     }
 
@@ -375,7 +367,7 @@
       _ nativeEvents: [NativeSwiftEvent], timeSeconds: TimeInterval
     ) throws -> Update {
       let events = nativeEvents.map(remoteComposeNativeEvent)
-      let frame = try resolvedFrame(at: timeSeconds)
+      let frame = try resolvedFrame(at: timeSeconds, isFrame: false)
       return Update(
         accepted: true,
         frame: frame,
@@ -424,23 +416,24 @@
       return liveSession
     }
 
-    /// The live session resolved at `timeSeconds`, as a frame.
-    private func resolvedFrame(at timeSeconds: TimeInterval) throws -> Frame {
+    /// The live session resolved at `timeSeconds`; see `snapshot` for `isFrame`.
+    private func resolvedFrame(at timeSeconds: TimeInterval, isFrame: Bool) throws -> Frame {
       let session = changingSession()
       // A write since (a host's, an action's) may have replaced an extent the layout loads; AndroidX's
       // next layout pass loads it again. Changes nothing when the extents still hold.
       session.publishScrollLayout(heldScrollLayout)
-      let snapshot = try session.snapshot(timeSeconds: timeSeconds, wallClock: wallClock)
+      let snapshot = try session.snapshot(
+        timeSeconds: timeSeconds, wallClock: lastInstant.wallClock, isFrame: isFrame)
       workCount.recordResolve()
       let frame = Frame(
-        session: liveSession, snapshot: snapshot, wallClock: wallClock,
+        session: liveSession, snapshot: snapshot, wallClock: lastInstant.wallClock,
         heldScrollLayout: heldScrollLayout, workCount: workCount, engineInvalidatesCopy: true)
       latestFrameCopy = frame.sessionCopy
       return frame
     }
 
     private func update(accepted: Bool, timeSeconds: TimeInterval) throws -> Update {
-      let frame = try resolvedFrame(at: timeSeconds)
+      let frame = try resolvedFrame(at: timeSeconds, isFrame: false)
       return Update(
         accepted: accepted,
         frame: frame,
@@ -535,8 +528,10 @@
     ) throws -> NativeSwiftDocumentSnapshot {
       let session = locked { copiedSession() }
       workCount.recordResolve()
+      // It lays out the same frame again, or an input's result, so no work of a frame runs.
       return try session.snapshot(
-        timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents)
+        timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
+        isFrame: false)
     }
 
     /// The engine is about to change the live session: the copy is made now if it was not yet.

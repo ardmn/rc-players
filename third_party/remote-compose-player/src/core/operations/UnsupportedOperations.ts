@@ -10,7 +10,7 @@ import { intBitsToFloat } from './Utils';
  *
  * These stubs close that hole. Each one reads the *exact* fields the Java reference reads,
  * so the stream stays aligned, and then does nothing. The operation still has no effect —
- * a document using a bitmap font still will not show one — but the rest of the document
+ * a document drawing text in a bitmap font still will not show it — but the rest of the document
  * survives, and `deepToString` names what was skipped instead of leaving a silent gap.
  *
  * The layouts are taken from the reference readers (`remote-core`), not guessed. Where a
@@ -122,19 +122,6 @@ export class DrawBitmapFontTextOnPathStub extends UnsupportedOperation {
     }
 }
 
-/** BITMAP_TEXT_MEASURE (183) — `BitmapTextMeasure`. */
-export class BitmapTextMeasureStub extends UnsupportedOperation {
-    static readonly OP_CODE = 183;
-    protected readonly opName = 'BitmapTextMeasure';
-    static read(buffer: WireBuffer, operations: Operation[]): void {
-        readGlyphSpacedId(buffer);  // out id (+ optional glyphSpacing)
-        buffer.readInt();           // textId
-        buffer.readInt();           // bitmapFontId
-        buffer.readInt();           // type
-        operations.push(new BitmapTextMeasureStub());
-    }
-}
-
 /** DRAW_BITMAP_TEXT_ANCHORED (184) — `DrawBitmapTextAnchored`. */
 export class DrawBitmapTextAnchoredStub extends UnsupportedOperation {
     static readonly OP_CODE = 184;
@@ -149,44 +136,6 @@ export class DrawBitmapTextAnchoredStub extends UnsupportedOperation {
         buffer.readFloat();         // panX
         buffer.readFloat();         // panY
         operations.push(new DrawBitmapTextAnchoredStub());
-    }
-}
-
-/**
- * DATA_BITMAP_FONT (167) — `BitmapFontData`.
- *
- * The most intricate layout of the fifteen, and the one where a guess would be most
- * damaging: a glyph count packed into the low half of an int with a *version* in the high
- * half, a variable-length glyph table, and — only from version 2 — a kerning table. Both
- * tables hold UTF-8 strings, so the size cannot be computed without walking them.
- */
-export class BitmapFontDataStub extends UnsupportedOperation {
-    static readonly OP_CODE = 167;
-    static readonly VERSION_2 = 2;
-    protected readonly opName = 'BitmapFontData';
-    static read(buffer: WireBuffer, operations: Operation[]): void {
-        buffer.readId();                          // id
-        const versionAndCount = buffer.readInt();
-        const version = versionAndCount >>> 16;
-        const numGlyphs = versionAndCount & 0xffff;
-        for (let i = 0; i < numGlyphs; i++) {
-            buffer.readUTF8();   // chars
-            buffer.readId();    // bitmapId
-            buffer.readShort();  // marginLeft
-            buffer.readShort();  // marginTop
-            buffer.readShort();  // marginRight
-            buffer.readShort();  // marginBottom
-            buffer.readShort();  // bitmapWidth
-            buffer.readShort();  // bitmapHeight
-        }
-        if (version >= BitmapFontDataStub.VERSION_2) {
-            const numKerning = buffer.readShort();
-            for (let i = 0; i < numKerning; i++) {
-                buffer.readUTF8();   // glyph pair
-                buffer.readShort();  // adjustment
-            }
-        }
-        operations.push(new BitmapFontDataStub());
     }
 }
 

@@ -1,0 +1,181 @@
+public abstract interface annotation class ee/schimke/composeai/rcreactive/ExperimentalRcReactiveData : java/lang/annotation/Annotation {
+}
+
+public final class ee/schimke/composeai/rcreactive/RcJsonChangesKt {
+	public static final fun rcJsonChanges (Lkotlinx/serialization/json/JsonElement;Lkotlinx/serialization/json/JsonElement;Ljava/util/Map;)Ljava/util/List;
+	public static synthetic fun rcJsonChanges$default (Lkotlinx/serialization/json/JsonElement;Lkotlinx/serialization/json/JsonElement;Ljava/util/Map;ILjava/lang/Object;)Ljava/util/List;
+}
+
+public final class ee/schimke/composeai/rcreactive/RcOptimisticUpdate : ee/schimke/composeai/rcplayer/protocol/RcExtensionOperation {
+	public fun <init> (Ljava/lang/String;ILjava/util/List;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/lang/String;ILjava/util/List;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()I
+	public final fun component3 ()Ljava/util/List;
+	public final fun component4 ()Ljava/util/List;
+	public final fun copy (Ljava/lang/String;ILjava/util/List;Ljava/util/List;)Lee/schimke/composeai/rcreactive/RcOptimisticUpdate;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rcreactive/RcOptimisticUpdate;Ljava/lang/String;ILjava/util/List;Ljava/util/List;ILjava/lang/Object;)Lee/schimke/composeai/rcreactive/RcOptimisticUpdate;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun expand (Lee/schimke/composeai/rcplayer/protocol/RcExtensionBody;)V
+	public final fun getChanges ()Ljava/util/List;
+	public fun getCodec ()Lee/schimke/composeai/rcplayer/protocol/RcOperationCodec;
+	public fun getDeclaredIds ()Ljava/util/Set;
+	public fun getExtensionId ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public fun getOpcode ()I
+	public fun getOpensContainer ()Z
+	public final fun getRefId ()I
+	public final fun getUnwind ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rcreactive/RcOptimisticUpdate$Change {
+	public fun <init> (ILee/schimke/composeai/rcdata/RcDataType;Ljava/lang/Integer;)V
+	public final fun component1 ()I
+	public final fun component2 ()Lee/schimke/composeai/rcdata/RcDataType;
+	public final fun component3 ()Ljava/lang/Integer;
+	public final fun copy (ILee/schimke/composeai/rcdata/RcDataType;Ljava/lang/Integer;)Lee/schimke/composeai/rcreactive/RcOptimisticUpdate$Change;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rcreactive/RcOptimisticUpdate$Change;ILee/schimke/composeai/rcdata/RcDataType;Ljava/lang/Integer;ILjava/lang/Object;)Lee/schimke/composeai/rcreactive/RcOptimisticUpdate$Change;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getRefId ()I
+	public final fun getType ()Lee/schimke/composeai/rcdata/RcDataType;
+	public final fun getValueId ()Ljava/lang/Integer;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rcreactive/RcReactiveData : ee/schimke/composeai/rcplayer/protocol/RcWireExtension {
+	public static final field INSTANCE Lee/schimke/composeai/rcreactive/RcReactiveData;
+	public static final field MAX_PENDING I
+	public fun getCodecs ()Ljava/util/List;
+	public fun getId ()Ljava/lang/String;
+	public fun getVersion ()I
+}
+
+public final class ee/schimke/composeai/rcreactive/RcReactiveList {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;Lee/schimke/composeai/rcdata/RcDataStep;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Lee/schimke/composeai/rcdata/RcDataStep;
+	public final fun copy (Ljava/lang/String;Ljava/util/List;Lee/schimke/composeai/rcdata/RcDataStep;)Lee/schimke/composeai/rcreactive/RcReactiveList;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rcreactive/RcReactiveList;Ljava/lang/String;Ljava/util/List;Lee/schimke/composeai/rcdata/RcDataStep;ILjava/lang/Object;)Lee/schimke/composeai/rcreactive/RcReactiveList;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBy ()Lee/schimke/composeai/rcdata/RcDataStep;
+	public final fun getList ()Ljava/util/List;
+	public final fun getSource ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class ee/schimke/composeai/rcreactive/RcReactiveReply {
+	public static final field Companion Lee/schimke/composeai/rcreactive/RcReactiveReply$Companion;
+	public fun encode ()[B
+}
+
+public final class ee/schimke/composeai/rcreactive/RcReactiveReply$Answer : ee/schimke/composeai/rcreactive/RcReactiveReply {
+	public fun <init> (JLjava/lang/String;Lee/schimke/composeai/rcdata/RcDataRevision;)V
+	public final fun component1 ()J
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Lee/schimke/composeai/rcdata/RcDataRevision;
+	public final fun copy (JLjava/lang/String;Lee/schimke/composeai/rcdata/RcDataRevision;)Lee/schimke/composeai/rcreactive/RcReactiveReply$Answer;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rcreactive/RcReactiveReply$Answer;JLjava/lang/String;Lee/schimke/composeai/rcdata/RcDataRevision;ILjava/lang/Object;)Lee/schimke/composeai/rcreactive/RcReactiveReply$Answer;
+	public fun encode ()[B
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getNumber ()J
+	public final fun getRefused ()Ljava/lang/String;
+	public final fun getRevision ()Lee/schimke/composeai/rcdata/RcDataRevision;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rcreactive/RcReactiveReply$Companion {
+	public final fun decode ([B)Lee/schimke/composeai/rcreactive/RcReactiveReply;
+}
+
+public final class ee/schimke/composeai/rcreactive/RcReactiveReply$DefaultImpls {
+	public static fun encode (Lee/schimke/composeai/rcreactive/RcReactiveReply;)[B
+}
+
+public final class ee/schimke/composeai/rcreactive/RcReactiveReply$Status : ee/schimke/composeai/rcreactive/RcReactiveReply {
+	public fun <init> (ZLjava/util/List;)V
+	public synthetic fun <init> (ZLjava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Z
+	public final fun component2 ()Ljava/util/List;
+	public final fun copy (ZLjava/util/List;)Lee/schimke/composeai/rcreactive/RcReactiveReply$Status;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rcreactive/RcReactiveReply$Status;ZLjava/util/List;ILjava/lang/Object;)Lee/schimke/composeai/rcreactive/RcReactiveReply$Status;
+	public fun encode ()[B
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLists ()Ljava/util/List;
+	public final fun getLive ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rcreactive/RcReactiveReply$Taken : ee/schimke/composeai/rcreactive/RcReactiveReply {
+	public fun <init> (JLee/schimke/composeai/rcdata/RcDataRevision;)V
+	public final fun component1 ()J
+	public final fun component2 ()Lee/schimke/composeai/rcdata/RcDataRevision;
+	public final fun copy (JLee/schimke/composeai/rcdata/RcDataRevision;)Lee/schimke/composeai/rcreactive/RcReactiveReply$Taken;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rcreactive/RcReactiveReply$Taken;JLee/schimke/composeai/rcdata/RcDataRevision;ILjava/lang/Object;)Lee/schimke/composeai/rcreactive/RcReactiveReply$Taken;
+	public fun encode ()[B
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getNumber ()J
+	public final fun getRevision ()Lee/schimke/composeai/rcdata/RcDataRevision;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class ee/schimke/composeai/rcreactive/RcReactiveRequest {
+	public static final field Companion Lee/schimke/composeai/rcreactive/RcReactiveRequest$Companion;
+	public fun encode ()[B
+}
+
+public final class ee/schimke/composeai/rcreactive/RcReactiveRequest$Companion {
+	public final fun decode ([B)Lee/schimke/composeai/rcreactive/RcReactiveRequest;
+}
+
+public final class ee/schimke/composeai/rcreactive/RcReactiveRequest$DefaultImpls {
+	public static fun encode (Lee/schimke/composeai/rcreactive/RcReactiveRequest;)[B
+}
+
+public final class ee/schimke/composeai/rcreactive/RcReactiveRequest$Hello : ee/schimke/composeai/rcreactive/RcReactiveRequest {
+	public fun <init> (J)V
+	public final fun component1 ()J
+	public final fun copy (J)Lee/schimke/composeai/rcreactive/RcReactiveRequest$Hello;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rcreactive/RcReactiveRequest$Hello;JILjava/lang/Object;)Lee/schimke/composeai/rcreactive/RcReactiveRequest$Hello;
+	public fun encode ()[B
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getClient ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rcreactive/RcReactiveRequest$Mutate : ee/schimke/composeai/rcreactive/RcReactiveRequest {
+	public fun <init> (JJLee/schimke/composeai/rcdata/RcDataMessage;)V
+	public final fun component1 ()J
+	public final fun component2 ()J
+	public final fun component3 ()Lee/schimke/composeai/rcdata/RcDataMessage;
+	public final fun copy (JJLee/schimke/composeai/rcdata/RcDataMessage;)Lee/schimke/composeai/rcreactive/RcReactiveRequest$Mutate;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rcreactive/RcReactiveRequest$Mutate;JJLee/schimke/composeai/rcdata/RcDataMessage;ILjava/lang/Object;)Lee/schimke/composeai/rcreactive/RcReactiveRequest$Mutate;
+	public fun encode ()[B
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMessage ()Lee/schimke/composeai/rcdata/RcDataMessage;
+	public final fun getNumber ()J
+	public final fun getWaiting ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rcreactive/RcRow {
+	public fun <init> (Ljava/lang/String;[BLjava/util/Map;)V
+	public synthetic fun <init> (Ljava/lang/String;[BLjava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getBytes ()[B
+	public final fun getFields ()Ljava/util/Map;
+	public final fun getKey ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rcreactive/RcRowsKt {
+	public static final fun rcRowChanges (Ljava/util/List;Lee/schimke/composeai/rcdata/RcDataStep;Ljava/util/List;Ljava/util/List;Lee/schimke/composeai/rcdata/RcDataFormat;)Ljava/util/List;
+}
+

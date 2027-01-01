@@ -16,12 +16,14 @@ internal val RCRENDER =
     """
     usage: rcrender [-dl] [-s SCALE] [-g WIDTHxHEIGHT] [-a SECONDS] [-t TIME] [FILE] > IMAGE
            rcrender [-dl] [-s SCALE] [-g WIDTHxHEIGHT] [-a SECONDS] [-t TIME] -C DIRECTORY FILE…
+           rcrender [-dl] [-g WIDTHxHEIGHT] -i IMAGE FILE
 
       -d  as in the dark theme                  -a  after its animations ran that long (0)
       -s  this many times its size (1)          -g  in this many pixels, before -s, and not the
       -l  local: fetch no fonts or images           size in its header
       -t  as at this time, 10:09 or 2026-12-27T10:09:30, and not now
       -C  write card.png there for each card.rc
+      -i  keep playing, and replace IMAGE with a new one each time one is asked for
 
     A version of a recording is session.rcrec@2.5, what was shown after 2.5 seconds.
 
@@ -29,9 +31,12 @@ internal val RCRENDER =
 
     It draws with the desktop player, so a phone's own fonts and its Android player can differ.
     What the player cannot draw is reported, and the status is 1 if that is all of a document.
+
+    With -i, standard input takes JSON lines: request_frame, resize, mouse_event, key_event,
+    set_variable, set_theme and shutdown, as in `rcli stream`. See README.md.
     """,
   ) { args ->
-    val options = Options.parse("dls:g:a:t:C:", args)
+    val options = Options.parse("dls:g:a:t:C:i:", args)
     val scale = options.number('s', 1.0)
     if (scale <= 0 || scale > 16) fail("-s takes a scale, up to 16")
     val seconds = options.number('a', 0.0)
@@ -45,6 +50,12 @@ internal val RCRENDER =
     val at = options['t']?.let(::epochMillis)
     val directory = options['C']
     val paths = options.operands.ifEmpty { listOf("-") }
+    options['i']?.let { image ->
+      for (other in "satC") if (other in options) fail("-i goes without -$other")
+      val path = paths.singleOrNull() ?: fail("-i plays one file")
+      if (path == "-") fail("-i reads messages from standard input, so name a file")
+      return@Tool renderLive(version(path), image, size, 'd' in options, 'l' !in options)
+    }
     if (directory == null && paths.size > 1) fail("one file at a time, or -C for a directory")
     val images = paths.map(::imageName)
     images

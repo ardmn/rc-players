@@ -143,6 +143,27 @@ val SamplesTest by testSuite {
     }
   }
 
+  test("Particles snows, burns, and sets off fireworks at a tap") {
+    // Snow never stops falling, so the test moves the clock itself.
+    sample("Particles", { Particles() }, autoAdvance = false) {
+      mainClock.advanceTimeBy(12_000)
+      waitForIdle()
+      val night = Color(0xFF101A33)
+      fun lit(columns: IntRange, rows: IntRange): Int {
+        val pixels = captureToImage().toPixelMap()
+        return columns.sumOf { x -> rows.count { pixels[x, it] != night } }
+      }
+      assertTrue(lit(60..140, 560..700) > 500, "the fire")
+      val settled = lit(230..630, 428..439)
+      assertTrue(settled > 200, "snow on the card's top edge: $settled")
+      val sky = lit(240..480, 80..320)
+      onRoot().performTouchInput { click(Offset(360f, 200f)) }
+      mainClock.advanceTimeBy(500)
+      waitForIdle()
+      assertTrue(lit(240..480, 80..320) > sky + 1_000, "the sparks")
+    }
+  }
+
   test("TimeSeries shows each new reading") {
     sample("TimeSeries", { TimeSeries() }) {
       shows("Living room", "20.5 °C at 14:00")
@@ -222,9 +243,11 @@ private object NeverHeld : InfiniteAnimationPolicy {
 private fun sample(
   name: String,
   content: @Composable () -> Unit,
+  autoAdvance: Boolean = true,
   check: SkikoComposeUiTest.() -> Unit,
 ) =
   runSkikoComposeUiTest(Size(720f, 720f), Density(2f)) {
+    mainClock.autoAdvance = autoAdvance
     setContent { Box(Modifier.fillMaxSize().background(Color.White)) { content() } }
     check()
     System.getProperty("rc.samples.renders")?.let { directory ->

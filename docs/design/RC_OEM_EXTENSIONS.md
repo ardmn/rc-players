@@ -118,7 +118,7 @@ one before it made.
 
 ### Copies that keep their state
 
-`:rc-extension-expansion` (`rc-extensions/expansion`, unpublished) is a rewriter for the common case:
+`:rc-extension-expansion` (`rc-extensions/expansion`, experimental) is a rewriter for the common case:
 containers that repeat over something the host holds. It is built on the hook above and nothing else,
 so an extension that wants another form of loop can have its own.
 

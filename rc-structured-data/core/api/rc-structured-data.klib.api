@@ -1,0 +1,714 @@
+// Klib ABI Dump
+// Targets: [iosArm64, iosSimulatorArm64, linuxArm64, linuxX64, macosArm64, wasmJs]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <ee.schimke.composeai:rc-structured-data>
+open annotation class ee.schimke.composeai.rcdata/ExperimentalRcStructuredData : kotlin/Annotation { // ee.schimke.composeai.rcdata/ExperimentalRcStructuredData|null[0]
+    constructor <init>() // ee.schimke.composeai.rcdata/ExperimentalRcStructuredData.<init>|<init>(){}[0]
+}
+
+final enum class ee.schimke.composeai.rcdata/RcDataNumberEncoding : kotlin/Enum<ee.schimke.composeai.rcdata/RcDataNumberEncoding> { // ee.schimke.composeai.rcdata/RcDataNumberEncoding|null[0]
+    enum entry AsFound // ee.schimke.composeai.rcdata/RcDataNumberEncoding.AsFound|null[0]
+    enum entry Double // ee.schimke.composeai.rcdata/RcDataNumberEncoding.Double|null[0]
+    enum entry Fixed32 // ee.schimke.composeai.rcdata/RcDataNumberEncoding.Fixed32|null[0]
+    enum entry Fixed64 // ee.schimke.composeai.rcdata/RcDataNumberEncoding.Fixed64|null[0]
+    enum entry ZigZag // ee.schimke.composeai.rcdata/RcDataNumberEncoding.ZigZag|null[0]
+
+    final val entries // ee.schimke.composeai.rcdata/RcDataNumberEncoding.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<ee.schimke.composeai.rcdata/RcDataNumberEncoding> // ee.schimke.composeai.rcdata/RcDataNumberEncoding.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): ee.schimke.composeai.rcdata/RcDataNumberEncoding // ee.schimke.composeai.rcdata/RcDataNumberEncoding.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<ee.schimke.composeai.rcdata/RcDataNumberEncoding> // ee.schimke.composeai.rcdata/RcDataNumberEncoding.values|values#static(){}[0]
+}
+
+final enum class ee.schimke.composeai.rcdata/RcDataType : kotlin/Enum<ee.schimke.composeai.rcdata/RcDataType> { // ee.schimke.composeai.rcdata/RcDataType|null[0]
+    enum entry Boolean // ee.schimke.composeai.rcdata/RcDataType.Boolean|null[0]
+    enum entry Count // ee.schimke.composeai.rcdata/RcDataType.Count|null[0]
+    enum entry Float // ee.schimke.composeai.rcdata/RcDataType.Float|null[0]
+    enum entry Integer // ee.schimke.composeai.rcdata/RcDataType.Integer|null[0]
+    enum entry Presence // ee.schimke.composeai.rcdata/RcDataType.Presence|null[0]
+    enum entry Text // ee.schimke.composeai.rcdata/RcDataType.Text|null[0]
+
+    final val entries // ee.schimke.composeai.rcdata/RcDataType.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<ee.schimke.composeai.rcdata/RcDataType> // ee.schimke.composeai.rcdata/RcDataType.entries.<get-entries>|<get-entries>#static(){}[0]
+    final val wire // ee.schimke.composeai.rcdata/RcDataType.wire|{}wire[0]
+        final fun <get-wire>(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataType.wire.<get-wire>|<get-wire>(){}[0]
+
+    final fun valueOf(kotlin/String): ee.schimke.composeai.rcdata/RcDataType // ee.schimke.composeai.rcdata/RcDataType.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<ee.schimke.composeai.rcdata/RcDataType> // ee.schimke.composeai.rcdata/RcDataType.values|values#static(){}[0]
+}
+
+final enum class ee.schimke.composeai.rcdata/RcDataUpdateResult : kotlin/Enum<ee.schimke.composeai.rcdata/RcDataUpdateResult> { // ee.schimke.composeai.rcdata/RcDataUpdateResult|null[0]
+    enum entry AlreadyHeld // ee.schimke.composeai.rcdata/RcDataUpdateResult.AlreadyHeld|null[0]
+    enum entry Applied // ee.schimke.composeai.rcdata/RcDataUpdateResult.Applied|null[0]
+    enum entry Missing // ee.schimke.composeai.rcdata/RcDataUpdateResult.Missing|null[0]
+
+    final val entries // ee.schimke.composeai.rcdata/RcDataUpdateResult.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<ee.schimke.composeai.rcdata/RcDataUpdateResult> // ee.schimke.composeai.rcdata/RcDataUpdateResult.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): ee.schimke.composeai.rcdata/RcDataUpdateResult // ee.schimke.composeai.rcdata/RcDataUpdateResult.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<ee.schimke.composeai.rcdata/RcDataUpdateResult> // ee.schimke.composeai.rcdata/RcDataUpdateResult.values|values#static(){}[0]
+}
+
+abstract interface ee.schimke.composeai.rcdata/RcDataFormat { // ee.schimke.composeai.rcdata/RcDataFormat|null[0]
+    abstract val id // ee.schimke.composeai.rcdata/RcDataFormat.id|{}id[0]
+        abstract fun <get-id>(): kotlin/String // ee.schimke.composeai.rcdata/RcDataFormat.id.<get-id>|<get-id>(){}[0]
+
+    abstract fun parse(kotlin/ByteArray): ee.schimke.composeai.rcdata/RcDataNode // ee.schimke.composeai.rcdata/RcDataFormat.parse|parse(kotlin.ByteArray){}[0]
+}
+
+abstract interface ee.schimke.composeai.rcdata/RcDataNode { // ee.schimke.composeai.rcdata/RcDataNode|null[0]
+    abstract val elements // ee.schimke.composeai.rcdata/RcDataNode.elements|{}elements[0]
+        abstract fun <get-elements>(): kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataNode> // ee.schimke.composeai.rcdata/RcDataNode.elements.<get-elements>|<get-elements>(){}[0]
+
+    abstract fun absent(ee.schimke.composeai.rcdata/RcDataStep): ee.schimke.composeai.rcdata/RcDataNode? // ee.schimke.composeai.rcdata/RcDataNode.absent|absent(ee.schimke.composeai.rcdata.RcDataStep){}[0]
+    abstract fun child(ee.schimke.composeai.rcdata/RcDataStep): ee.schimke.composeai.rcdata/RcDataNode? // ee.schimke.composeai.rcdata/RcDataNode.child|child(ee.schimke.composeai.rcdata.RcDataStep){}[0]
+    abstract fun encode(): kotlin/ByteArray // ee.schimke.composeai.rcdata/RcDataNode.encode|encode(){}[0]
+    abstract fun scalar(ee.schimke.composeai.rcdata/RcDataType): ee.schimke.composeai.rcdata/RcDataScalar? // ee.schimke.composeai.rcdata/RcDataNode.scalar|scalar(ee.schimke.composeai.rcdata.RcDataType){}[0]
+    abstract fun withChild(ee.schimke.composeai.rcdata/RcDataStep, ee.schimke.composeai.rcdata/RcDataNode): ee.schimke.composeai.rcdata/RcDataNode? // ee.schimke.composeai.rcdata/RcDataNode.withChild|withChild(ee.schimke.composeai.rcdata.RcDataStep;ee.schimke.composeai.rcdata.RcDataNode){}[0]
+    abstract fun withScalar(ee.schimke.composeai.rcdata/RcDataScalar): ee.schimke.composeai.rcdata/RcDataNode? // ee.schimke.composeai.rcdata/RcDataNode.withScalar|withScalar(ee.schimke.composeai.rcdata.RcDataScalar){}[0]
+    open fun decode(kotlin/ByteArray): ee.schimke.composeai.rcdata/RcDataNode? // ee.schimke.composeai.rcdata/RcDataNode.decode|decode(kotlin.ByteArray){}[0]
+    open fun decodeElement(kotlin/ByteArray): ee.schimke.composeai.rcdata/RcDataNode? // ee.schimke.composeai.rcdata/RcDataNode.decodeElement|decodeElement(kotlin.ByteArray){}[0]
+    open fun withElements(kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataNode>): ee.schimke.composeai.rcdata/RcDataNode? // ee.schimke.composeai.rcdata/RcDataNode.withElements|withElements(kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataNode>){}[0]
+}
+
+sealed interface ee.schimke.composeai.rcdata/RcDataChange { // ee.schimke.composeai.rcdata/RcDataChange|null[0]
+    abstract val path // ee.schimke.composeai.rcdata/RcDataChange.path|{}path[0]
+        abstract fun <get-path>(): kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep> // ee.schimke.composeai.rcdata/RcDataChange.path.<get-path>|<get-path>(){}[0]
+
+    final class Move : ee.schimke.composeai.rcdata/RcDataChange { // ee.schimke.composeai.rcdata/RcDataChange.Move|null[0]
+        constructor <init>(kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep>, kotlin/String? = ...) // ee.schimke.composeai.rcdata/RcDataChange.Move.<init>|<init>(kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataStep>;kotlin.String?){}[0]
+
+        final val before // ee.schimke.composeai.rcdata/RcDataChange.Move.before|{}before[0]
+            final fun <get-before>(): kotlin/String? // ee.schimke.composeai.rcdata/RcDataChange.Move.before.<get-before>|<get-before>(){}[0]
+        final val path // ee.schimke.composeai.rcdata/RcDataChange.Move.path|{}path[0]
+            final fun <get-path>(): kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep> // ee.schimke.composeai.rcdata/RcDataChange.Move.path.<get-path>|<get-path>(){}[0]
+
+        final fun component1(): kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep> // ee.schimke.composeai.rcdata/RcDataChange.Move.component1|component1(){}[0]
+        final fun component2(): kotlin/String? // ee.schimke.composeai.rcdata/RcDataChange.Move.component2|component2(){}[0]
+        final fun copy(kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep> = ..., kotlin/String? = ...): ee.schimke.composeai.rcdata/RcDataChange.Move // ee.schimke.composeai.rcdata/RcDataChange.Move.copy|copy(kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataStep>;kotlin.String?){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcdata/RcDataChange.Move.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataChange.Move.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // ee.schimke.composeai.rcdata/RcDataChange.Move.toString|toString(){}[0]
+    }
+
+    final class Put : ee.schimke.composeai.rcdata/RcDataChange { // ee.schimke.composeai.rcdata/RcDataChange.Put|null[0]
+        constructor <init>(kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep>, kotlin/ByteArray, kotlin/String? = ...) // ee.schimke.composeai.rcdata/RcDataChange.Put.<init>|<init>(kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataStep>;kotlin.ByteArray;kotlin.String?){}[0]
+
+        final val before // ee.schimke.composeai.rcdata/RcDataChange.Put.before|{}before[0]
+            final fun <get-before>(): kotlin/String? // ee.schimke.composeai.rcdata/RcDataChange.Put.before.<get-before>|<get-before>(){}[0]
+        final val bytes // ee.schimke.composeai.rcdata/RcDataChange.Put.bytes|{}bytes[0]
+            final fun <get-bytes>(): kotlin/ByteArray // ee.schimke.composeai.rcdata/RcDataChange.Put.bytes.<get-bytes>|<get-bytes>(){}[0]
+        final val path // ee.schimke.composeai.rcdata/RcDataChange.Put.path|{}path[0]
+            final fun <get-path>(): kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep> // ee.schimke.composeai.rcdata/RcDataChange.Put.path.<get-path>|<get-path>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcdata/RcDataChange.Put.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataChange.Put.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // ee.schimke.composeai.rcdata/RcDataChange.Put.toString|toString(){}[0]
+    }
+
+    final class Remove : ee.schimke.composeai.rcdata/RcDataChange { // ee.schimke.composeai.rcdata/RcDataChange.Remove|null[0]
+        constructor <init>(kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep>) // ee.schimke.composeai.rcdata/RcDataChange.Remove.<init>|<init>(kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataStep>){}[0]
+
+        final val path // ee.schimke.composeai.rcdata/RcDataChange.Remove.path|{}path[0]
+            final fun <get-path>(): kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep> // ee.schimke.composeai.rcdata/RcDataChange.Remove.path.<get-path>|<get-path>(){}[0]
+
+        final fun component1(): kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep> // ee.schimke.composeai.rcdata/RcDataChange.Remove.component1|component1(){}[0]
+        final fun copy(kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep> = ...): ee.schimke.composeai.rcdata/RcDataChange.Remove // ee.schimke.composeai.rcdata/RcDataChange.Remove.copy|copy(kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataStep>){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcdata/RcDataChange.Remove.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataChange.Remove.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // ee.schimke.composeai.rcdata/RcDataChange.Remove.toString|toString(){}[0]
+    }
+
+    final class Set : ee.schimke.composeai.rcdata/RcDataChange { // ee.schimke.composeai.rcdata/RcDataChange.Set|null[0]
+        constructor <init>(kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep>, ee.schimke.composeai.rcdata/RcDataScalar) // ee.schimke.composeai.rcdata/RcDataChange.Set.<init>|<init>(kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataStep>;ee.schimke.composeai.rcdata.RcDataScalar){}[0]
+
+        final val path // ee.schimke.composeai.rcdata/RcDataChange.Set.path|{}path[0]
+            final fun <get-path>(): kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep> // ee.schimke.composeai.rcdata/RcDataChange.Set.path.<get-path>|<get-path>(){}[0]
+        final val value // ee.schimke.composeai.rcdata/RcDataChange.Set.value|{}value[0]
+            final fun <get-value>(): ee.schimke.composeai.rcdata/RcDataScalar // ee.schimke.composeai.rcdata/RcDataChange.Set.value.<get-value>|<get-value>(){}[0]
+
+        final fun component1(): kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep> // ee.schimke.composeai.rcdata/RcDataChange.Set.component1|component1(){}[0]
+        final fun component2(): ee.schimke.composeai.rcdata/RcDataScalar // ee.schimke.composeai.rcdata/RcDataChange.Set.component2|component2(){}[0]
+        final fun copy(kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep> = ..., ee.schimke.composeai.rcdata/RcDataScalar = ...): ee.schimke.composeai.rcdata/RcDataChange.Set // ee.schimke.composeai.rcdata/RcDataChange.Set.copy|copy(kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataStep>;ee.schimke.composeai.rcdata.RcDataScalar){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcdata/RcDataChange.Set.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataChange.Set.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // ee.schimke.composeai.rcdata/RcDataChange.Set.toString|toString(){}[0]
+    }
+}
+
+sealed interface ee.schimke.composeai.rcdata/RcDataEvent { // ee.schimke.composeai.rcdata/RcDataEvent|null[0]
+    abstract val path // ee.schimke.composeai.rcdata/RcDataEvent.path|{}path[0]
+        abstract fun <get-path>(): kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep> // ee.schimke.composeai.rcdata/RcDataEvent.path.<get-path>|<get-path>(){}[0]
+    abstract val source // ee.schimke.composeai.rcdata/RcDataEvent.source|{}source[0]
+        abstract fun <get-source>(): kotlin/String // ee.schimke.composeai.rcdata/RcDataEvent.source.<get-source>|<get-source>(){}[0]
+
+    final class Action : ee.schimke.composeai.rcdata/RcDataEvent { // ee.schimke.composeai.rcdata/RcDataEvent.Action|null[0]
+        constructor <init>(kotlin/String, kotlin/String, kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep>, ee.schimke.composeai.rcdata/RcDataNode?) // ee.schimke.composeai.rcdata/RcDataEvent.Action.<init>|<init>(kotlin.String;kotlin.String;kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataStep>;ee.schimke.composeai.rcdata.RcDataNode?){}[0]
+
+        final val data // ee.schimke.composeai.rcdata/RcDataEvent.Action.data|{}data[0]
+            final fun <get-data>(): ee.schimke.composeai.rcdata/RcDataNode? // ee.schimke.composeai.rcdata/RcDataEvent.Action.data.<get-data>|<get-data>(){}[0]
+        final val name // ee.schimke.composeai.rcdata/RcDataEvent.Action.name|{}name[0]
+            final fun <get-name>(): kotlin/String // ee.schimke.composeai.rcdata/RcDataEvent.Action.name.<get-name>|<get-name>(){}[0]
+        final val path // ee.schimke.composeai.rcdata/RcDataEvent.Action.path|{}path[0]
+            final fun <get-path>(): kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep> // ee.schimke.composeai.rcdata/RcDataEvent.Action.path.<get-path>|<get-path>(){}[0]
+        final val source // ee.schimke.composeai.rcdata/RcDataEvent.Action.source|{}source[0]
+            final fun <get-source>(): kotlin/String // ee.schimke.composeai.rcdata/RcDataEvent.Action.source.<get-source>|<get-source>(){}[0]
+
+        final fun component1(): kotlin/String // ee.schimke.composeai.rcdata/RcDataEvent.Action.component1|component1(){}[0]
+        final fun component2(): kotlin/String // ee.schimke.composeai.rcdata/RcDataEvent.Action.component2|component2(){}[0]
+        final fun component3(): kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep> // ee.schimke.composeai.rcdata/RcDataEvent.Action.component3|component3(){}[0]
+        final fun component4(): ee.schimke.composeai.rcdata/RcDataNode? // ee.schimke.composeai.rcdata/RcDataEvent.Action.component4|component4(){}[0]
+        final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep> = ..., ee.schimke.composeai.rcdata/RcDataNode? = ...): ee.schimke.composeai.rcdata/RcDataEvent.Action // ee.schimke.composeai.rcdata/RcDataEvent.Action.copy|copy(kotlin.String;kotlin.String;kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataStep>;ee.schimke.composeai.rcdata.RcDataNode?){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcdata/RcDataEvent.Action.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataEvent.Action.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // ee.schimke.composeai.rcdata/RcDataEvent.Action.toString|toString(){}[0]
+    }
+
+    final class Write : ee.schimke.composeai.rcdata/RcDataEvent { // ee.schimke.composeai.rcdata/RcDataEvent.Write|null[0]
+        constructor <init>(kotlin/String, kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep>, ee.schimke.composeai.rcdata/RcDataScalar, ee.schimke.composeai.rcdata/RcDataNode) // ee.schimke.composeai.rcdata/RcDataEvent.Write.<init>|<init>(kotlin.String;kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataStep>;ee.schimke.composeai.rcdata.RcDataScalar;ee.schimke.composeai.rcdata.RcDataNode){}[0]
+
+        final val data // ee.schimke.composeai.rcdata/RcDataEvent.Write.data|{}data[0]
+            final fun <get-data>(): ee.schimke.composeai.rcdata/RcDataNode // ee.schimke.composeai.rcdata/RcDataEvent.Write.data.<get-data>|<get-data>(){}[0]
+        final val path // ee.schimke.composeai.rcdata/RcDataEvent.Write.path|{}path[0]
+            final fun <get-path>(): kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep> // ee.schimke.composeai.rcdata/RcDataEvent.Write.path.<get-path>|<get-path>(){}[0]
+        final val source // ee.schimke.composeai.rcdata/RcDataEvent.Write.source|{}source[0]
+            final fun <get-source>(): kotlin/String // ee.schimke.composeai.rcdata/RcDataEvent.Write.source.<get-source>|<get-source>(){}[0]
+        final val value // ee.schimke.composeai.rcdata/RcDataEvent.Write.value|{}value[0]
+            final fun <get-value>(): ee.schimke.composeai.rcdata/RcDataScalar // ee.schimke.composeai.rcdata/RcDataEvent.Write.value.<get-value>|<get-value>(){}[0]
+
+        final fun component1(): kotlin/String // ee.schimke.composeai.rcdata/RcDataEvent.Write.component1|component1(){}[0]
+        final fun component2(): kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep> // ee.schimke.composeai.rcdata/RcDataEvent.Write.component2|component2(){}[0]
+        final fun component3(): ee.schimke.composeai.rcdata/RcDataScalar // ee.schimke.composeai.rcdata/RcDataEvent.Write.component3|component3(){}[0]
+        final fun component4(): ee.schimke.composeai.rcdata/RcDataNode // ee.schimke.composeai.rcdata/RcDataEvent.Write.component4|component4(){}[0]
+        final fun copy(kotlin/String = ..., kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep> = ..., ee.schimke.composeai.rcdata/RcDataScalar = ..., ee.schimke.composeai.rcdata/RcDataNode = ...): ee.schimke.composeai.rcdata/RcDataEvent.Write // ee.schimke.composeai.rcdata/RcDataEvent.Write.copy|copy(kotlin.String;kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataStep>;ee.schimke.composeai.rcdata.RcDataScalar;ee.schimke.composeai.rcdata.RcDataNode){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcdata/RcDataEvent.Write.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataEvent.Write.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // ee.schimke.composeai.rcdata/RcDataEvent.Write.toString|toString(){}[0]
+    }
+}
+
+sealed interface ee.schimke.composeai.rcdata/RcDataMessage { // ee.schimke.composeai.rcdata/RcDataMessage|null[0]
+    open fun encode(): kotlin/ByteArray // ee.schimke.composeai.rcdata/RcDataMessage.encode|encode(){}[0]
+
+    final class Action : ee.schimke.composeai.rcdata/RcDataMessage { // ee.schimke.composeai.rcdata/RcDataMessage.Action|null[0]
+        constructor <init>(kotlin/String, kotlin/String, kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep>) // ee.schimke.composeai.rcdata/RcDataMessage.Action.<init>|<init>(kotlin.String;kotlin.String;kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataStep>){}[0]
+
+        final val name // ee.schimke.composeai.rcdata/RcDataMessage.Action.name|{}name[0]
+            final fun <get-name>(): kotlin/String // ee.schimke.composeai.rcdata/RcDataMessage.Action.name.<get-name>|<get-name>(){}[0]
+        final val path // ee.schimke.composeai.rcdata/RcDataMessage.Action.path|{}path[0]
+            final fun <get-path>(): kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep> // ee.schimke.composeai.rcdata/RcDataMessage.Action.path.<get-path>|<get-path>(){}[0]
+        final val source // ee.schimke.composeai.rcdata/RcDataMessage.Action.source|{}source[0]
+            final fun <get-source>(): kotlin/String // ee.schimke.composeai.rcdata/RcDataMessage.Action.source.<get-source>|<get-source>(){}[0]
+
+        final fun component1(): kotlin/String // ee.schimke.composeai.rcdata/RcDataMessage.Action.component1|component1(){}[0]
+        final fun component2(): kotlin/String // ee.schimke.composeai.rcdata/RcDataMessage.Action.component2|component2(){}[0]
+        final fun component3(): kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep> // ee.schimke.composeai.rcdata/RcDataMessage.Action.component3|component3(){}[0]
+        final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep> = ...): ee.schimke.composeai.rcdata/RcDataMessage.Action // ee.schimke.composeai.rcdata/RcDataMessage.Action.copy|copy(kotlin.String;kotlin.String;kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataStep>){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcdata/RcDataMessage.Action.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataMessage.Action.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // ee.schimke.composeai.rcdata/RcDataMessage.Action.toString|toString(){}[0]
+    }
+
+    final class Held : ee.schimke.composeai.rcdata/RcDataMessage { // ee.schimke.composeai.rcdata/RcDataMessage.Held|null[0]
+        constructor <init>(kotlin.collections/Map<kotlin/String, ee.schimke.composeai.rcdata/RcDataRevision>) // ee.schimke.composeai.rcdata/RcDataMessage.Held.<init>|<init>(kotlin.collections.Map<kotlin.String,ee.schimke.composeai.rcdata.RcDataRevision>){}[0]
+
+        final val revisions // ee.schimke.composeai.rcdata/RcDataMessage.Held.revisions|{}revisions[0]
+            final fun <get-revisions>(): kotlin.collections/Map<kotlin/String, ee.schimke.composeai.rcdata/RcDataRevision> // ee.schimke.composeai.rcdata/RcDataMessage.Held.revisions.<get-revisions>|<get-revisions>(){}[0]
+
+        final fun component1(): kotlin.collections/Map<kotlin/String, ee.schimke.composeai.rcdata/RcDataRevision> // ee.schimke.composeai.rcdata/RcDataMessage.Held.component1|component1(){}[0]
+        final fun copy(kotlin.collections/Map<kotlin/String, ee.schimke.composeai.rcdata/RcDataRevision> = ...): ee.schimke.composeai.rcdata/RcDataMessage.Held // ee.schimke.composeai.rcdata/RcDataMessage.Held.copy|copy(kotlin.collections.Map<kotlin.String,ee.schimke.composeai.rcdata.RcDataRevision>){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcdata/RcDataMessage.Held.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataMessage.Held.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // ee.schimke.composeai.rcdata/RcDataMessage.Held.toString|toString(){}[0]
+    }
+
+    final class Write : ee.schimke.composeai.rcdata/RcDataMessage { // ee.schimke.composeai.rcdata/RcDataMessage.Write|null[0]
+        constructor <init>(kotlin/String, kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep>, ee.schimke.composeai.rcdata/RcDataScalar) // ee.schimke.composeai.rcdata/RcDataMessage.Write.<init>|<init>(kotlin.String;kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataStep>;ee.schimke.composeai.rcdata.RcDataScalar){}[0]
+
+        final val path // ee.schimke.composeai.rcdata/RcDataMessage.Write.path|{}path[0]
+            final fun <get-path>(): kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep> // ee.schimke.composeai.rcdata/RcDataMessage.Write.path.<get-path>|<get-path>(){}[0]
+        final val source // ee.schimke.composeai.rcdata/RcDataMessage.Write.source|{}source[0]
+            final fun <get-source>(): kotlin/String // ee.schimke.composeai.rcdata/RcDataMessage.Write.source.<get-source>|<get-source>(){}[0]
+        final val value // ee.schimke.composeai.rcdata/RcDataMessage.Write.value|{}value[0]
+            final fun <get-value>(): ee.schimke.composeai.rcdata/RcDataScalar // ee.schimke.composeai.rcdata/RcDataMessage.Write.value.<get-value>|<get-value>(){}[0]
+
+        final fun component1(): kotlin/String // ee.schimke.composeai.rcdata/RcDataMessage.Write.component1|component1(){}[0]
+        final fun component2(): kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep> // ee.schimke.composeai.rcdata/RcDataMessage.Write.component2|component2(){}[0]
+        final fun component3(): ee.schimke.composeai.rcdata/RcDataScalar // ee.schimke.composeai.rcdata/RcDataMessage.Write.component3|component3(){}[0]
+        final fun copy(kotlin/String = ..., kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep> = ..., ee.schimke.composeai.rcdata/RcDataScalar = ...): ee.schimke.composeai.rcdata/RcDataMessage.Write // ee.schimke.composeai.rcdata/RcDataMessage.Write.copy|copy(kotlin.String;kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataStep>;ee.schimke.composeai.rcdata.RcDataScalar){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcdata/RcDataMessage.Write.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataMessage.Write.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // ee.schimke.composeai.rcdata/RcDataMessage.Write.toString|toString(){}[0]
+    }
+
+    final object Companion { // ee.schimke.composeai.rcdata/RcDataMessage.Companion|null[0]
+        final fun decode(kotlin/ByteArray): ee.schimke.composeai.rcdata/RcDataMessage // ee.schimke.composeai.rcdata/RcDataMessage.Companion.decode|decode(kotlin.ByteArray){}[0]
+    }
+}
+
+sealed interface ee.schimke.composeai.rcdata/RcDataOperation : ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation { // ee.schimke.composeai.rcdata/RcDataOperation|null[0]
+    abstract val codec // ee.schimke.composeai.rcdata/RcDataOperation.codec|{}codec[0]
+        abstract fun <get-codec>(): ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<out ee.schimke.composeai.rcdata/RcDataOperation> // ee.schimke.composeai.rcdata/RcDataOperation.codec.<get-codec>|<get-codec>(){}[0]
+    open val extensionId // ee.schimke.composeai.rcdata/RcDataOperation.extensionId|{}extensionId[0]
+        open fun <get-extensionId>(): kotlin/String // ee.schimke.composeai.rcdata/RcDataOperation.extensionId.<get-extensionId>|<get-extensionId>(){}[0]
+    open val opcode // ee.schimke.composeai.rcdata/RcDataOperation.opcode|{}opcode[0]
+        open fun <get-opcode>(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataOperation.opcode.<get-opcode>|<get-opcode>(){}[0]
+}
+
+sealed interface ee.schimke.composeai.rcdata/RcDataScalar { // ee.schimke.composeai.rcdata/RcDataScalar|null[0]
+    final class Boolean : ee.schimke.composeai.rcdata/RcDataScalar { // ee.schimke.composeai.rcdata/RcDataScalar.Boolean|null[0]
+        constructor <init>(kotlin/Boolean) // ee.schimke.composeai.rcdata/RcDataScalar.Boolean.<init>|<init>(kotlin.Boolean){}[0]
+
+        final val value // ee.schimke.composeai.rcdata/RcDataScalar.Boolean.value|{}value[0]
+            final fun <get-value>(): kotlin/Boolean // ee.schimke.composeai.rcdata/RcDataScalar.Boolean.value.<get-value>|<get-value>(){}[0]
+
+        final fun component1(): kotlin/Boolean // ee.schimke.composeai.rcdata/RcDataScalar.Boolean.component1|component1(){}[0]
+        final fun copy(kotlin/Boolean = ...): ee.schimke.composeai.rcdata/RcDataScalar.Boolean // ee.schimke.composeai.rcdata/RcDataScalar.Boolean.copy|copy(kotlin.Boolean){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcdata/RcDataScalar.Boolean.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataScalar.Boolean.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // ee.schimke.composeai.rcdata/RcDataScalar.Boolean.toString|toString(){}[0]
+    }
+
+    final class Float : ee.schimke.composeai.rcdata/RcDataScalar { // ee.schimke.composeai.rcdata/RcDataScalar.Float|null[0]
+        constructor <init>(kotlin/Float) // ee.schimke.composeai.rcdata/RcDataScalar.Float.<init>|<init>(kotlin.Float){}[0]
+
+        final val value // ee.schimke.composeai.rcdata/RcDataScalar.Float.value|{}value[0]
+            final fun <get-value>(): kotlin/Float // ee.schimke.composeai.rcdata/RcDataScalar.Float.value.<get-value>|<get-value>(){}[0]
+
+        final fun component1(): kotlin/Float // ee.schimke.composeai.rcdata/RcDataScalar.Float.component1|component1(){}[0]
+        final fun copy(kotlin/Float = ...): ee.schimke.composeai.rcdata/RcDataScalar.Float // ee.schimke.composeai.rcdata/RcDataScalar.Float.copy|copy(kotlin.Float){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcdata/RcDataScalar.Float.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataScalar.Float.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // ee.schimke.composeai.rcdata/RcDataScalar.Float.toString|toString(){}[0]
+    }
+
+    final class Integer : ee.schimke.composeai.rcdata/RcDataScalar { // ee.schimke.composeai.rcdata/RcDataScalar.Integer|null[0]
+        constructor <init>(kotlin/Int) // ee.schimke.composeai.rcdata/RcDataScalar.Integer.<init>|<init>(kotlin.Int){}[0]
+
+        final val value // ee.schimke.composeai.rcdata/RcDataScalar.Integer.value|{}value[0]
+            final fun <get-value>(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataScalar.Integer.value.<get-value>|<get-value>(){}[0]
+
+        final fun component1(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataScalar.Integer.component1|component1(){}[0]
+        final fun copy(kotlin/Int = ...): ee.schimke.composeai.rcdata/RcDataScalar.Integer // ee.schimke.composeai.rcdata/RcDataScalar.Integer.copy|copy(kotlin.Int){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcdata/RcDataScalar.Integer.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataScalar.Integer.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // ee.schimke.composeai.rcdata/RcDataScalar.Integer.toString|toString(){}[0]
+    }
+
+    final class Text : ee.schimke.composeai.rcdata/RcDataScalar { // ee.schimke.composeai.rcdata/RcDataScalar.Text|null[0]
+        constructor <init>(kotlin/String) // ee.schimke.composeai.rcdata/RcDataScalar.Text.<init>|<init>(kotlin.String){}[0]
+
+        final val value // ee.schimke.composeai.rcdata/RcDataScalar.Text.value|{}value[0]
+            final fun <get-value>(): kotlin/String // ee.schimke.composeai.rcdata/RcDataScalar.Text.value.<get-value>|<get-value>(){}[0]
+
+        final fun component1(): kotlin/String // ee.schimke.composeai.rcdata/RcDataScalar.Text.component1|component1(){}[0]
+        final fun copy(kotlin/String = ...): ee.schimke.composeai.rcdata/RcDataScalar.Text // ee.schimke.composeai.rcdata/RcDataScalar.Text.copy|copy(kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcdata/RcDataScalar.Text.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataScalar.Text.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // ee.schimke.composeai.rcdata/RcDataScalar.Text.toString|toString(){}[0]
+    }
+}
+
+sealed interface ee.schimke.composeai.rcdata/RcDataStep { // ee.schimke.composeai.rcdata/RcDataStep|null[0]
+    final class Attribute : ee.schimke.composeai.rcdata/RcDataStep { // ee.schimke.composeai.rcdata/RcDataStep.Attribute|null[0]
+        constructor <init>(kotlin/String) // ee.schimke.composeai.rcdata/RcDataStep.Attribute.<init>|<init>(kotlin.String){}[0]
+
+        final val name // ee.schimke.composeai.rcdata/RcDataStep.Attribute.name|{}name[0]
+            final fun <get-name>(): kotlin/String // ee.schimke.composeai.rcdata/RcDataStep.Attribute.name.<get-name>|<get-name>(){}[0]
+
+        final fun component1(): kotlin/String // ee.schimke.composeai.rcdata/RcDataStep.Attribute.component1|component1(){}[0]
+        final fun copy(kotlin/String = ...): ee.schimke.composeai.rcdata/RcDataStep.Attribute // ee.schimke.composeai.rcdata/RcDataStep.Attribute.copy|copy(kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcdata/RcDataStep.Attribute.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataStep.Attribute.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // ee.schimke.composeai.rcdata/RcDataStep.Attribute.toString|toString(){}[0]
+    }
+
+    final class Field : ee.schimke.composeai.rcdata/RcDataStep { // ee.schimke.composeai.rcdata/RcDataStep.Field|null[0]
+        constructor <init>(kotlin/String) // ee.schimke.composeai.rcdata/RcDataStep.Field.<init>|<init>(kotlin.String){}[0]
+
+        final val name // ee.schimke.composeai.rcdata/RcDataStep.Field.name|{}name[0]
+            final fun <get-name>(): kotlin/String // ee.schimke.composeai.rcdata/RcDataStep.Field.name.<get-name>|<get-name>(){}[0]
+
+        final fun component1(): kotlin/String // ee.schimke.composeai.rcdata/RcDataStep.Field.component1|component1(){}[0]
+        final fun copy(kotlin/String = ...): ee.schimke.composeai.rcdata/RcDataStep.Field // ee.schimke.composeai.rcdata/RcDataStep.Field.copy|copy(kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcdata/RcDataStep.Field.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataStep.Field.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // ee.schimke.composeai.rcdata/RcDataStep.Field.toString|toString(){}[0]
+    }
+
+    final class Index : ee.schimke.composeai.rcdata/RcDataStep { // ee.schimke.composeai.rcdata/RcDataStep.Index|null[0]
+        constructor <init>(kotlin/Int) // ee.schimke.composeai.rcdata/RcDataStep.Index.<init>|<init>(kotlin.Int){}[0]
+
+        final val index // ee.schimke.composeai.rcdata/RcDataStep.Index.index|{}index[0]
+            final fun <get-index>(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataStep.Index.index.<get-index>|<get-index>(){}[0]
+
+        final fun component1(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataStep.Index.component1|component1(){}[0]
+        final fun copy(kotlin/Int = ...): ee.schimke.composeai.rcdata/RcDataStep.Index // ee.schimke.composeai.rcdata/RcDataStep.Index.copy|copy(kotlin.Int){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcdata/RcDataStep.Index.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataStep.Index.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // ee.schimke.composeai.rcdata/RcDataStep.Index.toString|toString(){}[0]
+    }
+
+    final class Key : ee.schimke.composeai.rcdata/RcDataStep { // ee.schimke.composeai.rcdata/RcDataStep.Key|null[0]
+        constructor <init>(ee.schimke.composeai.rcdata/RcDataStep, kotlin/String) // ee.schimke.composeai.rcdata/RcDataStep.Key.<init>|<init>(ee.schimke.composeai.rcdata.RcDataStep;kotlin.String){}[0]
+
+        final val by // ee.schimke.composeai.rcdata/RcDataStep.Key.by|{}by[0]
+            final fun <get-by>(): ee.schimke.composeai.rcdata/RcDataStep // ee.schimke.composeai.rcdata/RcDataStep.Key.by.<get-by>|<get-by>(){}[0]
+        final val value // ee.schimke.composeai.rcdata/RcDataStep.Key.value|{}value[0]
+            final fun <get-value>(): kotlin/String // ee.schimke.composeai.rcdata/RcDataStep.Key.value.<get-value>|<get-value>(){}[0]
+
+        final fun component1(): ee.schimke.composeai.rcdata/RcDataStep // ee.schimke.composeai.rcdata/RcDataStep.Key.component1|component1(){}[0]
+        final fun component2(): kotlin/String // ee.schimke.composeai.rcdata/RcDataStep.Key.component2|component2(){}[0]
+        final fun copy(ee.schimke.composeai.rcdata/RcDataStep = ..., kotlin/String = ...): ee.schimke.composeai.rcdata/RcDataStep.Key // ee.schimke.composeai.rcdata/RcDataStep.Key.copy|copy(ee.schimke.composeai.rcdata.RcDataStep;kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcdata/RcDataStep.Key.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataStep.Key.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // ee.schimke.composeai.rcdata/RcDataStep.Key.toString|toString(){}[0]
+    }
+
+    final class Number : ee.schimke.composeai.rcdata/RcDataStep { // ee.schimke.composeai.rcdata/RcDataStep.Number|null[0]
+        constructor <init>(kotlin/Int, ee.schimke.composeai.rcdata/RcDataNumberEncoding = ...) // ee.schimke.composeai.rcdata/RcDataStep.Number.<init>|<init>(kotlin.Int;ee.schimke.composeai.rcdata.RcDataNumberEncoding){}[0]
+
+        final val encoding // ee.schimke.composeai.rcdata/RcDataStep.Number.encoding|{}encoding[0]
+            final fun <get-encoding>(): ee.schimke.composeai.rcdata/RcDataNumberEncoding // ee.schimke.composeai.rcdata/RcDataStep.Number.encoding.<get-encoding>|<get-encoding>(){}[0]
+        final val number // ee.schimke.composeai.rcdata/RcDataStep.Number.number|{}number[0]
+            final fun <get-number>(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataStep.Number.number.<get-number>|<get-number>(){}[0]
+
+        final fun component1(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataStep.Number.component1|component1(){}[0]
+        final fun component2(): ee.schimke.composeai.rcdata/RcDataNumberEncoding // ee.schimke.composeai.rcdata/RcDataStep.Number.component2|component2(){}[0]
+        final fun copy(kotlin/Int = ..., ee.schimke.composeai.rcdata/RcDataNumberEncoding = ...): ee.schimke.composeai.rcdata/RcDataStep.Number // ee.schimke.composeai.rcdata/RcDataStep.Number.copy|copy(kotlin.Int;ee.schimke.composeai.rcdata.RcDataNumberEncoding){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcdata/RcDataStep.Number.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataStep.Number.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // ee.schimke.composeai.rcdata/RcDataStep.Number.toString|toString(){}[0]
+    }
+}
+
+final class ee.schimke.composeai.rcdata/RcDataException : kotlin/IllegalArgumentException { // ee.schimke.composeai.rcdata/RcDataException|null[0]
+    constructor <init>(kotlin/String, kotlin/Throwable? = ...) // ee.schimke.composeai.rcdata/RcDataException.<init>|<init>(kotlin.String;kotlin.Throwable?){}[0]
+}
+
+final class ee.schimke.composeai.rcdata/RcDataExpansion : ee.schimke.composeai.rcexpansion/RcExtensionExpansion { // ee.schimke.composeai.rcdata/RcDataExpansion|null[0]
+    constructor <init>(kotlin/Function1<ee.schimke.composeai.rcdata/RcDataSource, ee.schimke.composeai.rcdata/RcDataNode?>) // ee.schimke.composeai.rcdata/RcDataExpansion.<init>|<init>(kotlin.Function1<ee.schimke.composeai.rcdata.RcDataSource,ee.schimke.composeai.rcdata.RcDataNode?>){}[0]
+
+    final fun expand(ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation, ee.schimke.composeai.rcexpansion/RcExpansionBody) // ee.schimke.composeai.rcdata/RcDataExpansion.expand|expand(ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation;ee.schimke.composeai.rcexpansion.RcExpansionBody){}[0]
+    final fun visit(ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation) // ee.schimke.composeai.rcdata/RcDataExpansion.visit|visit(ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation){}[0]
+}
+
+final class ee.schimke.composeai.rcdata/RcDataFeed { // ee.schimke.composeai.rcdata/RcDataFeed|null[0]
+    constructor <init>(kotlin/String, ee.schimke.composeai.rcdata/RcDataFormat, ee.schimke.composeai.rcdata/RcDataNode, kotlin/Int = ..., kotlin/Long = ...) // ee.schimke.composeai.rcdata/RcDataFeed.<init>|<init>(kotlin.String;ee.schimke.composeai.rcdata.RcDataFormat;ee.schimke.composeai.rcdata.RcDataNode;kotlin.Int;kotlin.Long){}[0]
+
+    final val format // ee.schimke.composeai.rcdata/RcDataFeed.format|{}format[0]
+        final fun <get-format>(): ee.schimke.composeai.rcdata/RcDataFormat // ee.schimke.composeai.rcdata/RcDataFeed.format.<get-format>|<get-format>(){}[0]
+    final val revision // ee.schimke.composeai.rcdata/RcDataFeed.revision|{}revision[0]
+        final fun <get-revision>(): ee.schimke.composeai.rcdata/RcDataRevision // ee.schimke.composeai.rcdata/RcDataFeed.revision.<get-revision>|<get-revision>(){}[0]
+    final val source // ee.schimke.composeai.rcdata/RcDataFeed.source|{}source[0]
+        final fun <get-source>(): kotlin/String // ee.schimke.composeai.rcdata/RcDataFeed.source.<get-source>|<get-source>(){}[0]
+    final val value // ee.schimke.composeai.rcdata/RcDataFeed.value|{}value[0]
+        final fun <get-value>(): ee.schimke.composeai.rcdata/RcDataNode // ee.schimke.composeai.rcdata/RcDataFeed.value.<get-value>|<get-value>(){}[0]
+
+    final fun changed(kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataChange>): ee.schimke.composeai.rcdata/RcDataFeed // ee.schimke.composeai.rcdata/RcDataFeed.changed|changed(kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataChange>){}[0]
+    final fun changed(kotlin/Array<out ee.schimke.composeai.rcdata/RcDataChange>...): ee.schimke.composeai.rcdata/RcDataFeed // ee.schimke.composeai.rcdata/RcDataFeed.changed|changed(kotlin.Array<out|ee.schimke.composeai.rcdata.RcDataChange>...){}[0]
+    final fun since(ee.schimke.composeai.rcdata/RcDataRevision?): ee.schimke.composeai.rcdata/RcDataUpdate? // ee.schimke.composeai.rcdata/RcDataFeed.since|since(ee.schimke.composeai.rcdata.RcDataRevision?){}[0]
+    final fun snapshot(): ee.schimke.composeai.rcdata/RcDataUpdate // ee.schimke.composeai.rcdata/RcDataFeed.snapshot|snapshot(){}[0]
+}
+
+final class ee.schimke.composeai.rcdata/RcDataFlattener { // ee.schimke.composeai.rcdata/RcDataFlattener|null[0]
+    constructor <init>(ee.schimke.composeai.rcplayer.protocol/RcWireExtensions = ..., kotlin/Function1<ee.schimke.composeai.rcdata/RcDataSource, ee.schimke.composeai.rcdata/RcDataNode?>) // ee.schimke.composeai.rcdata/RcDataFlattener.<init>|<init>(ee.schimke.composeai.rcplayer.protocol.RcWireExtensions;kotlin.Function1<ee.schimke.composeai.rcdata.RcDataSource,ee.schimke.composeai.rcdata.RcDataNode?>){}[0]
+
+    final var movedIds // ee.schimke.composeai.rcdata/RcDataFlattener.movedIds|{}movedIds[0]
+        final fun <get-movedIds>(): kotlin.collections/Map<kotlin/Int, kotlin/Int> // ee.schimke.composeai.rcdata/RcDataFlattener.movedIds.<get-movedIds>|<get-movedIds>(){}[0]
+
+    final fun flatten(ee.schimke.composeai.rcplayer.protocol/RcDocument, kotlin/Function1<kotlin/Int, kotlin/Int>? = ...): ee.schimke.composeai.rcplayer.protocol/RcDocument // ee.schimke.composeai.rcdata/RcDataFlattener.flatten|flatten(ee.schimke.composeai.rcplayer.protocol.RcDocument;kotlin.Function1<kotlin.Int,kotlin.Int>?){}[0]
+}
+
+final class ee.schimke.composeai.rcdata/RcDataForEach : ee.schimke.composeai.rcdata/RcDataOperation { // ee.schimke.composeai.rcdata/RcDataForEach|null[0]
+    constructor <init>(kotlin/Int, kotlin/Int, kotlin/Int, kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep>) // ee.schimke.composeai.rcdata/RcDataForEach.<init>|<init>(kotlin.Int;kotlin.Int;kotlin.Int;kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataStep>){}[0]
+
+    final val codec // ee.schimke.composeai.rcdata/RcDataForEach.codec|{}codec[0]
+        final fun <get-codec>(): ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<ee.schimke.composeai.rcdata/RcDataForEach> // ee.schimke.composeai.rcdata/RcDataForEach.codec.<get-codec>|<get-codec>(){}[0]
+    final val declaredIds // ee.schimke.composeai.rcdata/RcDataForEach.declaredIds|{}declaredIds[0]
+        final fun <get-declaredIds>(): kotlin.collections/Set<kotlin/Int> // ee.schimke.composeai.rcdata/RcDataForEach.declaredIds.<get-declaredIds>|<get-declaredIds>(){}[0]
+    final val indexId // ee.schimke.composeai.rcdata/RcDataForEach.indexId|{}indexId[0]
+        final fun <get-indexId>(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataForEach.indexId.<get-indexId>|<get-indexId>(){}[0]
+    final val itemId // ee.schimke.composeai.rcdata/RcDataForEach.itemId|{}itemId[0]
+        final fun <get-itemId>(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataForEach.itemId.<get-itemId>|<get-itemId>(){}[0]
+    final val key // ee.schimke.composeai.rcdata/RcDataForEach.key|{}key[0]
+        final fun <get-key>(): kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep> // ee.schimke.composeai.rcdata/RcDataForEach.key.<get-key>|<get-key>(){}[0]
+    final val listId // ee.schimke.composeai.rcdata/RcDataForEach.listId|{}listId[0]
+        final fun <get-listId>(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataForEach.listId.<get-listId>|<get-listId>(){}[0]
+    final val opensContainer // ee.schimke.composeai.rcdata/RcDataForEach.opensContainer|{}opensContainer[0]
+        final fun <get-opensContainer>(): kotlin/Boolean // ee.schimke.composeai.rcdata/RcDataForEach.opensContainer.<get-opensContainer>|<get-opensContainer>(){}[0]
+
+    final fun component1(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataForEach.component1|component1(){}[0]
+    final fun component2(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataForEach.component2|component2(){}[0]
+    final fun component3(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataForEach.component3|component3(){}[0]
+    final fun component4(): kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep> // ee.schimke.composeai.rcdata/RcDataForEach.component4|component4(){}[0]
+    final fun copy(kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep> = ...): ee.schimke.composeai.rcdata/RcDataForEach // ee.schimke.composeai.rcdata/RcDataForEach.copy|copy(kotlin.Int;kotlin.Int;kotlin.Int;kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataStep>){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcdata/RcDataForEach.equals|equals(kotlin.Any?){}[0]
+    final fun expand(ee.schimke.composeai.rcplayer.protocol/RcExtensionBody) // ee.schimke.composeai.rcdata/RcDataForEach.expand|expand(ee.schimke.composeai.rcplayer.protocol.RcExtensionBody){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataForEach.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rcdata/RcDataForEach.toString|toString(){}[0]
+
+    final object Companion { // ee.schimke.composeai.rcdata/RcDataForEach.Companion|null[0]
+        final const val NoIndex // ee.schimke.composeai.rcdata/RcDataForEach.Companion.NoIndex|{}NoIndex[0]
+            final fun <get-NoIndex>(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataForEach.Companion.NoIndex.<get-NoIndex>|<get-NoIndex>(){}[0]
+    }
+}
+
+final class ee.schimke.composeai.rcdata/RcDataHostAction : ee.schimke.composeai.rcdata/RcDataOperation { // ee.schimke.composeai.rcdata/RcDataHostAction|null[0]
+    constructor <init>(kotlin/String, kotlin/Int) // ee.schimke.composeai.rcdata/RcDataHostAction.<init>|<init>(kotlin.String;kotlin.Int){}[0]
+
+    final val codec // ee.schimke.composeai.rcdata/RcDataHostAction.codec|{}codec[0]
+        final fun <get-codec>(): ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<ee.schimke.composeai.rcdata/RcDataHostAction> // ee.schimke.composeai.rcdata/RcDataHostAction.codec.<get-codec>|<get-codec>(){}[0]
+    final val name // ee.schimke.composeai.rcdata/RcDataHostAction.name|{}name[0]
+        final fun <get-name>(): kotlin/String // ee.schimke.composeai.rcdata/RcDataHostAction.name.<get-name>|<get-name>(){}[0]
+    final val refId // ee.schimke.composeai.rcdata/RcDataHostAction.refId|{}refId[0]
+        final fun <get-refId>(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataHostAction.refId.<get-refId>|<get-refId>(){}[0]
+
+    final fun component1(): kotlin/String // ee.schimke.composeai.rcdata/RcDataHostAction.component1|component1(){}[0]
+    final fun component2(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataHostAction.component2|component2(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/Int = ...): ee.schimke.composeai.rcdata/RcDataHostAction // ee.schimke.composeai.rcdata/RcDataHostAction.copy|copy(kotlin.String;kotlin.Int){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcdata/RcDataHostAction.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataHostAction.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rcdata/RcDataHostAction.toString|toString(){}[0]
+}
+
+final class ee.schimke.composeai.rcdata/RcDataPart { // ee.schimke.composeai.rcdata/RcDataPart|null[0]
+    final val declaration // ee.schimke.composeai.rcdata/RcDataPart.declaration|{}declaration[0]
+        final fun <get-declaration>(): ee.schimke.composeai.rcdata/RcDataSource // ee.schimke.composeai.rcdata/RcDataPart.declaration.<get-declaration>|<get-declaration>(){}[0]
+    final val path // ee.schimke.composeai.rcdata/RcDataPart.path|{}path[0]
+        final fun <get-path>(): kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep> // ee.schimke.composeai.rcdata/RcDataPart.path.<get-path>|<get-path>(){}[0]
+    final val source // ee.schimke.composeai.rcdata/RcDataPart.source|{}source[0]
+        final fun <get-source>(): kotlin/String // ee.schimke.composeai.rcdata/RcDataPart.source.<get-source>|<get-source>(){}[0]
+
+    final fun node(ee.schimke.composeai.rcdata/RcDataNode?): ee.schimke.composeai.rcdata/RcDataNode? // ee.schimke.composeai.rcdata/RcDataPart.node|node(ee.schimke.composeai.rcdata.RcDataNode?){}[0]
+}
+
+final class ee.schimke.composeai.rcdata/RcDataParts { // ee.schimke.composeai.rcdata/RcDataParts|null[0]
+    constructor <init>() // ee.schimke.composeai.rcdata/RcDataParts.<init>|<init>(){}[0]
+
+    final fun add(ee.schimke.composeai.rcplayer.protocol/RcOperation) // ee.schimke.composeai.rcdata/RcDataParts.add|add(ee.schimke.composeai.rcplayer.protocol.RcOperation){}[0]
+    final fun get(kotlin/Int): ee.schimke.composeai.rcdata/RcDataPart? // ee.schimke.composeai.rcdata/RcDataParts.get|get(kotlin.Int){}[0]
+}
+
+final class ee.schimke.composeai.rcdata/RcDataPlace { // ee.schimke.composeai.rcdata/RcDataPlace|null[0]
+    constructor <init>(kotlin/String, kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep?>) // ee.schimke.composeai.rcdata/RcDataPlace.<init>|<init>(kotlin.String;kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataStep?>){}[0]
+
+    final val path // ee.schimke.composeai.rcdata/RcDataPlace.path|{}path[0]
+        final fun <get-path>(): kotlin/String // ee.schimke.composeai.rcdata/RcDataPlace.path.<get-path>|<get-path>(){}[0]
+    final val source // ee.schimke.composeai.rcdata/RcDataPlace.source|{}source[0]
+        final fun <get-source>(): kotlin/String // ee.schimke.composeai.rcdata/RcDataPlace.source.<get-source>|<get-source>(){}[0]
+    final val steps // ee.schimke.composeai.rcdata/RcDataPlace.steps|{}steps[0]
+        final fun <get-steps>(): kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep?> // ee.schimke.composeai.rcdata/RcDataPlace.steps.<get-steps>|<get-steps>(){}[0]
+
+    final fun component1(): kotlin/String // ee.schimke.composeai.rcdata/RcDataPlace.component1|component1(){}[0]
+    final fun component2(): kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep?> // ee.schimke.composeai.rcdata/RcDataPlace.component2|component2(){}[0]
+    final fun copy(kotlin/String = ..., kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep?> = ...): ee.schimke.composeai.rcdata/RcDataPlace // ee.schimke.composeai.rcdata/RcDataPlace.copy|copy(kotlin.String;kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataStep?>){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcdata/RcDataPlace.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataPlace.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rcdata/RcDataPlace.toString|toString(){}[0]
+}
+
+final class ee.schimke.composeai.rcdata/RcDataRef : ee.schimke.composeai.rcdata/RcDataOperation { // ee.schimke.composeai.rcdata/RcDataRef|null[0]
+    constructor <init>(kotlin/Int, kotlin/Int, kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep>) // ee.schimke.composeai.rcdata/RcDataRef.<init>|<init>(kotlin.Int;kotlin.Int;kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataStep>){}[0]
+
+    final val codec // ee.schimke.composeai.rcdata/RcDataRef.codec|{}codec[0]
+        final fun <get-codec>(): ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<ee.schimke.composeai.rcdata/RcDataRef> // ee.schimke.composeai.rcdata/RcDataRef.codec.<get-codec>|<get-codec>(){}[0]
+    final val declaredIds // ee.schimke.composeai.rcdata/RcDataRef.declaredIds|{}declaredIds[0]
+        final fun <get-declaredIds>(): kotlin.collections/Set<kotlin/Int> // ee.schimke.composeai.rcdata/RcDataRef.declaredIds.<get-declaredIds>|<get-declaredIds>(){}[0]
+    final val id // ee.schimke.composeai.rcdata/RcDataRef.id|{}id[0]
+        final fun <get-id>(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataRef.id.<get-id>|<get-id>(){}[0]
+    final val parentId // ee.schimke.composeai.rcdata/RcDataRef.parentId|{}parentId[0]
+        final fun <get-parentId>(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataRef.parentId.<get-parentId>|<get-parentId>(){}[0]
+    final val steps // ee.schimke.composeai.rcdata/RcDataRef.steps|{}steps[0]
+        final fun <get-steps>(): kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep> // ee.schimke.composeai.rcdata/RcDataRef.steps.<get-steps>|<get-steps>(){}[0]
+
+    final fun component1(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataRef.component1|component1(){}[0]
+    final fun component2(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataRef.component2|component2(){}[0]
+    final fun component3(): kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep> // ee.schimke.composeai.rcdata/RcDataRef.component3|component3(){}[0]
+    final fun copy(kotlin/Int = ..., kotlin/Int = ..., kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep> = ...): ee.schimke.composeai.rcdata/RcDataRef // ee.schimke.composeai.rcdata/RcDataRef.copy|copy(kotlin.Int;kotlin.Int;kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataStep>){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcdata/RcDataRef.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataRef.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rcdata/RcDataRef.toString|toString(){}[0]
+}
+
+final class ee.schimke.composeai.rcdata/RcDataRevision { // ee.schimke.composeai.rcdata/RcDataRevision|null[0]
+    constructor <init>(kotlin/Long, kotlin/Long) // ee.schimke.composeai.rcdata/RcDataRevision.<init>|<init>(kotlin.Long;kotlin.Long){}[0]
+
+    final val feed // ee.schimke.composeai.rcdata/RcDataRevision.feed|{}feed[0]
+        final fun <get-feed>(): kotlin/Long // ee.schimke.composeai.rcdata/RcDataRevision.feed.<get-feed>|<get-feed>(){}[0]
+    final val revision // ee.schimke.composeai.rcdata/RcDataRevision.revision|{}revision[0]
+        final fun <get-revision>(): kotlin/Long // ee.schimke.composeai.rcdata/RcDataRevision.revision.<get-revision>|<get-revision>(){}[0]
+
+    final fun component1(): kotlin/Long // ee.schimke.composeai.rcdata/RcDataRevision.component1|component1(){}[0]
+    final fun component2(): kotlin/Long // ee.schimke.composeai.rcdata/RcDataRevision.component2|component2(){}[0]
+    final fun copy(kotlin/Long = ..., kotlin/Long = ...): ee.schimke.composeai.rcdata/RcDataRevision // ee.schimke.composeai.rcdata/RcDataRevision.copy|copy(kotlin.Long;kotlin.Long){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcdata/RcDataRevision.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataRevision.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rcdata/RcDataRevision.toString|toString(){}[0]
+}
+
+final class ee.schimke.composeai.rcdata/RcDataSource : ee.schimke.composeai.rcdata/RcDataOperation { // ee.schimke.composeai.rcdata/RcDataSource|null[0]
+    constructor <init>(kotlin/Int, kotlin/String, kotlin/String, kotlin/ByteArray) // ee.schimke.composeai.rcdata/RcDataSource.<init>|<init>(kotlin.Int;kotlin.String;kotlin.String;kotlin.ByteArray){}[0]
+
+    final val codec // ee.schimke.composeai.rcdata/RcDataSource.codec|{}codec[0]
+        final fun <get-codec>(): ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<ee.schimke.composeai.rcdata/RcDataSource> // ee.schimke.composeai.rcdata/RcDataSource.codec.<get-codec>|<get-codec>(){}[0]
+    final val declaredIds // ee.schimke.composeai.rcdata/RcDataSource.declaredIds|{}declaredIds[0]
+        final fun <get-declaredIds>(): kotlin.collections/Set<kotlin/Int> // ee.schimke.composeai.rcdata/RcDataSource.declaredIds.<get-declaredIds>|<get-declaredIds>(){}[0]
+    final val format // ee.schimke.composeai.rcdata/RcDataSource.format|{}format[0]
+        final fun <get-format>(): kotlin/String // ee.schimke.composeai.rcdata/RcDataSource.format.<get-format>|<get-format>(){}[0]
+    final val id // ee.schimke.composeai.rcdata/RcDataSource.id|{}id[0]
+        final fun <get-id>(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataSource.id.<get-id>|<get-id>(){}[0]
+    final val initial // ee.schimke.composeai.rcdata/RcDataSource.initial|{}initial[0]
+        final fun <get-initial>(): kotlin/ByteArray // ee.schimke.composeai.rcdata/RcDataSource.initial.<get-initial>|<get-initial>(){}[0]
+    final val name // ee.schimke.composeai.rcdata/RcDataSource.name|{}name[0]
+        final fun <get-name>(): kotlin/String // ee.schimke.composeai.rcdata/RcDataSource.name.<get-name>|<get-name>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcdata/RcDataSource.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataSource.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rcdata/RcDataSource.toString|toString(){}[0]
+}
+
+final class ee.schimke.composeai.rcdata/RcDataUpdate { // ee.schimke.composeai.rcdata/RcDataUpdate|null[0]
+    constructor <init>(kotlin/String, kotlin/String, ee.schimke.composeai.rcdata/RcDataRevision, kotlin/Long?, kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataChange>) // ee.schimke.composeai.rcdata/RcDataUpdate.<init>|<init>(kotlin.String;kotlin.String;ee.schimke.composeai.rcdata.RcDataRevision;kotlin.Long?;kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataChange>){}[0]
+
+    final val changes // ee.schimke.composeai.rcdata/RcDataUpdate.changes|{}changes[0]
+        final fun <get-changes>(): kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataChange> // ee.schimke.composeai.rcdata/RcDataUpdate.changes.<get-changes>|<get-changes>(){}[0]
+    final val format // ee.schimke.composeai.rcdata/RcDataUpdate.format|{}format[0]
+        final fun <get-format>(): kotlin/String // ee.schimke.composeai.rcdata/RcDataUpdate.format.<get-format>|<get-format>(){}[0]
+    final val from // ee.schimke.composeai.rcdata/RcDataUpdate.from|{}from[0]
+        final fun <get-from>(): kotlin/Long? // ee.schimke.composeai.rcdata/RcDataUpdate.from.<get-from>|<get-from>(){}[0]
+    final val source // ee.schimke.composeai.rcdata/RcDataUpdate.source|{}source[0]
+        final fun <get-source>(): kotlin/String // ee.schimke.composeai.rcdata/RcDataUpdate.source.<get-source>|<get-source>(){}[0]
+    final val to // ee.schimke.composeai.rcdata/RcDataUpdate.to|{}to[0]
+        final fun <get-to>(): ee.schimke.composeai.rcdata/RcDataRevision // ee.schimke.composeai.rcdata/RcDataUpdate.to.<get-to>|<get-to>(){}[0]
+
+    final fun against(ee.schimke.composeai.rcdata/RcDataRevision?): ee.schimke.composeai.rcdata/RcDataUpdateResult // ee.schimke.composeai.rcdata/RcDataUpdate.against|against(ee.schimke.composeai.rcdata.RcDataRevision?){}[0]
+    final fun component1(): kotlin/String // ee.schimke.composeai.rcdata/RcDataUpdate.component1|component1(){}[0]
+    final fun component2(): kotlin/String // ee.schimke.composeai.rcdata/RcDataUpdate.component2|component2(){}[0]
+    final fun component3(): ee.schimke.composeai.rcdata/RcDataRevision // ee.schimke.composeai.rcdata/RcDataUpdate.component3|component3(){}[0]
+    final fun component4(): kotlin/Long? // ee.schimke.composeai.rcdata/RcDataUpdate.component4|component4(){}[0]
+    final fun component5(): kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataChange> // ee.schimke.composeai.rcdata/RcDataUpdate.component5|component5(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., ee.schimke.composeai.rcdata/RcDataRevision = ..., kotlin/Long? = ..., kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataChange> = ...): ee.schimke.composeai.rcdata/RcDataUpdate // ee.schimke.composeai.rcdata/RcDataUpdate.copy|copy(kotlin.String;kotlin.String;ee.schimke.composeai.rcdata.RcDataRevision;kotlin.Long?;kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataChange>){}[0]
+    final fun encode(): kotlin/ByteArray // ee.schimke.composeai.rcdata/RcDataUpdate.encode|encode(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcdata/RcDataUpdate.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataUpdate.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rcdata/RcDataUpdate.toString|toString(){}[0]
+
+    final object Companion { // ee.schimke.composeai.rcdata/RcDataUpdate.Companion|null[0]
+        final fun decode(kotlin/ByteArray): ee.schimke.composeai.rcdata/RcDataUpdate // ee.schimke.composeai.rcdata/RcDataUpdate.Companion.decode|decode(kotlin.ByteArray){}[0]
+    }
+}
+
+final class ee.schimke.composeai.rcdata/RcDataUse { // ee.schimke.composeai.rcdata/RcDataUse|null[0]
+    final val actions // ee.schimke.composeai.rcdata/RcDataUse.actions|{}actions[0]
+        final fun <get-actions>(): kotlin.collections/Map<kotlin/String, kotlin.collections/Set<ee.schimke.composeai.rcdata/RcDataPlace>> // ee.schimke.composeai.rcdata/RcDataUse.actions.<get-actions>|<get-actions>(){}[0]
+    final val lists // ee.schimke.composeai.rcdata/RcDataUse.lists|{}lists[0]
+        final fun <get-lists>(): kotlin.collections/Map<ee.schimke.composeai.rcdata/RcDataPlace, kotlin.collections/Set<ee.schimke.composeai.rcdata/RcDataStep>> // ee.schimke.composeai.rcdata/RcDataUse.lists.<get-lists>|<get-lists>(){}[0]
+    final val reads // ee.schimke.composeai.rcdata/RcDataUse.reads|{}reads[0]
+        final fun <get-reads>(): kotlin.collections/Map<ee.schimke.composeai.rcdata/RcDataPlace, kotlin.collections/Set<ee.schimke.composeai.rcdata/RcDataType>> // ee.schimke.composeai.rcdata/RcDataUse.reads.<get-reads>|<get-reads>(){}[0]
+    final val sources // ee.schimke.composeai.rcdata/RcDataUse.sources|{}sources[0]
+        final fun <get-sources>(): kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataSource> // ee.schimke.composeai.rcdata/RcDataUse.sources.<get-sources>|<get-sources>(){}[0]
+    final val undeclared // ee.schimke.composeai.rcdata/RcDataUse.undeclared|{}undeclared[0]
+        final fun <get-undeclared>(): kotlin.collections/Set<kotlin/Int> // ee.schimke.composeai.rcdata/RcDataUse.undeclared.<get-undeclared>|<get-undeclared>(){}[0]
+    final val writes // ee.schimke.composeai.rcdata/RcDataUse.writes|{}writes[0]
+        final fun <get-writes>(): kotlin.collections/Map<ee.schimke.composeai.rcdata/RcDataPlace, kotlin.collections/Set<ee.schimke.composeai.rcdata/RcDataType>> // ee.schimke.composeai.rcdata/RcDataUse.writes.<get-writes>|<get-writes>(){}[0]
+}
+
+final class ee.schimke.composeai.rcdata/RcDataValue : ee.schimke.composeai.rcdata/RcDataOperation { // ee.schimke.composeai.rcdata/RcDataValue|null[0]
+    constructor <init>(kotlin/Int, kotlin/Int, ee.schimke.composeai.rcdata/RcDataType, kotlin/String) // ee.schimke.composeai.rcdata/RcDataValue.<init>|<init>(kotlin.Int;kotlin.Int;ee.schimke.composeai.rcdata.RcDataType;kotlin.String){}[0]
+
+    final val codec // ee.schimke.composeai.rcdata/RcDataValue.codec|{}codec[0]
+        final fun <get-codec>(): ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<ee.schimke.composeai.rcdata/RcDataValue> // ee.schimke.composeai.rcdata/RcDataValue.codec.<get-codec>|<get-codec>(){}[0]
+    final val declaredIds // ee.schimke.composeai.rcdata/RcDataValue.declaredIds|{}declaredIds[0]
+        final fun <get-declaredIds>(): kotlin.collections/Set<kotlin/Int> // ee.schimke.composeai.rcdata/RcDataValue.declaredIds.<get-declaredIds>|<get-declaredIds>(){}[0]
+    final val fallback // ee.schimke.composeai.rcdata/RcDataValue.fallback|{}fallback[0]
+        final fun <get-fallback>(): kotlin/String // ee.schimke.composeai.rcdata/RcDataValue.fallback.<get-fallback>|<get-fallback>(){}[0]
+    final val id // ee.schimke.composeai.rcdata/RcDataValue.id|{}id[0]
+        final fun <get-id>(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataValue.id.<get-id>|<get-id>(){}[0]
+    final val refId // ee.schimke.composeai.rcdata/RcDataValue.refId|{}refId[0]
+        final fun <get-refId>(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataValue.refId.<get-refId>|<get-refId>(){}[0]
+    final val type // ee.schimke.composeai.rcdata/RcDataValue.type|{}type[0]
+        final fun <get-type>(): ee.schimke.composeai.rcdata/RcDataType // ee.schimke.composeai.rcdata/RcDataValue.type.<get-type>|<get-type>(){}[0]
+
+    final fun component1(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataValue.component1|component1(){}[0]
+    final fun component2(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataValue.component2|component2(){}[0]
+    final fun component3(): ee.schimke.composeai.rcdata/RcDataType // ee.schimke.composeai.rcdata/RcDataValue.component3|component3(){}[0]
+    final fun component4(): kotlin/String // ee.schimke.composeai.rcdata/RcDataValue.component4|component4(){}[0]
+    final fun copy(kotlin/Int = ..., kotlin/Int = ..., ee.schimke.composeai.rcdata/RcDataType = ..., kotlin/String = ...): ee.schimke.composeai.rcdata/RcDataValue // ee.schimke.composeai.rcdata/RcDataValue.copy|copy(kotlin.Int;kotlin.Int;ee.schimke.composeai.rcdata.RcDataType;kotlin.String){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcdata/RcDataValue.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataValue.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rcdata/RcDataValue.toString|toString(){}[0]
+}
+
+final class ee.schimke.composeai.rcdata/RcDataWrite : ee.schimke.composeai.rcdata/RcDataOperation { // ee.schimke.composeai.rcdata/RcDataWrite|null[0]
+    constructor <init>(kotlin/Int, ee.schimke.composeai.rcdata/RcDataType, kotlin/Int) // ee.schimke.composeai.rcdata/RcDataWrite.<init>|<init>(kotlin.Int;ee.schimke.composeai.rcdata.RcDataType;kotlin.Int){}[0]
+
+    final val codec // ee.schimke.composeai.rcdata/RcDataWrite.codec|{}codec[0]
+        final fun <get-codec>(): ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<ee.schimke.composeai.rcdata/RcDataWrite> // ee.schimke.composeai.rcdata/RcDataWrite.codec.<get-codec>|<get-codec>(){}[0]
+    final val refId // ee.schimke.composeai.rcdata/RcDataWrite.refId|{}refId[0]
+        final fun <get-refId>(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataWrite.refId.<get-refId>|<get-refId>(){}[0]
+    final val type // ee.schimke.composeai.rcdata/RcDataWrite.type|{}type[0]
+        final fun <get-type>(): ee.schimke.composeai.rcdata/RcDataType // ee.schimke.composeai.rcdata/RcDataWrite.type.<get-type>|<get-type>(){}[0]
+    final val valueId // ee.schimke.composeai.rcdata/RcDataWrite.valueId|{}valueId[0]
+        final fun <get-valueId>(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataWrite.valueId.<get-valueId>|<get-valueId>(){}[0]
+
+    final fun component1(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataWrite.component1|component1(){}[0]
+    final fun component2(): ee.schimke.composeai.rcdata/RcDataType // ee.schimke.composeai.rcdata/RcDataWrite.component2|component2(){}[0]
+    final fun component3(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataWrite.component3|component3(){}[0]
+    final fun copy(kotlin/Int = ..., ee.schimke.composeai.rcdata/RcDataType = ..., kotlin/Int = ...): ee.schimke.composeai.rcdata/RcDataWrite // ee.schimke.composeai.rcdata/RcDataWrite.copy|copy(kotlin.Int;ee.schimke.composeai.rcdata.RcDataType;kotlin.Int){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcdata/RcDataWrite.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcdata/RcDataWrite.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rcdata/RcDataWrite.toString|toString(){}[0]
+}
+
+final object ee.schimke.composeai.rcdata/RcJson : ee.schimke.composeai.rcdata/RcDataFormat { // ee.schimke.composeai.rcdata/RcJson|null[0]
+    final val id // ee.schimke.composeai.rcdata/RcJson.id|{}id[0]
+        final fun <get-id>(): kotlin/String // ee.schimke.composeai.rcdata/RcJson.id.<get-id>|<get-id>(){}[0]
+
+    final fun parse(kotlin/ByteArray): ee.schimke.composeai.rcdata/RcDataNode // ee.schimke.composeai.rcdata/RcJson.parse|parse(kotlin.ByteArray){}[0]
+    final fun parse(kotlin/String): ee.schimke.composeai.rcdata/RcDataNode // ee.schimke.composeai.rcdata/RcJson.parse|parse(kotlin.String){}[0]
+}
+
+final object ee.schimke.composeai.rcdata/RcProtobuf : ee.schimke.composeai.rcdata/RcDataFormat { // ee.schimke.composeai.rcdata/RcProtobuf|null[0]
+    final val id // ee.schimke.composeai.rcdata/RcProtobuf.id|{}id[0]
+        final fun <get-id>(): kotlin/String // ee.schimke.composeai.rcdata/RcProtobuf.id.<get-id>|<get-id>(){}[0]
+
+    final fun parse(kotlin/ByteArray): ee.schimke.composeai.rcdata/RcDataNode // ee.schimke.composeai.rcdata/RcProtobuf.parse|parse(kotlin.ByteArray){}[0]
+}
+
+final object ee.schimke.composeai.rcdata/RcStructuredData : ee.schimke.composeai.rcplayer.protocol/RcWireExtension { // ee.schimke.composeai.rcdata/RcStructuredData|null[0]
+    final const val VENDOR_ID // ee.schimke.composeai.rcdata/RcStructuredData.VENDOR_ID|{}VENDOR_ID[0]
+        final fun <get-VENDOR_ID>(): kotlin/Int // ee.schimke.composeai.rcdata/RcStructuredData.VENDOR_ID.<get-VENDOR_ID>|<get-VENDOR_ID>(){}[0]
+
+    final val codecs // ee.schimke.composeai.rcdata/RcStructuredData.codecs|{}codecs[0]
+        final fun <get-codecs>(): kotlin.collections/List<ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<out ee.schimke.composeai.rcdata/RcDataOperation>> // ee.schimke.composeai.rcdata/RcStructuredData.codecs.<get-codecs>|<get-codecs>(){}[0]
+    final val id // ee.schimke.composeai.rcdata/RcStructuredData.id|{}id[0]
+        final fun <get-id>(): kotlin/String // ee.schimke.composeai.rcdata/RcStructuredData.id.<get-id>|<get-id>(){}[0]
+    final val version // ee.schimke.composeai.rcdata/RcStructuredData.version|{}version[0]
+        final fun <get-version>(): kotlin/Int // ee.schimke.composeai.rcdata/RcStructuredData.version.<get-version>|<get-version>(){}[0]
+}
+
+final object ee.schimke.composeai.rcdata/RcXml : ee.schimke.composeai.rcdata/RcDataFormat { // ee.schimke.composeai.rcdata/RcXml|null[0]
+    final val id // ee.schimke.composeai.rcdata/RcXml.id|{}id[0]
+        final fun <get-id>(): kotlin/String // ee.schimke.composeai.rcdata/RcXml.id.<get-id>|<get-id>(){}[0]
+
+    final fun parse(kotlin/ByteArray): ee.schimke.composeai.rcdata/RcDataNode // ee.schimke.composeai.rcdata/RcXml.parse|parse(kotlin.ByteArray){}[0]
+    final fun parse(kotlin/String): ee.schimke.composeai.rcdata/RcDataNode // ee.schimke.composeai.rcdata/RcXml.parse|parse(kotlin.String){}[0]
+}
+
+final fun (ee.schimke.composeai.rcdata/RcDataEvent).ee.schimke.composeai.rcdata/toMessage(): ee.schimke.composeai.rcdata/RcDataMessage // ee.schimke.composeai.rcdata/toMessage|toMessage@ee.schimke.composeai.rcdata.RcDataEvent(){}[0]
+final fun (ee.schimke.composeai.rcdata/RcDataNode).ee.schimke.composeai.rcdata/get(kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep>): ee.schimke.composeai.rcdata/RcDataNode? // ee.schimke.composeai.rcdata/get|get@ee.schimke.composeai.rcdata.RcDataNode(kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataStep>){}[0]
+final fun (ee.schimke.composeai.rcdata/RcDataNode).ee.schimke.composeai.rcdata/read(kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep>, ee.schimke.composeai.rcdata/RcDataType): ee.schimke.composeai.rcdata/RcDataScalar? // ee.schimke.composeai.rcdata/read|read@ee.schimke.composeai.rcdata.RcDataNode(kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataStep>;ee.schimke.composeai.rcdata.RcDataType){}[0]
+final fun (ee.schimke.composeai.rcdata/RcDataNode).ee.schimke.composeai.rcdata/set(kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep>, ee.schimke.composeai.rcdata/RcDataScalar): ee.schimke.composeai.rcdata/RcDataNode? // ee.schimke.composeai.rcdata/set|set@ee.schimke.composeai.rcdata.RcDataNode(kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataStep>;ee.schimke.composeai.rcdata.RcDataScalar){}[0]
+final fun (ee.schimke.composeai.rcdata/RcDataNode).ee.schimke.composeai.rcdata/with(kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataChange>, ee.schimke.composeai.rcdata/RcDataFormat): ee.schimke.composeai.rcdata/RcDataNode // ee.schimke.composeai.rcdata/with|with@ee.schimke.composeai.rcdata.RcDataNode(kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataChange>;ee.schimke.composeai.rcdata.RcDataFormat){}[0]
+final fun (ee.schimke.composeai.rcdata/RcDataNode).ee.schimke.composeai.rcdata/withPart(ee.schimke.composeai.rcdata/RcDataChange): ee.schimke.composeai.rcdata/RcDataNode? // ee.schimke.composeai.rcdata/withPart|withPart@ee.schimke.composeai.rcdata.RcDataNode(ee.schimke.composeai.rcdata.RcDataChange){}[0]
+final fun (ee.schimke.composeai.rcdata/RcDataNode).ee.schimke.composeai.rcdata/withPartOf(ee.schimke.composeai.rcdata/RcDataNode, kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep>): ee.schimke.composeai.rcdata/RcDataNode // ee.schimke.composeai.rcdata/withPartOf|withPartOf@ee.schimke.composeai.rcdata.RcDataNode(ee.schimke.composeai.rcdata.RcDataNode;kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataStep>){}[0]
+final fun (ee.schimke.composeai.rcdata/RcDataNode?).ee.schimke.composeai.rcdata/readOr(kotlin/String, ee.schimke.composeai.rcdata/RcDataType): ee.schimke.composeai.rcdata/RcDataScalar? // ee.schimke.composeai.rcdata/readOr|readOr@ee.schimke.composeai.rcdata.RcDataNode?(kotlin.String;ee.schimke.composeai.rcdata.RcDataType){}[0]
+final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.composeai.rcdata/rcDataUse(): ee.schimke.composeai.rcdata/RcDataUse // ee.schimke.composeai.rcdata/rcDataUse|rcDataUse@ee.schimke.composeai.rcplayer.protocol.RcDocument(){}[0]
+final fun (kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep>).ee.schimke.composeai.rcdata/asText(): kotlin/String // ee.schimke.composeai.rcdata/asText|asText@kotlin.collections.List<ee.schimke.composeai.rcdata.RcDataStep>(){}[0]
+final fun ee.schimke.composeai.rcdata/rcDataMessage(kotlin/String, ee.schimke.composeai.rcdata/RcDataScalar, kotlin.collections/Collection<kotlin/String>): ee.schimke.composeai.rcdata/RcDataMessage? // ee.schimke.composeai.rcdata/rcDataMessage|rcDataMessage(kotlin.String;ee.schimke.composeai.rcdata.RcDataScalar;kotlin.collections.Collection<kotlin.String>){}[0]
+final fun ee.schimke.composeai.rcdata/rcDataPath(kotlin/String): kotlin.collections/List<ee.schimke.composeai.rcdata/RcDataStep> // ee.schimke.composeai.rcdata/rcDataPath|rcDataPath(kotlin.String){}[0]

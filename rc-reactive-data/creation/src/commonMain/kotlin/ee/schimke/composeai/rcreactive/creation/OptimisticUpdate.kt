@@ -11,6 +11,7 @@ import ee.schimke.composeai.rcdata.creation.RemoteData
 import ee.schimke.composeai.rcdata.creation.recordChanges
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
+import ee.schimke.composeai.rcreactive.ExperimentalRcReactiveData
 import ee.schimke.composeai.rcreactive.RcOptimisticUpdate
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -54,6 +55,7 @@ import kotlinx.coroutines.flow.flowOf
  * [data] is in, as the outcome of an action is. A player without `RcReactiveData` shows nothing
  * until the outcome.
  */
+@ExperimentalRcReactiveData
 public fun optimisticUpdate(
   name: String,
   data: RemoteData<*>,
@@ -77,6 +79,7 @@ public fun optimisticUpdate(
 }
 
 /** What an [optimisticUpdate] that is undone knows. */
+@ExperimentalRcReactiveData
 public class OptimisticUnwind internal constructor() {
   /**
    * Why the host refused the action, or blank when it failed without saying. It can be assigned

@@ -1484,8 +1484,11 @@ internal class CanvasOperationBuffer(val enableOptimizations: Boolean = false) {
         if (bindingSpans.isNotEmpty()) {
             commonOps.removeAll { key ->
                 val idealSpan = keyToIdealSpan[key] ?: return@removeAll false
+                // One system may bind its variables in several bodies, one after the other.
                 bindingSpans.any { span ->
-                    !idealSpan.isWithin(span) && key.readsAny(span.boundKeys, mutableSetOf())
+                    bindingSpans.none {
+                        it.boundKeys == span.boundKeys && idealSpan.isWithin(it)
+                    } && key.readsAny(span.boundKeys, mutableSetOf())
                 }
             }
             if (commonOps.isEmpty()) return

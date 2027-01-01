@@ -9,8 +9,9 @@
 // about a consumer that chose one not being made to ship the other.
 //
 //  - "androidx": AndroidX's creation libraries, `androidx.compose.remote:remote-creation*` and
-//    `androidx.compose.remote.foundation`, and `:rc-widget-creation-androidx`.
-//  - "cmp": rc-players' creation API, `:rc-creation-*` and `:rc-widget-creation`.
+//    `androidx.compose.remote.foundation`, and rc-players' bindings to them,
+//    `:rc-creation-androidx` and `:rc-widget-creation-androidx`.
+//  - "cmp": rc-players' creation API, every other `:rc-creation-*` and `:rc-widget-creation`.
 //
 // `androidx.compose.remote:remote-core` and the player libraries are neither: they are the wire
 // format and the player, which the platform's own player and `rc-player-edit` share.
@@ -30,9 +31,11 @@ val verifyCreationApiIsolation by
       fun isAndroidxCreation(id: String) =
         id.startsWith("androidx.compose.remote:remote-creation") ||
           id.startsWith("androidx.compose.remote.foundation:") ||
+          id == ":rc-creation-androidx" ||
           id == ":rc-widget-creation-androidx"
       fun isCmpCreation(id: String) =
-        id.startsWith(":rc-creation-") || id == ":rc-widget-creation"
+        (id.startsWith(":rc-creation-") && id != ":rc-creation-androidx") ||
+          id == ":rc-widget-creation"
       fun label(component: org.gradle.api.artifacts.result.ResolvedComponentResult): String {
         val id = component.id
         return if (id is org.gradle.api.artifacts.component.ProjectComponentIdentifier) id.projectPath

@@ -3,6 +3,7 @@ package ee.schimke.composeai.rcplayer.edit
 import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcAccessibilitySemantics
 import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
+import ee.schimke.composeai.rcplayer.protocol.RcColumnLayout
 import ee.schimke.composeai.rcplayer.protocol.RcComponentValue
 import ee.schimke.composeai.rcplayer.protocol.RcDataMapEntry
 import ee.schimke.composeai.rcplayer.protocol.RcDimensionType
@@ -91,6 +92,19 @@ val RcHardcodeComponentSizesTest by testSuite {
     val sized = source.hardcodeComponentSizes(400f, 200f)
     assertEquals(400f to 200f, sized.sizeOf(100))
     assertEquals(380f to 180f, sized.sizeOf(200), "inside the outer box's padding")
+  }
+
+  test("a column's only child without a weight is offered its whole height") {
+    assertEquals(400f to 200f, column(0f, weighted(200), measured(100, fill)).sizeOf(100))
+    val two = column(0f, weighted(200), measured(100, fill), weighted(300))
+    assertEquals(400f to 200f, two.sizeOf(100), "between two spacers")
+    assertEquals(400f to null, two.sizeOf(200), "what is left isn't worked out")
+  }
+
+  test("a column's child is not offered what a sibling or the spacing may take") {
+    val siblings = column(0f, measured(100, fill), measured(200, fill))
+    assertEquals(400f to null, siblings.sizeOf(100))
+    assertEquals(400f to null, column(8f, weighted(200), measured(100, fill)).sizeOf(100))
   }
 
   test("what a component says to a screen reader leaves its size alone") {
@@ -386,3 +400,28 @@ private fun stateOver(
       )
       .toTypedArray(),
   )
+
+/** Box [id], as wide as its column and weighted in height. */
+private fun weighted(id: Int) =
+  measured(
+    id,
+    listOf(
+      RcWidthModifier(RcDimensionType.FILL, word(1f)),
+      RcHeightModifier(RcDimensionType.WEIGHT, word(1f)),
+    ),
+  )
+
+/** A column over [children], [spacing] apart, filling 400 × 200, with its sizes fixed. */
+private fun column(spacing: Float, vararg children: List<RcOperation>) =
+  document(
+      *rootLayout(
+          RcColumnLayout(90, -1, 0, 0, word(spacing)),
+          *fill.toTypedArray(),
+          RcLayoutContent(89),
+          *children.toList().flatten().toTypedArray(),
+          END,
+          END,
+        )
+        .toTypedArray(),
+    )
+    .hardcodeComponentSizes(400f, 200f)

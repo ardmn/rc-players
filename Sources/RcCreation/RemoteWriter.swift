@@ -17,9 +17,18 @@ package final class RemoteWriter {
   /// document. Put into `body` at once, each would move all that it holds.
   private var centredStacks: [Int32: [WireOperation]] = [:]
 
-  /// The whole document, in order.
-  var operations: [WireOperation] {
-    guard !centredStacks.isEmpty else { return declarations + body }
+  /// Hands over the whole document, in order. Read once: the writer gives its body away where the
+  /// declarations fit into it, rather than copy both.
+  func takeOperations() -> [WireOperation] {
+    guard !centredStacks.isEmpty else {
+      // A full list would first grow to twice its size.
+      guard body.capacity - body.count >= declarations.count else { return declarations + body }
+
+      var operations = body
+      body = []
+      operations.insert(contentsOf: declarations, at: 0)
+      return operations
+    }
 
     var operations = declarations
     operations.reserveCapacity(declarations.count + body.count + 2 * centredStacks.count)

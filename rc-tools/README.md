@@ -132,6 +132,31 @@ rcq -r '.. | objects | select(.type == "TextData").text' card.rc
 a JVM. [`compare/jq.sh`](compare/jq.sh) asks 70 questions with it and with jq, and wants the same
 answers. It has no dates, `input`, `halt` or `$ENV`; `rc2json card.rc | jq` has.
 
+**`rcrender -i` keeps a document playing** for a program that shows pictures, such as a terminal.
+It replaces the image, in one step, each time it is asked for one, and then says so. So the other
+program sets the pace, and what it doesn't ask for isn't drawn:
+
+```sh
+rcrender -g 800x480 -i now.png card.rc
+{"type":"frame","bytes":15116}
+```
+
+Its standard input takes a JSON object a line, with the types and fields of `rcli stream`:
+
+| Message | For |
+| --- | --- |
+| `{"type":"request_frame"}` | The next picture. The answer waits until there is something new to draw |
+| `{"type":"resize","columns":80,"rows":24,"cellPixelWidth":10,"cellPixelHeight":20}` | A new size, in cells of so many pixels (10 by 20, until told) |
+| `{"type":"mouse_event","kind":"press","col":4,"row":2}` | Also `release`, `move`, `drag` and `wheel` with `scrollDeltaY`; `pixelX` and `pixelY` are more precise |
+| `{"type":"key_event","key":"char","char":"h"}` | Typing. Or a key's name: `enter`, `tab`, `escape`, `backspace`, `delete`, `space`, `up`, `down`, `left`, `right`, `home`, `end`, `page_up`, `page_down` |
+| `{"type":"set_variable","name":"USER:title","stringValue":"Hi"}` | A named value, which can also be a `floatValue`, `intValue`, `booleanValue` or `colorValue` |
+| `{"type":"set_theme","theme":"dark"}` | Dark, or `light` |
+| `{"type":"shutdown"}` | The end, as is the end of the input |
+
+Tab and the arrows move the focus, which has an outline until the mouse is used, and Enter presses
+what has it. A `host_action` line says what the document asks of its host, and an `error` line that
+a message made no sense; the document plays on.
+
 **One way to show a value.** A field that names another value is `@42`, an operator in an
 expression is `:mul`, and a color is `#ff4fc3f7`.
 

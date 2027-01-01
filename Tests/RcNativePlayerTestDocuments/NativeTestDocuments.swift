@@ -527,9 +527,13 @@ public final class NativeTestWire {
   /// A `TextLayout` `id` reading the string variable `textID` in the ARGB `color`: 16 pt, weight
   /// 400, left aligned, one line; `animationID` defaults to the existing documents' 0 (AndroidX
   /// writes -1). Its modifiers and container end follow.
-  public func textLayout(id: Int, reading textID: Int, color: Int, animationID: Int = 0) {
+  /// - Parameter sizeID: the float the size is read from, instead of 16 pt.
+  public func textLayout(
+    id: Int, reading textID: Int, color: Int, animationID: Int = 0, sizeID: Int? = nil
+  ) {
     u8(NativeSwiftWireOpcode.layoutText).declare(id).int(animationID).int(textID).int(color)
-    float(Self.textSize).int(NativeSwiftFontStyle.normal)
+    if let sizeID { int(NativeTestWire.reference(sizeID)) } else { float(Self.textSize) }
+    int(NativeSwiftFontStyle.normal)
       .float(NativeSwiftTextSnapshot.normalWeight).int(Self.defaultFamilyID)
       .int(NativeSwiftTextAlignment.left.rawValue).int(NativeSwiftTextOverflow.clip)
       .int(Self.oneLine)

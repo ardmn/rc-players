@@ -178,6 +178,9 @@ capture (`captureLauncherWidget`, the AndroidX profiles, `RcLauncherWidgets`) an
     mutable because the player's metadata arrives as a fill-in extra.
   - `actionActivity` is for taps that need an activity in front.
   - `tapOf` reads a delivered tap back.
+- **`RcCompatWidgets.remoteViews`** is the same widget on any Android version: the document where the
+  launcher plays it, a matching picture with tappable areas where it doesn't. See
+  [WIDGET_COMPAT.md](WIDGET_COMPAT.md).
 - **`RcWidgetSizing`** gives the slot from a widget's options and the cell grid.
   `RcLauncherGridBounds.fromProviderXml` reads a provider's resize range.
 - **`RcLauncherWidgetPreview` and `RcLauncherGrid`** are the in-app resizable preview. They show the

@@ -97,12 +97,11 @@ extension NativeSwiftDocumentSession {
   func runFrameActions(timeSeconds: TimeInterval) throws -> Bool {
     guard !document.runActions.isEmpty, lastRunActionFrameTime != timeSeconds else { return false }
     lastRunActionFrameTime = timeSeconds
-    pendingFrameEffects.removeAll()
     var anyActionRan = false
     for runAction in document.runActions where runAction.followsComponent {
       guard !runAction.actions.isEmpty else { continue }
-      // A RUN_ACTION holds no host action (the decoder drops them), so nothing reaches the host.
-      pendingFrameEffects += try execute(runAction.actions)
+      // The decoder keeps no action of a RUN_ACTION that reaches the host.
+      _ = try execute(runAction.actions)
       anyActionRan = true
     }
     return anyActionRan
@@ -124,10 +123,10 @@ extension NativeSwiftDocumentSession {
           overrideInteger(targetID, value)
         }
       case .floatExpression(let targetID, let expressionID):
-        // The id's last declared expression, animated at the last resolution's time
-        // (Kotlin's `floatExpressions`).
+        // The target of the id's last declared expression, not the number its animation shows
+        // (`CoreDocument.java:716-723`).
         guard let expression = document.floatExpressions[expressionID] else { continue }
-        overrideFloat(targetID, try evaluatedFloat(expression))
+        overrideFloat(targetID, try evaluatedFloat(expression, resolveAnimatedValues: false))
       case .integerValue(let targetID, let value):
         overrideInteger(targetID, value)
       case .floatValue(let targetID, let value):

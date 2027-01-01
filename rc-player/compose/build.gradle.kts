@@ -156,6 +156,9 @@ kotlin {
     androidMain.dependencies {
       implementation(libs.androidx.compose.ui.text.google.fonts.cmp)
       implementation(libs.ktor.client.okhttp)
+      // The owners `RcComposePlayerView` brings to an activity without them.
+      implementation(libs.androidx.lifecycle.runtime)
+      implementation(libs.androidx.savedstate)
     }
     jvmMain.dependencies { implementation(libs.ktor.client.okhttp) }
     iosMain.dependencies { implementation(libs.ktor.client.darwin) }
