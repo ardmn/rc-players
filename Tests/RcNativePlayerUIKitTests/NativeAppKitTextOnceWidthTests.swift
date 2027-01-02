@@ -68,22 +68,22 @@
       }
     }
 
-    /// An ideographic space, both directions and two tabs, which loses letters in a stored block;
-    /// and a tab alone.
-    private nonisolated static let textsWithATab = [
-      "\u{3000}السريع   \t kار éä   \t ", "\t",
+    /// Texts a narrower or wider room breaks otherwise than their block suggests: tabs, both
+    /// directions in one unbroken word, and a soft hyphen among Arabic letters.
+    private nonisolated static let textsThatAreNotPlain = [
+      "\u{3000}السريع   \t kار éä   \t ", "\t", "שלוםالسريعالثعلبa",
+      "x y الثعلب البني soft\u{AD}hyphen The quick brown fox jumps",
     ]
 
-    /// A tab's stop moves with the room.
     @Test(
-      arguments: textsWithATab,
+      arguments: textsThatAreNotPlain,
       [TextOnceLine.Container.row, TextOnceLine.Container.greatestWidth])
-    func aTextWithATabIsPlacedAtEveryNarrowerAndWiderWidthAsInANewPlayer(
+    func aTextThatIsNotPlainIsPlacedAtEveryNarrowerAndWiderWidthAsInANewPlayer(
       words: String, container: TextOnceLine.Container
     ) throws {
       let document = TextOnceDocument.everyOverflowAndLimit(words, container: container)
       let narrowest = 20
-      let widest = 200
+      let widest = 230
       let widths = Array(narrowest...widest)
       let expected = try Dictionary(
         uniqueKeysWithValues: widths.map { width in
