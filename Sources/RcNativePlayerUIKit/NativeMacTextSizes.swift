@@ -1,8 +1,5 @@
 #if canImport(AppKit) && !targetEnvironment(macCatalyst)
   import AppKit
-  #if canImport(RcNativePlayerCore)
-    import RcNativePlayerCore
-  #endif
 
   /// A space a component was measured in, as a dictionary key.
   struct MacAvailableSpace: Hashable {
@@ -21,8 +18,13 @@
     let size: CGSize
   }
 
+  /// A view that measures a text. The player's own is private to its file.
+  @MainActor protocol NativeMacTextView: NSView {
+    var textSizes: NativeMacTextSizes? { get set }
+  }
+
   /// What one view measured of its text. Its text keeps its overflow and line limit.
-  @MainActor final class NativeMacTextSizes {
+  @MainActor class NativeMacTextSizes {
     /// The size a text took in the width it was offered. TextKit may break its lines otherwise in
     /// any other width, even one the block fits.
     private struct Block {
@@ -40,7 +42,7 @@
     /// made would pick a smaller size, as a block there must be strictly shorter.
     var autosizedTexts: [MacAvailableSpace: MacAutosizedText] = [:]
 
-    /// The text has other words.
+    /// For other words or another font.
     func forgetBlocks() { (latest, earlier, earliest) = (nil, nil, nil) }
 
     /// The block the text takes within `width`, which `measure` lays out when it is not kept.

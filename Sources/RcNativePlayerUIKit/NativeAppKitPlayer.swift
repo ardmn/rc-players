@@ -2726,7 +2726,7 @@ private final class InsetClipPlace {
 /// `NativeLayoutItem` is nonisolated so the shared engine runs in tests without views. This view
 /// only hands itself to the engine from its own main-actor methods, which the `@preconcurrency`
 /// conformance checks at run time — as the UIKit renderer's component view does.
-private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
+private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate, NativeMacTextView,
   @preconcurrency NativeLayoutItem
 {
   /// The resolved component this view draws. Read by the document view's tree dump, which the
@@ -2755,7 +2755,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// `scroll_x`.
   private(set) var marqueeOffset: CGFloat = 0
   /// What this view's text was measured at; nil until a text is measured.
-  private var textSizes: NativeMacTextSizes?
+  var textSizes: NativeMacTextSizes?
   private(set) var componentChildren: [NativeMacComponentView]
   /// Set for an inset clip: the view stands at the clip, and its bounds keep the box's coordinates.
   private let clipPlace: InsetClipPlace?
@@ -3133,9 +3133,9 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// Line breaking is TextKit's own: where it wraps differently from Android, that is an accepted
   /// difference, not something this host imitates.
   private static func measuredText(
-    _ label: NSTextField, text: NativeSwiftTextSnapshot, maxWidth: CGFloat
+    _ text: NativeSwiftTextSnapshot, font: NSFont?, maxWidth: CGFloat
   ) -> CGSize {
-    guard let font = label.font else { return .zero }
+    guard let font else { return .zero }
     let size = textLayoutSize(
       text, font: font, maxWidth: maxWidth,
       maximumLines: NativeTextPolicy.numberOfLines(
@@ -3732,7 +3732,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
           node.text.map { text in
             // A marquee or an empty text is laid out once a layout, so it keeps nothing.
             node.marquee != nil || text.value.isEmpty
-              ? Self.measuredText(label, text: text, maxWidth: content.width).height
+              ? Self.measuredText(text, font: label.font, maxWidth: content.width).height
               : textSize(of: label, text: text, within: content.width).height
           }
           ?? label.intrinsicContentSize.height
@@ -3819,9 +3819,11 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   }
 
   private func keptTextSizes() -> NativeMacTextSizes {
-    let kept = textSizes ?? NativeMacTextSizes()
-    textSizes = kept
-    return kept
+    if let textSizes { return textSizes }
+
+    let newSizes = NativeMacTextSizes()
+    textSizes = newSizes
+    return newSizes
   }
 
   /// The block the text takes within `width`, laid out only when it is not kept.
@@ -3830,8 +3832,9 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   ) -> CGSize {
     guard width > 0 else { return .zero }
 
-    return keptTextSizes().size(font: label.font, within: width) {
-      Self.measuredText(label, text: text, maxWidth: width)
+    let font = label.font
+    return keptTextSizes().size(font: font, within: width) {
+      Self.measuredText(text, font: font, maxWidth: width)
     }
   }
 
@@ -3861,7 +3864,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
         return chosen.size
       }
       if text.value.isEmpty {
-        return Self.measuredText(label, text: text, maxWidth: available.width)
+        return Self.measuredText(text, font: label.font, maxWidth: available.width)
       }
       return textSize(of: label, text: text, within: available.width)
     case .image:
