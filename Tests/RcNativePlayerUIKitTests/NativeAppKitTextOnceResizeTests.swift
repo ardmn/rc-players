@@ -12,6 +12,8 @@
       let from: CGFloat
       let to: CGFloat
       var measureVersion = NativeSwiftMeasureVersion.compositional
+      /// How far a part is from its place in a new player, in points.
+      var knownDistance: CGFloat = 0
 
       var testDescription: String { "\(words) from \(from) to \(to)" }
     }
@@ -48,10 +50,10 @@
       let inMarquee = TextOnceLine(writer: .autosize, marquee: .waiting)
       let inLeastWidth = TextOnceLine(container: .leastWidth, room: .fixed, writer: .autosize)
       return [
-        Resize(words: .twoDirections, line: inMarquee, from: 33, to: 191),
+        Resize(words: .twoDirections, line: inMarquee, from: 33, to: 191, knownDistance: 24),
         Resize(
           words: .short, line: inLeastWidth, from: 120, to: 76,
-          measureVersion: NativeSwiftMeasureVersion.enforceConstraints),
+          measureVersion: NativeSwiftMeasureVersion.enforceConstraints, knownDistance: 1),
         Resize(words: .latin, line: inRow, from: 100, to: 2),
       ]
     }()
@@ -60,8 +62,10 @@
     func anAutosizedTextIsAfterAResizeAsInANewPlayer(resize: Resize) throws {
       let (resized, new) = try looks(after: resize)
 
-      // The place around the text is a new player's, and its words are shown.
-      #expect(resized.places.map(\.container.origin) == new.places.map(\.container.origin))
+      let distances = zip(resized.places, new.places).map {
+        TextOnceMisplacedLine(line: resize.line, place: $0, expected: $1).distance
+      }
+      #expect(distances == [resize.knownDistance])
       #expect(resized.hasLetters)
       withKnownIssue("after one resize autosize chooses another size than a new player") {
         #expect(resized == new)

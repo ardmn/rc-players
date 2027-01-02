@@ -38,19 +38,21 @@
     func aTextOfFixedWidthIsNotLaidOutWhenTheWindowIsResized(
       container: TextOnceLine.Container
     ) throws {
-      let scene = Scene(container: container, room: .fixed)
-      let player = try TextOncePlayer(scene.document(), width: Self.width)
-      let opened = try #require(try player.places().first)
-      let sizes = try CountedTextSizes.standing(in: player)
+      let document = Scene(container: container, room: .fixed).document()
+      let usual = try #require(
+        try TextOncePlayer.opened(document, width: Self.width) { try $0.places().first })
+      let sizes = CountedTextSizes()
+      let player = try TextOncePlayer(document, width: Self.width, keeping: sizes)
+      #expect(sizes.takeLaidOutWidths().count == 1)
 
       player.resize(width: Self.widerWidth)
 
       let resized = try #require(try player.places().first)
-      #expect(resized.text.height == opened.text.height + CountedTextSizes.addedHeight)
-      let openedLabel = try #require(opened.label)
-      #expect(resized.label?.height == openedLabel.height + CountedTextSizes.addedHeight)
-      #expect(sizes.laidOutWidths == [])
-      #expect(try sizes.stands(in: player))
+      #expect(resized.text.height == usual.text.height + CountedTextSizes.addedHeight)
+      let usualLabel = try #require(usual.label)
+      #expect(resized.label?.height == usualLabel.height + CountedTextSizes.addedHeight)
+      #expect(sizes.takeLaidOutWidths() == [])
+      #expect(try player.textView().textSizes === sizes)
     }
 
     @Test func aTextWithoutRoomKeepsNothing() throws {
@@ -61,17 +63,16 @@
       #expect(try player.textView().textSizes == nil)
     }
 
-    /// The natural width and the width of the room, and the text's own for its label.
+    /// The natural width, the width of the room, and the text's own for its label.
     @Test func aTextAsWideAsItsWordsIsLaidOutOnceInEachWidthItIsAskedIn() throws {
       let document = Scene(container: .leastWidth, room: .container).document()
-      let player = try TextOncePlayer(document, width: Self.width)
       let sizes = CountedTextSizes()
-      try player.textView().textSizes = sizes
 
-      player.resize(width: Self.widerWidth)
+      let player = try TextOncePlayer(document, width: Self.width, keeping: sizes)
 
-      #expect(sizes.laidOutWidths.contains(.greatestFiniteMagnitude))
-      #expect(Set(sizes.laidOutWidths).count == sizes.laidOutWidths.count)
+      let ownWidth = try #require(try player.places().first).text.width
+      try #require(ownWidth < Self.width)
+      #expect(sizes.takeLaidOutWidths() == [ownWidth, Self.width, .greatestFiniteMagnitude])
     }
 
     /// A change the text does not read, or reads only for its colour.
@@ -85,13 +86,37 @@
     @Test(arguments: Scene.all, Elsewhere.allCases)
     func aTextIsNotLaidOutWhenSomethingElseChanges(scene: Scene, elsewhere: Elsewhere) throws {
       let document = scene.document(neighbour: elsewhere.neighbour, changes: [elsewhere.change])
-      let player = try TextOncePlayer(document, width: Self.width)
-      let sizes = try CountedTextSizes.standing(in: player)
+      let sizes = CountedTextSizes()
+      let player = try TextOncePlayer(document, width: Self.width, keeping: sizes)
+      try #require(sizes.takeLaidOutWidths() != [])
 
       try player.press(0)
 
-      #expect(sizes.laidOutWidths == [])
-      #expect(try sizes.stands(in: player))
+      #expect(sizes.takeLaidOutWidths() == [])
+      #expect(try player.textView().textSizes === sizes)
+    }
+
+    /// Each press gives the marquee a later time, as a frame does.
+    @Test(arguments: Scene.all)
+    func aTextIsNotLaidOutWhileAMarqueeMoves(scene: Scene) throws {
+      let pressCount = 3
+      var document = scene.document(
+        changes: Array(repeating: .counter(2), count: pressCount))
+      document.lines.append(
+        TextOnceLine(
+          ownWords: TextOnceWords.unbreakable.rawValue, limit: 1, room: .fixed, marquee: .moving))
+      let sizes = CountedTextSizes()
+      let player = try TextOncePlayer(document, width: Self.width, keeping: sizes)
+      try #require(sizes.takeLaidOutWidths() != [])
+
+      let marqueePlaces = try (0..<pressCount).map { press in
+        try player.press(press)
+        return try #require(try player.places().last?.label).minX
+      }
+
+      #expect(Set(marqueePlaces).count == pressCount)
+      #expect(sizes.takeLaidOutWidths() == [])
+      #expect(try player.textView().textSizes === sizes)
     }
 
     @Test(arguments: Scene.all)
@@ -101,13 +126,14 @@
         words: TextOnceWords.chinese.rawValue, changes: [.words(newWords)])
       document.lines.append(
         TextOnceLine(ownWords: Self.words, container: scene.container, room: scene.room))
-      let player = try TextOncePlayer(document, width: Self.width)
-      let sizes = try CountedTextSizes.standing(in: player, line: 1)
+      let sizes = CountedTextSizes()
+      let player = try TextOncePlayer(document, width: Self.width, keeping: sizes, ofLine: 1)
+      try #require(sizes.takeLaidOutWidths() != [])
 
       try player.press(0)
 
-      #expect(sizes.laidOutWidths == [])
-      #expect(try sizes.stands(in: player, line: 1))
+      #expect(sizes.takeLaidOutWidths() == [])
+      #expect(try player.textView(1).textSizes === sizes)
     }
 
     private nonisolated static let largeSize: Float = 20
@@ -122,13 +148,15 @@
       ] as [TextOnceChange])
     func aChangedTextIsLaidOutOnce(change: TextOnceChange) throws {
       let scene = Scene(container: .row, room: .fixed)
-      let player = try TextOncePlayer(scene.document(changes: [change]), width: Self.width)
-      let sizes = try CountedTextSizes.standing(in: player)
+      let sizes = CountedTextSizes()
+      let player = try TextOncePlayer(
+        scene.document(changes: [change]), width: Self.width, keeping: sizes)
+      try #require(sizes.takeLaidOutWidths() != [])
 
       try player.press(0)
 
-      #expect(sizes.laidOutWidths.count == 1)
-      #expect(try sizes.stands(in: player))
+      #expect(sizes.takeLaidOutWidths().count == 1)
+      #expect(try player.textView().textSizes === sizes)
     }
   }
 #endif

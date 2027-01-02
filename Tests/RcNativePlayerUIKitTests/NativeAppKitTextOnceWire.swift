@@ -88,6 +88,8 @@
 
   extension NativeTestWire {
     private static let slowMarquee: Float = 20
+    /// A point in a millisecond.
+    private static let fastMarquee: Float = 1000
     /// A day, in milliseconds.
     private static let longerThanAnyTest: Float = 86_400_000
 
@@ -133,10 +135,11 @@
       if line.marquee != .none {
         let (forever, immediately) = (Int(Int32.max), 0)
         let (repeatDelay, spacing): (Float, Float) = (0, 0)
-        u8(Op.modifierMarquee).int(forever).int(immediately).float(repeatDelay).float(
-          Self.longerThanAnyTest
-        )
-        .float(spacing).float(Self.slowMarquee)
+        let (initialDelay, velocity) =
+          line.marquee == .waiting
+          ? (Self.longerThanAnyTest, Self.slowMarquee) : (0, Self.fastMarquee)
+        u8(Op.modifierMarquee).int(forever).int(immediately).float(repeatDelay).float(initialDelay)
+          .float(spacing).float(velocity)
       }
       end()
       if line.container == .aligningBox || line.isInThird { end(2) }

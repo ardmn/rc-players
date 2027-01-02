@@ -80,6 +80,17 @@
       try self.init(showing: view, document, width: width, height: height)
     }
 
+    /// Opens `document` with `sizes` in the place of what the text of `line` keeps.
+    convenience init(
+      _ document: TextOnceDocument, width: CGFloat, keeping sizes: NativeMacTextSizes,
+      ofLine line: Int = 0
+    ) throws {
+      let view = try NativeAppKitWindowController.makeView(data: document.wireData)
+      let text = try Self.componentsByID(in: view)(TextOnceIDs.text(line))
+      try #require(text as? any NativeMacTextView).textSizes = sizes
+      try self.init(showing: view, document, width: width)
+    }
+
     /// Shows a view that plays `document` already.
     init(
       showing view: NSView, _ document: TextOnceDocument, width: CGFloat,
@@ -144,7 +155,9 @@
     }
 
     /// Looks a component up among the views the player has now.
-    private func componentsByID() -> (Int) throws -> NSView {
+    private func componentsByID() -> (Int) throws -> NSView { Self.componentsByID(in: view) }
+
+    private static func componentsByID(in view: NSView) -> (Int) throws -> NSView {
       var components: [String: NSView] = [:]
       func collect(_ parent: NSView) {
         components[parent.accessibilityIdentifier()] = parent
