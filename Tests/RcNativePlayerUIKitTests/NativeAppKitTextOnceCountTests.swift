@@ -96,12 +96,9 @@
       #expect(try player.textView().textSizes === sizes)
     }
 
-    /// Each press gives the marquee a later time, as a frame does.
     @Test(arguments: Scene.all)
     func aTextIsNotLaidOutWhileAMarqueeMoves(scene: Scene) throws {
-      let pressCount = 3
-      var document = scene.document(
-        changes: Array(repeating: .counter(2), count: pressCount))
+      var document = scene.document()
       document.lines.append(
         TextOnceLine(
           ownWords: TextOnceWords.unbreakable.rawValue, limit: 1, room: .fixed, marquee: .moving))
@@ -109,12 +106,13 @@
       let player = try TextOncePlayer(document, width: Self.width, keeping: sizes)
       try #require(sizes.takeLaidOutWidths() != [])
 
-      let marqueePlaces = try (0..<pressCount).map { press in
-        try player.press(press)
+      let frameSeconds: [TimeInterval] = [0, 1, 2]
+      let marqueePlaces = try frameSeconds.map { seconds in
+        try player.showFrame(at: seconds)
         return try #require(try player.places().last?.label).minX
       }
 
-      #expect(Set(marqueePlaces).count == pressCount)
+      #expect(Set(marqueePlaces).count == frameSeconds.count)
       #expect(sizes.takeLaidOutWidths() == [])
       #expect(try player.textView().textSizes === sizes)
     }

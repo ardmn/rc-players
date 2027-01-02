@@ -1697,7 +1697,7 @@ private struct MacInsets: Equatable {
   static let zero = MacInsets(top: 0, left: 0, bottom: 0, right: 0)
 }
 
-private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
+final class NativeMacDocumentView: NSView, NativeMacInputOwner {
   private(set) var inputConfiguration: NativeSwiftInputConfiguration
   func returnInput(_ value: String, componentID: Int) -> Bool {
     guard inputConfiguration.editable,
@@ -1889,7 +1889,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
 
   nonisolated override var isFlipped: Bool { true }
 
-  init(
+  fileprivate init(
     snapshot: NativeSwiftDocumentSnapshot,
     resolvedAt timeSeconds: TimeInterval,
     wallClock: NativeSwiftWallClock?,
@@ -2088,7 +2088,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
   /// The innermost scrolled component under a document-space point. Scroll handling belongs to the
   /// modifier itself, so this geometric lookup must not require the component to declare a document
   /// gesture action.
-  func scrollTarget(at point: CGPoint) -> NativeMacScrollTarget? {
+  fileprivate func scrollTarget(at point: CGPoint) -> NativeMacScrollTarget? {
     component.scrollTarget(at: point)
   }
 

@@ -27,20 +27,33 @@
 
     var description: String { "\(line) at \(place), expected at \(expected)" }
 
-    /// The farthest that an edge of any part is from its place; infinite for a missing label.
-    var distance: CGFloat {
-      guard (place.label == nil) == (expected.label == nil) else { return .infinity }
-      let parts = [
-        (place.container, expected.container), (place.text, expected.text),
-        (place.label ?? .zero, expected.label ?? .zero), (place.neighbour, expected.neighbour),
-      ]
-      return parts.flatMap { shown, wanted in
-        [
-          shown.minX - wanted.minX, shown.maxX - wanted.maxX, shown.minY - wanted.minY,
-          shown.maxY - wanted.maxY,
-        ].map(abs)
-      }.max() ?? 0
+    enum Part { case container, text, label, neighbour }
+    enum Side { case left, right, top, bottom }
+
+    struct Edge: Hashable {
+      let part: Part
+      let side: Side
     }
+
+    /// How far each edge that is not in its place is from it; infinite for a missing label.
+    var misplacedEdges: [Edge: CGFloat] {
+      let missingLabel = CGRect.infinite
+      let parts: [(Part, CGRect, CGRect)] = [
+        (.container, place.container, expected.container), (.text, place.text, expected.text),
+        (.label, place.label ?? missingLabel, expected.label ?? missingLabel),
+        (.neighbour, place.neighbour, expected.neighbour),
+      ]
+      var edges: [Edge: CGFloat] = [:]
+      for (part, shown, wanted) in parts where shown != wanted {
+        edges[Edge(part: part, side: .left)] = abs(shown.minX - wanted.minX)
+        edges[Edge(part: part, side: .right)] = abs(shown.maxX - wanted.maxX)
+        edges[Edge(part: part, side: .top)] = abs(shown.minY - wanted.minY)
+        edges[Edge(part: part, side: .bottom)] = abs(shown.maxY - wanted.maxY)
+      }
+      return edges.filter { $0.value != 0 }
+    }
+
+    var distance: CGFloat { misplacedEdges.values.max() ?? 0 }
 
     /// Whether every part begins and ends at its height, and its words are shown.
     func isOnlyWiderOrNarrower(by knownDistance: CGFloat) -> Bool {
@@ -137,6 +150,12 @@
       try #require(button.accessibilityPerformPress())
       document = document.applying(document.changes[index])
       layOut()
+    }
+
+    /// Shows the document as it is at `seconds`.
+    func showFrame(at seconds: TimeInterval) throws {
+      let player = try #require(view as? NativeMacDocumentView)
+      try player.refresh(timeSeconds: seconds, wallClock: .capture)
     }
 
     func places() throws -> [TextOncePlace] {

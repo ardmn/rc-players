@@ -12,7 +12,8 @@
       let from: CGFloat
       let to: CGFloat
       var measureVersion = NativeSwiftMeasureVersion.compositional
-      /// How far a part is from its place in a new player, in points.
+      /// The edges that are not where a new player has them, and how far they may be, in points.
+      var knownEdges: Set<TextOnceMisplacedLine.Edge> = []
       var knownDistance: CGFloat = 0
 
       var testDescription: String { "\(words) from \(from) to \(to)" }
@@ -46,14 +47,24 @@
     }
 
     private nonisolated static let autosized: [Resize] = {
+      typealias Edge = TextOnceMisplacedLine.Edge
+      /// The end of the text, and all that stands after it.
+      let textEnd: Set<Edge> = [
+        Edge(part: .text, side: .right), Edge(part: .label, side: .right),
+        Edge(part: .container, side: .right), Edge(part: .neighbour, side: .left),
+        Edge(part: .neighbour, side: .right),
+      ]
       let inRow = TextOnceLine(writer: .autosize)
       let inMarquee = TextOnceLine(writer: .autosize, marquee: .waiting)
       let inLeastWidth = TextOnceLine(container: .leastWidth, room: .fixed, writer: .autosize)
       return [
-        Resize(words: .twoDirections, line: inMarquee, from: 33, to: 191, knownDistance: 24),
+        Resize(
+          words: .twoDirections, line: inMarquee, from: 33, to: 191, knownEdges: textEnd,
+          knownDistance: 24),
         Resize(
           words: .short, line: inLeastWidth, from: 120, to: 76,
-          measureVersion: NativeSwiftMeasureVersion.enforceConstraints, knownDistance: 1),
+          measureVersion: NativeSwiftMeasureVersion.enforceConstraints,
+          knownEdges: [Edge(part: .label, side: .bottom)], knownDistance: 1),
         Resize(words: .latin, line: inRow, from: 100, to: 2),
       ]
     }()
@@ -62,10 +73,11 @@
     func anAutosizedTextIsAfterAResizeAsInANewPlayer(resize: Resize) throws {
       let (resized, new) = try looks(after: resize)
 
-      let distances = zip(resized.places, new.places).map {
-        TextOnceMisplacedLine(line: resize.line, place: $0, expected: $1).distance
+      for (shown, wanted) in zip(resized.places, new.places) {
+        let line = TextOnceMisplacedLine(line: resize.line, place: shown, expected: wanted)
+        #expect(Set(line.misplacedEdges.keys).subtracting(resize.knownEdges) == [], "\(line)")
+        #expect(line.distance <= resize.knownDistance, "\(line)")
       }
-      #expect(distances == [resize.knownDistance])
       #expect(resized.hasLetters)
       withKnownIssue("after one resize autosize chooses another size than a new player") {
         #expect(resized == new)
