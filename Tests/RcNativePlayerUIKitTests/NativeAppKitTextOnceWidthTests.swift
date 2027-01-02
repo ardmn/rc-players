@@ -106,6 +106,17 @@
       }
     }
 
+    /// A marquee's text is laid out apart from the sizes a view keeps.
+    @Test func aMarqueesTextHasNoHeightWhereItHasNoRoom() throws {
+      let document = TextOnceDocument(
+        TextOnceWords.latin.rawValue, lines: [TextOnceLine(limit: 1, marquee: .waiting)])
+      let none = 0
+
+      let places = try TextOncePlayer.opened(document, width: none) { try $0.places() }
+
+      #expect(try #require(places.first?.label).height == 0)
+    }
+
     /// Without this, players that draw nothing would pass the comparisons.
     @Test(arguments: TextOnceWords.allCases.filter { $0 != .empty && $0 != .onlyLineBreaks })
     func aTextWithWordsHasALabelAndPixels(words: TextOnceWords) throws {
