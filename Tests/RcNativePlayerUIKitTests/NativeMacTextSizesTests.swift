@@ -20,7 +20,7 @@
       func measurementsToAnswer(_ widths: [CGFloat]) -> Int {
         let before = measurements
         for width in widths {
-          _ = sizes.size(of: label, text: text, within: width) { offered in
+          _ = sizes.size(of: label, text: text, within: width) { offered, _ in
             measurements += 1
             return .init(size: CGSize(width: offered, height: 1), fitsOnOneLine: false)
           }
@@ -44,7 +44,7 @@
         alignment: .left, overflow: NativeSwiftTextOverflow.ellipsis, maximumLines: 1)
       let sizes = NativeMacTextSizes()
       var measurements = 0
-      let measure: (CGFloat) -> NativeMacTextSizes.Measurement = { _ in
+      let measure: (CGFloat, () -> Bool) -> NativeMacTextSizes.Measurement = { _, _ in
         measurements += 1
         return .init(size: block, fitsOnOneLine: false)
       }
@@ -69,7 +69,7 @@
         alignment: .left, overflow: overflow, maximumLines: 1)
       let sizes = NativeMacTextSizes()
       var measurements = 0
-      let measure: (CGFloat) -> NativeMacTextSizes.Measurement = { _ in
+      let measure: (CGFloat, () -> Bool) -> NativeMacTextSizes.Measurement = { _, _ in
         measurements += 1
         return .init(size: CGSize(width: 50, height: 14), fitsOnOneLine: fitsOnOneLine)
       }
@@ -92,7 +92,7 @@
         alignment: .left, overflow: NativeSwiftTextOverflow.clip, maximumLines: 1)
       let sizes = NativeMacTextSizes()
       var measurements = 0
-      let measure: (CGFloat) -> NativeMacTextSizes.Measurement = { _ in
+      let measure: (CGFloat, () -> Bool) -> NativeMacTextSizes.Measurement = { _, _ in
         measurements += 1
         return .init(size: CGSize(width: 50, height: 14), fitsOnOneLine: true)
       }
@@ -109,7 +109,7 @@
     @Test(arguments: [
       "a\u{5D0}", "a\u{627}", "a\u{FB1D}", "a\u{FE8D}", "a\u{10800}", "a\u{1E900}",
       "a\u{200E}", "a\u{200F}", "a\u{61C}", "a\u{202B}", "a\u{2067}", "a\tb", "a\u{AD}b",
-      "a\u{FFFC}", "a\u{C}b", "a\u{85}b",
+      "a\u{FFFC}", "a\u{C}b", "a\u{85}b", "a\r\nb", "a\u{E01}", "a\u{1000}",
     ])
     func aTextThatIsNotPlainServesOnlyTheWidthItWasOffered(words: String) {
       let layouts = layoutsInOtherRooms(words)
@@ -119,7 +119,7 @@
       #expect(layouts.wider == 1)
     }
 
-    @Test(arguments: ["ab", "a\nb", "a\r\nb", "👩\u{200D}👩 漢 é"])
+    @Test(arguments: ["ab", "a\nb", "👩\u{200D}👩 漢 é"])
     func aPlainTextServesOtherWidths(words: String) {
       let layouts = layoutsInOtherRooms(words)
 
