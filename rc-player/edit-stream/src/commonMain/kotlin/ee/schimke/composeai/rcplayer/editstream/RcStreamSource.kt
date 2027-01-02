@@ -507,9 +507,13 @@ internal constructor(
         ackedSeq = seq
       }
       is Ack -> {
-        if (message.seq > ackedSeq && message.seq <= seq) {
-          ackedSeq = message.seq
-          if (message.seq == seq && message.version == sent?.contentHash64) confirmed = true
+        if (message.seq <= seq) {
+          ackedSeq = maxOf(ackedSeq, message.seq)
+          if (message.seq == seq) {
+            // A Resync or Hello that crossed the last message named what the player held before it.
+            if (message.version != sent?.contentHash64) sent = source.held(message.version)
+            confirmed = sent != null
+          }
         }
       }
       is Resync -> {
@@ -520,6 +524,10 @@ internal constructor(
           else source.held(message.held)
         confirmed = sent != null
         ackedSeq = seq
+        if (source.closed != null) return pending()
+        // A player that refuses this whole version too says nothing, since asking again would only
+        // bring it again. So no acknowledgement is waited for before the next version.
+        return sendLatest().also { if (it.singleOrNull() is Document) ackedSeq = seq }
       }
       else -> return emptyList()
     }

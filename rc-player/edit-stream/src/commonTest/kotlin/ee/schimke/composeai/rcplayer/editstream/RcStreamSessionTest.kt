@@ -21,6 +21,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
+import ee.schimke.composeai.rcplayer.protocol.RcWireLimits
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -464,6 +465,42 @@ val RcStreamSessionTest by testSuite {
       s.upstream.filterIsInstance<Resync>().single().reason,
     )
     assertIs<Document>(s.received.last())
+  }
+
+  for (maxInFlight in listOf(1, 2, 100)) {
+    test("a player that cannot read one version takes the next, with $maxInFlight in flight") {
+      val unreadable = screen(3, "x".repeat(2_000))
+      val s =
+        Session(
+          RcStreamSource(RcStreamOptions(maxInFlight = maxInFlight)),
+          RcStreamReceiver(limits = RcWireLimits(maxDocumentBytes = unreadable.size - 1)),
+        )
+      s.publish(screen(3))
+      s.start()
+      s.publish(unreadable)
+      s.assertHolds(screen(3))
+      val asked = s.upstream.count { it is Resync }
+      assertTrue(asked <= 2, "it does not keep asking for what it cannot read: ${s.upstream}")
+      s.publish(screen(3, "10:42"))
+      s.assertHolds(screen(3, "10:42"))
+      s.publish(screen(3, "10:43"))
+      s.assertHolds(screen(3, "10:43"))
+    }
+  }
+
+  test("an ack says what the player holds after a resync that crossed the message") {
+    val s = Session(RcStreamSource(RcStreamOptions(maxInFlight = 1)), autoAck = false)
+    s.publish(screen(3))
+    s.start()
+    val first = RcWireIndex.of(screen(3)).contentHash64
+    s.toCreator(listOf(Ack(1, first)))
+    s.publish(screen(3, "10:42"))
+    s.publish(screen(3)) // As it was, and waiting for the player.
+    // Sent before the player took the message that is in flight.
+    s.toCreator(listOf(Resync(first, RcStreamMessage.RESYNC_UNKNOWN_FROM)))
+    s.assertHolds(screen(3, "10:42"))
+    s.toCreator(listOf(Ack(2, RcWireIndex.of(screen(3, "10:42")).contentHash64)))
+    s.assertHolds(screen(3))
   }
 
   test("a player that lost its version gets a whole one") {
