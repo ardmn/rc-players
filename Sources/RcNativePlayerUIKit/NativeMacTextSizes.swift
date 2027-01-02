@@ -30,7 +30,6 @@
       let size: CGSize
     }
 
-    private var words = ""
     private var font: NSFont?
     /// One layout may ask in three widths: none, for the text's natural size, the room's, and the
     /// text's own for the height of its label. In fields, as an array would be another allocation.
@@ -41,14 +40,16 @@
     /// made would pick a smaller size, as a block there must be strictly shorter.
     var autosizedTexts: [MacAvailableSpace: MacAutosizedText] = [:]
 
-    /// The block `text` takes within `width`, which `measure` lays out when it is not kept.
+    /// The text has other words.
+    func forgetBlocks() { (latest, earlier, earliest) = (nil, nil, nil) }
+
+    /// The block the text takes within `width`, which `measure` lays out when it is not kept.
     func size(
-      of text: String, font textFont: NSFont?, within width: CGFloat, measure: () -> CGSize
+      font textFont: NSFont?, within width: CGFloat, measure: () -> CGSize
     ) -> CGSize {
-      if !NativeRedrawEquality.same(words, text) || font != textFont {
-        words = text
+      if font != textFont {
         font = textFont
-        (latest, earlier, earliest) = (nil, nil, nil)
+        forgetBlocks()
       }
       if let latest, latest.offeredWidth == width { return latest.size }
 

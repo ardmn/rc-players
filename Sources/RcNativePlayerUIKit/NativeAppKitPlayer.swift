@@ -2935,9 +2935,10 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     inputView?.update(next.custom)
     canvas?.update(commands: Self.canvasCommands(for: next))
     for (label, text) in zip(labels, Self.labelTexts(for: next)) {
-      Self.configure(
+      let hasOtherWords = Self.configure(
         label, text: text, fontNames: fontNames, conformanceFontName: conformanceFontName,
         densityScale: layoutContext.layoutUnitScale)
+      if hasOtherWords { textSizes?.forgetBlocks() }
     }
     for (view, item) in zip(imageViews, Self.imageItems(for: next, images: images)) {
       view.update(image: item.image, draw: item.draw, alpha: item.alpha)
@@ -3827,7 +3828,9 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private func textSize(
     of label: NSTextField, text: NativeSwiftTextSnapshot, within width: CGFloat
   ) -> CGSize {
-    keptTextSizes().size(of: text.value, font: label.font, within: width) {
+    guard width > 0 else { return .zero }
+
+    return keptTextSizes().size(font: label.font, within: width) {
       Self.measuredText(label, text: text, maxWidth: width)
     }
   }
@@ -4069,13 +4072,15 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
 
   /// Everything a label takes from its text snapshot, for a new label and an updated one alike.
   /// Each property is written only when it differs, so an unchanged label is not redisplayed.
+  ///
+  /// - Returns: whether the label got other words.
+  @discardableResult
   private static func configure(
     _ label: NSTextField, text: NativeSwiftTextSnapshot, fontNames: [Int: String],
     conformanceFontName: String?, densityScale: CGFloat = 1
-  ) {
-    if !NativeRedrawEquality.same(label.stringValue, text.value) {
-      label.stringValue = text.value
-    }
+  ) -> Bool {
+    let hasOtherWords = !NativeRedrawEquality.same(label.stringValue, text.value)
+    if hasOtherWords { label.stringValue = text.value }
     let size = fontSize(of: text, densityScale: densityScale)
     let weight = NativeSystemFontWeight.nearest(cssWeight: CGFloat(text.weight))
     var font = NSFont.systemFont(ofSize: size, weight: weight)
@@ -4125,6 +4130,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     let alignment = Self.alignment(
       text.alignment, direction: label.userInterfaceLayoutDirection)
     if label.alignment != alignment { label.alignment = alignment }
+    return hasOtherWords
   }
 
   /// The shared `NativeTextPolicy` alignment, so AppKit and UIKit resolve start/end, RTL and the
