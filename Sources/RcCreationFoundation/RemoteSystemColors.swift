@@ -6,8 +6,6 @@ import RcCreation
 extension RemoteColor {
   // MARK: Labels
 
-  /// Primary text: `UIColor.label`.
-  public static let label = adaptive(light: .black, dark: .white)
   /// Secondary text: `UIColor.secondaryLabel`.
   public static let secondaryLabel = adaptive(
     light: .hex(0x3C3C43, opacity: 0.6), dark: .hex(0xEBEBF5, opacity: 0.6))
@@ -18,15 +16,12 @@ extension RemoteColor {
   public static let quaternaryLabel = adaptive(
     light: .hex(0x3C3C43, opacity: 0.18), dark: .hex(0xEBEBF5, opacity: 0.16))
 
-  // MARK: Separators and fills
+  // MARK: Fills
 
-  /// Hairlines between content: `UIColor.separator`.
-  public static let separator = adaptive(
-    light: .hex(0x3C3C43, opacity: 0.29), dark: .hex(0x545458, opacity: 0.6))
-  /// Thin and small shapes, such as a switch's track: `UIColor.systemFill`.
+  /// Thin and small shapes, such as a slider's track: `UIColor.systemFill`.
   public static let systemFill = adaptive(
     light: .hex(0x787880, opacity: 0.2), dark: .hex(0x787880, opacity: 0.36))
-  /// Medium shapes: `UIColor.secondarySystemFill`.
+  /// Medium shapes, such as the track of a switch that is off: `UIColor.secondarySystemFill`.
   public static let secondarySystemFill = adaptive(
     light: .hex(0x787880, opacity: 0.16), dark: .hex(0x787880, opacity: 0.32))
   /// Large shapes, such as a text field or a segmented control: `UIColor.tertiarySystemFill`.

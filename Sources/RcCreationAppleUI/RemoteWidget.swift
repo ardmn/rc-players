@@ -115,7 +115,7 @@ struct WidgetContainer<Content: RemoteView>: RemoteView {
 
   var body: some RemoteView {
     if vibrant {
-      themed.appleTheme(.vibrant).foregroundStyle(.white).tint(.white)
+      themed.appleTheme(.vibrant)
     } else {
       themed
     }
@@ -127,7 +127,7 @@ struct WidgetContainer<Content: RemoteView>: RemoteView {
       let framed = RemoteZStack(alignment: .topLeading) { container.content }
         .padding(RemoteFloat(container.margin))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(container.background ?? theme.widgetBackground)
+        .background(container.background ?? theme.undimmed.widgetBackground)
         .clipShape(.roundedRectangle(cornerRadius: container.cornerRadius))
       if let url = container.url {
         framed.onTapGesture(.host(RemoteWidget.openURLAction, value: RemoteString(url)))

@@ -49,7 +49,7 @@ public struct RemoteList<Content: RemoteView>: RemoteView {
       RemoteScrollView(spacing: Self.sectionSpacing, alignment: .leading) { content }
         .padding(.horizontal, Self.margin)
         .padding(.vertical, Self.margin)
-        .background(theme.groupedBackground)
+        .background(theme.undimmed.groupedBackground)
     }
   }
 }
@@ -87,7 +87,10 @@ public struct RemoteSection: RemoteView {
           RemoteForEach(section.rows.enumerated()) { index, row in
             RemoteVStack(alignment: .leading, spacing: 0) {
               if index > 0 {
-                RemoteDivider(color: theme.separator).padding(.leading, Self.rowHorizontalPadding)
+                RemoteDivider(
+                  color: theme.undimmed.separator, thickness: theme.undimmed.separatorThickness
+                )
+                .padding(.leading, Self.rowHorizontalPadding)
               }
               // The row fills the width inside its insets, so a flexible child (a title, a
               // spacer) takes what is left within them rather than the section's full width.
@@ -100,7 +103,8 @@ public struct RemoteSection: RemoteView {
         }
         .frame(maxWidth: .infinity)
         .background(
-          theme.groupedRowBackground, in: .roundedRectangle(cornerRadius: Self.cornerRadius))
+          theme.undimmed.groupedRowBackground,
+          in: .roundedRectangle(cornerRadius: Self.cornerRadius))
         if let footer = section.footer {
           RemoteText(footer).font(.footnote).foregroundStyle(theme.secondaryLabel)
             .padding(.horizontal, Self.rowHorizontalPadding)
@@ -141,7 +145,7 @@ public struct RemoteNavigationRow: RemoteView {
     return ThemedView { theme, tint in
       RemoteHStack(alignment: .center, spacing: 12) {
         if let symbol = row.symbol {
-          RemoteZStack { RemoteIcon(symbol, size: 18).foregroundStyle(theme.onAccent) }
+          RemoteZStack { RemoteIcon(symbol, size: 18).foregroundStyle(theme.undimmed.onAccent) }
             .frame(width: Self.tileSize, height: Self.tileSize)
             .background(row.iconBackground ?? tint, in: .roundedRectangle(cornerRadius: 7))
         }
@@ -149,7 +153,7 @@ public struct RemoteNavigationRow: RemoteView {
         if let value = row.value {
           RemoteText(value).foregroundStyle(theme.secondaryLabel)
         }
-        RemoteIcon(.chevronRight, size: 14).foregroundStyle(theme.tertiaryLabel)
+        RemoteIcon(.chevronRight, size: 14).foregroundStyle(theme.undimmed.tertiaryLabel)
       }
       .onTapGestureIfEnabled(row.action)
       .accessibilityElement(children: .combine)

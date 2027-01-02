@@ -167,7 +167,10 @@ public struct RemoteColor: Hashable, Sendable {
   public static let purple = adaptive(light: .hex(0xAF52DE), dark: .hex(0xBF5AF2))
 
   /// The foreground before any is set: black in a light appearance, white in a dark one.
-  static let label = adaptive(light: .black, dark: .white)
+  public static let label = adaptive(light: .black, dark: .white)
+  /// Hairlines between content: `UIColor.separator` of iOS 18.
+  public static let separator = adaptive(
+    light: .hex(0x3C3C43, opacity: 0.29), dark: .hex(0x545458, opacity: 0.6))
 
   // The hierarchical styles, as SwiftUI's `HierarchicalShapeStyle`: the foreground the view is
   // drawn under, dimmed by level at Apple's label opacities. `.foregroundStyle(.secondary)` inside
