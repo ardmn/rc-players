@@ -810,8 +810,13 @@ import map and the bundled font manifest, exactly as they ship to npm.
 equivalent.
 
 **Releases are weekly.** The release pull request opens on Monday morning, and merging it publishes.
-No other one opens until the next Monday. For a fix that can't wait, run the
-[`Release PR`](.github/workflows/release-please.yml) workflow by hand, which opens one straight away.
+No other one opens until the next Monday.
+
+**For an emergency release**, merge the fix to `main`, then merge the release pull request. If none
+is open, run the [`Release PR`](.github/workflows/release-please.yml) workflow by hand from `main`
+first, which opens one straight away. It releases everything on `main`, not only the fix, so revert
+anything there that isn't fit to ship. Don't push a `v*` tag instead: that uploads every module to
+Maven Central, not just the changed ones, and release-please doesn't know about the version.
 
 **The version line continues compose-ai-tools'.** `rc-player-trace`, `-protocol`, `-runtime`,
 `-compose` and `third-party-rc-embedded-player` were published from there through `1.54.0`, so this
