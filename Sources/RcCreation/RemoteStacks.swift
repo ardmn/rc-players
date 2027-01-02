@@ -245,7 +245,7 @@ public struct RemoteSpacer: RemoteView, RemotePrimitive, RemoteFlexWeightReporti
   }
 
   /// How long it is along its stack, in points.
-  private enum Length {
+  enum Length {
     case fixed(RemoteFloat)
     /// At least `minimum`, or the theme's `stackSpacing` where that is `nil`.
     case flexible(minimum: Double?)
@@ -270,13 +270,6 @@ public struct RemoteSpacer: RemoteView, RemotePrimitive, RemoteFlexWeightReporti
   }
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
-    switch length {
-    case .fixed(let length): try writer.writeSpacer(length: length, minLength: .points(0))
-    case .flexible(let minimum?):
-      guard minimum >= 0, minimum.isFinite else { throw .invalidSpacerMinLength(minimum) }
-      try writer.writeSpacer(length: nil, minLength: .points(minimum))
-    case .flexible(nil):
-      try writer.writeSpacer(length: nil, minLength: .init(try writer.stackSpacing()))
-    }
+    try writer.writeSpacer(length)
   }
 }

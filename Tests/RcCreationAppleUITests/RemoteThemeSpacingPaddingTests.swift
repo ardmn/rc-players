@@ -10,10 +10,6 @@ import Testing
   private static let systemPadding: RemoteFloat = 16
   private static let authorsPadding: RemoteFloat = 11
 
-  /// Every set of the four edges, the empty one too.
-  static let edgeSets: [RemoteEdgeSet] = (0...RemoteEdgeSet.all.rawValue).map(
-    RemoteEdgeSet.init(rawValue:))
-
   private func expectSameDocument(
     _ themed: some RemoteView, _ authored: some RemoteView,
     sourceLocation: SourceLocation = #_sourceLocation
@@ -23,7 +19,7 @@ import Testing
       sourceLocation: sourceLocation)
   }
 
-  @Test(arguments: edgeSets)
+  @Test(arguments: RemoteEdgeSet.everySet)
   func eachEdgeTakesTheThemesPadding(edges: RemoteEdgeSet) throws {
     let square = SpacingReader.square()
     let authored = square.padding(edges, RemoteFloat(Self.themesPadding))
@@ -37,7 +33,7 @@ import Testing
       authored)
   }
 
-  @Test(arguments: edgeSets)
+  @Test(arguments: RemoteEdgeSet.everySet)
   func eachEdgeWithoutAThemeIs16Points(edges: RemoteEdgeSet) throws {
     let square = SpacingReader.square()
 

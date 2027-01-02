@@ -113,12 +113,11 @@ import Testing
     }
   }
 
-  /// Also inside a conversion or a text, and when a view has declared the parts.
-  @Test(arguments: [false, true])
-  func anActionRefusesALongExpressionInsideItsValue(isShownByAView: Bool) {
+  /// An action of each kind whose value holds `sum(additions: 16)`.
+  static let longWrites: [RemoteAction] = {
     let sum = Self.sum(additions: 16)
     let count = RemoteVariable("count", default: 0)
-    let writes: [RemoteAction] = [
+    return [
       .set(RemoteVariable("width", default: 2.0), to: RemoteFloat(RemoteInt(truncating: sum))),
       .set(count, to: RemoteInt(truncating: sum)),
       .set(count, to: RemoteInt(truncating: sum) + 1),
@@ -128,16 +127,18 @@ import Testing
       .host(
         "text", value: (RemoteInt(truncating: sum) > 3).select(ifTrue: "some", ifFalse: "none")),
     ]
+  }()
 
-    for write in writes {
-      let document = RemoteDocument(width: 4000, height: 100, displayScale: 1) {
-        if isShownByAView { RemoteColor.red.frame(width: sum, height: 10) }
-        RemoteColor.red.frame(width: 10, height: 10).onTapGesture(write)
-      }
+  /// Also inside a conversion or a text, and when a view has declared the parts.
+  @Test(arguments: longWrites, [false, true])
+  func anActionRefusesALongExpressionInsideItsValue(write: RemoteAction, isShownByAView: Bool) {
+    let document = RemoteDocument(width: 4000, height: 100, displayScale: 1) {
+      if isShownByAView { RemoteColor.red.frame(width: Self.sum(additions: 16), height: 10) }
+      RemoteColor.red.frame(width: 10, height: 10).onTapGesture(write)
+    }
 
-      #expect(throws: RemoteEncodingError.expressionTooLong(terms: 33, limit: Self.limit)) {
-        try document.encode()
-      }
+    #expect(throws: RemoteEncodingError.expressionTooLong(terms: 33, limit: Self.limit)) {
+      try document.encode()
     }
   }
 
