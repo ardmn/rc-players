@@ -39,6 +39,14 @@ for (const spaces of [true, false]) {
         assert.deepEqual(drawn.map(({ text, x }) => text + x), ['T0', 'o12', 'p24', ' 36', 'C48', 'P60', 'U72'], 'a canvas without letterSpacing (Chromium 98 and before)');
     }
 }
+{
+    const { layout, paint, drawn } = canvas(true);
+    CanvasPaintContext.mockTextMetrics = true;
+    const mock = layout(1, 999, 0);
+    CanvasPaintContext.mockTextMetrics = false;
+    paint.drawComplexText(mock);
+    assert.ok(drawn.length === 1 && Number.isFinite(drawn[0].x) && Number.isFinite(drawn[0].y), 'a mocked text is drawn somewhere');
+}
 console.log('text is as high as its font, and spaced');
 
 // A large value and its small unit, in a row that aligns them by their baseline.
@@ -58,7 +66,11 @@ function place(...children: Array<ReturnType<typeof text>>) {
     row.computeWrapSize(paint, 0, 100, 0, 100, true, true, pass, size);
     pass.get(row).setW(100); pass.get(row).setH(size.h);
     row.internalLayoutMeasure(paint, pass);
-    return { height: size.h, y: children.map(({ child }) => pass.get(child).getY()) };
+    const wrapped = size.h;
+    size.clear();
+    row.internalLayoutMeasureForComponents(paint, pass, row.mChildrenComponents, 100, wrapped, 0, 0, size);
+    assert.equal(size.h, wrapped, 'a FlowLayout starts its next row below this one');
+    return { height: wrapped, y: children.map(({ child }) => pass.get(child).getY()) };
 }
 const FIRST = RemoteContext.ID_FIRST_BASELINE;
 assert.deepEqual(place(text(2, 40, 31, FIRST), text(3, 15, 11, FIRST)), { height: 40, y: [0, 20] }, 'the unit stands on the value\'s baseline');

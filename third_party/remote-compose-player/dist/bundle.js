@@ -7803,7 +7803,9 @@ void main() {
           height: 40,
           maxWidth,
           maxHeight,
-          visibleLines: 1
+          visibleLines: 1,
+          spacing: 0,
+          baseline: 30
         };
       }
       const s = start >= 0 ? start : 0;
@@ -23698,7 +23700,7 @@ ${inner}`;
           break;
         }
       }
-      const { line } = this.alignedLine(components, measure);
+      const { line, below } = this.alignedLine(components, measure);
       for (const child of components) {
         const cm = measure.get(child);
         let ty = 0;
@@ -23726,7 +23728,7 @@ ${inner}`;
       }
       if (size !== null) {
         size.setWidth(childrenWidth);
-        size.setHeight(childrenHeight);
+        size.setHeight(Math.max(childrenHeight, line + below));
       }
     }
     write(buffer) {

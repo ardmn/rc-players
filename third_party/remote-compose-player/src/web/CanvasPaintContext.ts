@@ -2122,7 +2122,7 @@ export class CanvasPaintContext extends PaintContext {
         if (CanvasPaintContext.mockTextMetrics) {
             // MockRemoteContext.layoutComplexText: getText(textId).length * 30, by 40.
             return { lines: [str], alignment, lineHeight: 40, width: str.length * 30, height: 40,
-                     maxWidth, maxHeight, visibleLines: 1 };
+                     maxWidth, maxHeight, visibleLines: 1, spacing: 0, baseline: 30 };
         }
         const s = start >= 0 ? start : 0;
         const e = (end === -1 || end > str.length) ? str.length : end;

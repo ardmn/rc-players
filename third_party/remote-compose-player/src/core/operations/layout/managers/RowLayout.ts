@@ -288,7 +288,7 @@ export class RowLayout extends LayoutManager {
         }
 
         // Position each child
-        const { line } = this.alignedLine(components, measure);
+        const { line, below } = this.alignedLine(components, measure);
         for (const child of components) {
             const cm = measure.get(child);
             let ty = 0;
@@ -317,7 +317,8 @@ export class RowLayout extends LayoutManager {
 
         if (size !== null) {
             size.setWidth(childrenWidth);
-            size.setHeight(childrenHeight);
+            // With what reaches below the shared line, or a FlowLayout's next row would start over it.
+            size.setHeight(Math.max(childrenHeight, line + below));
         }
     }
 
