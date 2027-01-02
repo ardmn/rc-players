@@ -103,12 +103,15 @@
     fileprivate func write(_ line: TextOnceLine, _ index: Int) {
       let (opcode, width): (Int, Int?) =
         switch line.container {
-        case .row: (Op.layoutRow, nil)
+        case .row, .aligningBox: (Op.layoutRow, nil)
         case .column: (Op.layoutColumn, nil)
         case .leastWidth: (Op.layoutColumn, NativeSwiftDimensionType.intrinsicMin)
         case .greatestWidth: (Op.layoutColumn, NativeSwiftDimensionType.intrinsicMax)
         }
       beginStack(opcode, id: TextOnceIDs.container(index), width: width)
+      if line.container == .aligningBox {
+        beginStack(Op.layoutBox, id: TextOnceIDs.box(index))
+      }
       let words = line.ownWords == nil ? Variable.words : Variable.ownWords(index)
       switch line.writer {
       case .plain:
@@ -131,6 +134,7 @@
           .float(spacing).float(Self.slowMarquee)
       }
       end()
+      if line.container == .aligningBox { end(2) }
       switch line.neighbour {
       case .box:
         beginBox(TextOnceIDs.neighbour(index), side: TextOnceDocument.neighbourSide)

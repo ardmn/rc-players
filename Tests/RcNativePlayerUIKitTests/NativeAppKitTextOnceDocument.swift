@@ -40,6 +40,8 @@
       case row, column
       /// A column as wide as its text needs at least, or at most.
       case leastWidth, greatestWidth
+      /// A row with the text in a box that only places it, which the player gives no view.
+      case aligningBox
     }
 
     /// What the text may take.
@@ -172,8 +174,10 @@
     private static let firstText = 2_000
     private static let firstNeighbour = 3_000
     private static let firstButton = 4_000
+    private static let firstBox = 5_000
     static func container(_ line: Int) -> Int { firstContainer + line }
     static func text(_ line: Int) -> Int { firstText + line }
+    static func box(_ line: Int) -> Int { firstBox + line }
     static func neighbour(_ line: Int) -> Int { firstNeighbour + line }
     static func button(_ change: Int) -> Int { firstButton + change }
     static let column = 10
