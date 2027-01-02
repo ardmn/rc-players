@@ -13,10 +13,11 @@ import Testing
 /// suite can block it: on a freshly booted simulator, UIKit's first `UIScreen` use waited 65 s on
 /// SpringBoard (yschimke/rc-players#979 CI). A gap between two turns longer than `maxCountedGap`
 /// is that kind of stall, not this wait's, so it counts as `maxCountedGap`. A hard cap of
-/// `hardCapFactor` times `seconds` of real time still ends any wait, so a regression that blocks
-/// every turn fails instead of stretching the budget without end. The clock is the monotonic
-/// uptime, so a wall-clock change cannot end it early either; `now` is injectable so tests can pin
-/// the budget without sleeping.
+/// `hardCapFactor` times `seconds` still ends a wait that stalls again and again, so a regression
+/// that blocks every turn fails. One stall takes at most all of it but `seconds`, however long it
+/// was: what this wait is for may need the main actor after the tests that held it. The clock is the
+/// monotonic uptime, so a wall-clock change cannot end it early either; `now` is injectable so tests
+/// can pin the budget without sleeping.
 @MainActor
 public func waitUntil(
   _ what: @autoclosure () -> String, within seconds: TimeInterval = 30,
@@ -25,16 +26,17 @@ public func waitUntil(
 ) async throws {
   var waited: TimeInterval = 0
   var last = now()
-  let hardDeadline = last + seconds * hardCapFactor
+  var towardHardCap: TimeInterval = 0
   while !condition() {
     try Task.checkCancellation()
     let current = now()
     waited += min(current - last, maxCountedGap)
+    towardHardCap += min(current - last, seconds * (hardCapFactor - 1))
     last = current
     try #require(
       waited < seconds, "timed out waiting until \(what())", sourceLocation: sourceLocation)
     try #require(
-      current < hardDeadline, "still waiting until \(what()) after the hard cap",
+      towardHardCap < seconds * hardCapFactor, "still waiting until \(what()) after the hard cap",
       sourceLocation: sourceLocation)
     await Task.yield()
   }
@@ -44,5 +46,6 @@ public func waitUntil(
 /// the main actor was blocked by other work; far above a turn on a loaded runner (milliseconds).
 public let maxCountedGap: TimeInterval = 1
 
-/// How many times its budget of real time any `waitUntil` may take, stalls included.
+/// How many times its budget a `waitUntil` may take, stalls included; one stall counts as no more
+/// than all of it but the budget.
 public let hardCapFactor: TimeInterval = 10
