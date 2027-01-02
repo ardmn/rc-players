@@ -38,11 +38,14 @@
     private static let measurementCacheLimit = 16
     /// The TextKit stack the current text is measured with, built at the first measurement after
     /// the text changes and reused for every width until it changes again.
-    private var textLayout: NativeTextKitLayout?
+    private(set) var textLayout: NativeTextKitLayout?
     /// The document scale and font-size scale the font and attributed string were built at.
     private var configuredTextScales: (document: CGFloat, fontSize: CGFloat)?
     private var configuredInterfaceDirection: UIUserInterfaceLayoutDirection?
     private var configuredParagraph = false
+    /// The text as built, which is measured: the label writes its own line break mode into
+    /// `attributedText`, and TextKit gives a paragraph that ends in dots a single line.
+    private var builtText: NSAttributedString?
 
     init(
       componentID: Int, commandIndex: Int, command: NativeDrawCommand,
@@ -113,12 +116,12 @@
     /// or the attributed string (see `apply(documentScale:layoutDensityScale:)`), and only fills
     /// its own cache.
     func preferredSize(maximumWidth: CGFloat) -> CGSize {
-      guard let attributedText, maximumWidth > 0 else { return .zero }
+      guard let builtText, maximumWidth > 0 else { return .zero }
       if let cached = measurementCache[maximumWidth] { return cached }
       let layout =
         textLayout
         ?? NativeTextKitLayout(
-          text: attributedText, maximumNumberOfLines: numberOfLines,
+          text: builtText, maximumNumberOfLines: numberOfLines,
           lineBreakMode: lineBreakMode)
       textLayout = layout
       let measured = layout.usedRect(width: maximumWidth)
@@ -160,9 +163,10 @@
       font = NativeTextAttributes.font(
         for: command, scale: fontSizeScale, fontNames: fontNames, scalesForDynamicType: true,
         fontCompatibility: fontCompatibility)
-      attributedText = NativeTextAttributes.string(
+      builtText = NativeTextAttributes.string(
         for: command, font: font, scale: documentScale,
         layoutDirection: interfaceDirection)
+      attributedText = builtText
       configuredTextScales = (document: documentScale, fontSize: fontSizeScale)
       configuredInterfaceDirection = interfaceDirection
       discardMeasurements()
