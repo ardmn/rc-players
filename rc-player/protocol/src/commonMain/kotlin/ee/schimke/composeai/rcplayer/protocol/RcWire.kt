@@ -117,6 +117,12 @@ internal constructor(
     return idRemapper?.resolve(id) ?: id
   }
 
+  /** As [resolveId], for the id of a path, which its operation declares. */
+  internal fun declarePathId(id: Int, wordOffset: Int, kind: Int): Int {
+    noteId(wordOffset, kind)
+    return idRemapper?.declarePath(id) ?: id
+  }
+
   /** Reads an id declaration, allocating a collision-free macro-local id when expanding. */
   public fun readDeclaredId(field: String): Int =
     readInt(field).let {
@@ -223,6 +229,8 @@ internal constructor(
 public class RcIdRemapper
 private constructor(
   initialMappings: Map<Int, Int>,
+  /** Whether each copy has paths of its own. A macro's don't: AndroidX reads a path's id as is. */
+  private val copiesPaths: Boolean,
   private val allocate: (Int) -> Int,
 ) {
   private val mappings: MutableMap<Int, Int> = initialMappings.toMutableMap()
@@ -234,8 +242,10 @@ private constructor(
     return mappings.getOrPut(id) { allocate(id) }
   }
 
+  internal fun declarePath(id: Int): Int = if (copiesPaths) declare(id) else resolve(id)
+
   public fun fork(additionalMappings: Map<Int, Int> = emptyMap()): RcIdRemapper =
-    RcIdRemapper(mappings + additionalMappings, allocate)
+    RcIdRemapper(mappings + additionalMappings, copiesPaths, allocate)
 
   public companion object {
     public fun expanding(
@@ -243,14 +253,14 @@ private constructor(
       reservedIds: Set<Int> = emptySet(),
     ): RcIdRemapper {
       val ids = RcIdAllocator(reservedIds)
-      return RcIdRemapper(mappings) { ids.allocate() }
+      return RcIdRemapper(mappings, copiesPaths = false) { ids.allocate() }
     }
 
     /** A remapper that asks [allocate] for the id each declared id becomes, once, and keeps it. */
     public fun allocating(
       mappings: Map<Int, Int> = emptyMap(),
       allocate: (declared: Int) -> Int,
-    ): RcIdRemapper = RcIdRemapper(mappings, allocate)
+    ): RcIdRemapper = RcIdRemapper(mappings, copiesPaths = true, allocate)
   }
 }
 
