@@ -1,6 +1,6 @@
 import RcWireOperations
 
-/// The state of one document being encoded. Views write themselves through it; it is public only
+/// The state of one document being encoded. Views write themselves through it; it is public
 /// only within this package.
 ///
 /// Values a view reads (text, variables, expressions, colours) are declared in their own list,
