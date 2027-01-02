@@ -94,27 +94,29 @@ package final class RemoteWriter {
 
   /// The modifiers the next built-in view applies, outermost first.
   var pendingModifiers: [RemoteModifierElement] = []
-  /// The layouts enclosing the view being written, innermost last.
-  private var parents: [OpenComponent] = []
+  /// The layouts enclosing the view being written, innermost last. Not checked for overlapping use,
+  /// which no function here has: a component reads it several times.
+  @exclusivity(unchecked) private var parents: [OpenComponent] = []
   /// The size of the canvas being drawn, as the ids of its `ComponentValue`s.
   private var canvasSize: (width: Int32, height: Int32)?
 
   /// A component whose children are being written.
   private struct OpenComponent {
     let kind: ParentKind
-    /// Whether it is a row that puts SwiftUI's own gaps between its children.
-    var spacesAutomatically = false
-    /// Whether it or a component around it is such a row, so that its children's edges matter.
+    /// Whether it or a component around it has such a gap, so that its children's edges matter.
     var isInAutomaticRow = false
+    /// Whether it is the box of an aligned frame. The view in it then reports its own sides, and the
+    /// outermost box applies every modifier to them, as on a view without boxes.
+    var isAlignedFrame = false
     /// The gap, in pixels, that a row writes as padding.
     var rowGap: Float = 0
+    /// The gap that a row puts between its children by itself, in points: of the theme around the
+    /// row, not around a child. `nil` where there is none.
+    var automaticGap: RemoteFloat?
     /// How many children it has written, without the gap boxes of an automatic row.
     var children = 0
     /// The edges of the children written so far.
     var childEdges: [RemoteSpacingEdges] = []
-    /// Whether it is the box of an aligned frame. The view in it then reports its own sides, and the
-    /// outermost box applies every modifier to them, as on a view without boxes.
-    var isAlignedFrame = false
     /// How many of the outermost waiting modifiers belong to the button whose label is written.
     var buttonModifiers = 0
   }
@@ -281,34 +283,76 @@ package final class RemoteWriter {
     case .unary, .binary:
       var words: [Float] = []
       try appendRPN(node, to: &words)
-      guard words.count <= WireLimits.maxExpressionSize else {
-        throw RemoteEncodingError.expressionTooLong(
-          terms: words.count, limit: WireLimits.maxExpressionSize)
-      }
-      id = newDataID()
-      declare(.floatExpression(FloatExpression(id: id, expression: words)))
+      id = expressionID(declaring: words)
     }
     floatIDs[node] = id
     return id
   }
 
-  /// Flattens nested arithmetic into one reverse-Polish expression, as AndroidX's writer does.
+  /// Flattens nested arithmetic into one reverse-Polish expression, as AndroidX's writer does. An
+  /// operand that no longer fits beside the rest becomes an expression of its own, so `node` never
+  /// takes more words than an expression holds.
   private func appendRPN(_ node: RemoteFloat.Node, to words: inout [Float])
     throws(RemoteEncodingError)
   {
+    let limit = WireLimits.maxExpressionSize
+    let start = words.count
     switch node {
     case .constant(let literal): words.append(try Self.finite(literal.number))
     case .variable, .declared, .system, .canvasSize, .canvasPixels, .scroll, .integerView, .state:
       words.append(Self.reference(try floatID(node)))
     case .unary(let operation, let operand):
       try appendRPN(operand, to: &words)
+      if words.count - start == limit { moveToOwnExpression(start..<words.count, of: &words) }
       words.append(Self.operatorWord(operation))
     case .binary(let operation, let lhs, let rhs):
       try appendRPN(lhs, to: &words)
+      let middle = words.count
       try appendRPN(rhs, to: &words)
+      if words.count - start >= limit {
+        makeRoom(for: start..<middle, middle..<words.count, in: &words)
+      }
       words.append(Self.operatorWord(operation))
     }
   }
+
+  /// Moves the longer operand of an operator to an expression of its own; both when the other one
+  /// alone leaves no room. Not inlined: almost no value is that long, and all of them pass by.
+  @inline(never)
+  private func makeRoom(for lhs: Range<Int>, _ rhs: Range<Int>, in words: inout [Float]) {
+    let bothGo = min(lhs.count, rhs.count) > WireLimits.maxExpressionSize - 2
+    // The right one first: the left one's place stays the same.
+    if bothGo || rhs.count > lhs.count { moveToOwnExpression(rhs, of: &words) }
+    if bothGo || lhs.count >= rhs.count { moveToOwnExpression(lhs, of: &words) }
+  }
+
+  /// Leaves a reference to an expression with the words of `operand` in their place.
+  private func moveToOwnExpression(_ operand: Range<Int>, of words: inout [Float]) {
+    if partIDs == nil {
+      partIDs = [:]
+      for case .floatExpression(let declared) in declarations {
+        partIDs?[declared.expression.map(\.bitPattern)] = declared.id
+      }
+    }
+    let id = expressionID(declaring: Array(words[operand]))
+    words.replaceSubrange(operand, with: CollectionOfOne(Self.reference(id)))
+  }
+
+  /// The id of the expression with these words, declared here unless it is already.
+  private func expressionID(declaring words: [Float]) -> Int32 {
+    // References are NaNs, which are equal to nothing.
+    let bits = partIDs == nil ? [] : words.map(\.bitPattern)
+    if let declaredID = partIDs?[bits] { return declaredID }
+    let newID = newDataID()
+    declare(.floatExpression(FloatExpression(id: newID, expression: words)))
+    partIDs?[bits] = newID
+    return newID
+  }
+
+  /// The declared expressions by the bits of their words. Nil until one is written in parts: only
+  /// then can two have the same words.
+  private var partIDs: [[UInt32]: Int32]?
+  private var hasParts: Bool { partIDs != nil }
 
   /// `node` with the canvas being drawn's size in place of each read of it: its
   /// `ComponentValue`s, which are pixels, over the scale where the reader wanted points.
@@ -579,19 +623,19 @@ package final class RemoteWriter {
   func withModifier(
     _ modifier: RemoteModifierElement, _ body: () throws(RemoteEncodingError) -> Void
   ) throws(RemoteEncodingError) {
-    // Not through an array of one, which would be made for each modifier of a document.
-    pendingModifiers.append(modifier)
+    appendPending(modifier)
     defer { pendingModifiers.removeLast() }
     try body()
   }
 
-  /// Runs `body` with `modifiers`, outermost first, applied to the next built-in view it writes.
-  func withModifiers(
-    _ modifiers: [RemoteModifierElement], _ body: () throws(RemoteEncodingError) -> Void
-  ) throws(RemoteEncodingError) {
-    pendingModifiers.append(contentsOf: modifiers)
-    defer { pendingModifiers.removeLast(modifiers.count) }
-    try body()
+  /// A padding of the theme gets its length here, where the modifier is written: the views inside
+  /// may have another theme. Not inlined, as every modifier around a view would keep its variables
+  /// on the stack.
+  @inline(never)
+  private func appendPending(_ modifier: RemoteModifierElement) {
+    guard case .themePadding(let edges) = modifier else { return pendingModifiers.append(modifier) }
+    pendingModifiers.append(
+      .padding(RemoteEdgeInsets(edges, environment.nearestMetricsOwner.metrics.defaultPadding)))
   }
 
   /// The root: every view of the document, under `RootLayout`.
@@ -651,11 +695,9 @@ package final class RemoteWriter {
     let contentID = newComponentID()
     emit(.layoutContent(LayoutContent(componentId: contentID)))
     try writeDrawBehind(drawBehind.map { [$0] } ?? [], contentID: contentID)
-    let isInAutomaticRow = spacesAutomatically || parents.last?.isInAutomaticRow == true
-    parents.append(
-      OpenComponent(
-        kind: kind, spacesAutomatically: spacesAutomatically, isInAutomaticRow: isInAutomaticRow,
-        rowGap: try pixels(rowGap), isAlignedFrame: framedModifiers != nil))
+    try open(
+      kind, spacesAutomatically: spacesAutomatically, rowGap: rowGap,
+      isAlignedFrame: framedModifiers != nil)
     if let sharing { stackFlexibleMembers.append(sharing) }
     try writeChildren()
     if sharing != nil { stackFlexibleMembers.removeLast() }
@@ -674,6 +716,20 @@ package final class RemoteWriter {
       startingAt: bodyIndex)
   }
 
+  /// Not inlined, for the reason of `addChild`.
+  @inline(never)
+  private func open(
+    _ kind: ParentKind, spacesAutomatically: Bool, rowGap: Double, isAlignedFrame: Bool
+  ) throws(RemoteEncodingError) {
+    var automaticGap = spacesAutomatically ? try stackSpacing() : nil
+    if automaticGap?.constant == 0 { automaticGap = nil }
+    let isInAutomaticRow = automaticGap != nil || parents.last?.isInAutomaticRow == true
+    parents.append(
+      OpenComponent(
+        kind: kind, isInAutomaticRow: isInAutomaticRow, isAlignedFrame: isAlignedFrame,
+        rowGap: try pixels(rowGap), automaticGap: automaticGap))
+  }
+
   /// Puts a box around the stack written last, which centres it in its frame as one block. The box
   /// takes all modifiers of the view in their order; the stack in it has none. A stack that
   /// writes `spacedBy` cannot find its middle: the players count a gap after a child that fills it.
@@ -687,6 +743,8 @@ package final class RemoteWriter {
 
   /// Records `edges` as the open component's next child. An automatic row also inserts a gap box at
   /// `bodyIndex`, where that child starts, when SwiftUI would space it from the one before.
+  /// Not inlined, as every stack around a view would keep its variables on the stack.
+  @inline(never)
   private func addChild(edges: @autoclosure () -> RemoteSpacingEdges, startingAt bodyIndex: Int)
     throws(RemoteEncodingError)
   {
@@ -697,7 +755,7 @@ package final class RemoteWriter {
     let previous = parents[row].childEdges.last
     parents[row].childEdges.append(edges)
     // A side that may be anything else takes no gap: a box could not follow it while playing.
-    guard parents[row].spacesAutomatically, previous?.trailing.isAlwaysSpaced == true,
+    guard let gap = parents[row].automaticGap, previous?.trailing.isAlwaysSpaced == true,
       edges.leading.isAlwaysSpaced
     else { return }
 
@@ -706,8 +764,7 @@ package final class RemoteWriter {
       componentId: newComponentID(), animationId: IdEncoding.noId,
       horizontalPositioning: BoxLayout.start, verticalPositioning: BoxLayout.top)
     let width = WidthModifierOperation(
-      type: WidthModifierOperation.exact,
-      value: try pixels(RemoteSpacingEdges.standardSpacing))
+      type: WidthModifierOperation.exact, value: try pixelWord(gap))
     body.insert(
       contentsOf: [
         .boxLayout(box), .widthModifierOperation(width),
@@ -723,19 +780,19 @@ package final class RemoteWriter {
       return try write(label)
     }
     let bodyIndex = body.count
-    let (spacesAutomatically, buttonModifiers) = (
-      parents[stack].spacesAutomatically, parents[stack].buttonModifiers
+    let (automaticGap, buttonModifiers) = (
+      parents[stack].automaticGap, parents[stack].buttonModifiers
     )
     let button = RemoteSpacingEdges.spacingEdges(
       of: .leaf, childEdges: [], modifiedBy: childModifiers(pendingModifiers))
     // A gap box between the label's own views would stay when the button is gone.
-    if button.leading.contains(.absent) { parents[stack].spacesAutomatically = false }
+    if button.leading.contains(.absent) { parents[stack].automaticGap = nil }
     var labelEdges: [RemoteSpacingEdges] = []
     swap(&parents[stack].childEdges, &labelEdges)
     parents[stack].buttonModifiers = pendingModifiers.count
     try write(label)
     swap(&parents[stack].childEdges, &labelEdges)
-    parents[stack].spacesAutomatically = spacesAutomatically
+    parents[stack].automaticGap = automaticGap
     parents[stack].buttonModifiers = buttonModifiers
 
     try addChild(
@@ -1000,11 +1057,18 @@ package final class RemoteWriter {
     static let notchesSingleEven: Int32 = 7
   }
 
+  /// The theme's `stackSpacing`, refused where it is a number that no gap can have.
+  func stackSpacing() throws(RemoteEncodingError) -> RemoteFloat {
+    let spacing = environment.nearestMetricsOwner.metrics.stackSpacing
+    if let points = spacing.constant, points < 0 || !points.isFinite {
+      throw .invalidStackSpacing(Double(points))
+    }
+    return spacing
+  }
+
   /// A spacer: flexible space along the enclosing stack, at least `minLength` points, or a fixed
   /// gap.
-  func writeSpacer(length: RemoteFloat?, minLength: Double) throws(RemoteEncodingError) {
-    guard minLength >= 0, minLength.isFinite else { throw .invalidSpacerMinLength(minLength) }
-
+  func writeSpacer(length: RemoteFloat?, minLength: SpacerMinLength) throws(RemoteEncodingError) {
     // A box around a spacer would not carry its share of the stack.
     let saved = pendingModifiers
     defer { pendingModifiers = saved }
@@ -1013,14 +1077,15 @@ package final class RemoteWriter {
       return .frame(width: width, height: height)
     }
     let axisIsWidth = Self.stackAxisIsWidth(parents.last?.kind)
-    var modifiers: [RemoteModifierElement]
-    switch (axisIsWidth, length) {
-    case (true?, let length?): modifiers = [.frame(width: .exact(length), height: nil)]
-    case (false?, let length?): modifiers = [.frame(width: nil, height: .exact(length))]
-    case (nil, let length?): modifiers = [.frame(width: .exact(length), height: .exact(length))]
-    // A weight, not a frame, which would space it as the author's own frame does.
-    case (_, nil): modifiers = [.flexWeight(1)]
-    }
+    let ownSize: RemoteModifierElement =
+      switch (axisIsWidth, length) {
+      case (true?, let length?): .frame(width: .exact(length), height: nil)
+      case (false?, let length?): .frame(width: nil, height: .exact(length))
+      case (nil, let length?): .frame(width: .exact(length), height: .exact(length))
+      // A weight, not a frame, which would space it as the author's own frame does.
+      case (_, nil): .flexWeight(1)
+      }
+    pendingModifiers.append(ownSize)
     if length == nil {
       // The minimum follows the nearest stack, as SwiftUI's `if` and modifiers add no view.
       let nearestStackAxisIsWidth = Self.stackAxisIsWidth(
@@ -1032,15 +1097,31 @@ package final class RemoteWriter {
         if case .exact = length { true } else { false }
       }
       let minimum = Self.spacerMinimum(
-        minLength: minLength, nearestStackAxisIsWidth: nearestStackAxisIsWidth,
+        nearestStackAxisIsWidth: nearestStackAxisIsWidth,
         flexibleMembersInStack: flexibleMembersInStack, exactFrame: exactFrame,
-        weightedBoxPadding: axisIsWidth.map(weightedSpacerBoxPadding) ?? 0)
+        length: spacerBoxMinimum(minLength, axisIsWidth: axisIsWidth))
       if minimum.width != nil || minimum.height != nil {
-        modifiers.append(.minimumSize(width: minimum.width, height: minimum.height))
+        pendingModifiers.append(.minimumSize(width: minimum.width, height: minimum.height))
       }
     }
-    try withModifiers(modifiers) { () throws(RemoteEncodingError) in
-      try writeBox(kind: .spacer)
+    try writeBox(kind: .spacer)
+  }
+
+  /// How long a flexible spacer is at least.
+  enum SpacerMinLength {
+    case points(Double)
+    /// A length of the theme that the host may change while the document plays.
+    case variable(RemoteFloat)
+
+    init(_ length: RemoteFloat) {
+      self = length.constant.map { .points(Double($0)) } ?? .variable(length)
+    }
+
+    var withoutPadding: RemoteFloat? {
+      switch self {
+      case .points(let length): length == 0 ? nil : RemoteFloat(length)
+      case .variable(let length): .max(0, length)
+      }
     }
   }
 
@@ -1049,35 +1130,83 @@ package final class RemoteWriter {
   /// shrinking the others, measuring its whole box (`RowLayout.java:404-417` at eea249910d72).
   ///
   /// - Parameters:
-  ///   - minLength: The spacer's least length, in points.
   ///   - nearestStackAxisIsWidth: Whether the nearest enclosing stack is a row; `nil` outside one.
   ///   - flexibleMembersInStack: How many children share that stack's leftover space.
   ///   - exactFrame: The axes an exact frame on the spacer fixes.
-  ///   - weightedBoxPadding: The constant padding, in points, inside a weighted spacer's box along
-  ///     its stack.
+  ///   - length: The least length of the spacer's box, worked out only for a spacer that has one.
   static func spacerMinimum(
-    minLength: Double, nearestStackAxisIsWidth: Bool?, flexibleMembersInStack: Int,
-    exactFrame: (width: Bool, height: Bool), weightedBoxPadding: Double
-  ) -> (width: Double?, height: Double?) {
-    guard minLength > 0, flexibleMembersInStack <= 1 else { return (nil, nil) }
-
-    let length = minLength + weightedBoxPadding
+    nearestStackAxisIsWidth: Bool?, flexibleMembersInStack: Int,
+    exactFrame: (width: Bool, height: Bool), length boxMinimum: @autoclosure () -> RemoteFloat?
+  ) -> (width: RemoteFloat?, height: RemoteFloat?) {
     let holdsOnWidth = nearestStackAxisIsWidth != false && !exactFrame.width
     let holdsOnHeight = nearestStackAxisIsWidth != true && !exactFrame.height
+    guard flexibleMembersInStack <= 1, holdsOnWidth || holdsOnHeight, let length = boxMinimum()
+    else { return (nil, nil) }
+
     return (width: holdsOnWidth ? length : nil, height: holdsOnHeight ? length : nil)
   }
 
-  /// The constant padding, in points, that a spacer weighted along a row (`axisIsWidth`) or a
-  /// column has inside its box on that axis: the caller's padding and the row's gap. A padding
-  /// computed at play time adds nothing.
-  private func weightedSpacerBoxPadding(axisIsWidth: Bool) -> Double {
-    let rowGap = pendingRowGap.map { Double($0 / displayScale) } ?? 0
-    return pendingModifiers.reduce(rowGap) { padding, modifier in
-      guard case .padding(let insets) = modifier else { return padding }
+  /// The least length of a flexible spacer's box, in points, or nil for none. Along a row
+  /// (`axisIsWidth`) or a column the caller's paddings and the row's gap are inside the box.
+  ///
+  /// As in SwiftUI a negative padding takes no more than what it is around, so the box is at least
+  /// the sum of its outer paddings down to any of them.
+  private func spacerBoxMinimum(_ minLength: SpacerMinLength, axisIsWidth: Bool?) -> RemoteFloat? {
+    guard let axisIsWidth else { return minLength.withoutPadding }
 
-      let edges = axisIsWidth ? [insets.leading, insets.trailing] : [insets.top, insets.bottom]
-      return edges.compactMap(\.constant).reduce(padding) { sum, edge in sum + Double(edge) }
+    var fromOutside = pendingRowGap.map { Double($0 / displayScale) } ?? 0
+    var least = fromOutside
+    var inside = pendingModifiers[...]
+    while let modifier = inside.first {
+      if case .padding(let insets) = modifier {
+        let sides = insets.sides(alongWidth: axisIsWidth)
+        guard let start = sides.start.constant, let end = sides.end.constant else { break }
+        fromOutside = fromOutside + Double(start) + Double(end)
+        least = max(least, fromOutside)
+      }
+      inside = inside.dropFirst()
     }
+    if inside.isEmpty, case .points(let spacer) = minLength {
+      let length = max(least, fromOutside + spacer)
+      return spacer == 0 && length == 0 ? nil : RemoteFloat(length)
+    }
+
+    let length = changingMinimum(minLength, in: inside, axisIsWidth: axisIsWidth)
+      .adding(points: fromOutside)
+    return .max(RemoteFloat(least), length)
+  }
+
+  /// The least length of a spacer with the paddings in `modifiers` where the host may change one of
+  /// them: from the inside out, which writes each once. The outermost may take it below 0. Numbers
+  /// are added in `Double`.
+  private func changingMinimum(
+    _ minLength: SpacerMinLength, in modifiers: ArraySlice<RemoteModifierElement>, axisIsWidth: Bool
+  ) -> RemoteFloat {
+    var changing: RemoteFloat?
+    // The numbers since `changing`, and what they leave at least: no padding leaves less than 0.
+    var points = 0.0
+    var least = 0.0
+    switch minLength {
+    case .points(let length): (points, least) = (length, length)
+    case .variable(let length): changing = length
+    }
+    for case .padding(let insets) in modifiers.reversed() {
+      let sides = insets.sides(alongWidth: axisIsWidth)
+      let (start, end) = (sides.start.constant, sides.end.constant)
+      let numbers = Double(start ?? 0) + Double(end ?? 0)
+      if start != nil, end != nil {
+        points += numbers
+        least = max(0, least + numbers)
+        continue
+      }
+      var sum = changing.map { RemoteFloat.max(RemoteFloat(least), $0.adding(points: points)) }
+      points = (sum == nil ? least : 0) + numbers
+      least = 0
+      if start == nil { sum = sum.map { $0 + sides.start } ?? sides.start }
+      if end == nil { sum = sum.map { $0 + sides.end } ?? sides.end }
+      changing = sum
+    }
+    return (changing ?? 0).adding(points: points)
   }
 
   /// Whether a stack of `kind` runs along the width: `nil` for anything but a row or column.
@@ -1111,23 +1240,29 @@ package final class RemoteWriter {
           drawingSize(ComponentValue.height, of: drawingID)
         )
       }
-      defer { canvasSize = nil }
-
-      var paint: [Int32]? = nil
-      for command in commands {
-        let words = try paintWords(command)
-        if words != paint {
-          emit(.paintData(PaintData(words: words)))
-          paint = words
-        }
-        emit(try drawOperation(command))
-      }
+      try writeDrawing(of: commands)
       emit(.containerEnd(ContainerEnd()))
       emit(.containerEnd(ContainerEnd()))
       emit(.containerEnd(ContainerEnd()))
       try addChild(
         edges: .spacingEdges(of: .leaf, childEdges: [], modifiedBy: childModifiers(saved)),
         startingAt: bodyIndex)
+    }
+  }
+
+  /// Writes the commands of one canvas, the only ones that may read its size.
+  private func writeDrawing(of commands: [RemoteGraphicsContext.Command])
+    throws(RemoteEncodingError)
+  {
+    defer { canvasSize = nil }
+    var paint: [Int32]? = nil
+    for command in commands {
+      let words = try paintWords(command)
+      if words != paint {
+        emit(.paintData(PaintData(words: words)))
+        paint = words
+      }
+      emit(try drawOperation(command))
     }
   }
 
@@ -1371,13 +1506,14 @@ package final class RemoteWriter {
       if let width {
         emit(
           .widthInModifierOperation(
-            WidthInModifierOperation(min: try pixels(width), max: openMaximum)))
+            WidthInModifierOperation(min: try pixelWord(width), max: openMaximum)))
       }
       if let height {
         emit(
           .heightInModifierOperation(
-            HeightInModifierOperation(min: try pixels(height), max: openMaximum)))
+            HeightInModifierOperation(min: try pixelWord(height), max: openMaximum)))
       }
+    case .themePadding: preconditionFailure("a theme's padding is resolved where it is written")
     case .padding(let insets):
       emit(
         .paddingModifierOperation(
@@ -1477,10 +1613,13 @@ package final class RemoteWriter {
       let valueID: Int32
       switch value {
       case .none: (type, valueID) = (HostNamedAction.noneType, IdEncoding.noId)
-      case .float(let float): (type, valueID) = (HostNamedAction.floatType, try floatID(float))
+      case .float(let float):
+        (type, valueID) = (HostNamedAction.floatType, try floatID(float))
+        if hasParts { try Self.refuseParts(of: float.node) }
       case .int(let int): (type, valueID) = (HostNamedAction.intType, try intID(int))
       case .string(let string):
         (type, valueID) = (HostNamedAction.stringType, try stringID(string))
+        if hasParts { try Self.refuseParts(of: string.node) }
       }
       return .hostNamedAction(HostNamedAction(textId: nameID, type: type, valueId: valueID))
     case .setDouble(let variable, let value):
@@ -1533,15 +1672,65 @@ package final class RemoteWriter {
   /// (a variable, a system value) is wrapped in a one-word expression that reads it.
   func floatExpressionID(_ node: RemoteFloat.Node) throws(RemoteEncodingError) -> Int32 {
     switch node {
-    case .unary, .binary: return try floatID(node)
+    case .unary, .binary:
+      let id = try floatID(node)
+      if hasParts { try Self.refuseParts(of: node) }
+      return id
     default:
       if let id = floatReferenceExpressionIDs[node] { return id }
-      var words: [Float] = []
-      try appendRPN(node, to: &words)
+      let word = Self.reference(try floatID(node))
+      if hasParts { try Self.refuseParts(of: node) }
       let id = newDataID()
-      declare(.floatExpression(FloatExpression(id: id, expression: words)))
+      declare(.floatExpression(FloatExpression(id: id, expression: [word])))
       floatReferenceExpressionIDs[node] = id
       return id
+    }
+  }
+
+  /// Throws for an action's value that takes several expressions: a press evaluates at most the one
+  /// that the action names, so a part would hold an old value.
+  private static func refuseParts(of node: RemoteFloat.Node) throws(RemoteEncodingError) {
+    let terms = try wordCount(of: node)
+    guard terms <= WireLimits.maxExpressionSize else {
+      throw RemoteEncodingError.expressionTooLong(terms: terms, limit: WireLimits.maxExpressionSize)
+    }
+  }
+
+  private static func refuseParts(of node: RemoteInt.Node) throws(RemoteEncodingError) {
+    switch node {
+    case .constant, .variable, .state: break
+    case .floatView(let float): try refuseParts(of: float)
+    case .unary(_, let operand): try refuseParts(of: operand)
+    case .binary(_, let lhs, let rhs):
+      try refuseParts(of: lhs)
+      try refuseParts(of: rhs)
+    }
+  }
+
+  private static func refuseParts(of node: RemoteString.Node) throws(RemoteEncodingError) {
+    switch node {
+    case .constant, .variable, .state: break
+    case .number(let float, _, _, _): try refuseParts(of: float)
+    case .concatenation(let first, let second):
+      try refuseParts(of: first)
+      try refuseParts(of: second)
+    case .select(let condition, let ifTrue, let ifFalse):
+      try refuseParts(of: condition)
+      try refuseParts(of: ifTrue)
+      try refuseParts(of: ifFalse)
+    }
+  }
+
+  private static func wordCount(of node: RemoteFloat.Node) throws(RemoteEncodingError) -> Int {
+    switch node {
+    case .constant, .variable, .system, .declared, .canvasSize, .canvasPixels, .scroll, .state:
+      return 1
+    case .integerView(let integer):
+      try refuseParts(of: integer)
+      return 1
+    case .unary(_, let operand): return try wordCount(of: operand) + 1
+    case .binary(_, let lhs, let rhs):
+      return try wordCount(of: lhs) + wordCount(of: rhs) + 1
     }
   }
 
@@ -1551,11 +1740,15 @@ package final class RemoteWriter {
   /// wrapped in a one-word expression that reads it.
   private func intExpressionID(_ node: RemoteInt.Node) throws(RemoteEncodingError) -> Int32 {
     switch node {
-    case .unary, .binary: return try intID(node)
+    case .unary, .binary:
+      let id = try intID(node)
+      if hasParts { try Self.refuseParts(of: node) }
+      return id
     default:
       if let id = intReferenceExpressionIDs[node] { return id }
       var words: [(value: Int32, isReference: Bool)] = []
       try appendIntegerRPN(node, to: &words)
+      if hasParts { try Self.refuseParts(of: node) }
       let id = declareIntegerWords(words)
       intReferenceExpressionIDs[node] = id
       return id
@@ -1603,5 +1796,17 @@ package final class RemoteWriter {
           mode: UInt8(truncatingIfNeeded: (children ?? .contain).wire),
           enabled: true, clickable: isClickable))
     }
+  }
+}
+
+extension RemoteEdgeInsets {
+  fileprivate func sides(alongWidth: Bool) -> (start: RemoteFloat, end: RemoteFloat) {
+    alongWidth ? (leading, trailing) : (top, bottom)
+  }
+}
+
+extension RemoteFloat {
+  fileprivate func adding(points: Double) -> RemoteFloat {
+    points == 0 ? self : self + RemoteFloat(points)
   }
 }

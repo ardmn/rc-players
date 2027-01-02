@@ -102,7 +102,7 @@ name.
 | Area | API | Operations written |
 | --- | --- | --- |
 | Document | `RemoteDocument(width:height:displayScale:accessibilityLabel:)`, `encode() throws(RemoteEncodingError)` | modern `Header` with `DOC_WIDTH`, `DOC_HEIGHT`, `DOC_DENSITY_AT_GENERATION`, `DOC_CONTENT_DESCRIPTION`; `DOC_DENSITY_BEHAVIOR` pixels when it writes a minimum size |
-| Stacks | `RemoteVStack`, `RemoteHStack` (alignment, spacing, distribution, in the middle of an exact frame when none is given; a row's `nil` spacing is SwiftUI's, a fixed gap box per spaced pair, so none beside a member that may be absent or whose side changes while playing), `RemoteZStack` (alignment), `RemoteSpacer` (`minLength:`, `length:`), `RemoteForEach` (SwiftUI's `id:` accepted and ignored) | `ColumnLayout`, `RowLayout`, `BoxLayout`, `LayoutContent`, `ContainerEnd`; a spacer's minimum as `WidthIn`/`HeightIn` |
+| Stacks | `RemoteVStack`, `RemoteHStack` (alignment, spacing, distribution, in the middle of an exact frame when none is given; a row's `nil` spacing is the theme's `stackSpacing` between the pairs SwiftUI spaces, a fixed gap box per spaced pair, so none beside a member that may be absent or whose side changes while playing), `RemoteZStack` (alignment), `RemoteSpacer` (`minLength:`, `length:`), `RemoteForEach` (SwiftUI's `id:` accepted and ignored) | `ColumnLayout`, `RowLayout`, `BoxLayout`, `LayoutContent`, `ContainerEnd`; a spacer's minimum as `WidthIn`/`HeightIn` |
 | Scrolling | `RemoteScrollView(.vertical / .horizontal, position:, initialOffset:, pageCount:)`; `RemoteScrollPosition` with `offset`, `maximumOffset` and `contentLength` to read | a `ColumnLayout` or `RowLayout` with `ClipRectModifierOperation`, `ScrollModifierOperation` and its position as a `TouchExpression`; paging as its even-notch stop |
 | State layouts | `RemoteSwitch` over a `RemoteBool`, a `Bool` variable, a `RemoteStateValue` enum variable or a `RemoteInt` range, written as a Swift `switch` or `if`; `RemoteIf(condition) { } else: { }` | `StateLayout` with one box per state |
 | Text | `RemoteText`; `font(_:)` taking a `RemoteFont` (`.body`, `.headline`, …, `.system(size:weight:)`), `fontWeight`, `bold`, `italic`, `foregroundStyle`, `multilineTextAlignment`, `lineLimit`, `truncationMode`, all environment values that reach every text inside | `TextLayout` |
@@ -115,7 +115,7 @@ name.
 | State | `RemoteVariable<Double / Int / Bool / String / RemoteColorValue / RemoteVisibility / some RemoteStateValue>` | `FloatConstant`, `IntegerConstant`, `TextData`, `ColorConstant`, `NamedVariable` |
 | Local state | `@RemoteState private var isOn = false` (`RemoteBool`, `RemoteInt`, `RemoteFloat`, `RemoteString`) in a view, a `RemoteViewModifier`, a `RemoteButtonStyle` or an enum view's payload; `$isOn` and `@RemoteBinding` | one unnamed `IntegerConstant`, `FloatConstant` or `TextData` per insertion |
 | Conditions | `RemoteBool` and `RemoteInt`: `== != < <= > >=`, `&&`, `\|\|`, `!`, `+ - * / %` over variables; `RemoteInt(.hour)` and the other player values; `RemoteInt(truncating:)` a float; `< <= > >=` on `RemoteFloat` | `IntegerExpression`, a float read through its integer view |
-| Expressions | `+ - * /`, `min`, `max`, `magnitude`, `clamped(to:)` on `RemoteFloat` and on `Double` variables | one `FloatExpression` per expression, in reverse-Polish order |
+| Expressions | `+ - * /`, `min`, `max`, `magnitude`, `clamped(to:)` on `RemoteFloat` and on `Double` variables | `FloatExpression`, in reverse-Polish order; one for each part of an expression of more than 32 words |
 | Text from values | interpolation: `"\(x, decimals: 2)"`, `"\(variable)"`, `"\(count + 1)"` for a `RemoteInt`; `RemoteFloat(_:)` of a `RemoteInt`; `isOn.select(ifTrue: "On", ifFalse: "Off")` | `TextFromFloat` (an integer through its float view), `TextMerge`; `IdListData`, `TextLookup` |
 | Actions | `.host(id:)`, `.host(_:value:)`, `.set(_:to:)` on a variable or a state, `.toggle(_:)`, `.increment(_:by:in:)`; `$binding.set(to:)` and `$binding.toggle()` on a `RemoteBinding`, which write its variable or state | `HostAction`, `HostNamedAction`, value-change actions |
 
@@ -168,7 +168,7 @@ name.
   or through a `RemoteBinding`, so an expression or a constant cannot be a target. `opacity(_:)`
   multiplies the opacity of every colour, as SwiftUI's does.
   Visibility is an enum. What only encoding can check (two variables with one name and different
-  defaults, a font weight outside 1...1000, a non-positive flex weight, an expression longer than a
+  defaults, a font weight outside 1...1000, a non-positive flex weight, an action's value longer than a
   `FloatExpression` holds) throws `RemoteEncodingError`; nothing traps.
 - **HIG defaults.** Text defaults to the `body` style in the `primary` colour, so it follows the
   reader's text size and appearance. A text style's size is an expression over the player's font

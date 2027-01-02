@@ -235,8 +235,10 @@ enum RemoteModifierElement: Sendable {
     width: Length?, height: Length?, alignment: RemoteAlignment? = nil, role: FrameRole = .view)
   /// The least length the view takes on each axis, in points, even when offered less; `nil`
   /// leaves that axis free.
-  case minimumSize(width: Double?, height: Double?)
+  case minimumSize(width: RemoteFloat?, height: RemoteFloat?)
   case padding(RemoteEdgeInsets)
+  /// The theme's `defaultPadding` on these edges.
+  case themePadding(RemoteEdgeSet)
   case background(RemoteColor, RemoteShape)
   case border(RemoteColor, width: Double, cornerRadius: Double)
   case clip(RemoteShape)
@@ -413,20 +415,18 @@ extension RemoteView {
 
   // MARK: Spacing and position
 
-  /// `length` points on every edge. 16 points, as SwiftUI usually pads, unless given.
-  public func padding(_ length: RemoteFloat = 16) -> RemoteModifiedContent<Self> {
+  /// `length` points on every edge, or the theme's `defaultPadding` unless given.
+  public func padding(_ length: RemoteFloat? = nil) -> RemoteModifiedContent<Self> {
     padding(.all, length)
   }
 
-  /// `length` points on the given edges.
-  public func padding(_ edges: RemoteEdgeSet, _ length: RemoteFloat = 16) -> RemoteModifiedContent<
-    Self
-  > {
-    func inset(_ edge: RemoteEdgeSet) -> RemoteFloat { edges.contains(edge) ? length : 0 }
-    return padding(
-      RemoteEdgeInsets(
-        top: inset(.top), leading: inset(.leading), bottom: inset(.bottom),
-        trailing: inset(.trailing)))
+  /// `length` points on the given edges, or the theme's `defaultPadding` unless given.
+  @inline(__always)
+  public func padding(
+    _ edges: RemoteEdgeSet, _ length: RemoteFloat? = nil
+  ) -> RemoteModifiedContent<Self> {
+    guard let length else { return modifier(.themePadding(edges)) }
+    return modifier(.padding(RemoteEdgeInsets(edges, length)))
   }
 
   /// Each edge's own inset. Leading is the left edge: the wire's padding is not mirrored for a
@@ -535,5 +535,16 @@ extension RemoteView {
     -> RemoteModifiedContent<Self>
   {
     modifier(.accessibilityChildren(children))
+  }
+}
+
+extension RemoteEdgeInsets {
+  /// `length` on `edges`, and none on the others.
+  // Inlined, as `padding` runs it for each view it is written on.
+  @inline(__always) init(_ edges: RemoteEdgeSet, _ length: RemoteFloat) {
+    func inset(_ edge: RemoteEdgeSet) -> RemoteFloat { edges.contains(edge) ? length : 0 }
+    self.init(
+      top: inset(.top), leading: inset(.leading), bottom: inset(.bottom),
+      trailing: inset(.trailing))
   }
 }

@@ -9,7 +9,7 @@ public enum RemoteEncodingError: Error, Sendable, Hashable {
   /// Two variables share `name` but not their type or default, so a host write by that name
   /// could reach only one of them.
   case conflictingVariable(name: String)
-  /// An expression has more terms than a `FloatExpression` holds.
+  /// The value that an action writes has more terms than a `FloatExpression` holds.
   case expressionTooLong(terms: Int, limit: Int)
   /// The display scale is not a positive, finite number.
   case invalidDisplayScale(Double)
@@ -24,6 +24,8 @@ public enum RemoteEncodingError: Error, Sendable, Hashable {
   /// A spacer's minimum length that is negative or not finite, as no `WidthIn` or `HeightIn`
   /// minimum can be.
   case invalidSpacerMinLength(Double)
+  /// A theme's `stackSpacing` that is negative or not finite.
+  case invalidStackSpacing(Double)
   /// A scroll view's page count that is not 1 or more, or more than a touch expression's stops.
   case invalidPageCount(Int)
   /// One ``RemoteScrollPosition`` given to two scroll views: a position belongs to one.
@@ -31,7 +33,7 @@ public enum RemoteEncodingError: Error, Sendable, Hashable {
   /// A number format whose digit counts are outside 0...16.
   case invalidNumberFormat(integerDigits: Int, decimals: Int)
   /// A number is a NaN or an infinity. On the wire a NaN is a reference to a variable, so it
-  /// cannot be written as a value.
+  /// cannot be written as a value. Also a variable as a theme's `iconSize`, which takes a number.
   case nonFiniteValue
   /// An integer does not fit in the 32 bits the wire carries.
   case integerOutOfRange(Int)

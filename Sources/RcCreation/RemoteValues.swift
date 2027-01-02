@@ -183,7 +183,8 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
   /// Whether this reads the size of the canvas being drawn.
   var readsCanvasSize: Bool { node.readsCanvasSize }
 
-  var constant: Float? {
+  /// The number, or `nil` for what only the player knows.
+  package var constant: Float? {
     if case .constant(let literal) = node { return literal.number }
     return nil
   }

@@ -49,9 +49,6 @@ struct RemoteSpacingEdge: OptionSet {
 
 /// A component's two sides along a row, which decide the gaps of an automatic ``RemoteHStack``.
 struct RemoteSpacingEdges {
-  /// SwiftUI's default distance between two neighbours in an `HStack`, in points.
-  static let standardSpacing = 8.0
-
   let leading: RemoteSpacingEdge
   let trailing: RemoteSpacingEdge
 

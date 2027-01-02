@@ -9,17 +9,19 @@ import RcCreation
 /// An icon is decorative to assistive technologies unless given an `accessibilityLabel`.
 public struct RemoteIcon: RemoteView {
   let symbol: RemoteSymbol
-  var size: Double
+  /// The side of the square it is drawn in, or NaN for the theme's `iconSize`: an optional would
+  /// make each icon 8 bytes larger.
+  private var sizeOrNaN: Double
   /// The icon's own colour, or `nil` for the environment's foreground style.
   var color: RemoteColor?
 
   /// - Parameters:
   ///   - symbol: What to draw.
-  ///   - size: The side of the square it is drawn in, in points. 20 points, SF Symbols' size
-  ///     beside body text, unless given.
-  public init(_ symbol: RemoteSymbol, size: Double = 20) {
+  ///   - size: The side of the square it is drawn in, in points, or the theme's `iconSize` unless
+  ///     given.
+  public init(_ symbol: RemoteSymbol, size: Double? = nil) {
     self.symbol = symbol
-    self.size = size
+    sizeOrNaN = size.map(Self.refusingNaN) ?? .nan
     color = nil
   }
 
@@ -32,18 +34,24 @@ public struct RemoteIcon: RemoteView {
   /// The side of the square the icon is drawn in, in points.
   public func iconSize(_ size: Double) -> RemoteIcon {
     var copy = self
-    copy.size = size
+    copy.sizeOrNaN = Self.refusingNaN(size)
     return copy
   }
+
+  /// A size that is not a number is an error of the document, as an infinite one is, and not the
+  /// theme's size.
+  private static func refusingNaN(_ size: Double) -> Double { size.isNaN ? .infinity : size }
 
   public var body: some RemoteView {
     let icon = self
     return RemoteEnvironmentReader { environment in
-      icon.canvas(color: icon.color ?? environment.foregroundStyle)
+      icon.canvas(
+        color: icon.color ?? environment.foregroundStyle,
+        size: icon.sizeOrNaN.isNaN ? environment.themesIconSize : icon.sizeOrNaN)
     }
   }
 
-  private func canvas(color: RemoteColor) -> some RemoteView {
+  private func canvas(color: RemoteColor, size: Double) -> some RemoteView {
     let scale = size / symbol.gridSize
     let parts = symbol.parts
     return RemoteCanvas { context, _ in
@@ -133,13 +141,35 @@ public struct RemoteLabel: RemoteView {
   public var body: some RemoteView {
     let label = self
     return RemoteEnvironmentReader { environment in
-      RemoteHStack(alignment: .center, spacing: 8) {
-        // SF Symbols are drawn a little larger than their text's point size.
-        RemoteIcon(label.symbol, size: environment.font.pointSize * 1.2)
-          .foregroundStyle(environment.iconStyle ?? environment.foregroundStyle)
-        RemoteText(label.title)
+      let theme = environment.baseTheme
+      let icon = RemoteIcon(label.symbol, size: environment.font.pointSize * theme.labelIconScale)
+        .foregroundStyle(environment.iconStyle ?? environment.foregroundStyle)
+      let gap = theme.labelIconSpacing
+      RemoteHStack(alignment: .center, spacing: Double(gap.constant ?? 0)) {
+        icon
+        LabelTitle(title: label.title, gap: gap)
       }
     }
+  }
+}
+
+/// The title of a label, behind the gap where that is a variable: a row's own gap is a number.
+private struct LabelTitle: RemoteView, RemotePrimitive {
+  typealias Body = Never
+
+  let title: RemoteString
+  let gap: RemoteFloat
+
+  func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
+    if gap.constant == nil { try RemoteSpacer(length: gap).write(to: writer) }
+    try RemoteText(title).write(to: writer)
+  }
+}
+
+extension RemoteEnvironmentValues {
+  /// Not finite, which `encode()` refuses, for a variable.
+  fileprivate var themesIconSize: Double {
+    nearestMetricsOwner.metrics.iconSize.constant.map(Double.init) ?? .infinity
   }
 }
 
