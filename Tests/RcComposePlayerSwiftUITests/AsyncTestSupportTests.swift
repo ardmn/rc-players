@@ -31,19 +31,20 @@ import Testing
     }
   }
 
-  /// One stall past the hard cap leaves the wait its whole budget after it: the stall counts as one
-  /// second of it, and turns of half a second use up the rest. Of the hard cap it leaves the budget
-  /// too: one more stall of that length is the last.
+  /// One stall past the hard cap, whenever it comes, counts as one second of the budget, and turns of
+  /// half a second use up the rest. Of the hard cap it leaves the budget too: one more stall of that
+  /// length ends the wait there.
   @Test(arguments: [
     (budget: 30, nextSteps: 0.5, lastTurn: 59), (budget: 10, nextSteps: 0.5, lastTurn: 19),
-    (budget: 30, nextSteps: 30, lastTurn: 2),
+    (budget: 30, nextSteps: 30, lastTurn: 3),
   ])
   func aStallPastTheHardCapLeavesTheBudget(
     budget: TimeInterval, nextSteps: TimeInterval, lastTurn: Int
   ) async {
-    let clock = ScriptedClock(steps: [0, 400, nextSteps])
+    let pastTheHardCap: TimeInterval = 400
+    let clock = ScriptedClock(steps: [0, 0.5, pastTheHardCap, nextSteps])
     var turns = 0
-    await withKnownIssue("the wait uses up its budget") {
+    await withKnownIssue("the wait ends without the condition") {
       try await waitUntil("never", within: budget, now: clock.read) {
         turns += 1
         return false
