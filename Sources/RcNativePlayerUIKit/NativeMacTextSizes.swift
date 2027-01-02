@@ -87,6 +87,8 @@
         }
       }
       let found = measure(width, hasPlainWords)
+      // Other words serve no second width, so the last two, a size's and a height's, are enough.
+      if measured.count > 1, !hasPlainWords() { measured.removeFirst() }
       if measured.count == Self.capacity { measured.removeAll(keepingCapacity: true) }
       measured.append(Block(offeredWidth: width, found: found))
       return found.size
