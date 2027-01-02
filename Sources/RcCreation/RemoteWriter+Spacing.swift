@@ -1,5 +1,3 @@
-import RcWireOperations
-
 extension RemoteWriter {
   /// A spacer: flexible space along the enclosing stack, at least `minLength` points, or a fixed
   /// gap.
