@@ -14,6 +14,8 @@
 
     private static var capacity: Int { 16 }
     private var words = ""
+    /// A tab's stop moves with the room, so such a text takes a stored block at its own offer alone.
+    private var hasTab = false
     private var font: NSFont?
     /// The size the label's text takes at each width it was offered, so one width is laid out once.
     private var measured: [(offeredWidth: CGFloat, size: CGSize, fitsOnOneLine: Bool)] = []
@@ -38,6 +40,7 @@
       guard width > 0 else { return .zero }
       if !NativeRedrawEquality.same(words, text.value) || font != label.font {
         words = text.value
+        hasTab = words.contains("\t")
         font = label.font
         measured.removeAll(keepingCapacity: true)
       }
@@ -47,8 +50,10 @@
       // A text that stood whole on one line takes the same block in any wider room.
       if let known = measured.first(where: {
         let narrowest =
-          servesNarrower || $0.fitsOnOneLine ? min($0.size.width, $0.offeredWidth) : $0.offeredWidth
-        return narrowest <= width && ($0.fitsOnOneLine || width <= $0.offeredWidth)
+          !hasTab && (servesNarrower || $0.fitsOnOneLine)
+          ? min($0.size.width, $0.offeredWidth) : $0.offeredWidth
+        let servesWider = !hasTab && $0.fitsOnOneLine
+        return narrowest <= width && (servesWider || width <= $0.offeredWidth)
       }) {
         return known.size
       }

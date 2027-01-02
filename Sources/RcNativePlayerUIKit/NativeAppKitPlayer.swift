@@ -3092,17 +3092,18 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     storage.addLayoutManager(manager)
     manager.ensureLayout(for: container)
     let used = manager.usedRect(for: container)
-    // A clipped line reports its room's width, TextKit does not report head or middle dots, and a
-    // tab's stop moves with the room.
+    // A clipped line reports its room's width, and TextKit does not report head or middle dots.
     var isWhole =
-      used.width < maxWidth && manager.numberOfGlyphs > 0 && !text.value.contains("\t")
+      used.width < maxWidth && storage.length > 0
       && container.lineBreakMode != .byTruncatingHead
       && container.lineBreakMode != .byTruncatingMiddle
     if isWhole {
       var firstLine = NSRange()
       manager.lineFragmentRect(forGlyphAt: 0, effectiveRange: &firstLine)
+      // Asked in characters: counting glyphs would make those of the whole text.
       isWhole =
-        NSMaxRange(firstLine) == manager.numberOfGlyphs
+        NSMaxRange(manager.characterRange(forGlyphRange: firstLine, actualGlyphRange: nil))
+        == storage.length
         && manager.truncatedGlyphRange(inLineFragmentForGlyphAt: 0).location == NSNotFound
     }
     return .init(

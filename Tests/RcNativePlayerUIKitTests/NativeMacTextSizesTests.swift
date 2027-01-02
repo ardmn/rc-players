@@ -79,5 +79,28 @@
 
       #expect(measurements == (fitsOnOneLine ? 1 : 2))
     }
+
+    @Test(arguments: [80, 300] as [CGFloat])  // lint-ok: R13 a narrower and a wider room
+    func aTextWithATabServesOnlyTheWidthItWasOffered(another: CGFloat) {
+      let offered: CGFloat = 100
+      let label = NSTextField(labelWithString: "a\tb")
+      let text = NativeSwiftTextSnapshot(
+        value: "a\tb", colorARGB: 0, size: 12, style: 0, weight: 400, familyID: 0,
+        alignment: .left, overflow: NativeSwiftTextOverflow.clip, maximumLines: 1)
+      let sizes = NativeMacTextSizes<Int, Int>()
+      var measurements = 0
+      let measure: (CGFloat) -> NativeMacTextSizes<Int, Int>.Measurement = { _ in
+        measurements += 1
+        return .init(size: CGSize(width: 50, height: 14), fitsOnOneLine: true)
+      }
+      _ = sizes.size(of: label, text: text, within: offered, measure: measure)
+
+      _ = sizes.size(of: label, text: text, within: offered, measure: measure)
+      let measurementsForTheOfferedWidth = measurements
+      _ = sizes.size(of: label, text: text, within: another, measure: measure)
+
+      #expect(measurementsForTheOfferedWidth == 1)
+      #expect(measurements == 2)
+    }
   }
 #endif

@@ -68,6 +68,37 @@
       }
     }
 
+    /// An ideographic space, both directions and two tabs, which loses letters in a stored block;
+    /// and a tab alone.
+    private nonisolated static let textsWithATab = [
+      "\u{3000}السريع   \t kار éä   \t ", "\t",
+    ]
+
+    /// A tab's stop moves with the room.
+    @Test(
+      arguments: textsWithATab,
+      [TextOnceLine.Container.row, TextOnceLine.Container.greatestWidth])
+    func aTextWithATabIsPlacedAtEveryNarrowerAndWiderWidthAsInANewPlayer(
+      words: String, container: TextOnceLine.Container
+    ) throws {
+      let document = TextOnceDocument.everyOverflowAndLimit(words, container: container)
+      let narrowest = 20
+      let widest = 200
+      let widths = Array(narrowest...widest)
+      let expected = try Dictionary(
+        uniqueKeysWithValues: widths.map { width in
+          (width, try TextOncePlayer.opened(document, width: width) { try $0.places() })
+        })
+      let player = try TextOncePlayer(document, width: widest)
+
+      let misplaced = try (widths.reversed() + widths).flatMap { width in
+        player.resize(width: width)
+        return try player.misplacedLines(#require(expected[width])).map { "width \(width): \($0)" }
+      }
+
+      #expect(misplaced == [])
+    }
+
     /// Without this, players that draw nothing would pass the comparisons.
     @Test(arguments: TextOnceWords.allCases.filter { $0 != .empty && $0 != .onlyLineBreaks })
     func aTextWithWordsHasALabelAndPixels(words: TextOnceWords) throws {
