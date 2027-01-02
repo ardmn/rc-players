@@ -95,6 +95,59 @@
       #expect(view.layer?.minificationFilter == .linear)
     }
 
+    /// AppKit tells a view nothing about a move between two parents of one window, so the picture
+    /// finds the zoom of the new one when it moves.
+    @Test(
+      arguments: [
+        (
+          zoom: 0.5, bitmap: BitmapSize(width: 150, height: 150), zoomed: .trilinear, moved: .linear
+        ),
+        (2, BitmapSize(width: 300, height: 300), .linear, .trilinear),
+      ]
+        as [(
+          zoom: CGFloat, bitmap: BitmapSize, zoomed: CALayerContentsFilter,
+          moved: CALayerContentsFilter
+        )])
+    func aPictureThatMovesInAnotherParentIsSmoothedByItsZoom(
+      reduced: (
+        zoom: CGFloat, bitmap: BitmapSize, zoomed: CALayerContentsFilter,
+        moved: CALayerContentsFilter
+      )
+    ) throws {
+      let view = NativeMacImageView(
+        image: try picture(reduced.bitmap), draw: drawCommand(.fillBounds), alpha: 1)
+      let window = OffscreenWindow(pixelsPerPoint: 1)
+      let parent = NSView(frame: Self.boxOfAReducedPicture)
+      parent.scaleUnitSquare(to: CGSize(width: reduced.zoom, height: reduced.zoom))
+      window.contentView?.addSubview(parent)
+      parent.addSubview(view)
+      view.place(in: Self.boxOfAReducedPicture)
+      let zoomed = view.layer?.minificationFilter
+
+      window.contentView?.addSubview(view)
+      view.place(in: Self.boxOfAReducedPicture.offsetBy(dx: 1, dy: 0))
+
+      #expect(zoomed == reduced.zoomed)
+      #expect(view.layer?.minificationFilter == reduced.moved)
+    }
+
+    @Test func aNewLayerIsSmoothedAsTheOneBeforeIt() throws {
+      let bitmap = BitmapSize(width: 300, height: 300)
+      let view = NativeMacImageView(image: try picture(bitmap), draw: drawCommand(.fit), alpha: 1)
+      let window = OffscreenWindow(pixelsPerPoint: 1)
+      window.contentView?.addSubview(view)
+      view.place(in: Self.boxOfAReducedPicture)
+      let firstLayer = try #require(view.layer)
+
+      view.wantsLayer = false
+      view.wantsLayer = true
+      view.update(image: try picture(bitmap), draw: drawCommand(.fit), alpha: 1)
+
+      let newLayer = try #require(view.layer)
+      try #require(newLayer !== firstLayer)
+      #expect(newLayer.minificationFilter == .trilinear)
+    }
+
     /// Only a small part of it shows, but each of its pixels does as it is.
     @Test func aPictureOfItsOwnSizeInASmallBoxIsNotReduced() {
       let picture = NSImage(size: NSSize(width: 100, height: 100))

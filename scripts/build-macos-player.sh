@@ -58,6 +58,8 @@ xcrun swiftc \
   "$repo_root/samples/macos-player/RemoteComposeMacApp.swift" \
   "$repo_root/Sources/RcNativePlayerUIKit/NativeMacPolicy.swift" \
   "$repo_root/Sources/RcNativePlayerUIKit/NativeMacImageView.swift" \
+  "$repo_root/Sources/RcNativePlayerUIKit/NativeMacImagePlacement.swift" \
+  "$repo_root/Sources/RcNativePlayerUIKit/NativeMacPixelGrid.swift" \
   "$repo_root/Sources/RcNativePlayerUIKit/NativeMacClickAreaElement.swift" \
   "$repo_root/Sources/RcNativePlayerUIKit/NativeTextPolicy.swift" \
   "$repo_root/Sources/RcNativePlayerUIKit/NativeGraphicsState.swift" \
