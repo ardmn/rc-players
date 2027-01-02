@@ -12,6 +12,9 @@
       300, 181, 97, 60, 33, 20, 75, 240, 97,  // lint-ok: R13 arbitrary widths, one repeated
     ]
 
+    /// With or without the store a resized player places some Arabic texts with dots this far off.
+    private static let knownDistanceOfArabicDots: CGFloat = 3
+
     /// The widths in the order a window takes them.
     enum Order: CaseIterable {
       case narrowToWide, wideToNarrow, mixed
@@ -39,19 +42,31 @@
         (order, try TextOncePlayer(document, width: order.widths[0]))
       }
 
-      try withKnownIssue("the Arabic text with dots is placed a few points from a new player's") {
-        for (order, player) in players {
-          let misplaced = try order.widths.flatMap { width in
-            player.resize(width: width)
-            return try player.misplacedLines(#require(expected[width])).map {
-              "width \(width): \($0)"
-            }
+      let misplaced = try players.flatMap { order, player in
+        try order.widths.flatMap { width in
+          player.resize(width: width)
+          return try player.misplacedLines(#require(expected[width])).map {
+            (line: $0, moment: "\(order), width \(width): \($0)")
           }
-          #expect(misplaced == [], "\(order)")
         }
+      }
+
+      let (known, others) = Self.partition(misplaced) {
+        words == .arabic && $0.line.line.hasDots
+          && $0.line.distance <= Self.knownDistanceOfArabicDots
+      }
+      #expect(others.map(\.moment) == [])
+      withKnownIssue("the Arabic text with dots is placed a few points from a new player's") {
+        #expect(known.map(\.moment) == [])
       } when: {
         words == .arabic
       }
+    }
+
+    private static func partition<Element>(
+      _ elements: [Element], _ isFirst: (Element) -> Bool
+    ) -> ([Element], [Element]) {
+      (elements.filter(isFirst), elements.filter { !isFirst($0) })
     }
 
     /// A tab at the end reaches its next stop only where the room does.
@@ -73,6 +88,7 @@
     private nonisolated static let textsThatAreNotPlain = [
       "\u{3000}السريع   \t kار éä   \t ", "\t", "שלוםالسريعالثعلبa", softHyphenAmongArabic,
     ]
+    private static let widthsWhereMiddleDotsDiffer: ClosedRange<CGFloat> = 161...163
     private nonisolated static let softHyphenAmongArabic =
       "x y الثعلب البني soft\u{AD}hyphen The quick brown fox jumps"
 
@@ -92,18 +108,24 @@
         })
       let player = try TextOncePlayer(document, width: CGFloat(widest))
 
-      // A resized player keeps the text's width from the wider room at widths 161 to 163.
-      let knownIssue: Comment = "middle dots on two lines differ from a new player's with no store"
-      try withKnownIssue(knownIssue) {
-        let misplaced = try (widths.reversed() + widths).flatMap { width in
-          player.resize(width: width)
-          return try player.misplacedLines(#require(expected[width])).map {
-            "width \(width): \($0)"
-          }
+      let misplaced = try (widths.reversed() + widths).flatMap { width in
+        player.resize(width: width)
+        return try player.misplacedLines(#require(expected[width])).map {
+          (line: $0, width: width, moment: "width \(width): \($0)")
         }
-        #expect(misplaced == [])
+      }
+
+      // A resized player keeps the text's width from the wider room.
+      let hasKnownIssue = words == Self.softHyphenAmongArabic && container == .row
+      let (known, others) = Self.partition(misplaced) {
+        hasKnownIssue && $0.line.line.overflow == NativeSwiftTextOverflow.middleEllipsis
+          && Self.widthsWhereMiddleDotsDiffer.contains($0.width)
+      }
+      #expect(others.map(\.moment) == [])
+      withKnownIssue("middle dots on two lines differ from a new player's with no store") {
+        #expect(known.map(\.moment) == [])
       } when: {
-        words == Self.softHyphenAmongArabic && container == .row
+        hasKnownIssue
       }
     }
 

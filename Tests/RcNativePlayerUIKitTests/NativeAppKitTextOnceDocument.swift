@@ -35,7 +35,7 @@
   }
 
   /// A text and what stands after it, in a container of their own.
-  struct TextOnceLine: Sendable {
+  struct TextOnceLine: Equatable, Sendable {
     enum Container: CaseIterable, Sendable {
       case row, column
       /// A column as wide as its text needs at least, or at most.
@@ -87,6 +87,10 @@
     var marquee = Marquee.none
     /// The text has one of three equal shares of its row.
     var isInThird = false
+
+    var hasDots: Bool {
+      overflow != NativeSwiftTextOverflow.clip && overflow != NativeSwiftTextOverflow.visible
+    }
   }
 
   /// What the presses of a document change.

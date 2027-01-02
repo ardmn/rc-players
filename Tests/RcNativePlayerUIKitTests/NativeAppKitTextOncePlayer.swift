@@ -14,6 +14,30 @@
     let neighbour: CGRect
   }
 
+  /// A line that is not where it is in a player opened anew.
+  struct TextOnceMisplacedLine: Equatable, CustomStringConvertible {
+    let line: TextOnceLine
+    let place: TextOncePlace
+    let expected: TextOncePlace
+
+    var description: String { "\(line) at \(place), expected at \(expected)" }
+
+    /// The farthest that an edge of any part is from its place; infinite for a missing label.
+    var distance: CGFloat {
+      guard (place.label == nil) == (expected.label == nil) else { return .infinity }
+      let parts = [
+        (place.container, expected.container), (place.text, expected.text),
+        (place.label ?? .zero, expected.label ?? .zero), (place.neighbour, expected.neighbour),
+      ]
+      return parts.flatMap { shown, wanted in
+        [
+          shown.minX - wanted.minX, shown.maxX - wanted.maxX, shown.minY - wanted.minY,
+          shown.maxY - wanted.maxY,
+        ].map(abs)
+      }.max() ?? 0
+    }
+  }
+
   /// A player that shows a `TextOnceDocument`. Its suite needs `RemovesWrapperPlayers`.
   /// Its calls drain their own pool: nothing else does while main-actor tests wait their turn.
   @MainActor final class TextOncePlayer {
@@ -119,10 +143,12 @@
     private func frame(of part: NSView) -> CGRect { part.convert(part.bounds, to: view) }
 
     /// The lines that are not in their `expected` places, and where they are.
-    func misplacedLines(_ expected: [TextOncePlace]) throws -> [String] {
+    func misplacedLines(_ expected: [TextOncePlace]) throws -> [TextOnceMisplacedLine] {
       try zip(document.lines, zip(places(), expected))
         .filter { _, place in place.0 != place.1 }
-        .map { line, place in "\(line) at \(place.0), expected at \(place.1)" }
+        .map { line, place in
+          TextOnceMisplacedLine(line: line, place: place.0, expected: place.1)
+        }
     }
 
     /// The pixels of each line, over its whole height.
