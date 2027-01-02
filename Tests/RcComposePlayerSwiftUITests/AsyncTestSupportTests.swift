@@ -33,17 +33,19 @@ import Testing
 
   /// One stall past the hard cap leaves the wait the time it needs after it.
   @Test func aSingleStallPastTheHardCapDoesNotEndTheWait() async throws {
-    let clock = ScriptedClock(steps: [0, 400] + Array(repeating: 0.1, count: 100))
+    let clock = ScriptedClock(steps: [0, 400, 0.1])
     var turns = 0
     try await waitUntil("fifty turns", within: 30, now: clock.read) {
       turns += 1
       return turns == 50
     }
+    #expect(turns == 50)
   }
 
   /// Stalls on every turn still end at the hard cap: ten times the budget of real time.
-  @Test func stallsOnEveryTurnEndAtTheHardCap() async {
-    let clock = ScriptedClock(steps: [0, 60])
+  @Test(arguments: [(stall: 60, lastTurn: 5), (stall: 150, lastTurn: 2), (stall: 400, lastTurn: 2)])
+  func stallsOnEveryTurnEndAtTheHardCap(stall: TimeInterval, lastTurn: Int) async {
+    let clock = ScriptedClock(steps: [0, stall])
     var turns = 0
     await withKnownIssue("the wait reaches the hard cap") {
       try await waitUntil("never", within: 30, now: clock.read) {
@@ -51,8 +53,8 @@ import Testing
         return false
       }
     }
-    // Each 60 s stall counts 1 s toward the budget, but 300 s of real time end the wait.
-    #expect(turns == 5)
+    // Each stall counts 1 s toward the budget, but 300 s of real time end the wait.
+    #expect(turns == lastTurn)
   }
 
   /// Steady turns with no progress fail once they add up to the budget.

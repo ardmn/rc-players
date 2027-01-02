@@ -14,9 +14,9 @@ import Testing
 /// SpringBoard (yschimke/rc-players#979 CI). A gap between two turns longer than `maxCountedGap`
 /// is that kind of stall, not this wait's, so it counts as `maxCountedGap`. A hard cap of
 /// `hardCapFactor` times `seconds` of real time still ends a wait that stalls again and again, so a
-/// regression that blocks every turn fails instead of stretching the budget without end. One long
-/// stall doesn't end it: other tests can hold the main actor past the cap, and what this wait is
-/// for may need the main actor after them. The clock is the monotonic
+/// regression that blocks every turn fails instead of stretching the budget without end. One stall
+/// takes all of it but `seconds`, however long it was: what this wait is for may need the main actor
+/// after the tests that held it. The clock is the monotonic
 /// uptime, so a wall-clock change cannot end it early either; `now` is injectable so tests can pin
 /// the budget without sleeping.
 @MainActor
@@ -27,20 +27,17 @@ public func waitUntil(
 ) async throws {
   var waited: TimeInterval = 0
   var last = now()
-  let hardDeadline = last + seconds * hardCapFactor
-  var stalls = 0
+  var realTime: TimeInterval = 0
   while !condition() {
     try Task.checkCancellation()
     let current = now()
-    let isStalled = current - last > maxCountedGap
-    stalls += isStalled ? 1 : 0
     waited += min(current - last, maxCountedGap)
+    realTime += min(current - last, seconds * (hardCapFactor - 1))
     last = current
     try #require(
       waited < seconds, "timed out waiting until \(what())", sourceLocation: sourceLocation)
     try #require(
-      current < hardDeadline || !isStalled || stalls < stallsBeforeHardCap,
-      "still waiting until \(what()) after the hard cap",
+      realTime < seconds * hardCapFactor, "still waiting until \(what()) after the hard cap",
       sourceLocation: sourceLocation)
     await Task.yield()
   }
@@ -50,8 +47,6 @@ public func waitUntil(
 /// the main actor was blocked by other work; far above a turn on a loaded runner (milliseconds).
 public let maxCountedGap: TimeInterval = 1
 
-/// How many times its budget of real time any `waitUntil` may take, stalls included.
+/// How many times its budget of real time a `waitUntil` may take, stalls included; one stall counts
+/// as no more than all of it but the budget.
 public let hardCapFactor: TimeInterval = 10
-
-/// How many stalls a wait must have had before the hard cap ends it.
-private let stallsBeforeHardCap = 5
