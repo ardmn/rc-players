@@ -25,42 +25,6 @@ extension RemoteWriter {
     if let operation = try semantics.operation(self) { emit(operation) }
   }
 
-  /// A rounded background's colour and corner radius, in pixels.
-  struct DrawBehind {
-    let color: RemoteColor
-    let cornerRadius: Float
-  }
-
-  /// A component's drawing behind its children, in AndroidX's `drawWithContent` shape:
-  /// `CanvasOperations`, the component's size bound to its `LayoutContent`, each background as a
-  /// `DrawRoundRect` over that size, then `DrawContent` where the children are drawn.
-  func writeDrawBehind(_ drawBehinds: [DrawBehind], contentID: Int32)
-    throws(RemoteEncodingError)
-  {
-    guard !drawBehinds.isEmpty else { return }
-    emit(.canvasOperations(CanvasOperations()))
-    let width = RemoteFloat(node: .declared(componentValue(ComponentValue.width, contentID)))
-    let height = RemoteFloat(node: .declared(componentValue(ComponentValue.height, contentID)))
-    var paint: [Int32]? = nil
-    for drawBehind in drawBehinds {
-      let words = try paintWords(
-        RemoteGraphicsContext.Command(
-          shape: .rect(RemoteRect(x: 0, y: 0, width: 0, height: 0)), color: drawBehind.color,
-          style: .fill))
-      if words != paint {
-        emit(.paintData(PaintData(words: words)))
-        paint = words
-      }
-      emit(
-        .drawRoundRect(
-          DrawRoundRect(
-            left: 0, top: 0, right: try floatWord(width), bottom: try floatWord(height),
-            radiusX: drawBehind.cornerRadius, radiusY: drawBehind.cornerRadius)))
-    }
-    emit(.drawContent(DrawContent()))
-    emit(.containerEnd(ContainerEnd()))
-  }
-
   /// A width's or a height's type and value; `exact` and `fill` are that operation's own types.
   private func dimension(
     _ length: RemoteModifierElement.Length, exact: Int32, fill: Int32

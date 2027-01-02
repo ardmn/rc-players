@@ -114,7 +114,7 @@ extension RemoteWriter {
     return sizeID
   }
 
-  func componentValue(_ type: Int32, _ componentID: Int32) -> Int32 {
+  private func componentValue(_ type: Int32, _ componentID: Int32) -> Int32 {
     let id = newDataID()
     declare(.componentValue(ComponentValue(type: type, componentId: componentID, valueId: id)))
     return id
@@ -167,7 +167,7 @@ extension RemoteWriter {
   }
 
   /// The `PaintData` words for `command`: its colour, style and stroke width, anti-aliased.
-  func paintWords(_ command: RemoteGraphicsContext.Command)
+  private func paintWords(_ command: RemoteGraphicsContext.Command)
     throws(RemoteEncodingError) -> [Int32]
   {
     func inline(_ tag: Int32, _ value: Int32) -> Int32 {
@@ -193,5 +193,41 @@ extension RemoteWriter {
     }
     words.append(inline(PaintCommandTags.antiAlias, 1))
     return words
+  }
+
+  /// A rounded background's colour and corner radius, in pixels.
+  struct DrawBehind {
+    let color: RemoteColor
+    let cornerRadius: Float
+  }
+
+  /// A component's drawing behind its children, in AndroidX's `drawWithContent` shape:
+  /// `CanvasOperations`, the component's size bound to its `LayoutContent`, each background as a
+  /// `DrawRoundRect` over that size, then `DrawContent` where the children are drawn.
+  func writeDrawBehind(_ drawBehinds: [DrawBehind], contentID: Int32)
+    throws(RemoteEncodingError)
+  {
+    guard !drawBehinds.isEmpty else { return }
+    emit(.canvasOperations(CanvasOperations()))
+    let width = RemoteFloat(node: .declared(componentValue(ComponentValue.width, contentID)))
+    let height = RemoteFloat(node: .declared(componentValue(ComponentValue.height, contentID)))
+    var paint: [Int32]? = nil
+    for drawBehind in drawBehinds {
+      let words = try paintWords(
+        RemoteGraphicsContext.Command(
+          shape: .rect(RemoteRect(x: 0, y: 0, width: 0, height: 0)), color: drawBehind.color,
+          style: .fill))
+      if words != paint {
+        emit(.paintData(PaintData(words: words)))
+        paint = words
+      }
+      emit(
+        .drawRoundRect(
+          DrawRoundRect(
+            left: 0, top: 0, right: try floatWord(width), bottom: try floatWord(height),
+            radiusX: drawBehind.cornerRadius, radiusY: drawBehind.cornerRadius)))
+    }
+    emit(.drawContent(DrawContent()))
+    emit(.containerEnd(ContainerEnd()))
   }
 }
