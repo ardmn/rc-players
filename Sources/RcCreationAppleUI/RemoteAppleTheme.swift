@@ -1,8 +1,9 @@
 import RcCreation
 import RcCreationFoundation
 
-/// The colours Apple's controls draw with on one version of iOS, as `RemoteMaterialTheme` carries
-/// Material's. Choose a version's theme, or change some of its values:
+/// The colours and lengths Apple's controls draw with on one version of iOS, as
+/// `RemoteMaterialTheme` carries Material's. Choose a version's theme, or change some of its
+/// values:
 ///
 /// ```swift
 /// SettingsScreen().appleTheme(.iOS27)
@@ -23,8 +24,7 @@ public struct RemoteAppleTheme: Sendable {
   public var separatorThickness: RemoteFloat = 0.5
   /// The track of a progress view and a gauge.
   public var fill = RemoteColor.systemFill
-  /// A segmented control's background, a disabled button's and the track of a disabled switch that
-  /// is on.
+  /// A segmented control's background and a disabled button's.
   public var tertiaryFill = RemoteColor.tertiarySystemFill
   /// Behind a list's sections.
   public var groupedBackground = RemoteColor.systemGroupedBackground
@@ -36,8 +36,41 @@ public struct RemoteAppleTheme: Sendable {
   public var toggleOn = RemoteColor.systemGreen
   /// A switch's off track.
   public var toggleOff = RemoteColor.secondarySystemFill
-  /// A switch's knob.
+  /// A switch's thumb: the round part that moves.
   public var thumb = RemoteColor.white
+  /// The width of a switch's track, in points. Its ends are half circles.
+  public var toggleWidth: RemoteFloat {
+    get { metricsOwner.metrics.toggleWidth }
+    set { metrics.toggleWidth = newValue }
+  }
+  /// The height of a switch's track, in points.
+  public var toggleHeight: RemoteFloat {
+    get { metricsOwner.metrics.toggleHeight }
+    set { metrics.toggleHeight = newValue }
+  }
+  /// The width of a switch's ``thumb``, in points.
+  public var toggleThumbWidth: RemoteFloat {
+    get { metricsOwner.metrics.toggleThumbWidth }
+    set { metrics.toggleThumbWidth = newValue }
+  }
+  /// Between a switch's ``thumb`` and the edges of its track, in points.
+  public var toggleThumbInset: RemoteFloat {
+    get { metricsOwner.metrics.toggleThumbInset }
+    set { metrics.toggleThumbInset = newValue }
+  }
+  /// How far a switch is drawn to the right of the room it takes in its row, in points. ``iOS18``
+  /// and ``iOS27`` have 2, so their switches end 2 points beyond the row's other content.
+  public var toggleOverhang: RemoteFloat {
+    get { metricsOwner.metrics.toggleOverhang }
+    set { metrics.toggleOverhang = newValue }
+  }
+  /// Between a switch's title and its track, in points. A spacing below ``toggleOverhang`` counts
+  /// as the overhang. In a right-to-left layout a player that doesn't mirror offsets, as those for
+  /// iPhone and Mac, leaves a gap narrower by twice the overhang.
+  public var toggleTitleSpacing: RemoteFloat {
+    get { metricsOwner.metrics.toggleTitleSpacing }
+    set { metrics.toggleTitleSpacing = newValue }
+  }
   /// Behind a stepper's two buttons.
   public var stepperFill = RemoteColor.tertiarySystemFill
   /// The line between a stepper's two buttons.
@@ -48,6 +81,8 @@ public struct RemoteAppleTheme: Sendable {
   public var destructive = RemoteColor.systemRed
   /// Text on an accent-coloured background.
   public var onAccent = RemoteColor.white
+  /// `nil` for the lengths of iOS 18, so that a theme of other colours is copied without them.
+  var changedMetrics: MetricsOwner?
 
   /// `base.label`: the text of controls, and of every view outside any `foregroundStyle`.
   public var label: RemoteColor {
@@ -55,11 +90,10 @@ public struct RemoteAppleTheme: Sendable {
     set { base.label = newValue }
   }
 
-  /// The colours of iOS 18 and earlier: the theme of a view outside any `appleTheme`.
+  /// The colours and lengths of iOS 18 and earlier: the theme of a view outside any `appleTheme`.
   public static let iOS18 = RemoteAppleTheme(base: .iOS18)
 
-  /// The colours of iOS 27, and the thicker lines of its lists. The sizes and shapes of
-  /// controls are those of ``iOS18``.
+  /// The colours, the switch and the thicker lines of lists of iOS 27.
   public static let iOS27 = RemoteAppleTheme(
     base: .iOS27,
     separator: .adaptive(
@@ -73,7 +107,8 @@ public struct RemoteAppleTheme: Sendable {
     stepperDivider: .adaptive(
       light: .hex(0x3C3C43, opacity: 0.298), dark: .hex(0xEBEBF5, opacity: 0.298)),
     selectedSegment: .adaptive(light: .white, dark: .hex(0xEBEBF5, opacity: 0.298)),
-    destructive: .adaptive(light: .hex(0xFF383C), dark: .hex(0xFF4245)))
+    destructive: .adaptive(light: .hex(0xFF383C), dark: .hex(0xFF4245)),
+    changedMetrics: .iOS27)
 
   /// White on a clear background at decreasing opacities: how WidgetKit draws an accessory widget
   /// (its vibrant rendering mode) on the Lock Screen and in complications.
@@ -88,6 +123,40 @@ public struct RemoteAppleTheme: Sendable {
       stepperDivider: white(0.3), selectedSegment: white(0.4), destructive: .white,
       onAccent: .black)
   }()
+}
+
+extension RemoteAppleTheme {
+  /// The lengths of a switch, in points. The defaults are those of iOS 18.
+  struct Metrics: Sendable {
+    var toggleWidth: RemoteFloat = 51
+    var toggleHeight: RemoteFloat = 31
+    var toggleThumbWidth: RemoteFloat = 27
+    var toggleThumbInset: RemoteFloat = 2
+    var toggleOverhang: RemoteFloat = 2
+    var toggleTitleSpacing: RemoteFloat = 8
+
+    var thumbHeight: RemoteFloat { toggleHeight - 2 * toggleThumbInset }
+    /// How far the thumb moves from off to on.
+    var travel: RemoteFloat { toggleWidth - 2 * toggleThumbInset - toggleThumbWidth }
+  }
+
+  /// Never changed itself, as copies of a theme share it.
+  final class MetricsOwner: Sendable {
+    static let iOS18 = MetricsOwner(Metrics())
+    static let iOS27 = MetricsOwner(
+      Metrics(toggleWidth: 63, toggleHeight: 28, toggleThumbWidth: 37))
+
+    let metrics: Metrics
+
+    init(_ metrics: Metrics) { self.metrics = metrics }
+  }
+
+  var metricsOwner: MetricsOwner { changedMetrics ?? .iOS18 }
+
+  private var metrics: Metrics {
+    get { metricsOwner.metrics }
+    set { changedMetrics = MetricsOwner(newValue) }
+  }
 }
 
 final class NearestAppleTheme: NearestTheme {
@@ -163,7 +232,7 @@ struct ControlTheme: Sendable {
   var label: RemoteColor { isEnabled ? undimmed.label : undimmed.tertiaryLabel }
   var secondaryLabel: RemoteColor { isEnabled ? undimmed.secondaryLabel : undimmed.tertiaryLabel }
   var destructive: RemoteColor { isEnabled ? undimmed.destructive : undimmed.tertiaryLabel }
-  var toggleOn: RemoteColor { isEnabled ? undimmed.toggleOn : undimmed.tertiaryFill }
+  var toggleOn: RemoteColor { isEnabled ? undimmed.toggleOn : undimmed.toggleOn.opacity(0.5) }
   var toggleOff: RemoteColor { isEnabled ? undimmed.toggleOff : undimmed.toggleOff.opacity(0.5) }
 }
 

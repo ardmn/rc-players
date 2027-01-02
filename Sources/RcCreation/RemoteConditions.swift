@@ -220,9 +220,13 @@ extension RemoteVariable where Value == Int {
 /// RemoteText("Connected").visible(if: RemoteBool(isOn))
 /// ```
 public struct RemoteBool: Hashable, Sendable, ExpressibleByBooleanLiteral {
-  let int: RemoteInt
+  package let int: RemoteInt
 
   init(int: RemoteInt) { self.int = int }
+
+  /// This condition as 0 or 1, as `select` reads it: a host may write any integer to a `Bool`, and
+  /// each but 0 is true.
+  package var zeroOrOne: RemoteBool { RemoteBool(int: RemoteInt(node: int.node.zeroOrOneIndex)) }
 
   public init(_ value: Bool) { int = RemoteInt(value ? 1 : 0) }
   public init(booleanLiteral value: Bool) { self.init(value) }

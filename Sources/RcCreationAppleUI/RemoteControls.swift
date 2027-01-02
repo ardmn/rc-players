@@ -148,48 +148,56 @@ public struct RemoteToggle: RemoteView {
     self.isOn = isOn.boolBinding
   }
 
-  /// The switch's size: iOS's 51 by 31 points, with a 27-point knob.
-  static let trackWidth: RemoteFloat = 51
-  static let trackHeight: RemoteFloat = 31
-  static let knobInset: RemoteFloat = 2
-
   public var body: some RemoteView {
     let title = title
     let isOn = isOn
     return ThemedView { theme, _ in
-      // One row per state, which the player switches between as `isOn` changes: the knob's
-      // position, the track's colour and the value VoiceOver reads change together.
-      RemoteSwitch(isOn.wrappedValue) { on in
-        RemoteHStack(alignment: .center, spacing: 12) {
+      let metrics = theme.undimmed.metricsOwner.metrics
+      // Read once: the picture, VoiceOver and the tap agree on whatever number a host wrote.
+      let isShownOn = isOn.wrappedValue.zeroOrOne
+      // The box takes what an author puts on the switch: a frame holds for it in every measure
+      // version, and a tap stands outside the row's own.
+      RemoteZStack {
+        // The gaps are spacers: a padding would shift the track's clip.
+        RemoteHStack(alignment: .center, spacing: 0) {
           RemoteText(title).foregroundStyle(theme.label).flexWeight(1)
-          Self.track(
-            on ? theme.toggleOn : theme.toggleOff, knob: theme.undimmed.thumb,
-            alignment: on ? .trailing : .leading
-          )
-          .frame(width: Self.trackWidth, height: Self.trackHeight)
+          RemoteSpacer(length: metrics.toggleTitleSpacing - metrics.toggleOverhang)
+          Self.track(isOn: isShownOn, theme: theme, metrics: metrics)
         }
-        .onTapGestureIfEnabled(isOn.toggle())
+        .onTapGestureIfEnabled(isOn.set(to: !isShownOn))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
-        .accessibilityValue(on ? "On" : "Off")
+        .accessibilityValue(isShownOn.select(ifTrue: "On", ifFalse: "Off"))
         .accessibilityRole(.toggle)
       }
     }
   }
 
   private static func track(
-    _ color: RemoteColor, knob: RemoteColor, alignment: RemoteAlignment
+    isOn: RemoteBool, theme: ControlTheme, metrics: RemoteAppleTheme.Metrics
   ) -> some RemoteView {
-    let knobSize = trackHeight - 2 * knobInset
-    return RemoteZStack(alignment: alignment) {
-      color
-      knob
-        .frame(width: knobSize, height: knobSize)
-        .clipShape(.roundedRectangle(cornerRadius: 13.5))
-        .padding(knobInset)
+    let thumbHeight = metrics.thumbHeight
+    return RemoteZStack(alignment: .leading) {
+      theme.toggleOff.visible(if: !isOn)
+      theme.toggleOn.visible(if: isOn)
+      RemoteHStack(alignment: .center, spacing: 0) {
+        RemoteSpacer(length: metrics.toggleThumbInset + RemoteFloat(isOn.int) * metrics.travel)
+        theme.undimmed.thumb
+          .frame(width: metrics.toggleThumbWidth, height: thumbHeight)
+          .clipShape(halfCircleEnds(height: thumbHeight))
+      }
     }
-    .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .clipShape(.roundedRectangle(cornerRadius: 15.5))
+    .frame(width: metrics.toggleWidth, height: metrics.toggleHeight)
+    .clipShape(halfCircleEnds(height: metrics.toggleHeight))
+    .offset(x: metrics.toggleOverhang, y: 0)
+  }
+
+  /// A radius that every player cuts to half of the box: half circles up to 2000 points of height.
+  private static let liveHeightRadius = 1000.0
+
+  /// Half circles at the ends: half of a constant `height`, else ``liveHeightRadius``.
+  private static func halfCircleEnds(height: RemoteFloat) -> RemoteShape {
+    .roundedRectangle(cornerRadius: height.constant.map { Double($0) / 2 } ?? liveHeightRadius)
   }
 }
 

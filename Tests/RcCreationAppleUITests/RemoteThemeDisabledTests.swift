@@ -12,6 +12,7 @@ import Testing
   /// A stepper's in iOS 27.2, measured.
   private static let iOS27StepperFill = ExpectedColor.pair(0x3A3A46, 0.086, dark: 0xE5E5F2, 0.078)
   private static let iOS27StepperLine = ExpectedColor.pair(0x3C3C43, 0.298, dark: 0xEBEBF5, 0.298)
+  private static let systemGreen = ExpectedColor.pair(0x34C759, dark: 0x30D158)  // lint-ok: iOS
   private static let knob = ExpectedColor.white()
 
   private func expectColors(
@@ -44,16 +45,26 @@ import Testing
     #expect(ScreenColor(layers.track, over: appearance).distance(to: track) <= 1)
   }
 
-  @Test(arguments: [(ThemeAppearance.light, UInt32(0x99E3AC)), (.dark, 0x18692C)])
-  func aDisabledSwitchThatIsOnHasTheMeasuredTrack(
-    appearance: ThemeAppearance, track: UInt32
-  ) throws {
-    let layers = try switchLayers(.switchOn, in: appearance, system: .iOS27)
+  /// The same in both systems, measured with ``offTracks``.
+  private static let onTracks: [(ThemeAppearance, UInt32)] = [
+    (.light, 0x99E3AC), (.dark, 0x18692C),  // lint-ok: measured tracks
+  ]
 
-    withKnownIssue("A disabled switch is not its enabled look at half opacity; tracked separately")
-    {
-      #expect(ScreenColor(layers.track, over: appearance).distance(to: track) <= 1)
-    }
+  @Test(arguments: systems, onTracks)
+  func aDisabledSwitchThatIsOnHasTheMeasuredTrack(
+    system: SystemTheme, measured: (appearance: ThemeAppearance, track: UInt32)
+  ) throws {
+    let layers = try switchLayers(.switchOn, in: measured.appearance, system: system)
+
+    #expect(ScreenColor(layers.track, over: measured.appearance).distance(to: measured.track) <= 1)
+  }
+
+  /// In light a white knob at half opacity is white on a white screen.
+  @Test(arguments: systems, [ThemeReader.switchOff, .switchOn])
+  func aDisabledSwitchHasAWhiteKnobInLight(system: SystemTheme, control: ThemeReader) throws {
+    let layers = try switchLayers(control, in: .light, system: system)
+
+    #expect(ScreenColor(layers.knob, over: .light).rgb == 0xFFFFFF)  // lint-ok: white
   }
 
   /// The middle of the knob on a black screen, measured with the tracks above: the whole switch is
@@ -67,6 +78,23 @@ import Testing
     withKnownIssue("A disabled switch is not its enabled look at half opacity; tracked separately")
     {
       #expect(knob.distance(to: 0x808080) <= 1, "\(String(knob.rgb, radix: 16))")
+    }
+  }
+
+  /// SwiftUI dims the switch and leaves its title in the label's colour.
+  @Test(arguments: systems, ThemeAppearance.allCases)
+  func aDisabledSwitchKeepsTheColourOfItsTitle(
+    system: SystemTheme, appearance: ThemeAppearance
+  ) throws {
+    let label = ExpectedColor.pair(0x000000, dark: 0xFFFFFF)  // lint-ok: black, white
+    let session = try ThemeSession {
+      ThemeReader.switchOn.view.disabled().appleTheme(system.theme)
+    }
+
+    let titles = try session.textColors(in: appearance)
+
+    withKnownIssue("A disabled switch dims its title") {
+      #expect(titles == [label.argb(in: appearance)])
     }
   }
 
@@ -84,7 +112,7 @@ import Testing
   @Test(arguments: systems)
   func aDisabledSwitchThatIsOnIsDimmed(system: SystemTheme) throws {
     try expectColors(
-      [Self.tertiaryLabel, Self.tertiaryFill, Self.knob],
+      [Self.tertiaryLabel, Self.systemGreen.dimmed(by: 0.5), Self.knob],
       of: ThemeReader.switchOn.view.disabled().appleTheme(system.theme))
   }
 

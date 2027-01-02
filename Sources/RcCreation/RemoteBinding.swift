@@ -50,6 +50,14 @@ extension RemoteBinding where Value == RemoteBool {
     }
   }
 
+  /// Writes `value`, evaluated when the action runs, to the owner.
+  package func set(to value: RemoteBool) -> RemoteAction {
+    switch owner {
+    case .variable, .state: RemoteAction(kind: .setIntTo(ownerValue.int.node, value.int))
+    case .uninstalled: .droppedStateWrite
+    }
+  }
+
   /// Writes the Swift constant `value` to the owner.
   public func set(to value: Bool) -> RemoteAction {
     switch owner {

@@ -183,6 +183,7 @@ import Testing
   @Test func theSpaceNamesEveryValueOfTheThemes() {
     let baseNames = ThemeWalk.values(of: RemoteBaseTheme.iOS18).map(\.name)
     let names = ThemeWalk.values(of: RemoteAppleTheme.iOS18).map(\.name)
+      .filter { !ToggleLength.names.contains($0) }
 
     let spacingNames = SpacingField.allCases.map(\.rawValue)
     #expect(baseNames.sorted() == (ThemeField.baseFields.map(\.rawValue) + spacingNames).sorted())
