@@ -31,6 +31,16 @@ import Testing
     }
   }
 
+  /// One stall past the hard cap leaves the wait the time it needs after it.
+  @Test func aSingleStallPastTheHardCapDoesNotEndTheWait() async throws {
+    let clock = ScriptedClock(steps: [0, 400] + Array(repeating: 0.1, count: 100))
+    var turns = 0
+    try await waitUntil("fifty turns", within: 30, now: clock.read) {
+      turns += 1
+      return turns == 50
+    }
+  }
+
   /// Stalls on every turn still end at the hard cap: ten times the budget of real time.
   @Test func stallsOnEveryTurnEndAtTheHardCap() async {
     let clock = ScriptedClock(steps: [0, 60])

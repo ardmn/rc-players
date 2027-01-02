@@ -13,8 +13,10 @@ import Testing
 /// suite can block it: on a freshly booted simulator, UIKit's first `UIScreen` use waited 65 s on
 /// SpringBoard (yschimke/rc-players#979 CI). A gap between two turns longer than `maxCountedGap`
 /// is that kind of stall, not this wait's, so it counts as `maxCountedGap`. A hard cap of
-/// `hardCapFactor` times `seconds` of real time still ends any wait, so a regression that blocks
-/// every turn fails instead of stretching the budget without end. The clock is the monotonic
+/// `hardCapFactor` times `seconds` of real time still ends a wait that stalls again and again, so a
+/// regression that blocks every turn fails instead of stretching the budget without end. One long
+/// stall doesn't end it: other tests can hold the main actor past the cap, and what this wait is
+/// for may need the main actor after them. The clock is the monotonic
 /// uptime, so a wall-clock change cannot end it early either; `now` is injectable so tests can pin
 /// the budget without sleeping.
 @MainActor
@@ -26,15 +28,19 @@ public func waitUntil(
   var waited: TimeInterval = 0
   var last = now()
   let hardDeadline = last + seconds * hardCapFactor
+  var stalls = 0
   while !condition() {
     try Task.checkCancellation()
     let current = now()
+    let isStalled = current - last > maxCountedGap
+    stalls += isStalled ? 1 : 0
     waited += min(current - last, maxCountedGap)
     last = current
     try #require(
       waited < seconds, "timed out waiting until \(what())", sourceLocation: sourceLocation)
     try #require(
-      current < hardDeadline, "still waiting until \(what()) after the hard cap",
+      current < hardDeadline || !isStalled || stalls < stallsBeforeHardCap,
+      "still waiting until \(what()) after the hard cap",
       sourceLocation: sourceLocation)
     await Task.yield()
   }
@@ -46,3 +52,6 @@ public let maxCountedGap: TimeInterval = 1
 
 /// How many times its budget of real time any `waitUntil` may take, stalls included.
 public let hardCapFactor: TimeInterval = 10
+
+/// How many stalls a wait must have had before the hard cap ends it.
+private let stallsBeforeHardCap = 5
