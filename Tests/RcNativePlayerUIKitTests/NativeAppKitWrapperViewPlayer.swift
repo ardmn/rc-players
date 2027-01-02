@@ -30,9 +30,11 @@
       self.document = document
       self.gridStep = gridStep
       let log = log
-      view = try NativeAppKitWindowController.makeView(
-        data: document.wireData, inputs: NativeSwiftInputConfiguration(editable: true),
-        onEvent: { log.events.append(String(describing: $0)) })
+      view = try autoreleasepool {
+        try NativeAppKitWindowController.makeView(
+          data: document.wireData, inputs: NativeSwiftInputConfiguration(editable: true),
+          onEvent: { log.events.append(String(describing: $0)) })
+      }
       try #require(WrapperWindow.containerOfRunningCase).addSubview(view)
       if let size {
         view.frame = NSRect(origin: .zero, size: size)
@@ -47,9 +49,12 @@
       layout()
     }
 
+    /// Drains its own pool: nothing else does while main-actor tests wait their turn.
     func layout() {
-      view.needsLayout = true
-      view.layoutSubtreeIfNeeded()
+      autoreleasepool {
+        view.needsLayout = true
+        view.layoutSubtreeIfNeeded()
+      }
     }
 
     /// How many views in the player stand for the component `componentID`.
@@ -96,7 +101,9 @@
     }
 
     func picture() throws -> WrapperPicture {
-      try WrapperPicture(try #require(try bitmap().cgImage), pointsWide: view.bounds.width)
+      try autoreleasepool {
+        try WrapperPicture(try #require(try bitmap().cgImage), pointsWide: view.bounds.width)
+      }
     }
 
   }

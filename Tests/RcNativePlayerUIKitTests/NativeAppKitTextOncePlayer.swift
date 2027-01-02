@@ -15,6 +15,7 @@
   }
 
   /// A player that shows a `TextOnceDocument`. Its suite needs `RemovesWrapperPlayers`.
+  /// Its calls drain their own pool: nothing else does while main-actor tests wait their turn.
   @MainActor final class TextOncePlayer {
     /// Tall enough that no line of any document lacks room.
     static let tallHeight = 30_000
@@ -62,8 +63,10 @@
     }
 
     func layOut() {
-      view.needsLayout = true
-      view.layoutSubtreeIfNeeded()
+      autoreleasepool {
+        view.needsLayout = true
+        view.layoutSubtreeIfNeeded()
+      }
     }
 
     /// Presses the button of the document's change number `index`.
@@ -79,6 +82,10 @@
     }
 
     func places() throws -> [TextOncePlace] {
+      try autoreleasepool { try readPlaces() }
+    }
+
+    private func readPlaces() throws -> [TextOncePlace] {
       var components: [String: NSView] = [:]
       func collect(_ parent: NSView) {
         components[parent.accessibilityIdentifier()] = parent
@@ -109,6 +116,10 @@
 
     /// The pixels at one pixel a point, whatever the screen has.
     func pixels() throws -> Data {
+      try autoreleasepool { try drawnPixels() }
+    }
+
+    private func drawnPixels() throws -> Data {
       let shown = CGRect(
         origin: .zero,
         size: CGSize(
