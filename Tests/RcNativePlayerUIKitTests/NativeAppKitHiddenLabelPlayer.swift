@@ -363,8 +363,10 @@
     }
 
     var showsTheNextFrame: Bool {
-      view.componentView(withID: HiddenLabelIDs.witness)?.frame.width
-        == CGFloat(HiddenLabelSides.witnessInNextFrame)
+      // The witness only sizes, so it has no view: the tree tells how wide it is.
+      let tree = NativeAppKitWindowController.layoutTree(of: view)
+      let witness = tree.first { $0["id"] as? Int == HiddenLabelIDs.witness }
+      return witness?["width"] as? Double == Double(HiddenLabelSides.witnessInNextFrame)
     }
 
     func showNextFrame() throws {

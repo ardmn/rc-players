@@ -116,7 +116,8 @@
       let composed = "ni"
       let replacedInput = try inputView()
       let usedField = try field(of: replacedInput)
-      #expect(player.window.makeFirstResponder(usedField))
+      let window = try #require(player.window)
+      #expect(window.makeFirstResponder(usedField))
       let editor = try #require(usedField.currentEditor() as? NSTextView)
       editor.setMarkedText(
         composed, selectedRange: NSRange(location: composed.utf16.count, length: 0),
