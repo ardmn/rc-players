@@ -809,6 +809,10 @@ import map and the bundled font manifest, exactly as they ship to npm.
 `./gradlew publishPlayers` publishes the Maven artifacts; `publishPlayersToMavenLocal` is the local
 equivalent.
 
+**Releases are weekly.** The release pull request opens on Monday morning, and merging it publishes.
+No other one opens until the next Monday. For a fix that can't wait, run the
+[`Release PR`](.github/workflows/release-please.yml) workflow by hand, which opens one straight away.
+
 **The version line continues compose-ai-tools'.** `rc-player-trace`, `-protocol`, `-runtime`,
 `-compose` and `third-party-rc-embedded-player` were published from there through `1.54.0`, so this
 repository's manifest starts at `1.54.0` and the first release cut here is `1.55.0`. Restarting at

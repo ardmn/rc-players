@@ -6,10 +6,17 @@ name: Release PR
 #
 # One button: merging the release PR triggers the full publish. No manual tag push, no dispatch
 # step.
+#
+# Releases are weekly, because each one uploads thousands of files to Maven Central, whose monthly
+# quota every project shares. The pull request opens on Monday morning. Until it is merged, every
+# push to main keeps it up to date, so what it lists is what merging it releases. After that, pushes
+# open no new one until the next Monday. For a release that can't wait, run this workflow by hand.
 
 on:
   push:
     branches: [main]
+  schedule:
+    - cron: '23 6 * * 1' # Monday, after Sunday's baseline profile refresh
   workflow_dispatch:
 
 permissions:
@@ -18,10 +25,11 @@ permissions:
 concurrency:
   # Ordinary main pushes share one pending slot so release-please PR updates coalesce during a merge
   # burst. A merged release PR must not share that slot: if it is still pending, the next main push
-  # can replace it before any publish job starts.
+  # can replace it before any publish job starts. Nor may the weekly or manual run, the only ones that
+  # open the release PR: a main push that replaced one would leave the week without a release.
   # Quoted: the `chore(main): release ` literal contains `: `, which YAML would otherwise read as a
   # nested mapping and reject the whole workflow at startup.
-  group: "release-please-${{ github.ref }}-${{ github.event_name == 'push' && startsWith(github.event.head_commit.message, 'chore(main): release ') && github.sha || 'updates' }}"
+  group: "release-please-${{ github.ref }}-${{ github.event_name == 'push' && startsWith(github.event.head_commit.message, 'chore(main): release ') && github.sha || github.event_name != 'push' && 'open' || 'updates' }}"
   cancel-in-progress: false
 
 jobs:
@@ -35,6 +43,20 @@ jobs:
       tag_name: ${{ steps.rp.outputs.tag_name }}
       pr: ${{ steps.rp.outputs.pr }}
     steps:
+      # A push updates the release PR that is open, and never opens one. If GitHub can't say, leave
+      # the PR alone: the next push updates it, and a release that was just merged is still cut.
+      - name: Look for an open release PR
+        id: weekly
+        if: ${{ github.event_name == 'push' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          open="$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&base=main&per_page=100" --paginate \
+            --jq '.[] | select(.head.ref | startswith("release-please--branches--main")) | .number')" \
+            || { echo "::warning::could not list pull requests"; open=; }
+          echo "Open release PR: ${open:-none}"
+          [ -n "$open" ] || echo "skip_pr=true" >> "$GITHUB_OUTPUT"
+
       - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         id: rp
         # A release PR merged while this runs leaves a duplicate PR and a failure;
@@ -43,6 +65,7 @@ jobs:
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+          skip-github-pull-request: ${{ steps.weekly.outputs.skip_pr == 'true' }}
 
       - uses: yschimke/renovate-config/.github/actions/release-please-guard@main # zizmor: ignore[unpinned-uses]
         if: ${{ !cancelled() }}
