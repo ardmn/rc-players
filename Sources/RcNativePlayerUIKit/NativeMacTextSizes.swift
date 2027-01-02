@@ -32,7 +32,7 @@
     private static let capacity = 16
     private var words = ""
     /// Whether the words are plain (`isPlain`); nil until another width than a stored one is asked.
-    private var wordsArePlain: Bool?
+    private var isPlain: Bool?
     private var font: NSFont?
     /// The block at each width the label's text was offered, so one width is laid out once.
     private var measured: [(offeredWidth: CGFloat, found: Measurement)] = []
@@ -57,14 +57,14 @@
       guard width > 0 else { return .zero }
       if !NativeRedrawEquality.same(words, text.value) || font != label.font {
         words = text.value
-        wordsArePlain = nil
+        isPlain = nil
         font = label.font
         measured.removeAll(keepingCapacity: true)
       }
       if let known = measured.first(where: { $0.offeredWidth == width }) { return known.found.size }
       if !measured.isEmpty {
-        let isPlain = wordsArePlain ?? Self.isPlain(words)
-        wordsArePlain = isPlain
+        let isPlain = isPlain ?? Self.isPlain(words)
+        self.isPlain = isPlain
         // Where dots go depends on the room, so with dots a block's width serves its offer alone.
         let lineBreak = lineBreak ?? NativeTextPolicy.lineBreak(overflow: text.overflow)
         let servesNarrower = lineBreak == .clip || lineBreak == .wordWrap

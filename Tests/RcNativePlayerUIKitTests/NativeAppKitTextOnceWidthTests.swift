@@ -92,6 +92,7 @@
         })
       let player = try TextOncePlayer(document, width: widest)
 
+      // A resized player keeps the text's width from the wider room at widths 161 to 163.
       let knownIssue: Comment = "middle dots on two lines differ from a new player's with no store"
       try withKnownIssue(knownIssue) {
         let misplaced = try (widths.reversed() + widths).flatMap { width in

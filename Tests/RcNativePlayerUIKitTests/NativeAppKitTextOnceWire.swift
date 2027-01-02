@@ -141,6 +141,8 @@
       switch line.neighbour {
       case .box:
         beginBox(TextOnceIDs.neighbour(index), side: TextOnceDocument.neighbourSide)
+        // A box that paints nothing has no view to be found.
+        paintGray()
       case .counter:
         plainText(
           TextOnceIDs.neighbour(index), Variable.counterWords,
@@ -174,6 +176,15 @@
 
     private func exact(_ opcode: Int, _ points: Float) {
       u8(opcode).int(NativeSwiftDimensionType.exact).float(points)
+    }
+
+    private func paintGray() {
+      let literalColorHeader = [0, 0, 0, 0]
+      u8(Op.modifierBackground)
+      for headerWord in literalColorHeader { int(headerWord) }
+      let (gray, opaque): (Float, Float) = (0.5, 1)
+      for channel in [gray, gray, gray, opaque] { float(channel) }
+      int(NativeSwiftBackgroundShape.rectangle)
     }
 
     private func beginBox(_ id: Int, side: Float) {
