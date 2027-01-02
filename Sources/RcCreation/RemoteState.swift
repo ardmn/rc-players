@@ -39,7 +39,7 @@ import RcWireOperations
 ///   comes back, where SwiftUI resets a removed branch's state.
 ///
 /// The writer installs state where SwiftUI installs `State`: in a view's stored properties, in a
-/// ``RemoteViewModifier``, in a ``RemoteButtonStyle`` and in an enum view's case payload. Elsewhere,
+/// ``RemoteViewModifier``, in a ``RemoteStyle`` and in an enum view's case payload. Elsewhere,
 /// as in SwiftUI, it is never installed: it reads its initial value and writes are dropped. That
 /// is state in an optional, a tuple or a plain struct field, read outside `body`, in a class view
 /// (which SwiftUI refuses to mount), or in a module built with `-disable-reflection-metadata`.

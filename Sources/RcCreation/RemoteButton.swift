@@ -1,5 +1,5 @@
 /// A control that runs actions when tapped, as SwiftUI's `Button`: its label is any view, drawn by
-/// the ``RemoteButtonStyle`` in the environment, and assistive technologies read it as a button.
+/// the ``RemoteButtonStyle`` set around it, and assistive technologies read it as a button.
 ///
 /// ```swift
 /// RemoteButton(action: .toggle(isOn)) {
@@ -43,7 +43,7 @@ public struct RemoteButton<Label: RemoteView>: RemoteView {
       let configuration = RemoteButtonStyleConfiguration(
         label: AnyRemoteView(button.label), role: button.role,
         isEnabled: environment.isEnabled)
-      let styled = RemoteStyledButton(style: environment.buttonStyle, configuration: configuration)
+      let styled = RemoteStyledView(configuration)
         .accessibilityElement(children: .combine)
         .accessibilityRole(.button)
       if environment.isEnabled {
@@ -93,49 +93,20 @@ public enum RemoteControlSize: Hashable, Sendable, CaseIterable {
 ///   }
 /// }
 /// ```
-public protocol RemoteButtonStyle: Sendable {
-  associatedtype Body: RemoteView
+public protocol RemoteButtonStyle: RemoteStyle
+where StyleConfiguration == RemoteButtonStyleConfiguration {
   typealias Configuration = RemoteButtonStyleConfiguration
-
-  @RemoteViewBuilder func makeBody(configuration: Configuration) -> Body
-}
-
-extension RemoteButtonStyle {
-  /// The style's body with its type hidden, as the environment stores any style.
-  func body(configuration: Configuration) -> AnyRemoteView {
-    AnyRemoteView(makeBody(configuration: configuration))
-  }
-}
-
-/// A button as its style draws it: the view the writer installs the style's state in, once per
-/// button, as SwiftUI does.
-struct RemoteStyledButton: RemoteView, RemotePrimitive {
-  typealias Body = Never
-
-  let style: any RemoteButtonStyle
-  let configuration: RemoteButtonStyleConfiguration
-
-  func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
-    if style is RemotePlainButtonStyle { return try writer.writePlainButton(configuration.label) }
-    try writer.write(try installedBody(of: style, by: writer))
-  }
-
-  private func installedBody(of style: some RemoteButtonStyle, by writer: RemoteWriter)
-    throws(RemoteEncodingError) -> AnyRemoteView
-  {
-    var installed = style
-    try writer.installStates(in: &installed)
-    return installed.body(configuration: configuration)
-  }
 }
 
 /// What a ``RemoteButtonStyle`` draws: the button's label and role, and whether it is enabled.
-public struct RemoteButtonStyleConfiguration: Sendable {
+public struct RemoteButtonStyleConfiguration: RemoteStyleConfiguration {
   /// The button's label, as its author wrote it.
-  public let label: AnyRemoteView
+  public internal(set) var label: AnyRemoteView
   public let role: RemoteButtonRole?
   /// Whether the button runs its actions: a style draws a disabled button dimmed.
   public let isEnabled: Bool
+
+  public static var builtInStyle: RemotePlainButtonStyle { RemotePlainButtonStyle() }
 }
 
 /// The label as written, with nothing added: the default style.
@@ -150,8 +121,12 @@ extension RemoteButtonStyle where Self == RemotePlainButtonStyle {
   public static var plain: RemotePlainButtonStyle { RemotePlainButtonStyle() }
 }
 
-private struct ButtonStyleKey: RemoteEnvironmentKey {
-  static var defaultValue: any RemoteButtonStyle { RemotePlainButtonStyle() }
+extension RemoteAutomaticStyle: RemoteButtonStyle
+where StyleConfiguration == RemoteButtonStyleConfiguration {}
+
+extension RemoteButtonStyle where Self == RemoteAutomaticStyle<RemoteButtonStyleConfiguration> {
+  /// The built-in style, whatever is set around the button: the default.
+  public static var automatic: Self { Self() }
 }
 
 private struct IsEnabledKey: RemoteEnvironmentKey {
@@ -163,12 +138,6 @@ private struct ControlSizeKey: RemoteEnvironmentKey {
 }
 
 extension RemoteEnvironmentValues {
-  /// How the buttons in this view are drawn.
-  public var buttonStyle: any RemoteButtonStyle {
-    get { self[ButtonStyleKey.self] }
-    set { self[ButtonStyleKey.self] = newValue }
-  }
-
   /// Whether the controls in this view respond to taps.
   public var isEnabled: Bool {
     get { self[IsEnabledKey.self] }
@@ -183,9 +152,10 @@ extension RemoteEnvironmentValues {
 }
 
 extension RemoteView {
-  /// Draws every button inside this view with `style`.
+  /// Draws every button inside this view with `style`, in whose body a ``RemoteStyledView`` is
+  /// drawn by the style set around this view.
   public func buttonStyle(_ style: some RemoteButtonStyle) -> RemoteEnvironmentContent<Self> {
-    environment(\.buttonStyle, style as any RemoteButtonStyle)
+    controlStyle(style)
   }
 
   /// Disables the controls inside this view: drawn dimmed, they run no actions. Disabling is

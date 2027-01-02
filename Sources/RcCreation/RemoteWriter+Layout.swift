@@ -2,8 +2,14 @@ import RcWireOperations
 
 extension RemoteWriter {
   /// Writes `content`: a built-in view's own operations, or anything else's `body`.
-  package func write(_ content: some RemoteStackContent) throws(RemoteEncodingError) {
-    if let primitive = content as? any RemotePrimitive {
+  package func write<Content: RemoteStackContent>(
+    _ content: Content
+  ) throws(RemoteEncodingError) {
+    // The cast to a protocol would copy a hidden view to the heap. The types are compared first, as
+    // a cast that fails costs more.
+    if Content.self == AnyRemoteView.self, let hidden = content as? AnyRemoteView {
+      try hidden.write(to: self)
+    } else if let primitive = content as? any RemotePrimitive {
       try primitive.write(to: self)
     } else if let view = content as? any RemoteView {
       try writeBody(of: view)
@@ -168,7 +174,7 @@ extension RemoteWriter {
 
   /// Writes a plain button's `label`. In an automatic row the button has the edges of an `HStack`
   /// around its label, as in SwiftUI, although no component is written for it.
-  func writePlainButton(_ label: AnyRemoteView) throws(RemoteEncodingError) {
+  func writePlainButton(_ label: any RemoteView) throws(RemoteEncodingError) {
     guard let stack = parents.indices.last, parents[stack].isInAutomaticRow else {
       return try write(label)
     }
