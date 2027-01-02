@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { CanvasPaintContext } from './web/CanvasPaintContext';
 import { MeasurePass } from './core/operations/layout/measure/MeasurePass';
 import { LayoutComponent } from './core/operations/layout/LayoutComponent';
+import { CoreText } from './core/operations/layout/managers/CoreText';
 import { RowLayout } from './core/operations/layout/managers/RowLayout';
 import { AlignByModifier, HeightModifier, WidthModifier } from './core/operations/layout/modifiers/ModifierOperations';
 import { RemoteContext } from './core/RemoteContext';
@@ -64,6 +65,31 @@ assert.deepEqual(place(text(2, 40, 31, FIRST), text(3, 15, 11, FIRST)), { height
 assert.deepEqual(place(text(2, 40, 31, FIRST), text(3, 30, 11, FIRST)), { height: 50, y: [0, 20] }, 'the row has room for what reaches below');
 assert.deepEqual(place(text(2, 40, 31, FIRST), text(3, 15, 11, null)), { height: 40, y: [0, 0] }, 'one that is not aligned stays at the top');
 console.log('a row aligns its texts by their baselines');
+
+// A column of two texts has the baselines of both: its first is the upper one's, its last the lower one's.
+{
+    const column: any = new LayoutComponent(4), pass = new MeasurePass();
+    column.mChildrenComponents = [text(5, 12, 10, null).child, text(6, 12, 10, null).child];
+    column.mChildrenComponents.forEach((child: any, i: number) => pass.get(child).setY(i * 30));
+    assert.equal(column.baseline(false, pass), 10);
+    assert.equal(column.baseline(true, pass), 40, 'the last line is the lower text\'s');
+}
+console.log('a column has the first and the last baseline of its texts');
+
+// Letter spacing that changes while the text stays: what was laid out with the old one is not kept.
+{
+    let spacing = 0;
+    const SIZE = new Uint32Array(new Float32Array([20]).buffer)[0], WEIGHT = new Uint32Array(new Float32Array([400]).buffer)[0];
+    const label: any = new CoreText(1, -1, 1, -1, -1, SIZE, SIZE, SIZE, 0, WEIGHT, -1, 1, 1, 1, 0x7f800000 | 0x400000 | 50, 0, 1, 0, 0, 0, false, false, null, null, false, 0);
+    const context: any = { getFloat: () => spacing, getText: () => 'Top CPU', getDensity: () => 1, getDocument: () => null };
+    label.updateVariables(context);
+    label.mCachedString = 'Top CPU'; label.mMeasureFontSize = label.mFontSizeValue;
+    label.clearNeedsMeasure(); label.updateVariables(context);
+    assert.equal(label.mNeedsMeasure, false, 'nothing changed');
+    spacing = 0.1; label.updateVariables(context);
+    assert.equal(label.mNeedsMeasure, true);
+}
+console.log('a text is measured again when its letter spacing changes');
 
 // fillMaxHeight(fraction) with a fraction the document works out.
 for (const Modifier of [WidthModifier, HeightModifier]) {

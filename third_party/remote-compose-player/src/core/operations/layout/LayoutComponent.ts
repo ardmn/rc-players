@@ -96,11 +96,15 @@ export class LayoutComponent extends Component {
     }
 
     override baseline(last: boolean, measure: MeasurePass): number | null {
+        // As Compose merges its children's lines: the highest first baseline, the lowest last one.
+        let merged: number | null = null;
         for (const child of this.mChildrenComponents) {
             const line = measure.get(child).isGone() ? null : child.baseline(last, measure);
-            if (line !== null) return this.mPaddingTop + measure.get(child).getY() + line;
+            if (line === null) continue;
+            const y = measure.get(child).getY() + line;
+            merged = merged === null ? y : last ? Math.max(merged, y) : Math.min(merged, y);
         }
-        return null;
+        return merged === null ? null : this.mPaddingTop + merged;
     }
 
     /** Choose which of two competing width/height modifiers a component keeps.

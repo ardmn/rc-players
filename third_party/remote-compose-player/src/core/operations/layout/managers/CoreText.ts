@@ -281,6 +281,7 @@ export class CoreText extends LayoutManager implements VariableSupport {
         // letter spacing, which is in ems, worked out from it.
         const spacing = isVariableBits(this.mLetterSpacingBits)
             ? context.getFloat(idFromBits(this.mLetterSpacingBits)) : intBitsToFloat(this.mLetterSpacingBits);
+        const spacingBefore = this.mLetterSpacing;
         this.mLetterSpacing = Number.isFinite(spacing) ? spacing : 0;
         this.mTextAlignValue = this.mTextAlign & 0xFFFF;
         this.mColorValue = this.mIsDynamicColorEnabled
@@ -289,7 +290,7 @@ export class CoreText extends LayoutManager implements VariableSupport {
 
         const cachedString = context.getText(this.mTextId);
         if (cachedString !== null && cachedString === this.mCachedString && this.mType !== -1) {
-            if (this.mMeasureFontSize !== this.mFontSizeValue) {
+            if (this.mMeasureFontSize !== this.mFontSizeValue || spacingBefore !== this.mLetterSpacing) {
                 this.invalidateMeasure();
             }
             return;

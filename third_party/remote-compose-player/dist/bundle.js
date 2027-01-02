@@ -14639,11 +14639,14 @@ ${inner}`;
       return this.mAlignBy ? this.baseline(this.mAlignBy.isLastBaseline(), measure) : null;
     }
     baseline(last, measure) {
+      let merged = null;
       for (const child of this.mChildrenComponents) {
         const line = measure.get(child).isGone() ? null : child.baseline(last, measure);
-        if (line !== null) return this.mPaddingTop + measure.get(child).getY() + line;
+        if (line === null) continue;
+        const y = measure.get(child).getY() + line;
+        merged = merged === null ? y : last ? Math.max(merged, y) : Math.min(merged, y);
       }
-      return null;
+      return merged === null ? null : this.mPaddingTop + merged;
     }
     /** Choose which of two competing width/height modifiers a component keeps.
      *  An EXACT / EXACT_DP fixed-size constraint takes precedence over a FILL/WRAP
@@ -27404,12 +27407,13 @@ ${inner}`;
       this.mFontSizeValue = isNaNBits(this.mFontSize) ? context.getFloat(idFromBits(this.mFontSize)) : coreTextLiteralSize(intBitsToFloat2(this.mFontSize), context);
       this.mFontWeightValue = isNaNBits(this.mFontWeight) ? context.getFloat(idFromBits(this.mFontWeight)) : intBitsToFloat2(this.mFontWeight);
       const spacing = isVariableBits(this.mLetterSpacingBits) ? context.getFloat(idFromBits(this.mLetterSpacingBits)) : intBitsToFloat2(this.mLetterSpacingBits);
+      const spacingBefore = this.mLetterSpacing;
       this.mLetterSpacing = Number.isFinite(spacing) ? spacing : 0;
       this.mTextAlignValue = this.mTextAlign & 65535;
       this.mColorValue = this.mIsDynamicColorEnabled ? context.getColor(this.mColorId) : this.mColor;
       const cachedString = context.getText(this.mTextId);
       if (cachedString !== null && cachedString === this.mCachedString && this.mType !== -1) {
-        if (this.mMeasureFontSize !== this.mFontSizeValue) {
+        if (this.mMeasureFontSize !== this.mFontSizeValue || spacingBefore !== this.mLetterSpacing) {
           this.invalidateMeasure();
         }
         return;
