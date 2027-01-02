@@ -124,6 +124,8 @@ extension RemoteWriter {
 
   /// Records `edges` as the open component's next child. An automatic row also inserts a gap box at
   /// `bodyIndex`, where that child starts, when SwiftUI would space it from the one before.
+  // As a call it takes registers from the loop over a canvas: 16 instructions more a drawing.
+  @inline(__always)
   func addChild(edges: @autoclosure () -> RemoteSpacingEdges, startingAt bodyIndex: Int)
     throws(RemoteEncodingError)
   {
