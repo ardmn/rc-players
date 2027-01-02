@@ -141,8 +141,8 @@
       if line.container == .aligningBox || line.isInThird { end(2) }
       switch line.neighbour {
       case .box where line.isInThird:
-        for id in [TextOnceIDs.neighbour(index), TextOnceIDs.spare(index)] {
-          beginShare(id, isPainted: true)
+        for shareID in [TextOnceIDs.neighbour(index), TextOnceIDs.spare(index)] {
+          beginShare(shareID, isPainted: true)
           end(2)
         }
         end(2)

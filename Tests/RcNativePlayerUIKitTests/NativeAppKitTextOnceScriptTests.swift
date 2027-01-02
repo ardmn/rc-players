@@ -12,9 +12,11 @@
 
     @Test func aBurmeseTextKeepsItsLinesInItsBoxWhenDragged() throws {
       let document = TextOnceDocument(Self.burmese, lines: [TextOnceLine()])
-      let player = try TextOncePlayer(document, width: 300)
+      let openedWidth: CGFloat = 300
+      let widthsAroundTheNewLine: [CGFloat] = [185, 184, 183]  // lint-ok: R13 a new line at 184
+      let player = try TextOncePlayer(document, width: openedWidth)
 
-      for width: CGFloat in [185, 184, 183] {
+      for width in widthsAroundTheNewLine {
         player.resize(width: width)
 
         let expected = try TextOncePlayer.opened(document, width: width) { try $0.places() }
@@ -50,7 +52,7 @@
       let words = try #require(Self.scripts[script])
       let document = TextOnceDocument(
         words, lines: [TextOnceLine(limit: 1), TextOnceLine()])
-      let (widest, narrowest) = (300, 40)
+      let (widest, narrowest) = (300, 40)  // lint-ok: R13 from a few lines to many
       let player = try TextOncePlayer(document, width: CGFloat(widest))
 
       for width in stride(from: widest, through: narrowest, by: -1) {
