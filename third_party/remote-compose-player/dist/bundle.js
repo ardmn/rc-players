@@ -7791,7 +7791,7 @@ void main() {
       bounds[2] = right;
       bounds[3] = descent;
     }
-    layoutComplexText(textId, start, end, alignment, overflow, maxLines, maxWidth, maxHeight, _letterSpacing, _lineHeightAdd, lineHeightMultiplier, _lineBreakStrategy, _hyphenationFrequency, _justificationMode, _useUnderline, _strikethrough, _flags) {
+    layoutComplexText(textId, start, end, alignment, overflow, maxLines, maxWidth, maxHeight, letterSpacing, _lineHeightAdd, lineHeightMultiplier, _lineBreakStrategy, _hyphenationFrequency, _justificationMode, _useUnderline, _strikethrough, _flags) {
       const str = this.textCache.get(textId);
       if (!str) return null;
       if (_CanvasPaintContext.mockTextMetrics) {
@@ -7810,14 +7810,19 @@ void main() {
       const e = end === -1 || end > str.length ? str.length : end;
       const text = str.substring(s, e);
       const size = this.textSize > 0 ? this.textSize : DEFAULT_TEXT_SIZE;
-      const lineHeight = size * (lineHeightMultiplier || 1.2);
+      const { ascent: baseline, descent } = this.lineMetrics(size);
+      const lineHeight = (baseline + descent) * (lineHeightMultiplier || 1);
+      const spacing = letterSpacing * size;
+      const widthOf = (value) => this.spacedWidth(value, spacing);
       if (maxLines === 1 && (overflow === 1 || overflow === 2)) {
         const firstLine = text.split("\n", 1)[0];
         return {
           lines: [firstLine],
           alignment,
           lineHeight,
-          width: Math.min(this.measureTextCached(firstLine).width, maxWidth),
+          spacing,
+          baseline,
+          width: Math.min(widthOf(firstLine), maxWidth),
           height: Math.min(lineHeight, maxHeight),
           naturalHeight: lineHeight,
           visibleLines: 1
@@ -7831,8 +7836,7 @@ void main() {
         let currentLine = "";
         for (const word of words) {
           const testLine = currentLine + word;
-          const metrics = this.measureTextCached(testLine);
-          if (metrics.width > maxWidth && currentLine.length > 0) {
+          if (widthOf(testLine) > maxWidth && currentLine.length > 0) {
             lines.push(currentLine);
             currentLine = word.trimStart();
           } else {
@@ -7857,14 +7861,14 @@ void main() {
       };
       const ellipsizeEnd = (value) => {
         const parts = graphemes(value);
-        while (this.measureTextCached(parts.join("") + "\u2026").width > maxWidth && parts.length > 0) {
+        while (widthOf(parts.join("") + "\u2026") > maxWidth && parts.length > 0) {
           parts.pop();
         }
         return parts.join("") + "\u2026";
       };
       const ellipsizeStart = (value) => {
         const parts = graphemes(value);
-        while (this.measureTextCached("\u2026" + parts.join("")).width > maxWidth && parts.length > 0) {
+        while (widthOf("\u2026" + parts.join("")) > maxWidth && parts.length > 0) {
           parts.shift();
         }
         return "\u2026" + parts.join("");
@@ -7873,14 +7877,14 @@ void main() {
         const parts = graphemes(value);
         let left = Math.ceil(parts.length / 2);
         let right = left;
-        while (this.measureTextCached(parts.slice(0, left).join("") + "\u2026" + parts.slice(right).join("")).width > maxWidth && (left > 0 || right < parts.length)) {
+        while (widthOf(parts.slice(0, left).join("") + "\u2026" + parts.slice(right).join("")) > maxWidth && (left > 0 || right < parts.length)) {
           if (parts.length - right < left) left--;
           else right++;
         }
         return parts.slice(0, left).join("") + "\u2026" + parts.slice(right).join("");
       };
       const retainedLast = maxLines > 0 ? lines[Math.min(lines.length, maxLines) - 1] : void 0;
-      const horizontalOverflow = retainedLast !== void 0 && this.measureTextCached(retainedLast).width > maxWidth;
+      const horizontalOverflow = retainedLast !== void 0 && widthOf(retainedLast) > maxWidth;
       if (overflow >= 3 && overflow <= 5 && maxLines > 0 && (lines.length > maxLines || horizontalOverflow)) {
         const lastIdx = Math.min(maxLines, lines.length) - 1;
         const value = lines[lastIdx] || "";
@@ -7889,7 +7893,7 @@ void main() {
       }
       let totalWidth = 0;
       for (const line of lines) {
-        const w = this.measureTextCached(line).width;
+        const w = widthOf(line);
         if (w > totalWidth) totalWidth = w;
       }
       const totalHeight = lines.length * lineHeight;
@@ -7905,6 +7909,8 @@ void main() {
         lines,
         alignment,
         lineHeight,
+        spacing,
+        baseline,
         width: Math.min(totalWidth, maxWidth),
         height: Math.min(totalHeight, maxHeight),
         naturalHeight: totalHeight,
@@ -7913,19 +7919,47 @@ void main() {
         maxHeight
       };
     }
+    /** LOCAL (rc-players): the width of a line with [spacing] pixels after each of its letters. */
+    spacedWidth(text, spacing) {
+      const width = this.measureTextCached(text).width;
+      return spacing === 0 ? width : width + Array.from(text).length * spacing;
+    }
+    /** Draws a line at [x] with [spacing]: letter by letter where the canvas can't space them itself. */
+    eachRun(text, x, spacing, draw) {
+      if (spacing === 0) return draw(text, x);
+      const ctx = this.ctx;
+      if ("letterSpacing" in ctx) {
+        ctx.letterSpacing = `${spacing}px`;
+        draw(text, x);
+        ctx.letterSpacing = "0px";
+        return;
+      }
+      for (const letter of Array.from(text)) {
+        draw(letter, x);
+        x += this.spacedWidth(letter, spacing);
+      }
+    }
+    /**
+     * LOCAL (rc-players): how far a line reaches above and below its baseline, as StaticLayout has
+     * it: the font's own ascent and descent, or the estimate getTextBounds makes without them.
+     */
+    lineMetrics(size) {
+      const { fontBoundingBoxAscent: ascent, fontBoundingBoxDescent: descent } = this.measureTextCached("H");
+      return ascent > 0 && descent >= 0 ? { ascent, descent } : { ascent: ASCENT_RATIO * size, descent: DESCENT_RATIO * size };
+    }
     static isEllipsis(overflow) {
       return overflow === 3 || overflow === 4 || overflow === 5;
     }
     drawComplexText(computedTextLayout, targetWidth) {
       if (!computedTextLayout) return;
-      const { lines, alignment, lineHeight, width } = computedTextLayout;
+      const { lines, alignment, lineHeight, width, spacing, baseline } = computedTextLayout;
       const layoutWidth = typeof targetWidth === "number" && targetWidth > 0 ? targetWidth : width;
       this.setFont();
-      this.ctx.textBaseline = "top";
+      this.ctx.textBaseline = "alphabetic";
       const align = typeof alignment === "number" ? alignment & 65535 : 1;
       for (let i = 0; i < lines.length; i++) {
         let x = 0;
-        const lineW = this.measureTextCached(lines[i]).width;
+        const lineW = this.spacedWidth(lines[i], spacing);
         if (align === 2 || align === 6) {
           x = layoutWidth - lineW;
         } else if (align === 3) {
@@ -7934,11 +7968,11 @@ void main() {
         this.fillOrStroke(
           () => {
             this.applyFillStyle();
-            this.ctx.fillText(lines[i], x, i * lineHeight);
+            this.eachRun(lines[i], x, spacing, (run, at) => this.ctx.fillText(run, at, baseline + i * lineHeight));
           },
           () => {
             this.applyStrokeStyle();
-            this.ctx.strokeText(lines[i], x, i * lineHeight);
+            this.eachRun(lines[i], x, spacing, (run, at) => this.ctx.strokeText(run, at, baseline + i * lineHeight));
           }
         );
       }
@@ -12332,6 +12366,13 @@ void main() {
         }
       }
     }
+    /**
+     * LOCAL (rc-players): how far down in this component its text's first baseline is, or its last
+     * one's; null without a text. Known once it is measured.
+     */
+    baseline(_last, _measure) {
+      return null;
+    }
     // --- Intrinsic size (matches Java Component.minIntrinsicHeight/Width) ---
     minIntrinsicHeight() {
       let height = 0;
@@ -12709,7 +12750,9 @@ void main() {
     }
     updateVariables(context) {
       if (this.mType !== _WidthModifier.EXACT && this.mType !== _WidthModifier.EXACT_DP && isVariableBits(this.mValueBits)) {
+        const pre = this.mOutValue;
         this.mOutValue = context.getFloat(idFromBits(this.mValueBits));
+        if (pre !== this.mOutValue) context.getDocument?.()?.invalidateMeasure();
       }
       if (this.mType === _WidthModifier.EXACT || this.mType === _WidthModifier.EXACT_DP) {
         const pre = this.mOutValue;
@@ -12767,6 +12810,9 @@ void main() {
     // density only under DENSITY_BEHAVIOR_DP, EXACT_DP always; both re-resolve from the
     // authored value (a literal or a variable) each time.
     registerListening(context) {
+      if (this.mType !== _HeightModifier.EXACT && this.mType !== _HeightModifier.EXACT_DP && isVariableBits(this.mValueBits)) {
+        context.listensTo(idFromBits(this.mValueBits), this);
+      }
       if (this.mType === _HeightModifier.EXACT || this.mType === _HeightModifier.EXACT_DP) {
         if (isNaNBits(this.mValueBits)) context.listensTo(idFromBits(this.mValueBits), this);
         if (this.mType === _HeightModifier.EXACT_DP || context.getDensityBehavior?.() === RemoteContext.DENSITY_BEHAVIOR_DP) {
@@ -12775,6 +12821,11 @@ void main() {
       }
     }
     updateVariables(context) {
+      if (this.mType !== _HeightModifier.EXACT && this.mType !== _HeightModifier.EXACT_DP && isVariableBits(this.mValueBits)) {
+        const pre = this.mOutValue;
+        this.mOutValue = context.getFloat(idFromBits(this.mValueBits));
+        if (pre !== this.mOutValue) context.getDocument?.()?.invalidateMeasure();
+      }
       if (this.mType === _HeightModifier.EXACT || this.mType === _HeightModifier.EXACT_DP) {
         const pre = this.mOutValue;
         this.mOutValue = isNaNBits(this.mValueBits) ? context.getFloat(idFromBits(this.mValueBits)) : intBitsToFloat2(this.mValueBits);
@@ -14097,20 +14148,25 @@ void main() {
   _DrawContentModifier.OP_CODE = 174;
   var DrawContentModifier = _DrawContentModifier;
   var _AlignByModifier = class _AlignByModifier extends Operation {
-    constructor(line, flags) {
+    // LOCAL (rc-players): the line's bits: it is a variable id, which a float can lose.
+    constructor(mLineBits, mFlags) {
       super();
-      this.mLine = line;
-      this.mFlags = flags;
+      this.mLineBits = mLineBits;
+      this.mFlags = mFlags;
     }
     write(_buffer) {
     }
     apply(_context) {
     }
+    /** LOCAL (rc-players): whether it is a text's last baseline rather than its first. */
+    isLastBaseline() {
+      return idFromBits(this.mLineBits) === RemoteContext.ID_LAST_BASELINE;
+    }
     deepToString(indent) {
       return `${indent}AlignByModifier`;
     }
     static read(buffer, operations) {
-      operations.push(new _AlignByModifier(intBitsToFloat2(buffer.readNanIdBits()), buffer.readInt()));
+      operations.push(new _AlignByModifier(buffer.readNanIdBits(), buffer.readInt()));
     }
   };
   _AlignByModifier.OP_CODE = 237;
@@ -14560,6 +14616,8 @@ ${inner}`;
       this.mScrollModifier = null;
       this.mScrollContentDimension = 0;
       this.mScrollHostDimension = 0;
+      // LOCAL (rc-players): the line this component shares with the others of its row.
+      this.mAlignBy = null;
     }
     getWidthModifier() {
       return this.mWidthMod;
@@ -14575,6 +14633,17 @@ ${inner}`;
     }
     getScrollModifier() {
       return this.mScrollModifier;
+    }
+    /** Where in this component the line its row aligns it by is, or null when it has none. */
+    alignLine(measure) {
+      return this.mAlignBy ? this.baseline(this.mAlignBy.isLastBaseline(), measure) : null;
+    }
+    baseline(last, measure) {
+      for (const child of this.mChildrenComponents) {
+        const line = measure.get(child).isGone() ? null : child.baseline(last, measure);
+        if (line !== null) return this.mPaddingTop + measure.get(child).getY() + line;
+      }
+      return null;
     }
     /** Choose which of two competing width/height modifiers a component keeps.
      *  An EXACT / EXACT_DP fixed-size constraint takes precedence over a FILL/WRAP
@@ -14607,6 +14676,7 @@ ${inner}`;
       let sawWidth = false;
       let sawHeight = false;
       this.mComputedLayoutModifiers = null;
+      this.mAlignBy = null;
       for (const op of this.getList()) {
         if (op instanceof AnimationSpec) {
           this.mAnimationSpec = op;
@@ -14626,6 +14696,8 @@ ${inner}`;
         } else if (op instanceof HeightModifier) {
           this.mHeightMod = _LayoutComponent.preferExactSize(this.mHeightMod, op);
           sawHeight = true;
+        } else if (op instanceof AlignByModifier) {
+          this.mAlignBy = op;
         } else if (op instanceof WidthInModifier) {
           this.mWidthInMod = op;
         } else if (op instanceof HeightInModifier) {
@@ -23481,9 +23553,25 @@ ${inner}`;
           }
         }
       }
+      const { line, below } = this.alignedLine(components, measure);
+      size.setHeight(Math.max(size.getHeight(), line + below));
       if (visibleChildren > 0) {
         size.setWidth(size.getWidth() + this.spacedByPx(context, this.mSpacedBy) * (visibleChildren - 1));
       }
+    }
+    /** LOCAL (rc-players): the lowest line of the children aligned by one, and the most any has under it. */
+    alignedLine(components, measure) {
+      let line = 0, below = 0;
+      for (const child of components) {
+        const own = _RowLayout.lineOf(child, measure);
+        if (own === null) continue;
+        line = Math.max(line, own);
+        below = Math.max(below, measure.get(child).getH() - own);
+      }
+      return { line, below };
+    }
+    static lineOf(child, measure) {
+      return child instanceof LayoutComponent && !measure.get(child).isGone() ? child.alignLine(measure) : null;
     }
     // --- Compute size ---
     computeSize(context, minWidth, maxWidth, minHeight, maxHeight, measure) {
@@ -23607,9 +23695,11 @@ ${inner}`;
           break;
         }
       }
+      const { line } = this.alignedLine(components, measure);
       for (const child of components) {
         const cm = measure.get(child);
         let ty = 0;
+        const own = _RowLayout.lineOf(child, measure);
         switch (this.mVerticalPositioning) {
           case _RowLayout.TOP:
             ty = 0;
@@ -23621,6 +23711,7 @@ ${inner}`;
             ty = selfHeight - cm.getH();
             break;
         }
+        if (own !== null) ty = line - own;
         cm.setX(tx + positionX);
         cm.setY(ty + positionY);
         if (cm.isGone()) continue;
@@ -27245,8 +27336,10 @@ ${inner}`;
     return density > 0 && !Number.isNaN(density) ? size * density : size;
   }
   var _CoreText = class _CoreText extends LayoutManager {
-    constructor(componentId, animationId, textId, color, colorId, fontSize, minFontSize, maxFontSize, fontStyle, fontWeight, fontFamilyId, textAlign, overflow, maxLines, letterSpacing, lineHeightAdd, lineHeightMultiplier, lineBreakStrategy, hyphenationFrequency, justificationMode, underline, strikethrough, fontAxis, fontAxisValues, autosize, flags) {
+    constructor(componentId, animationId, textId, color, colorId, fontSize, minFontSize, maxFontSize, fontStyle, fontWeight, fontFamilyId, textAlign, overflow, maxLines, mLetterSpacingBits, lineHeightAdd, lineHeightMultiplier, lineBreakStrategy, hyphenationFrequency, justificationMode, underline, strikethrough, fontAxis, fontAxisValues, autosize, flags) {
       super(componentId, animationId);
+      this.mLetterSpacingBits = mLetterSpacingBits;
+      this.mLetterSpacing = 0;
       this.mType = -1;
       this.mTextX = 0;
       this.mTextY = 0;
@@ -27280,7 +27373,6 @@ ${inner}`;
       this.mTextAlignValue = textAlign & 65535;
       this.mOverflow = overflow;
       this.mMaxLines = maxLines;
-      this.mLetterSpacing = letterSpacing;
       this.mLineHeightAdd = lineHeightAdd;
       this.mLineHeightMultiplier = lineHeightMultiplier;
       this.mLineBreakStrategy = lineBreakStrategy;
@@ -27303,6 +27395,7 @@ ${inner}`;
       if (isNaNBits(this.mFontWeight)) {
         context.listensTo(idFromBits(this.mFontWeight), this);
       }
+      if (isVariableBits(this.mLetterSpacingBits)) context.listensTo(idFromBits(this.mLetterSpacingBits), this);
       if (this.mIsDynamicColorEnabled) {
         context.listensTo(this.mColorId, this);
       }
@@ -27310,6 +27403,8 @@ ${inner}`;
     updateVariables(context) {
       this.mFontSizeValue = isNaNBits(this.mFontSize) ? context.getFloat(idFromBits(this.mFontSize)) : coreTextLiteralSize(intBitsToFloat2(this.mFontSize), context);
       this.mFontWeightValue = isNaNBits(this.mFontWeight) ? context.getFloat(idFromBits(this.mFontWeight)) : intBitsToFloat2(this.mFontWeight);
+      const spacing = isVariableBits(this.mLetterSpacingBits) ? context.getFloat(idFromBits(this.mLetterSpacingBits)) : intBitsToFloat2(this.mLetterSpacingBits);
+      this.mLetterSpacing = Number.isFinite(spacing) ? spacing : 0;
       this.mTextAlignValue = this.mTextAlign & 65535;
       this.mColorValue = this.mIsDynamicColorEnabled ? context.getColor(this.mColorId) : this.mColor;
       const cachedString = context.getText(this.mTextId);
@@ -27339,6 +27434,12 @@ ${inner}`;
     // Java CoreText: the intrinsic size is the last measured text size.
     minIntrinsicHeight() {
       return this.mTextH;
+    }
+    baseline(last, _measure) {
+      const layout = this.mComputedTextLayout;
+      if (!layout) return this.mPaddingTop + this.mBaseline;
+      const below = last ? (layout.lines.length - 1) * layout.lineHeight : 0;
+      return this.mPaddingTop + (layout.baseline ?? 0) + below;
     }
     minIntrinsicWidth() {
       return this.mTextW;
@@ -27683,7 +27784,7 @@ ${inner}`;
               maxFontSize = intBitsToFloat2(bits);
               break;
             case P_LETTER_SPACING2:
-              letterSpacing = intBitsToFloat2(bits);
+              letterSpacing = bits;
               break;
             case P_LINE_HEIGHT_ADD2:
               lineHeightAdd = intBitsToFloat2(bits);

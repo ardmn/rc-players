@@ -2113,7 +2113,7 @@ export class CanvasPaintContext extends PaintContext {
 
     layoutComplexText(textId: number, start: number, end: number, alignment: number,
                       overflow: number, maxLines: number, maxWidth: number, maxHeight: number,
-                      _letterSpacing: number, _lineHeightAdd: number, lineHeightMultiplier: number,
+                      letterSpacing: number, _lineHeightAdd: number, lineHeightMultiplier: number,
                       _lineBreakStrategy: number, _hyphenationFrequency: number,
                       _justificationMode: number, _useUnderline: boolean,
                       _strikethrough: boolean, _flags: number): any {
@@ -2132,7 +2132,13 @@ export class CanvasPaintContext extends PaintContext {
         // a layout with a real width and zero height, so the text occupied no space and
         // never painted — with nothing anywhere reporting an error.
         const size = this.textSize > 0 ? this.textSize : DEFAULT_TEXT_SIZE;
-        const lineHeight = size * (lineHeightMultiplier || 1.2);
+        // LOCAL (rc-players): a line is as high as the font, not as the text size, which a font is
+        // higher than: lines touched, and a text sat above where Android puts it.
+        const { ascent: baseline, descent } = this.lineMetrics(size);
+        const lineHeight = (baseline + descent) * (lineHeightMultiplier || 1);
+        // LOCAL (rc-players): in ems and after every letter, as android.graphics.Paint has it.
+        const spacing = letterSpacing * size;
+        const widthOf = (value: string): number => this.spacedWidth(value, spacing);
 
         // AndroidX keeps a one-line clip/visible layout unwrapped and lets the component clip the
         // glyph run. Wrapping it first loses the partial word at the right edge. A hard break still
@@ -2140,8 +2146,8 @@ export class CanvasPaintContext extends PaintContext {
         if (maxLines === 1 && (overflow === 1 || overflow === 2)) {
             const firstLine = text.split('\n', 1)[0];
             return {
-                lines: [firstLine], alignment, lineHeight,
-                width: Math.min(this.measureTextCached(firstLine).width, maxWidth),
+                lines: [firstLine], alignment, lineHeight, spacing, baseline,
+                width: Math.min(widthOf(firstLine), maxWidth),
                 height: Math.min(lineHeight, maxHeight), naturalHeight: lineHeight, visibleLines: 1
             };
         }
@@ -2158,8 +2164,7 @@ export class CanvasPaintContext extends PaintContext {
             let currentLine = '';
             for (const word of words) {
                 const testLine = currentLine + word;
-                const metrics = this.measureTextCached(testLine);
-                if (metrics.width > maxWidth && currentLine.length > 0) {
+                if (widthOf(testLine) > maxWidth && currentLine.length > 0) {
                     lines.push(currentLine);
                     currentLine = word.trimStart();
                 } else {
@@ -2186,14 +2191,14 @@ export class CanvasPaintContext extends PaintContext {
         };
         const ellipsizeEnd = (value: string): string => {
             const parts = graphemes(value);
-            while (this.measureTextCached(parts.join('') + '…').width > maxWidth && parts.length > 0) {
+            while (widthOf(parts.join('') + '…') > maxWidth && parts.length > 0) {
                 parts.pop();
             }
             return parts.join('') + '…';
         };
         const ellipsizeStart = (value: string): string => {
             const parts = graphemes(value);
-            while (this.measureTextCached('…' + parts.join('')).width > maxWidth && parts.length > 0) {
+            while (widthOf('…' + parts.join('')) > maxWidth && parts.length > 0) {
                 parts.shift();
             }
             return '…' + parts.join('');
@@ -2202,8 +2207,8 @@ export class CanvasPaintContext extends PaintContext {
             const parts = graphemes(value);
             let left = Math.ceil(parts.length / 2);
             let right = left;
-            while (this.measureTextCached(parts.slice(0, left).join('') + '…' +
-                    parts.slice(right).join('')).width > maxWidth && (left > 0 || right < parts.length)) {
+            while (widthOf(parts.slice(0, left).join('') + '…' +
+                    parts.slice(right).join('')) > maxWidth && (left > 0 || right < parts.length)) {
                 if ((parts.length - right) < left) left--; else right++;
             }
             return parts.slice(0, left).join('') + '…' + parts.slice(right).join('');
@@ -2213,7 +2218,7 @@ export class CanvasPaintContext extends PaintContext {
         // stricter clip cap is intentionally not copied here.
         const retainedLast = maxLines > 0 ? lines[Math.min(lines.length, maxLines) - 1] : undefined;
         const horizontalOverflow = retainedLast !== undefined &&
-            this.measureTextCached(retainedLast).width > maxWidth;
+            widthOf(retainedLast) > maxWidth;
         if (overflow >= 3 && overflow <= 5 && maxLines > 0 &&
                 (lines.length > maxLines || horizontalOverflow)) {
             const lastIdx = Math.min(maxLines, lines.length) - 1;
@@ -2226,7 +2231,7 @@ export class CanvasPaintContext extends PaintContext {
         // Compute total dimensions
         let totalWidth = 0;
         for (const line of lines) {
-            const w = this.measureTextCached(line).width;
+            const w = widthOf(line);
             if (w > totalWidth) totalWidth = w;
         }
         const totalHeight = lines.length * lineHeight;
@@ -2244,13 +2249,45 @@ export class CanvasPaintContext extends PaintContext {
         }
 
         return {
-            lines, alignment, lineHeight,
+            lines, alignment, lineHeight, spacing, baseline,
             width: Math.min(totalWidth, maxWidth),
             height: Math.min(totalHeight, maxHeight),
             naturalHeight: totalHeight, visibleLines,
             maxWidth,
             maxHeight
         };
+    }
+
+    /** LOCAL (rc-players): the width of a line with [spacing] pixels after each of its letters. */
+    private spacedWidth(text: string, spacing: number): number {
+        const width = this.measureTextCached(text).width;
+        return spacing === 0 ? width : width + Array.from(text).length * spacing;
+    }
+
+    /** Draws a line at [x] with [spacing]: letter by letter where the canvas can't space them itself. */
+    private eachRun(text: string, x: number, spacing: number, draw: (run: string, at: number) => void): void {
+        if (spacing === 0) return draw(text, x);
+        const ctx = this.ctx as CanvasRenderingContext2D & { letterSpacing?: string };
+        if ('letterSpacing' in ctx) {
+            ctx.letterSpacing = `${spacing}px`;
+            draw(text, x);
+            ctx.letterSpacing = '0px';
+            return;
+        }
+        for (const letter of Array.from(text)) {
+            draw(letter, x);
+            x += this.spacedWidth(letter, spacing);
+        }
+    }
+
+    /**
+     * LOCAL (rc-players): how far a line reaches above and below its baseline, as StaticLayout has
+     * it: the font's own ascent and descent, or the estimate getTextBounds makes without them.
+     */
+    private lineMetrics(size: number): { ascent: number; descent: number } {
+        const { fontBoundingBoxAscent: ascent, fontBoundingBoxDescent: descent } = this.measureTextCached('H');
+        return ascent > 0 && descent >= 0 ? { ascent, descent }
+            : { ascent: ASCENT_RATIO * size, descent: DESCENT_RATIO * size };
     }
 
     private static isEllipsis(overflow: number): boolean {
@@ -2260,14 +2297,14 @@ export class CanvasPaintContext extends PaintContext {
 
     drawComplexText(computedTextLayout: any, targetWidth?: number): void {
         if (!computedTextLayout) return;
-        const { lines, alignment, lineHeight, width } = computedTextLayout;
+        const { lines, alignment, lineHeight, width, spacing, baseline } = computedTextLayout;
         const layoutWidth = (typeof targetWidth === 'number' && targetWidth > 0) ? targetWidth : width;
         this.setFont();
-        this.ctx.textBaseline = 'top';
+        this.ctx.textBaseline = 'alphabetic';
         const align = (typeof alignment === 'number') ? (alignment & 0xFFFF) : 1;
         for (let i = 0; i < lines.length; i++) {
             let x = 0;
-            const lineW = this.measureTextCached(lines[i]).width;
+            const lineW = this.spacedWidth(lines[i], spacing);
             if (align === 2 || align === 6) {
                 // RIGHT (2) / END (6)
                 x = layoutWidth - lineW;
@@ -2276,8 +2313,8 @@ export class CanvasPaintContext extends PaintContext {
                 x = (layoutWidth - lineW) / 2;
             }
             this.fillOrStroke(
-                () => { this.applyFillStyle(); this.ctx.fillText(lines[i], x, i * lineHeight); },
-                () => { this.applyStrokeStyle(); this.ctx.strokeText(lines[i], x, i * lineHeight); }
+                () => { this.applyFillStyle(); this.eachRun(lines[i], x, spacing, (run, at) => this.ctx.fillText(run, at, baseline + i * lineHeight)); },
+                () => { this.applyStrokeStyle(); this.eachRun(lines[i], x, spacing, (run, at) => this.ctx.strokeText(run, at, baseline + i * lineHeight)); }
             );
         }
     }

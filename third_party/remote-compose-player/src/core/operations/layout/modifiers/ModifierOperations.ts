@@ -65,7 +65,9 @@ export class WidthModifier extends Operation implements VariableSupport {
     }
     updateVariables(context: RemoteContext): void {
         if (this.mType !== WidthModifier.EXACT && this.mType !== WidthModifier.EXACT_DP && isVariableBits(this.mValueBits)) {
+            const pre = this.mOutValue;
             this.mOutValue = context.getFloat(idFromBits(this.mValueBits));
+            if (pre !== this.mOutValue) context.getDocument?.()?.invalidateMeasure();
         }
         if (this.mType === WidthModifier.EXACT || this.mType === WidthModifier.EXACT_DP) {
             const pre = this.mOutValue;
@@ -122,6 +124,10 @@ export class HeightModifier extends Operation implements VariableSupport {
     // density only under DENSITY_BEHAVIOR_DP, EXACT_DP always; both re-resolve from the
     // authored value (a literal or a variable) each time.
     registerListening(context: RemoteContext): void {
+        // LOCAL (rc-players): a fraction or a weight may be a variable as well.
+        if (this.mType !== HeightModifier.EXACT && this.mType !== HeightModifier.EXACT_DP && isVariableBits(this.mValueBits)) {
+            context.listensTo(idFromBits(this.mValueBits), this);
+        }
         if (this.mType === HeightModifier.EXACT || this.mType === HeightModifier.EXACT_DP) {
             if (isNaNBits(this.mValueBits)) context.listensTo(idFromBits(this.mValueBits), this);
             if (this.mType === HeightModifier.EXACT_DP
@@ -131,6 +137,11 @@ export class HeightModifier extends Operation implements VariableSupport {
         }
     }
     updateVariables(context: RemoteContext): void {
+        if (this.mType !== HeightModifier.EXACT && this.mType !== HeightModifier.EXACT_DP && isVariableBits(this.mValueBits)) {
+            const pre = this.mOutValue;
+            this.mOutValue = context.getFloat(idFromBits(this.mValueBits));
+            if (pre !== this.mOutValue) context.getDocument?.()?.invalidateMeasure();
+        }
         if (this.mType === HeightModifier.EXACT || this.mType === HeightModifier.EXACT_DP) {
             const pre = this.mOutValue;
             this.mOutValue = isNaNBits(this.mValueBits)
@@ -1413,13 +1424,15 @@ export class DrawContentModifier extends Operation {
 // ── MODIFIER_ALIGN_BY (237): FLOAT line, INT flags ────────────────────
 export class AlignByModifier extends Operation {
     static readonly OP_CODE = 237;
-    private mLine: number; private mFlags: number;
-    constructor(line: number, flags: number) { super(); this.mLine = line; this.mFlags = flags; }
+    // LOCAL (rc-players): the line's bits: it is a variable id, which a float can lose.
+    constructor(private readonly mLineBits: number, private readonly mFlags: number) { super(); }
     write(_buffer: WireBuffer): void { /* stub */ }
     apply(_context: RemoteContext): void { /* handled by layout */ }
+    /** LOCAL (rc-players): whether it is a text's last baseline rather than its first. */
+    isLastBaseline(): boolean { return idFromBits(this.mLineBits) === RemoteContext.ID_LAST_BASELINE; }
     deepToString(indent: string): string { return `${indent}AlignByModifier`; }
     static read(buffer: WireBuffer, operations: Operation[]): void {
-        operations.push(new AlignByModifier(intBitsToFloat(buffer.readNanIdBits()), buffer.readInt()));
+        operations.push(new AlignByModifier(buffer.readNanIdBits(), buffer.readInt()));
     }
 }
 

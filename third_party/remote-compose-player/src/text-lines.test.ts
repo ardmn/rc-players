@@ -1,0 +1,79 @@
+import assert from 'node:assert/strict';
+import { CanvasPaintContext } from './web/CanvasPaintContext';
+import { MeasurePass } from './core/operations/layout/measure/MeasurePass';
+import { LayoutComponent } from './core/operations/layout/LayoutComponent';
+import { RowLayout } from './core/operations/layout/managers/RowLayout';
+import { AlignByModifier, HeightModifier, WidthModifier } from './core/operations/layout/modifiers/ModifierOperations';
+import { RemoteContext } from './core/RemoteContext';
+
+// A canvas whose letters are all 10 wide, in a font that reaches 11 above its baseline and 4 below.
+function canvas(spaces: boolean) {
+    const drawn: Array<{ text: string; x: number; y: number; spacing?: string }> = [];
+    const ctx: any = { fillText(text: string, x: number, y: number) { drawn.push({ text, x, y, ...(spaces ? { spacing: ctx.letterSpacing } : {}) }); } };
+    if (spaces) ctx.letterSpacing = '0px';
+    const paint = Object.create(CanvasPaintContext.prototype);
+    Object.assign(paint, { ctx, textSize: 20, textCache: new Map([[1, 'Top CPU'], [2, 'one two']]), setFont() {}, applyFillStyle() {}, fillOrStroke(fill: () => void) { fill(); } });
+    paint.measureTextCached = (text: string) => ({ width: text.length * 10, fontBoundingBoxAscent: 11, fontBoundingBoxDescent: 4 });
+    const layout = (id: number, width: number, spacing: number) => paint.layoutComplexText(id, 0, -1, 1, 3, 2, width, 999, spacing, 0, 1, 0, 0, 0, false, false, 0);
+    return { paint, drawn, layout, ctx };
+}
+
+{
+    const { layout, paint, drawn } = canvas(true);
+    const two = layout(2, 40, 0);
+    assert.deepEqual(two.lines.map((l: string) => l.trim()), ['one', 'two']);
+    assert.equal(two.height, 30, 'a line is as high as its font, not as the text size');
+    paint.drawComplexText(two);
+    assert.deepEqual(drawn.map(({ y }) => y), [11, 26], 'and is drawn from its baseline');
+}
+for (const spaces of [true, false]) {
+    const { layout, paint, drawn, ctx } = canvas(spaces);
+    const spaced = layout(1, 999, 0.1);
+    assert.equal(spaced.width, 7 * 12, 'a tenth of an em after every letter');
+    paint.drawComplexText(spaced);
+    if (spaces) {
+        assert.deepEqual(drawn, [{ text: 'Top CPU', x: 0, y: 11, spacing: '2px' }]);
+        assert.equal(ctx.letterSpacing, '0px', 'what is drawn next is not spaced');
+    } else {
+        assert.deepEqual(drawn.map(({ text, x }) => text + x), ['T0', 'o12', 'p24', ' 36', 'C48', 'P60', 'U72'], 'a canvas without letterSpacing (Chromium 98 and before)');
+    }
+}
+console.log('text is as high as its font, and spaced');
+
+// A large value and its small unit, in a row that aligns them by their baseline.
+function text(id: number, height: number, baseline: number, line: number | null) {
+    const child: any = new LayoutComponent(id);
+    child.baseline = () => baseline;
+    if (line !== null) child.getList().push(new AlignByModifier(0x7f800000 | line | 0x400000, 0));
+    child.inflate();
+    return { child, height };
+}
+function place(...children: Array<ReturnType<typeof text>>) {
+    const row: any = new RowLayout(1, -1, RowLayout.START, RowLayout.TOP, 0), pass = new MeasurePass();
+    row.mChildrenComponents = children.map(({ child }) => child);
+    children.forEach(({ child, height }) => { pass.get(child).setW(10); pass.get(child).setH(height); child.measure = () => {}; });
+    const size: any = { w: 0, h: 0, clear() { this.w = this.h = 0; }, getWidth() { return this.w; }, getHeight() { return this.h; }, setWidth(v: number) { this.w = v; }, setHeight(v: number) { this.h = v; } };
+    const paint: any = { getContext: () => ({ getDensity: () => 1, getFloat: () => 0 }) };
+    row.computeWrapSize(paint, 0, 100, 0, 100, true, true, pass, size);
+    pass.get(row).setW(100); pass.get(row).setH(size.h);
+    row.internalLayoutMeasure(paint, pass);
+    return { height: size.h, y: children.map(({ child }) => pass.get(child).getY()) };
+}
+const FIRST = RemoteContext.ID_FIRST_BASELINE;
+assert.deepEqual(place(text(2, 40, 31, FIRST), text(3, 15, 11, FIRST)), { height: 40, y: [0, 20] }, 'the unit stands on the value\'s baseline');
+assert.deepEqual(place(text(2, 40, 31, FIRST), text(3, 30, 11, FIRST)), { height: 50, y: [0, 20] }, 'the row has room for what reaches below');
+assert.deepEqual(place(text(2, 40, 31, FIRST), text(3, 15, 11, null)), { height: 40, y: [0, 0] }, 'one that is not aligned stays at the top');
+console.log('a row aligns its texts by their baselines');
+
+// fillMaxHeight(fraction) with a fraction the document works out.
+for (const Modifier of [WidthModifier, HeightModifier]) {
+    let value = 0.25, invalidated = 0;
+    const heard: number[] = [];
+    const context: any = { getFloat: () => value, listensTo: (id: number) => heard.push(id), getDocument: () => ({ invalidateMeasure: () => invalidated++ }) };
+    const fill = new Modifier(Modifier.FILL, 0x7f800000 | 0x400000 | 50);
+    fill.registerListening(context); fill.updateVariables(context);
+    assert.deepEqual([fill.getValue(), heard, invalidated], [0.25, [50], 1]);
+    value = 0.5; fill.updateVariables(context); fill.updateVariables(context);
+    assert.deepEqual([fill.getValue(), invalidated], [0.5, 2], 'and it is measured again only when that changes');
+}
+console.log('a fraction of the room may be a variable, in both directions');

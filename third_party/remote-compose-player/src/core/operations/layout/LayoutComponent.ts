@@ -10,7 +10,7 @@ import type { RemoteContext } from '../../RemoteContext';
 import type { MeasurePass } from './measure/MeasurePass';
 import type { DimensionConstraint } from './modifiers/ModifierOperations';
 import { WidthModifier, HeightModifier, PaddingModifier,
-         WidthInModifier, HeightInModifier, ZIndexModifier,
+         AlignByModifier, WidthInModifier, HeightInModifier, ZIndexModifier,
          DimensionConstraintsModifier,
          GraphicsLayerModifier, BackgroundModifier, BorderModifier,
          RoundedClipRectModifier, ClipRectModifier, OffsetModifier,
@@ -87,6 +87,22 @@ export class LayoutComponent extends Component {
     getHeightInModifier(): DimensionConstraint | null { return this.mHeightInMod; }
     getScrollModifier(): ScrollModifier | null { return this.mScrollModifier; }
 
+    // LOCAL (rc-players): the line this component shares with the others of its row.
+    private mAlignBy: AlignByModifier | null = null;
+
+    /** Where in this component the line its row aligns it by is, or null when it has none. */
+    alignLine(measure: MeasurePass): number | null {
+        return this.mAlignBy ? this.baseline(this.mAlignBy.isLastBaseline(), measure) : null;
+    }
+
+    override baseline(last: boolean, measure: MeasurePass): number | null {
+        for (const child of this.mChildrenComponents) {
+            const line = measure.get(child).isGone() ? null : child.baseline(last, measure);
+            if (line !== null) return this.mPaddingTop + measure.get(child).getY() + line;
+        }
+        return null;
+    }
+
     /** Choose which of two competing width/height modifiers a component keeps.
      *  An EXACT / EXACT_DP fixed-size constraint takes precedence over a FILL/WRAP
      *  (Compose composes `size().fillMaxSize()` so the fixed size wins); otherwise
@@ -124,6 +140,7 @@ export class LayoutComponent extends Component {
         let sawWidth = false;
         let sawHeight = false;
         this.mComputedLayoutModifiers = null;
+        this.mAlignBy = null;
 
         for (const op of this.getList()) {
             if (op instanceof AnimationSpec) {
@@ -154,6 +171,8 @@ export class LayoutComponent extends Component {
             } else if (op instanceof HeightModifier) {
                 this.mHeightMod = LayoutComponent.preferExactSize(this.mHeightMod, op) as HeightModifier;
                 sawHeight = true;
+            } else if (op instanceof AlignByModifier) {
+                this.mAlignBy = op;
             } else if (op instanceof WidthInModifier) {
                 this.mWidthInMod = op;
             } else if (op instanceof HeightInModifier) {

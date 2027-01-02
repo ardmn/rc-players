@@ -181,7 +181,7 @@ export class CoreText extends LayoutManager implements VariableSupport {
     private mTextAlignValue: number;
     private mOverflow: number;
     private mMaxLines: number;
-    private mLetterSpacing: number;
+    private mLetterSpacing = 0;
     private mLineHeightAdd: number;
     private mLineHeightMultiplier: number;
     private mLineBreakStrategy: number;
@@ -213,7 +213,7 @@ export class CoreText extends LayoutManager implements VariableSupport {
         minFontSize: number, maxFontSize: number,
         fontStyle: number, fontWeight: number, fontFamilyId: number,
         textAlign: number, overflow: number, maxLines: number,
-        letterSpacing: number, lineHeightAdd: number, lineHeightMultiplier: number,
+        private readonly mLetterSpacingBits: number, lineHeightAdd: number, lineHeightMultiplier: number,
         lineBreakStrategy: number, hyphenationFrequency: number, justificationMode: number,
         underline: boolean, strikethrough: boolean,
         fontAxis: number[] | null, fontAxisValues: number[] | null,
@@ -238,7 +238,6 @@ export class CoreText extends LayoutManager implements VariableSupport {
         this.mTextAlignValue = textAlign & 0xFFFF;
         this.mOverflow = overflow;
         this.mMaxLines = maxLines;
-        this.mLetterSpacing = letterSpacing;
         this.mLineHeightAdd = lineHeightAdd;
         this.mLineHeightMultiplier = lineHeightMultiplier;
         this.mLineBreakStrategy = lineBreakStrategy;
@@ -262,6 +261,7 @@ export class CoreText extends LayoutManager implements VariableSupport {
         if (isNaNBits(this.mFontWeight)) {
             context.listensTo(idFromBits(this.mFontWeight), this);
         }
+        if (isVariableBits(this.mLetterSpacingBits)) context.listensTo(idFromBits(this.mLetterSpacingBits), this);
         if (this.mIsDynamicColorEnabled) {
             context.listensTo(this.mColorId, this);
         }
@@ -277,6 +277,11 @@ export class CoreText extends LayoutManager implements VariableSupport {
         this.mFontWeightValue = isNaNBits(this.mFontWeight)
             ? context.getFloat(idFromBits(this.mFontWeight))
             : intBitsToFloat(this.mFontWeight);
+        // LOCAL (rc-players): a variable too, as in the Compose player: a text sized by one has its
+        // letter spacing, which is in ems, worked out from it.
+        const spacing = isVariableBits(this.mLetterSpacingBits)
+            ? context.getFloat(idFromBits(this.mLetterSpacingBits)) : intBitsToFloat(this.mLetterSpacingBits);
+        this.mLetterSpacing = Number.isFinite(spacing) ? spacing : 0;
         this.mTextAlignValue = this.mTextAlign & 0xFFFF;
         this.mColorValue = this.mIsDynamicColorEnabled
             ? context.getColor(this.mColorId)
@@ -315,6 +320,13 @@ export class CoreText extends LayoutManager implements VariableSupport {
 
     // Java CoreText: the intrinsic size is the last measured text size.
     override minIntrinsicHeight(): number { return this.mTextH; }
+    override baseline(last: boolean, _measure: MeasurePass): number | null {
+        const layout = this.mComputedTextLayout;
+        if (!layout) return this.mPaddingTop + this.mBaseline;
+        const below = last ? (layout.lines.length - 1) * layout.lineHeight : 0;
+        return this.mPaddingTop + (layout.baseline ?? 0) + below;
+    }
+
     override minIntrinsicWidth(): number { return this.mTextW; }
 
     computeWrapSize(context: PaintContext, _minWidth: number, maxWidth: number,
@@ -664,7 +676,7 @@ export class CoreText extends LayoutManager implements VariableSupport {
                     // Non-ref: decode literal float now.
                     case P_MIN_FONT_SIZE: minFontSize = intBitsToFloat(bits); break;
                     case P_MAX_FONT_SIZE: maxFontSize = intBitsToFloat(bits); break;
-                    case P_LETTER_SPACING: letterSpacing = intBitsToFloat(bits); break;
+                    case P_LETTER_SPACING: letterSpacing = bits; break;
                     case P_LINE_HEIGHT_ADD: lineHeightAdd = intBitsToFloat(bits); break;
                     case P_LINE_HEIGHT_MULTIPLIER: lineHeightMultiplier = intBitsToFloat(bits); break;
                 }

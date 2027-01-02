@@ -142,10 +142,30 @@ export class RowLayout extends LayoutManager {
             }
         }
 
+        // LOCAL (rc-players): children aligned by a line may reach below the tallest of them.
+        const { line, below } = this.alignedLine(components, measure);
+        size.setHeight(Math.max(size.getHeight(), line + below));
+
         if (visibleChildren > 0) {
             size.setWidth(size.getWidth()
                 + this.spacedByPx(context, this.mSpacedBy) * (visibleChildren - 1));
         }
+    }
+
+    /** LOCAL (rc-players): the lowest line of the children aligned by one, and the most any has under it. */
+    private alignedLine(components: Component[], measure: MeasurePass): { line: number; below: number } {
+        let line = 0, below = 0;
+        for (const child of components) {
+            const own = RowLayout.lineOf(child, measure);
+            if (own === null) continue;
+            line = Math.max(line, own);
+            below = Math.max(below, measure.get(child).getH() - own);
+        }
+        return { line, below };
+    }
+
+    private static lineOf(child: Component, measure: MeasurePass): number | null {
+        return child instanceof LayoutComponent && !measure.get(child).isGone() ? child.alignLine(measure) : null;
     }
 
     // --- Compute size ---
@@ -268,15 +288,19 @@ export class RowLayout extends LayoutManager {
         }
 
         // Position each child
+        const { line } = this.alignedLine(components, measure);
         for (const child of components) {
             const cm = measure.get(child);
             let ty = 0;
+            const own = RowLayout.lineOf(child, measure);
 
             switch (this.mVerticalPositioning) {
                 case RowLayout.TOP: ty = 0; break;
                 case RowLayout.CENTER: ty = (selfHeight - cm.getH()) / 2; break;
                 case RowLayout.BOTTOM: ty = selfHeight - cm.getH(); break;
             }
+
+            if (own !== null) ty = line - own;
 
             cm.setX(tx + positionX);
             cm.setY(ty + positionY);
