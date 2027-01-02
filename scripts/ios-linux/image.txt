@@ -1,1 +1,1 @@
-ghcr.io/yschimke/ios-lab-runner:ca18d16-06703752a176@sha256:04da21e9cdf6ea609c882631c96ff6024db034e2b274f00c4512c573e9288cd3
+ghcr.io/yschimke/ios-lab-runner:eb15912-88b54baa28c2@sha256:47e12a40bdcd665d475d501fa3ac884160702bc2793740eef6fe5c7eec2d799d

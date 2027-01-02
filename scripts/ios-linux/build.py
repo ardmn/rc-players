@@ -12,7 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/ios-linux/image"))
 sys.dont_write_bytecode = True
-from kit import LLVM, RUNNER, SDK, SWIFT, TARGET, TESTING, clang, run, swift, swift_files, symbols  # noqa: E402
+from kit import LINK, LLVM, RUNNER, SDK, SWIFT, TARGET, TESTING, clang, run, swift, swift_files, symbols  # noqa: E402
 
 OUT = pathlib.Path(sys.argv[1]).resolve()
 # It measures speed, and only when asked to.
@@ -93,10 +93,10 @@ def app(suite):
     stage = OUT / "apps" / f"{suite}.app"
     stage.mkdir(parents=True)
     wanted = set().union(*(symbols(o, "--undefined-only") for o in objects))
-    parts = [p.with_suffix(".tbd") for p in sorted(RUNNER.glob("ApksimKit-*.dylib")) if symbols(p, "--defined-only", "--extern-only") & wanted]
-    run([LLVM / "ld64.lld", "-arch", "arm64", "-platform_version", "ios", "15.0", "17.0", "-ObjC", "-fixup_chains", "-F", RUNNER / "javascriptcore",
+    parts = [LINK / f"{p.stem}.tbd" for p in sorted(RUNNER.glob("ApksimKit-*.dylib")) if symbols(p, "--defined-only", "--extern-only") & wanted]
+    run([LLVM / "ld64.lld", "-arch", "arm64", "-platform_version", "ios", "15.0", "17.0", "-ObjC", "-fixup_chains", "-F", LINK / "javascriptcore",
          "-o", stage / suite, "-e", "_main", "-rpath", "@executable_path/Frameworks", *objects, *parts, RUNNER / "libc++.1.dylib",
-         "-L", RUNNER / "swift/lib", "-F", SWIFT / "frameworks", RUNNER / "sdk.tbd"], f"linking {suite}")
+         "-L", RUNNER / "swift/lib", "-F", SWIFT / "frameworks", LINK / "sdk.tbd"], f"linking {suite}")
     with (stage / "Info.plist").open("wb") as f:
         plistlib.dump({"CFBundleExecutable": suite, "CFBundleName": suite, "CFBundleIdentifier": f"ee.schimke.{suite}", "CFBundlePackageType": "APPL",
                        "MinimumOSVersion": "15.0", "CFBundleShortVersionString": "1.0", "CFBundleVersion": "1", "UILaunchScreen": {}}, f)

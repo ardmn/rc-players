@@ -4,7 +4,8 @@ import pathlib
 import subprocess
 
 KIT = pathlib.Path(os.environ.get("IOS_LAB_KIT", "/opt/ios-lab"))
-RUNNER, SDK, SWIFT, TOOLS, TESTING = KIT / "runner", KIT / "sdk", KIT / "swift", KIT / "toolchain", KIT / "testing"
+RUNNER = pathlib.Path("/opt/apksim-ios-linux")  # of ios-lab's own image
+LINK, SDK, SWIFT, TOOLS, TESTING = KIT / "link", KIT / "sdk", KIT / "swift", KIT / "toolchain", KIT / "testing"
 LLVM = pathlib.Path("/usr/lib/llvm-18/bin")
 # A device's, not a simulator's: ios-lab's modules are built for it.
 TARGET = "arm64-apple-ios18.0"
