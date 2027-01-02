@@ -2,24 +2,21 @@
   import AppKit
   import Testing
 
-  /// The one window of these suites: deferred and never shown, so WindowServer holds none.
+  /// A window of its own for each running case, deferred and never shown, so WindowServer holds none.
+  /// Ended cases wait for the main actor to remove their players. In one window the layout engine
+  /// kept a table over all of them, and it grew to gigabytes.
   @MainActor enum WrapperWindow {
     /// Holds the players of the running case.
     @TaskLocal static var containerOfRunningCase: NSView?
 
-    static let window: NSWindow = {
+    static func make() -> (window: NSWindow, container: NSView) {
+      let frame = NSRect(x: 0, y: 0, width: WrapperDocument.side, height: WrapperDocument.side)
       let window = NSWindow(
-        contentRect: NSRect(x: 0, y: 0, width: WrapperDocument.side, height: WrapperDocument.side),
-        styleMask: .borderless, backing: .buffered, defer: true)
+        contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
       window.isReleasedWhenClosed = false
-      return window
-    }()
-
-    static func addContainer() -> NSView {
-      let side = WrapperDocument.side
-      let container = FlippedContainer(frame: NSRect(x: 0, y: 0, width: side, height: side))
+      let container = FlippedContainer(frame: frame)
       window.contentView?.addSubview(container)
-      return container
+      return (window, container)
     }
   }
 
@@ -35,9 +32,14 @@
       for test: Test, testCase: Test.Case?,
       performing function: @Sendable () async throws -> Void
     ) async throws {
-      let container = await WrapperWindow.addContainer()
+      let (window, container) = await WrapperWindow.make()
       try await WrapperWindow.$containerOfRunningCase.withValue(container) {
-        try await perform(function, thenCleanUp: { container.removeFromSuperview() })
+        try await perform(
+          function,
+          thenCleanUp: {
+            container.removeFromSuperview()
+            window.close()
+          })
       }
     }
   }

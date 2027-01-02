@@ -1697,7 +1697,7 @@ private struct MacInsets: Equatable {
   static let zero = MacInsets(top: 0, left: 0, bottom: 0, right: 0)
 }
 
-private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
+final class NativeMacDocumentView: NSView, NativeMacInputOwner {
   private(set) var inputConfiguration: NativeSwiftInputConfiguration
   func returnInput(_ value: String, componentID: Int) -> Bool {
     guard inputConfiguration.editable,
@@ -1889,7 +1889,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
 
   nonisolated override var isFlipped: Bool { true }
 
-  init(
+  fileprivate init(
     snapshot: NativeSwiftDocumentSnapshot,
     resolvedAt timeSeconds: TimeInterval,
     wallClock: NativeSwiftWallClock?,
@@ -2088,7 +2088,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
   /// The innermost scrolled component under a document-space point. Scroll handling belongs to the
   /// modifier itself, so this geometric lookup must not require the component to declare a document
   /// gesture action.
-  func scrollTarget(at point: CGPoint) -> NativeMacScrollTarget? {
+  fileprivate func scrollTarget(at point: CGPoint) -> NativeMacScrollTarget? {
     component.scrollTarget(at: point)
   }
 
@@ -2726,7 +2726,7 @@ private final class InsetClipPlace {
 /// `NativeLayoutItem` is nonisolated so the shared engine runs in tests without views. This view
 /// only hands itself to the engine from its own main-actor methods, which the `@preconcurrency`
 /// conformance checks at run time — as the UIKit renderer's component view does.
-private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
+private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate, NativeMacTextView,
   @preconcurrency NativeLayoutItem
 {
   /// The resolved component this view draws. Read by the document view's tree dump, which the
@@ -2754,10 +2754,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// The horizontal offset a marquee draws its text at, placed by `layout()`. The tree reports it as
   /// `scroll_x`.
   private(set) var marqueeOffset: CGFloat = 0
-  /// What autosize chose for each space this text was measured in. The size is the one the
-  /// constraint it was measured under gave — as Compose chooses it — so layout reuses it rather than
-  /// searching again inside the box it produced, where "strictly shorter" would pick a smaller one.
-  private var autosizedTexts: [MacAvailableSpace: MacAutosizedText] = [:]
+  /// What this view's text was measured at; nil until a text is measured.
+  var textSizes: NativeMacTextSizes?
   private(set) var componentChildren: [NativeMacComponentView]
   /// Set for an inset clip: the view stands at the clip, and its bounds keep the box's coordinates.
   private let clipPlace: InsetClipPlace?
@@ -2768,7 +2766,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       guard layoutContext != oldValue else { return }
       componentChildren.forEach { $0.layoutContext = layoutContext }
       forgetLayout()
-      autosizedTexts.removeAll(keepingCapacity: true)
+      textSizes?.autosizedTexts.removeAll(keepingCapacity: true)
       // A dp-typed literal font size scales with the density as padding does; the labels were
       // configured before this view knew its context.
       for (label, text) in zip(labels, Self.labelTexts(for: node)) where text.autosize == nil {
@@ -2933,13 +2931,14 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     // A FitBox parent sets this again during its layout, exactly as it does on a fresh view.
     ignoresOwnVisibility = false
     forgetLayout()
-    autosizedTexts.removeAll(keepingCapacity: true)
+    textSizes?.autosizedTexts.removeAll(keepingCapacity: true)
     inputView?.update(next.custom)
     canvas?.update(commands: Self.canvasCommands(for: next))
     for (label, text) in zip(labels, Self.labelTexts(for: next)) {
-      Self.configure(
+      let hasOtherWords = Self.configure(
         label, text: text, fontNames: fontNames, conformanceFontName: conformanceFontName,
         densityScale: layoutContext.layoutUnitScale)
+      if hasOtherWords { textSizes?.forgetBlocks() }
     }
     for (view, item) in zip(imageViews, Self.imageItems(for: next, images: images)) {
       view.update(image: item.image, draw: item.draw, alpha: item.alpha)
@@ -3134,9 +3133,9 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// Line breaking is TextKit's own: where it wraps differently from Android, that is an accepted
   /// difference, not something this host imitates.
   private static func measuredText(
-    _ label: NSTextField, text: NativeSwiftTextSnapshot, maxWidth: CGFloat
+    _ text: NativeSwiftTextSnapshot, font: NSFont?, maxWidth: CGFloat
   ) -> CGSize {
-    guard let font = label.font else { return .zero }
+    guard let font else { return .zero }
     let size = textLayoutSize(
       text, font: font, maxWidth: maxWidth,
       maximumLines: NativeTextPolicy.numberOfLines(
@@ -3712,7 +3711,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
         // The size chosen for the space whose block fills this content box; searching afresh with
         // the box itself only when none was measured.
         let chosen =
-          autosizedTexts.values.min {
+          textSizes?.autosizedTexts.values.min {
             abs($0.size.width - content.width) + abs($0.size.height - content.height)
               < abs($1.size.width - content.width) + abs($1.size.height - content.height)
           }
@@ -3730,7 +3729,12 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
         // either side and the glyphs start where the measured box does.
         let inset = Self.labelInset
         let measured =
-          node.text.map { Self.measuredText(label, text: $0, maxWidth: content.width).height }
+          node.text.map { text in
+            // A marquee or an empty text is laid out once a layout, so it keeps nothing.
+            node.marquee != nil || text.value.isEmpty
+              ? Self.measuredText(text, font: label.font, maxWidth: content.width).height
+              : textSize(of: label, text: text, within: content.width).height
+          }
           ?? label.intrinsicContentSize.height
         // An autosized block is sized with unrounded line heights (`autosizeBlockSize`) and TextKit
         // rounds each line up, so clamping a block of several lines to the box would drop its last
@@ -3814,6 +3818,18 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     marqueeMoves || componentChildren.contains { $0.hasMovingMarquee }
   }
 
+  /// The block the text takes within `width`, laid out only when it is not kept.
+  private func textSize(
+    of label: NSTextField, text: NativeSwiftTextSnapshot, within width: CGFloat
+  ) -> CGSize {
+    guard width > 0 else { return .zero }
+
+    let font = label.font
+    return keptTextSizes().size(font: font, within: width) {
+      Self.measuredText(text, font: font, maxWidth: width)
+    }
+  }
+
   // MARK: NativeLayoutItem
 
   var layoutChildren: [NativeMacComponentView] { componentChildren }
@@ -3836,10 +3852,13 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
           let chosen = Self.autosizedText(
             label, text: text, autosize: autosize, available: available)
         else { return .zero }
-        autosizedTexts[MacAvailableSpace(available)] = chosen
+        keptTextSizes().autosizedTexts[MacAvailableSpace(available)] = chosen
         return chosen.size
       }
-      return Self.measuredText(label, text: text, maxWidth: available.width)
+      if text.value.isEmpty {
+        return Self.measuredText(text, font: label.font, maxWidth: available.width)
+      }
+      return textSize(of: label, text: text, within: available.width)
     case .image:
       return imageViews.first?.image.size ?? .zero
     default:
@@ -4048,13 +4067,15 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
 
   /// Everything a label takes from its text snapshot, for a new label and an updated one alike.
   /// Each property is written only when it differs, so an unchanged label is not redisplayed.
+  ///
+  /// - Returns: whether the label got other words.
+  @discardableResult
   private static func configure(
     _ label: NSTextField, text: NativeSwiftTextSnapshot, fontNames: [Int: String],
     conformanceFontName: String?, densityScale: CGFloat = 1
-  ) {
-    if !NativeRedrawEquality.same(label.stringValue, text.value) {
-      label.stringValue = text.value
-    }
+  ) -> Bool {
+    let hasOtherWords = !NativeRedrawEquality.same(label.stringValue, text.value)
+    if hasOtherWords { label.stringValue = text.value }
     let size = fontSize(of: text, densityScale: densityScale)
     let weight = NativeSystemFontWeight.nearest(cssWeight: CGFloat(text.weight))
     var font = NSFont.systemFont(ofSize: size, weight: weight)
@@ -4104,6 +4125,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     let alignment = Self.alignment(
       text.alignment, direction: label.userInterfaceLayoutDirection)
     if label.alignment != alignment { label.alignment = alignment }
+    return hasOtherWords
   }
 
   /// The shared `NativeTextPolicy` alignment, so AppKit and UIKit resolve start/end, RTL and the
@@ -4134,23 +4156,6 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     case .middle: return maximumLines > 1 ? .byWordWrapping : .byTruncatingMiddle
     }
   }
-}
-
-/// A space a component was measured in, as a dictionary key.
-private struct MacAvailableSpace: Hashable {
-  let width: CGFloat
-  let height: CGFloat
-
-  init(_ size: CGSize) {
-    width = size.width
-    height = size.height
-  }
-}
-
-/// The font size `CoreText` autosize chose, and the block the text takes at it.
-private struct MacAutosizedText {
-  let fontSize: CGFloat
-  let size: CGSize
 }
 
 /// The reviewed AppKit performance contract. Budgets travel with the report so a CI artifact can be
