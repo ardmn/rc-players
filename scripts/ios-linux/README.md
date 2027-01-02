@@ -22,7 +22,8 @@ expression that the newer one type-checks ("unable to type-check this expression
 
 ## The image
 
-`ghcr.io/yschimke/ios-lab-runner` is our own build of ios-lab, as it publishes none yet, with the compiler and Swift Testing beside it.
+`ghcr.io/yschimke/ios-lab-runner` is [ios-lab's own image](https://github.com/aglose/apksim-ios-lab/pull/45), which has the runner, with what
+building the tests needs: the compiler, the SDK and Swift Testing. One library of the runner is replaced by a patched build.
 `image/` has all that it is made from. To change it:
 
 1. Edit `image/` and push the branch. The "iOS runner image" workflow publishes it in about 20 minutes, and its summary has the new line for
@@ -31,11 +32,9 @@ expression that the newer one type-checks ("unable to type-check this expression
 
 `image/patches/` has:
 
-- `ios-lab.patch`: upstream pull requests [37](https://github.com/aglose/apksim-ios-lab/pull/37),
-  [40](https://github.com/aglose/apksim-ios-lab/pull/40), [41](https://github.com/aglose/apksim-ios-lab/pull/41),
-  [42](https://github.com/aglose/apksim-ios-lab/pull/42), [43](https://github.com/aglose/apksim-ios-lab/pull/43) and
-  [44](https://github.com/aglose/apksim-ios-lab/pull/44), and headers that Swift 6 code needs: `Sendable` on `URLSession` and the locks, and
-  constants declared as such. Drop a part when `IOS_LAB_COMMIT` has it.
+- `ios-lab.patch`: what Swift 6 code needs of the SDK's headers: `Sendable` on `URLSession` and the locks, constants declared as such, and
+  `UIFont` for `CTFont`. Of the runner itself, one fix that ios-lab lacks: a picture whose `contentsRect` ends a rounding error outside
+  it keeps its smooth edges. Drop a part when `IOS_LAB_COMMIT` has it.
 - `swift-testing.patch`: declarations that ios-lab's SDK lacks, and its exit tests turned off.
 
 The licences of what is in the image are in its `/opt/ios-lab/licenses`, with the patches.

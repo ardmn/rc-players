@@ -106,8 +106,9 @@
         return view.subviews.lazy.compactMap { visibleField(in: $0) }.first
       }
       let input = try #require(player.view.componentView(withID: Scene.first).flatMap(visibleField))
-      #expect(player.window.makeFirstResponder(input))
-      let editor = try #require(player.window.firstResponder as? NSTextView)
+      let window = try #require(player.window)
+      #expect(window.makeFirstResponder(input))
+      let editor = try #require(window.firstResponder as? NSTextView)
       editor.insertText(WrapperTexts.typed, replacementRange: editor.selectedRange())
 
       try player.press(component: Scene.toggle)
@@ -116,7 +117,7 @@
 
       #expect(hiddenSibling == nil)
       #expect(player.frame(of: Scene.second) != nil)
-      #expect(player.window.firstResponder === editor)
+      #expect(window.firstResponder === editor)
       #expect(editor.string == WrapperTexts.typed)
     }
 

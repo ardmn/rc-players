@@ -1,5 +1,6 @@
 #if canImport(AppKit) && !targetEnvironment(macCatalyst)
   import Foundation
+  import RcNativePlayerTestDocuments
 
   @testable import RcNativePlayerCore
 
@@ -17,6 +18,7 @@
     /// Red.
     static let backgroundColor = 710
     static let radius = 711
+    static let drawStart = 712
 
     /// 1 once the click of `componentID` has run.
     static func pressed(_ componentID: Int) -> Int { firstPressed + componentID }
@@ -85,6 +87,8 @@
     case layoutCompute
     case clipRect
     case horizontalScroll
+    /// An operation of the aligning box documents, `NativeAppKitAligningBoxWire`.
+    case operation(BoxOperation)
     /// Names `WrapperVariables.scrollPosition`, but stands still: see `draggedVerticalScroll`.
     case verticalScroll
     /// A vertical scroll a drag moves, which stands at `position`: AndroidX scrolls no other kind
@@ -110,8 +114,11 @@
 
   enum WrapperKind {
     case box, row, column, flow, collapsibleRow, collapsibleColumn, fitBox, state
+    /// A row with the same gap before, between and after its children.
+    case evenlySpacedRow
     /// A box whose children lie in its bottom right corner.
     case cornerBox
+    case alignedBox(BoxAlignment)
     case text, image, textInput
     /// A component of the host that no player knows.
     case unknownCustom
@@ -170,6 +177,10 @@
     ]
     /// A component whose measured width the document reads.
     var measuredID: Int?
+    /// What it reads of that component, a `NativeTestWire.ComponentValueType`.
+    var measuredValueType = NativeTestWire.ComponentValueType.width
+    /// Whether that value stands before the component, and not inside it.
+    var isMeasuredInAdvance = false
     /// What the text components show.
     var label = WrapperTexts.label
     /// The density a document in dp is written at; nil for one in pixels.

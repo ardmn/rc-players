@@ -255,6 +255,11 @@ public struct NativeSwiftNodeSnapshot: Sendable {
   /// Whether this is a content wrapper with nothing of its own, whose size no value reads. The same
   /// in every frame of a document. One with siblings may still be a StateLayout's branch.
   @_spi(RemoteComposeController) public internal(set) var onlyHoldsChildren = false
+  #if os(macOS)
+    /// Whether this is a box with sizes and paddings only, with no host component or read component
+    /// inside, in measure version 5. The same in every frame of a document.
+    @_spi(RemoteComposeController) public internal(set) var mayOnlyAlign = false
+  #endif
   public let isClickable: Bool
   /// The AndroidX class name of the operation that produced this node — `BoxLayout`, `CoreText`,
   /// `StateLayout` — as the conformance corpus's `tree` probe spells it. Empty for a structural
@@ -459,6 +464,8 @@ public enum NativeSwiftLayoutModifier: Sendable, Equatable {
 public enum NativeSwiftComponentKind {
   public static let root = "RootLayoutComponent"
   public static let box = "BoxLayout"
+  public static let row = "RowLayout"
+  public static let column = "ColumnLayout"
   public static let textInput = "TextInputLayout"
 }
 

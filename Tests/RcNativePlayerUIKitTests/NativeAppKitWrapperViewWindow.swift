@@ -42,7 +42,7 @@
     }
   }
 
-  private final class FlippedContainer: NSView {
+  final class FlippedContainer: NSView {
     override var isFlipped: Bool { true }
   }
 #endif

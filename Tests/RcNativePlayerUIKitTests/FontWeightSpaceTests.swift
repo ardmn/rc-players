@@ -221,7 +221,9 @@
 
       @Test(arguments: FontWeightTextStyle.all)
       func aBoxHugsItsTextAsWideAsApplesFontOfThatWeight(style: FontWeightTextStyle) throws {
+        // The box only aligns, so it has no view: the tree tells how wide it is.
         let view = try player(WeightDocument.data(weights: testedWeights, style: style))
+        let tree = NativeAppKitWindowController.layoutTree(of: view)
 
         for (index, weight) in testedWeights.enumerated() {
           let upright = NSFont.systemFont(
@@ -230,10 +232,11 @@
             style.italic
             ? NSFontManager.shared.convert(upright, toHaveTrait: .italicFontMask) : upright
           let expected = (WeightDocument.sample as NSString).size(withAttributes: [.font: font])
-          let box = try #require(view.componentView(withID: WeightDocument.boxID(index)))
+          let box = try #require(tree.first { $0["id"] as? Int == WeightDocument.boxID(index) })
+          let boxWidth = try #require(box["width"] as? Double)
           #expect(
-            abs(box.frame.width - expected.width) <= Self.widthTolerance,
-            "weight \(weight): box \(box.frame.width), Apple's text \(expected.width)")
+            abs(boxWidth - expected.width) <= Self.widthTolerance,
+            "weight \(weight): box \(boxWidth), Apple's text \(expected.width)")
         }
       }
 

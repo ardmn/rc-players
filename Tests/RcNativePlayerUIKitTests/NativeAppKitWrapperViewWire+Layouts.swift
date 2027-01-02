@@ -18,10 +18,16 @@
       case .cornerBox:
         u8(Op.layoutBox).int(componentID).int(Self.noAnimationID).int(NativeSwiftPositioning.end)
           .int(NativeSwiftPositioning.bottom)
+      case .alignedBox(let alignment):
+        u8(Op.layoutBox).int(componentID).int(Self.noAnimationID).int(alignment.horizontal.position)
+          .int(alignment.vertical.position)
       case .fitBox: layout(Op.layoutFitBox)
       case .row:
         layout(Op.layoutRow)
         float(noSpacing)
+      case .evenlySpacedRow:
+        u8(Op.layoutRow).int(componentID).int(Self.noAnimationID)
+          .int(NativeSwiftPositioning.spaceEvenly).int(top).float(noSpacing)
       case .column:
         layout(Op.layoutColumn)
         float(noSpacing)

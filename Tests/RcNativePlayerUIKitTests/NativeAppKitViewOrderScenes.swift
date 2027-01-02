@@ -6,7 +6,7 @@
   @testable import RcNativePlayerCore
   @testable import RcNativePlayerUIKit
 
-  /// Boxes inside each other, each with a text before and after the next box.
+  /// Boxes with views inside each other, each with a text before and after the next box.
   struct NestedTexts {
     private static let idsPerLevel = 3
 
@@ -52,6 +52,9 @@
     static func expected(_ item: WrapperItem) -> [String] {
       switch item {
       case .content(_, _, let items): return items.flatMap { expected($0) }
+      // The box around the buttons only sizes its one child, so it has no view.
+      case .node(.cornerBox, _, _, let items) where items.count == 1:
+        return items.flatMap { expected($0) }
       case .node(let kind, let componentID, let modifiers, let items):
         let drawing = modifiers.contains { if case .draw = $0 { true } else { false } }
         let ownCanvas = drawing ? [canvas] : []

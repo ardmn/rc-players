@@ -204,6 +204,9 @@ formatter rule means, just run through `build-brief`.
   or open a PR does not by itself authorize merging. Honor required checks,
   reviews, and branch protections. Opening,
   tracking and fix-up commits remain automatic.
+- **Releases are weekly.** The release PR opens on Monday and is merged once that week. Don't merge
+  one sooner, or run the `Release PR` workflow to open one, unless the maintainer asks for that
+  release: each uploads thousands of files against a monthly Maven Central quota.
 
 <!-- build-brief:instructions:start -->
 ## build-brief

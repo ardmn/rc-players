@@ -23,9 +23,10 @@
 
     /// What a press at each point of a grid would reach; nothing is sent.
     private func gridPresses() throws -> [String] {
-      let points = stride(from: gridStep / 2, to: Int(view.bounds.width), by: gridStep)
-      return try points.flatMap { y in
-        try points.map { x in try receivers(at: CGPoint(x: x, y: y)) }
+      let columns = stride(from: gridStep / 2, to: Int(view.bounds.width), by: gridStep)
+      let rows = stride(from: gridStep / 2, to: Int(view.bounds.height), by: gridStep)
+      return try rows.flatMap { y in
+        try columns.map { x in try receivers(at: CGPoint(x: x, y: y)) }
       }
     }
 
@@ -40,6 +41,7 @@
       let frames = document.componentIDs.compactMap { componentID in
         frame(of: componentID).map { (componentID, $0) }
       }
+      let window = try #require(view.window)
       let voiceOver = elements().map { element in
         "\(element.accessibilityLabel() ?? "") \(element.accessibilityRole()?.rawValue ?? "") "
           + "\(element.accessibilityFrame().offsetBy(dx: -window.frame.minX, dy: -window.frame.minY))"
@@ -51,20 +53,23 @@
   }
 
   /// Compares a document with the one whose every wrapper keeps its view. AndroidX plays both alike
-  /// (see `WrapperItem`); a test that uses twins also checks what they show against AndroidX.
+  /// (see `WrapperItem`); a test that uses twins also checks what they show against AndroidX. Every
+  /// box keeps its view in both: a kept wrapper counts as a child, so they would leave out others.
   @MainActor struct WrapperTwins {
     let player: WrapperPlayer
     let twin: WrapperPlayer
 
     init(_ document: WrapperDocument, gridStep: Int = WrapperPlayer.fineGridStep) throws {
-      player = try WrapperPlayer(document, gridStep: gridStep)
-      twin = try WrapperPlayer(document.withEveryWrapperKept, gridStep: gridStep)
+      let boxesKept = document.withEveryBoxKept
+      player = try WrapperPlayer(boxesKept, gridStep: gridStep)
+      twin = try WrapperPlayer(boxesKept.withEveryWrapperKept, gridStep: gridStep)
     }
 
     func expectSame(_ moment: Comment, sourceLocation: SourceLocation = #_sourceLocation) throws {
       let seen = try player.observe()
       let expected = try twin.observe()
       #expect(seen.picture == expected.picture, moment, sourceLocation: sourceLocation)
+      #expect(try player.tree() == twin.tree(), moment, sourceLocation: sourceLocation)
       #expect(seen.frames == expected.frames, moment, sourceLocation: sourceLocation)
       #expect(seen.presses == expected.presses, moment, sourceLocation: sourceLocation)
       #expect(seen.voiceOver == expected.voiceOver, moment, sourceLocation: sourceLocation)

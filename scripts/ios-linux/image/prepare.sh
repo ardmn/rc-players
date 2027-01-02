@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
-# Builds what the image has in /opt/ios-lab: ios-lab's runner, SDK and Swift libraries, Swift's compiler, and Swift Testing. The Dockerfile
-# runs it.
+# Builds what the image has in /opt/ios-lab: ios-lab's SDK and Swift modules, Swift's compiler, and Swift Testing. The Dockerfile runs it.
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 destination=${IOS_LAB_KIT:-/opt/ios-lab}
 . "$here/versions.env"
+if ! grep -q "^FROM ghcr.io/aglose/apksim-ios-linux:$IOS_LAB_COMMIT@" "$here/Dockerfile"; then
+  echo "The Dockerfile takes the runner of another commit than IOS_LAB_COMMIT" >&2
+  exit 1
+fi
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -17,7 +20,7 @@ git -C "$work/lab" apply "$here/patches/ios-lab.patch"
 lab="$work/lab/experimental/ios-linux-macho"
 # The frameworks need nothing of Swift's, which keeps little more than one core busy.
 python3 "$lab/build.py" cxx
-python3 "$lab/build.py" host frameworks javascriptcore &
+python3 "$lab/build.py" frameworks javascriptcore &
 frameworks=$!
 python3 "$lab/swift/build.py"
 wait "$frameworks"
@@ -30,12 +33,13 @@ tar -xzf "$work/testing.tar.gz" -C "$work/testing" --strip-components 1
 patch -s -d "$work/testing" -p1 < "$here/patches/swift-testing.patch"
 
 rm -rf "$destination"
-mkdir -p "$destination"/{runner/swift,swift,swift/resource,toolchain/bin,toolchain/lib/swift/linux}
+mkdir -p "$destination"/{link,swift/resource,toolchain/bin,toolchain/lib/swift/linux}
 build="$lab/build"
 from="$build/swift/from"
-cp "$build"/apksim-ios-linux "$build"/*.dylib "$build"/*.tbd "$destination/runner/"
-cp -r "$build/javascriptcore" "$destination/runner/"
-cp -r "$build/swift/lib" "$destination/runner/swift/"
+cp "$build"/*.tbd "$destination/link/"
+cp -r "$build/javascriptcore" "$destination/link/"
+# The one library that patches/ios-lab.patch changes, for the Dockerfile to put in the runner.
+install -D -t "$destination-patched" "$build/ApksimKit.dylib"
 cp -r "$lab/sdk" "$destination/sdk"
 cp -r "$build"/swift/{modules,client,frameworks} "$destination/swift/"
 cp -r "$from/swift-src/stdlib/public/SwiftShims" "$destination/swift/shims"
