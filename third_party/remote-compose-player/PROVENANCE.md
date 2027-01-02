@@ -395,6 +395,11 @@ player.repaint();
 - **Text metrics shared by the page** (`src/web/CanvasPaintContext.ts`, `src/web/WebFonts.ts`). Keyed
   by font and text rather than read back from `ctx.font`, and dropped when a font face arrives.
 
+- **Text lines, letter spacing, baselines and a fraction of the height** (`CanvasPaintContext.layoutComplexText`
+  and `drawComplexText`, `CoreText`, `RowLayout`, `AlignByModifier`, `HeightModifier`). A laid-out line is as high as the
+  font's ascent and descent, and drawn from its baseline, where it was as high as the text size. Letter spacing, in ems, is
+  measured and drawn, and may be a variable. A row puts children with `alignBy` on one line. A fill fraction that is a
+  variable works for a height as it did for a width, and measures again when it changes (`src/text-lines.test.ts`).
 - **Measure pass: a component rendered at a size it was never asked for**
   (`operations/layout/LayoutComponent.ts`, `operations/layout/managers/LayoutManager.ts`,
   `.../RowLayout.ts`, `.../ColumnLayout.ts`). Three related divergences from Compose's measure

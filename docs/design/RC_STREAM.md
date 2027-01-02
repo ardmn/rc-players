@@ -183,6 +183,10 @@ Its rules:
 - **`Hello` or `Resync`.** If `held` is still kept, send `Changeset(from = held)`; otherwise send
   `Document`. A new connection is a `Hello`, so reconnects, page reloads and evicted players all
   take this path.
+  A `Document` that answers a `Resync` is not counted as in flight, because a player that refuses
+  it too says nothing.
+- **`Ack` of the last message.** The player holds the version it names, whatever a `Resync` or `Hello`
+  sent before it said.
 - **`Display`.** The version depends on the display, so render again for the new one and send it
   like any other new version. Every field counts: size, density and font scale change the layout
   (the content composes with the player's `LocalDensity`), and theme and locale reach the content
@@ -221,6 +225,9 @@ The player keeps `stream`, `held` (the version it shows) and the last `seq` it a
   document (no header, an operation that does not decode) is refused like a bad hash: keep the
   version held and send `Resync(held, 4)` or `Resync(held, 2)`. It is decoded before it is
   accepted, and the player keeps what was decoded, so this costs nothing extra.
+  A player that refuses a whole document while its `Resync` is outstanding asks no more, since the
+  creator would only send it again. It asks once the creator moves on: at the first changeset `from`
+  the refused version.
 - **Duplicates.** Ignore anything with a `seq` at or below the last applied, so a retransmission
   after a reconnect is harmless.
 - **`Ack`.** Send one after each version is on screen, not merely decoded. Acks are then the

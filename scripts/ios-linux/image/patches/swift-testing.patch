@@ -1,0 +1,55 @@
+
+--- a/Sources/Overlays/_Testing_Foundation/Attachments/Attachment+URL.swift	2026-01-02 23:18:36.000000000 +0000
++++ b/Sources/Overlays/_Testing_Foundation/Attachments/Attachment+URL.swift	2027-01-01 19:02:30.426473732 +0000
+@@ -35,7 +35,7 @@
+ extension Attachment where AttachableValue == _AttachableURLWrapper {
+ #if SWT_TARGET_OS_APPLE
+   /// An operation queue to use for asynchronously reading data from disk.
+-  private static let _operationQueue = OperationQueue()
++  private static nonisolated(unsafe) let _operationQueue = OperationQueue()
+ #endif
+ 
+   /// Initialize an instance of this type with the contents of the given URL.
+
+--- a/Sources/_TestingInternals/include/Defines.h	2026-01-02 23:18:36.000000000 +0000
++++ b/Sources/_TestingInternals/include/Defines.h	2027-01-01 19:04:17.074263353 +0000
+@@ -10,6 +10,11 @@
+ 
+ #if !defined(SWT_DEFINES_H)
+ #define SWT_DEFINES_H
++#define SWT_TARGET_OS_APPLE 1
++#define SWT_NO_EXIT_TESTS 1
++#define SWT_NO_PROCESS_SPAWNING 1
++#define SWT_NO_MACH_PORTS 1
++#define SWT_NO_LIBRARY_MACRO_PLUGINS 1
+ 
+ #define SWT_ASSUME_NONNULL_BEGIN _Pragma("clang assume_nonnull begin")
+ #define SWT_ASSUME_NONNULL_END _Pragma("clang assume_nonnull end")
+
+--- a/Sources/_TestingInternals/include/LabSDK.h	1970-01-01 00:00:00.000000000 +0000
++++ b/Sources/_TestingInternals/include/LabSDK.h	2027-01-01 19:01:42.442261719 +0000
+@@ -0,0 +1,24 @@
++#pragma once
++// What the SDK's headers lack.
++#include <mach-o/loader.h>
++#include <stdint.h>
++#include <stddef.h>
++#include <time.h>
++#ifdef __cplusplus
++extern "C" {
++#endif
++typedef void (*objc_func_loadImage)(const struct mach_header *_Nonnull header);
++void objc_addLoadImageFunc(objc_func_loadImage _Nonnull func);
++size_t backtrace_async(void *_Nullable *_Nonnull array, size_t length, uint32_t *_Nullable task_id);
++int timespec_get(struct timespec *_Nonnull ts, int base);
++#ifndef MH_DYLIB_IN_CACHE
++#define MH_DYLIB_IN_CACHE 0x80000000
++#endif
++#define EX_UNAVAILABLE 69
++char *_Nullable *_Nullable *_Nullable _NSGetEnviron(void);
++#ifndef TIME_UTC
++#define TIME_UTC 1
++#endif
++#ifdef __cplusplus
++}
++#endif

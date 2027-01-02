@@ -173,7 +173,7 @@ extension NativeLayoutEngine {
     value < 0 ? -1 : CGFloat(value) * context.dimensionConstraintScale
   }
 
-  private func scaledPaddingValues(
+  func scaledPaddingValues(
     _ left: Float, _ top: Float, _ right: Float, _ bottom: Float
   ) -> (left: CGFloat, top: CGFloat, right: CGFloat, bottom: CGFloat) {
     let scale = context.layoutUnitScale
@@ -193,10 +193,10 @@ extension NativeLayoutEngine {
   ) -> NativeCompositionalMeasurement {
     let key = NativeCompositionalKey(
       constraints: constraints, viewportWidth: viewport.width, viewportHeight: viewport.height)
-    let mutable = Self.hasMutableContent(item)
-    if !mutable, let cached = item.layoutCache.compositional[key] { return cached }
+    // Nothing with a host's control below it is stored, so a hit needs no walk for one.
+    if let cached = item.layoutCache.compositional[key] { return cached }
     let measurement = evaluateChain(item, constraints, viewport: viewport)
-    if !mutable { item.layoutCache.compositional[key] = measurement }
+    if !Self.hasMutableContent(item) { item.layoutCache.compositional[key] = measurement }
     return measurement
   }
 
@@ -1368,14 +1368,14 @@ extension NativeLayoutEngine {
     return compositionalMeasurement(of: item, .exactly(bounds.size))
   }
 
-  /// `arrange(_:in:)` under measure version 5.
-  func arrangeCompositional<Item: NativeLayoutItem>(_ item: Item, in bounds: CGRect)
-    -> NativeLayoutArrangement<Item>
-  {
+  /// `arrange(_:in:)` under measure version 5, from `measured` when the caller already asked for it.
+  func arrangeCompositional<Item: NativeLayoutItem>(
+    _ item: Item, in bounds: CGRect, from measured: NativeCompositionalMeasurement? = nil
+  ) -> NativeLayoutArrangement<Item> {
     var result = NativeLayoutArrangement<Item>()
     let node = item.layoutNode
     guard !Self.isStructural(node) else { return result }
-    let measurement = committedMeasurement(of: item, in: bounds)
+    let measurement = measured ?? committedMeasurement(of: item, in: bounds)
     let content = measurement.contentFrame.offsetBy(dx: bounds.minX, dy: bounds.minY)
     result.contentFrame = content
     result.chainFrames = measurement.chainFrames

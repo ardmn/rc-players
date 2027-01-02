@@ -23,7 +23,7 @@ rm -f "$output"
 
 RC_COMPOSE_PLAYER_NATIVE_ONLY=1 \
 RC_NATIVE_CORE_BENCHMARK_OUTPUT="$output" \
-RC_SOURCE_REVISION="$(git -C "$repo_root" rev-parse HEAD)" \
+RC_SOURCE_REVISION="${RC_SOURCE_REVISION:-$(git -C "$repo_root" rev-parse HEAD)}" \
   swift test \
     --package-path "$repo_root" \
     -c release -Xswiftc -enable-testing \

@@ -1,0 +1,171 @@
+diff --git a/experimental/ios-linux-macho/frameworks/QuartzCore/CARenderer.m b/experimental/ios-linux-macho/frameworks/QuartzCore/CARenderer.m
+index ea51c31..c83fe1d 100644
+--- a/experimental/ios-linux-macho/frameworks/QuartzCore/CARenderer.m
++++ b/experimental/ios-linux-macho/frameworks/QuartzCore/CARenderer.m
+@@ -132,8 +132,11 @@ static void drawContents(cairo_t *cr, CALayer *p, cairo_surface_t *s, double alp
+                                                                                          : CAIRO_FILTER_BILINEAR;
+   CGRect c = v->contentsCenter;
+   if (c.size.width >= 1 && c.size.height >= 1) {
+-    // Outside the picture, drawPart must extend the edge pixels over the rest of dst.
+-    if (inContext && src.origin.x >= 0 && src.origin.y >= 0 && CGRectGetMaxX(src) <= w && CGRectGetMaxY(src) <= h &&
++    // Outside the picture, drawPart must extend the edge pixels over the rest of dst. A part that an app computed can end a rounding
++    // error outside, which is no more than the whole picture.
++    const double slack = 1e-3;
++    if (inContext && src.origin.x >= -slack && src.origin.y >= -slack && CGRectGetMaxX(src) <= w + slack &&
++        CGRectGetMaxY(src) <= h + slack &&
+         src.size.width > 0 && src.size.height > 0 && dst.size.width > 0 && dst.size.height > 0) {
+       // renderInContext: draws the whole picture and clips it to the part that shows. An edge within a pixel is smoothed by both where
+       // the picture is not cut, so it is fainter than on the screen.
+diff --git a/experimental/ios-linux-macho/frameworks/UIKit/core/UIAccessibility.m b/experimental/ios-linux-macho/frameworks/UIKit/core/UIAccessibility.m
+index d893765..ab23f31 100644
+--- a/experimental/ios-linux-macho/frameworks/UIKit/core/UIAccessibility.m
++++ b/experimental/ios-linux-macho/frameworks/UIKit/core/UIAccessibility.m
+@@ -4,7 +4,7 @@
+ #import <objc/message.h>
+ #import <objc/runtime.h>
+ 
+-UIAccessibilityTraits UIAccessibilityTraitNone = 0, UIAccessibilityTraitButton = 1 << 0,
++const UIAccessibilityTraits UIAccessibilityTraitNone = 0, UIAccessibilityTraitButton = 1 << 0,
+                       UIAccessibilityTraitLink = 1 << 1, UIAccessibilityTraitImage = 1 << 2,
+                       UIAccessibilityTraitSelected = 1 << 3, UIAccessibilityTraitPlaysSound = 1 << 4,
+                       UIAccessibilityTraitKeyboardKey = 1 << 5, UIAccessibilityTraitStaticText = 1 << 6,
+@@ -14,7 +14,7 @@ UIAccessibilityTraits UIAccessibilityTraitNone = 0, UIAccessibilityTraitButton =
+                       UIAccessibilityTraitAllowsDirectInteraction = 1 << 13,
+                       UIAccessibilityTraitCausesPageTurn = 1 << 14, UIAccessibilityTraitTabBar = 1 << 15,
+                       UIAccessibilityTraitHeader = 1 << 16, UIAccessibilityTraitSupportsZoom = 1 << 17;
+-UIAccessibilityNotifications UIAccessibilityScreenChangedNotification = 1000,
++const UIAccessibilityNotifications UIAccessibilityScreenChangedNotification = 1000,
+                              UIAccessibilityLayoutChangedNotification = 1001,
+                              UIAccessibilityAnnouncementNotification = 1008,
+                              UIAccessibilityPageScrolledNotification = 1009,
+diff --git a/experimental/ios-linux-macho/sdk/include/CoreText/CTFont.h b/experimental/ios-linux-macho/sdk/include/CoreText/CTFont.h
+index c97ca0d..4138958 100644
+--- a/experimental/ios-linux-macho/sdk/include/CoreText/CTFont.h
++++ b/experimental/ios-linux-macho/sdk/include/CoreText/CTFont.h
+@@ -1,7 +1,7 @@
+ #ifndef CTFONT_H
+ #define CTFONT_H
+ #include <CoreText/CTFontDescriptor.h>
+-typedef const struct __CTFont *CTFontRef;  // a UIFont
++typedef const struct CF_BRIDGED_TYPE(UIFont) __CTFont *CTFontRef;  // a UIFont
+ typedef CF_OPTIONS(CFOptionFlags, CTFontOptions) {
+   kCTFontOptionsDefault = 0,
+   kCTFontOptionsPreventAutoActivation = 1 << 0,
+diff --git a/experimental/ios-linux-macho/sdk/include/CoreText/CTFontDescriptor.h b/experimental/ios-linux-macho/sdk/include/CoreText/CTFontDescriptor.h
+index b56bc1d..39dde0d 100644
+--- a/experimental/ios-linux-macho/sdk/include/CoreText/CTFontDescriptor.h
++++ b/experimental/ios-linux-macho/sdk/include/CoreText/CTFontDescriptor.h
+@@ -3,7 +3,7 @@
+ #include <CoreFoundation/CoreFoundation.h>
+ #include <CoreGraphics/CoreGraphics.h>
+ CG_BEGIN_AUDITED
+-typedef const struct __CTFontDescriptor *CTFontDescriptorRef;  // a UIFontDescriptor
++typedef const struct CF_BRIDGED_TYPE(UIFontDescriptor) __CTFontDescriptor *CTFontDescriptorRef;  // a UIFontDescriptor
+ typedef CF_OPTIONS(uint32_t, CTFontSymbolicTraits) {
+   kCTFontTraitItalic = 1 << 0,
+   kCTFontTraitBold = 1 << 1,
+diff --git a/experimental/ios-linux-macho/sdk/include/Foundation/NSLock.h b/experimental/ios-linux-macho/sdk/include/Foundation/NSLock.h
+index b3e9557..b039709 100644
+--- a/experimental/ios-linux-macho/sdk/include/Foundation/NSLock.h
++++ b/experimental/ios-linux-macho/sdk/include/Foundation/NSLock.h
+@@ -6,11 +6,13 @@ NS_ASSUME_NONNULL_BEGIN
+ - (void)lock;
+ - (void)unlock;
+ @end
++NS_SWIFT_SENDABLE
+ @interface NSLock : NSObject <NSLocking>
+ - (BOOL)tryLock;
+ - (BOOL)lockBeforeDate:(NSDate *)limit;
+ @property(nullable, copy) NSString *name;
+ @end
++NS_SWIFT_SENDABLE
+ @interface NSConditionLock : NSObject <NSLocking>
+ - (instancetype)initWithCondition:(NSInteger)condition NS_DESIGNATED_INITIALIZER;
+ @property(readonly) NSInteger condition;
+@@ -22,11 +24,13 @@ NS_ASSUME_NONNULL_BEGIN
+ - (BOOL)lockWhenCondition:(NSInteger)condition beforeDate:(NSDate *)limit;
+ @property(nullable, copy) NSString *name;
+ @end
++NS_SWIFT_SENDABLE
+ @interface NSRecursiveLock : NSObject <NSLocking>
+ - (BOOL)tryLock;
+ - (BOOL)lockBeforeDate:(NSDate *)limit;
+ @property(nullable, copy) NSString *name;
+ @end
++NS_SWIFT_SENDABLE
+ @interface NSCondition : NSObject <NSLocking>
+ - (void)wait;
+ - (BOOL)waitUntilDate:(NSDate *)limit;
+diff --git a/experimental/ios-linux-macho/sdk/include/Foundation/NSURLSession.h b/experimental/ios-linux-macho/sdk/include/Foundation/NSURLSession.h
+index a3fd00f..7ef1df9 100644
+--- a/experimental/ios-linux-macho/sdk/include/Foundation/NSURLSession.h
++++ b/experimental/ios-linux-macho/sdk/include/Foundation/NSURLSession.h
+@@ -13,6 +13,7 @@
+ @protocol NSURLSessionDelegate, NSURLSessionTaskDelegate;
+ NS_ASSUME_NONNULL_BEGIN
+ FOUNDATION_EXPORT const int64_t NSURLSessionTransferSizeUnknown;
++NS_SWIFT_SENDABLE
+ @interface NSURLSession : NSObject
+ @property(class, readonly, strong) NSURLSession *sharedSession;
+ + (NSURLSession *)sessionWithConfiguration:(NSURLSessionConfiguration *)configuration;
+diff --git a/experimental/ios-linux-macho/sdk/include/UIKit/UIAccessibilityConstants.h b/experimental/ios-linux-macho/sdk/include/UIKit/UIAccessibilityConstants.h
+index 63e7ff1..86bb8ac 100644
+--- a/experimental/ios-linux-macho/sdk/include/UIKit/UIAccessibilityConstants.h
++++ b/experimental/ios-linux-macho/sdk/include/UIKit/UIAccessibilityConstants.h
+@@ -17,31 +17,31 @@ UIKIT_EXTERN UIAccessibilityTextualContext const UIAccessibilityTextualContextSp
+ UIKIT_EXTERN UIAccessibilityTextualContext const UIAccessibilityTextualContextFileSystem;
+ UIKIT_EXTERN UIAccessibilityTextualContext const UIAccessibilityTextualContextSourceCode;
+ UIKIT_EXTERN UIAccessibilityTextualContext const UIAccessibilityTextualContextConsole;
+-UIKIT_EXTERN UIAccessibilityTraits UIAccessibilityTraitNone NS_SWIFT_NAME(none);
+-UIKIT_EXTERN UIAccessibilityTraits UIAccessibilityTraitButton NS_SWIFT_NAME(button);
+-UIKIT_EXTERN UIAccessibilityTraits UIAccessibilityTraitLink NS_SWIFT_NAME(link);
+-UIKIT_EXTERN UIAccessibilityTraits UIAccessibilityTraitHeader NS_SWIFT_NAME(header);
+-UIKIT_EXTERN UIAccessibilityTraits UIAccessibilityTraitSearchField NS_SWIFT_NAME(searchField);
+-UIKIT_EXTERN UIAccessibilityTraits UIAccessibilityTraitImage NS_SWIFT_NAME(image);
+-UIKIT_EXTERN UIAccessibilityTraits UIAccessibilityTraitSelected NS_SWIFT_NAME(selected);
+-UIKIT_EXTERN UIAccessibilityTraits UIAccessibilityTraitPlaysSound NS_SWIFT_NAME(playsSound);
+-UIKIT_EXTERN UIAccessibilityTraits UIAccessibilityTraitKeyboardKey NS_SWIFT_NAME(keyboardKey);
+-UIKIT_EXTERN UIAccessibilityTraits UIAccessibilityTraitStaticText NS_SWIFT_NAME(staticText);
+-UIKIT_EXTERN UIAccessibilityTraits UIAccessibilityTraitSummaryElement NS_SWIFT_NAME(summaryElement);
+-UIKIT_EXTERN UIAccessibilityTraits UIAccessibilityTraitNotEnabled NS_SWIFT_NAME(notEnabled);
+-UIKIT_EXTERN UIAccessibilityTraits UIAccessibilityTraitUpdatesFrequently NS_SWIFT_NAME(updatesFrequently);
+-UIKIT_EXTERN UIAccessibilityTraits UIAccessibilityTraitStartsMediaSession NS_SWIFT_NAME(startsMediaSession);
+-UIKIT_EXTERN UIAccessibilityTraits UIAccessibilityTraitAdjustable NS_SWIFT_NAME(adjustable);
+-UIKIT_EXTERN UIAccessibilityTraits UIAccessibilityTraitAllowsDirectInteraction NS_SWIFT_NAME(allowsDirectInteraction);
+-UIKIT_EXTERN UIAccessibilityTraits UIAccessibilityTraitCausesPageTurn NS_SWIFT_NAME(causesPageTurn);
+-UIKIT_EXTERN UIAccessibilityTraits UIAccessibilityTraitTabBar NS_SWIFT_NAME(tabBar);
+-UIKIT_EXTERN UIAccessibilityTraits UIAccessibilityTraitSupportsZoom NS_SWIFT_NAME(supportsZoom);
+-UIKIT_EXTERN UIAccessibilityNotifications UIAccessibilityScreenChangedNotification NS_SWIFT_NAME(screenChanged);
+-UIKIT_EXTERN UIAccessibilityNotifications UIAccessibilityLayoutChangedNotification NS_SWIFT_NAME(layoutChanged);
+-UIKIT_EXTERN UIAccessibilityNotifications UIAccessibilityAnnouncementNotification NS_SWIFT_NAME(announcement);
+-UIKIT_EXTERN UIAccessibilityNotifications UIAccessibilityPageScrolledNotification NS_SWIFT_NAME(pageScrolled);
+-UIKIT_EXTERN UIAccessibilityNotifications UIAccessibilityPauseAssistiveTechnologyNotification NS_SWIFT_NAME(pauseAssistiveTechnology);
+-UIKIT_EXTERN UIAccessibilityNotifications UIAccessibilityResumeAssistiveTechnologyNotification NS_SWIFT_NAME(resumeAssistiveTechnology);
++UIKIT_EXTERN const UIAccessibilityTraits UIAccessibilityTraitNone NS_SWIFT_NAME(none);
++UIKIT_EXTERN const UIAccessibilityTraits UIAccessibilityTraitButton NS_SWIFT_NAME(button);
++UIKIT_EXTERN const UIAccessibilityTraits UIAccessibilityTraitLink NS_SWIFT_NAME(link);
++UIKIT_EXTERN const UIAccessibilityTraits UIAccessibilityTraitHeader NS_SWIFT_NAME(header);
++UIKIT_EXTERN const UIAccessibilityTraits UIAccessibilityTraitSearchField NS_SWIFT_NAME(searchField);
++UIKIT_EXTERN const UIAccessibilityTraits UIAccessibilityTraitImage NS_SWIFT_NAME(image);
++UIKIT_EXTERN const UIAccessibilityTraits UIAccessibilityTraitSelected NS_SWIFT_NAME(selected);
++UIKIT_EXTERN const UIAccessibilityTraits UIAccessibilityTraitPlaysSound NS_SWIFT_NAME(playsSound);
++UIKIT_EXTERN const UIAccessibilityTraits UIAccessibilityTraitKeyboardKey NS_SWIFT_NAME(keyboardKey);
++UIKIT_EXTERN const UIAccessibilityTraits UIAccessibilityTraitStaticText NS_SWIFT_NAME(staticText);
++UIKIT_EXTERN const UIAccessibilityTraits UIAccessibilityTraitSummaryElement NS_SWIFT_NAME(summaryElement);
++UIKIT_EXTERN const UIAccessibilityTraits UIAccessibilityTraitNotEnabled NS_SWIFT_NAME(notEnabled);
++UIKIT_EXTERN const UIAccessibilityTraits UIAccessibilityTraitUpdatesFrequently NS_SWIFT_NAME(updatesFrequently);
++UIKIT_EXTERN const UIAccessibilityTraits UIAccessibilityTraitStartsMediaSession NS_SWIFT_NAME(startsMediaSession);
++UIKIT_EXTERN const UIAccessibilityTraits UIAccessibilityTraitAdjustable NS_SWIFT_NAME(adjustable);
++UIKIT_EXTERN const UIAccessibilityTraits UIAccessibilityTraitAllowsDirectInteraction NS_SWIFT_NAME(allowsDirectInteraction);
++UIKIT_EXTERN const UIAccessibilityTraits UIAccessibilityTraitCausesPageTurn NS_SWIFT_NAME(causesPageTurn);
++UIKIT_EXTERN const UIAccessibilityTraits UIAccessibilityTraitTabBar NS_SWIFT_NAME(tabBar);
++UIKIT_EXTERN const UIAccessibilityTraits UIAccessibilityTraitSupportsZoom NS_SWIFT_NAME(supportsZoom);
++UIKIT_EXTERN const UIAccessibilityNotifications UIAccessibilityScreenChangedNotification NS_SWIFT_NAME(screenChanged);
++UIKIT_EXTERN const UIAccessibilityNotifications UIAccessibilityLayoutChangedNotification NS_SWIFT_NAME(layoutChanged);
++UIKIT_EXTERN const UIAccessibilityNotifications UIAccessibilityAnnouncementNotification NS_SWIFT_NAME(announcement);
++UIKIT_EXTERN const UIAccessibilityNotifications UIAccessibilityPageScrolledNotification NS_SWIFT_NAME(pageScrolled);
++UIKIT_EXTERN const UIAccessibilityNotifications UIAccessibilityPauseAssistiveTechnologyNotification NS_SWIFT_NAME(pauseAssistiveTechnology);
++UIKIT_EXTERN const UIAccessibilityNotifications UIAccessibilityResumeAssistiveTechnologyNotification NS_SWIFT_NAME(resumeAssistiveTechnology);
+ UIKIT_EXTERN NSNotificationName const UIAccessibilityAnnouncementDidFinishNotification
+     NS_SWIFT_NAME(UIAccessibility.announcementDidFinishNotification);
+ UIKIT_EXTERN NSNotificationName const UIAccessibilityElementFocusedNotification NS_SWIFT_NAME(UIAccessibility.elementFocusedNotification);

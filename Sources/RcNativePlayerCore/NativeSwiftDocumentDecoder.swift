@@ -279,7 +279,9 @@ enum NativeSwiftDocumentDecoder {
     var nodes: [Int: ParsedNode] = [:]
     /// Every component begun, a repeated id included: what `maximumNodes` bounds.
     var nodeCount = 0
-    var stack: [ParsedNode] = []
+    var stack: [OpenComponent] = []
+    /// For each component of `stack` with a rounded clip, where its last background after it stands.
+    var backgroundsAfterClips: [Int?] = []
     var root: ParsedNode?
     var implicitCanvasRoot: ParsedNode?
     var operationCount = 0
@@ -327,10 +329,6 @@ enum NativeSwiftDocumentDecoder {
     var macroDefinitions: [Int: MacroDefinition] = [:]
     var referencedOperations: [Int: Data] = [:]
     var suspendedInputs: [MacroExpansionFrame] = []
-    /// The expansion and modifier-container depths each component opened at. An operation read at
-    /// exactly those depths, with the component on top of the stack, is one of its direct children;
-    /// anything in a conditional, macro, canvas, impulse or modifier body is not.
-    var componentOpenDepths: [ObjectIdentifier: (expansion: Int, modifiers: Int)] = [:]
     /// Every operation on the source wire, once each, in wire order: what the reference's
     /// `document.operations` holds. Bytes replayed by an expansion (a macro call, an unrolled loop,
     /// a branch that runs) or re-walked for a trace were counted when they were first read.
@@ -375,11 +373,8 @@ enum NativeSwiftDocumentDecoder {
         throw input.malformed("Nesting depth exceeds \(maximumNestingDepth)")
       }
       nodeCount += 1
-      componentOpenDepths[ObjectIdentifier(node)] = (
-        suspendedInputs.count, modifierContainers.count
-      )
       componentSeen = true
-      if let parent = stack.last {
+      if let parent = stack.last?.node {
         node.parent = parent
         parent.children.append(node)
         if node.kind == .content {
@@ -404,7 +399,10 @@ enum NativeSwiftDocumentDecoder {
       // `CoreDocument.mComponentMap.put` does; both stay in the tree. AndroidX's writer gives every
       // `LayoutContent` id -1, so a document with two content slots repeats it.
       nodes[node.componentID] = node
-      stack.append(node)
+      stack.append(
+        OpenComponent(
+          node: node, expansionDepth: suspendedInputs.count,
+          modifierDepth: modifierContainers.count))
     }
 
     /// Installs the synthetic root as `root`, moving the RootLayout read so far under it if there
@@ -1632,7 +1630,13 @@ enum NativeSwiftDocumentDecoder {
           try input.word(
             NativeSwiftWireField.cornerRadius)
         }
-        node.pressSteps.append(.clip(chainPosition: node.layoutModifiers.count))
+        let position = node.layoutModifiers.count
+        node.pressSteps.append(.clip(chainPosition: position))
+        // A layer can't cut inside the box behind a paint or a scroll.
+        let isFirstToPaint =
+          node.backgroundARGB == nil && node.backgroundColorID == nil && node.scrollDirection == nil
+        if node.roundedClip == .none { backgroundsAfterClips.append(nil) }
+        node.roundedClip = isFirstToPaint ? .inside(position: position) : .misplaced
       case NativeSwiftWireOpcode.modifierClick:  // Click modifier encloses its action operations.
         let node = try nodeTakingOperation(stack, input: input)
         node.isClickable = true
@@ -1698,7 +1702,7 @@ enum NativeSwiftDocumentDecoder {
         let target: ParsedNode?
         if let functionScope {
           target = functionScope.body
-        } else if let node = stack.last ?? implicitCanvasRoot,
+        } else if let node = stack.last?.node ?? implicitCanvasRoot,
           node.commands.last(where: { $0.kind == NativeSwiftDrawKind.drawToBitmap })?
             .offscreenTarget?.capturesComponent == true
         {
@@ -1709,7 +1713,7 @@ enum NativeSwiftDocumentDecoder {
         target?.commands.append(
           ParsedDrawCommand(kind: NativeSwiftDrawKind.drawContent, words: [], paint: paint))
       case NativeSwiftWireOpcode.modifierWidth:  // Width
-        let node = try nodeTakingOperation(stack, input: input)
+        let node = try nodeTakingSize(stack, input: input)
         let widthType = try input.dimensionType("width type")
         let widthWord = try input.word(NativeSwiftWireField.width)
         // First one wins, because these are a Compose modifier *chain*, not a property. AndroidX
@@ -1748,8 +1752,11 @@ enum NativeSwiftDocumentDecoder {
         node.backgroundARGB =
           !usesColorID ? argb(red: red, green: green, blue: blue, alpha: alpha) : nil
         node.backgroundColorID = usesColorID ? colorID : nil
+        if node.roundedClip != .none {
+          backgroundsAfterClips[backgroundsAfterClips.count - 1] = node.layoutModifiers.count
+        }
       case NativeSwiftWireOpcode.modifierPadding:  // Padding
-        let node = try nodeTakingOperation(stack, input: input)
+        let node = try nodeTakingSize(stack, input: input)
         node.paddingWords = ParsedInsetWords(
           left: try input.word(NativeSwiftWireField.paddingLeft),
           top: try input.word(NativeSwiftWireField.paddingTop),
@@ -1758,7 +1765,7 @@ enum NativeSwiftDocumentDecoder {
         node.layoutModifiers.append(.padding(node.paddingWords))
         node.pressSteps.append(.padding(node.paddingWords))
       case NativeSwiftWireOpcode.modifierHeight:  // Height
-        let node = try nodeTakingOperation(stack, input: input)
+        let node = try nodeTakingSize(stack, input: input)
         let heightType = try input.dimensionType("height type")
         let heightWord = try input.word(NativeSwiftWireField.height)
         // See `modifierWidth`: the outer modifier of a chain decides, and `WRAP` is not a modifier.
@@ -1905,6 +1912,10 @@ enum NativeSwiftDocumentDecoder {
         node.componentKind = "CustomLayout"
         node.custom = ParsedCustom(
           configID: configID, properties: properties, offset: opcodeOffset)
+        #if os(macOS)
+          // A box around a host's control keeps its view, which decides where Tab goes next.
+          stack.last?.node.keepViewsAround()
+        #endif
         try begin(node)
       case NativeSwiftWireOpcode.dataText:  // Text data
         let id = try input.int(NativeSwiftWireField.textID)
@@ -2033,7 +2044,7 @@ enum NativeSwiftDocumentDecoder {
           let value = try input.int("property bundle value \(index)")
           properties[propertyID] = value
         }
-        if let owner = stack.last {
+        if let owner = stack.last?.node {
           let resolvedOwnerID = contentParentComponentIDs[owner.componentID] ?? owner.componentID
           propertyBundles[resolvedOwnerID] = properties
         }
@@ -2047,7 +2058,7 @@ enum NativeSwiftDocumentDecoder {
         let propertyID = try input.int("property bundle lookup property id")
         let defaultValue = try input.int("property bundle lookup default value")
         let targetComponentID: Int
-        if rawComponentID == NativeSwiftPropertyKey.selfComponentID, let owner = stack.last {
+        if rawComponentID == NativeSwiftPropertyKey.selfComponentID, let owner = stack.last?.node {
           targetComponentID = contentParentComponentIDs[owner.componentID] ?? owner.componentID
         } else {
           targetComponentID = contentParentComponentIDs[rawComponentID] ?? rawComponentID
@@ -2361,6 +2372,9 @@ enum NativeSwiftDocumentDecoder {
       case NativeSwiftWireOpcode.layoutBox:  // Box
         let node = ParsedNode(kind: .box, componentID: try input.int("box component id"))
         node.componentKind = NativeSwiftComponentKind.box
+        #if os(macOS)
+          node.hasOnlySizes = true
+        #endif
         node.animationID = try input.int("box animation id")
         node.horizontalPositioning = try input.int("box horizontal positioning")
         node.verticalPositioning = try input.int("box vertical positioning")
@@ -2376,7 +2390,7 @@ enum NativeSwiftDocumentDecoder {
         try begin(node)
       case NativeSwiftWireOpcode.layoutRow:  // Row
         let node = ParsedNode(kind: .row, componentID: try input.int("row component id"))
-        node.componentKind = "RowLayout"
+        node.componentKind = NativeSwiftComponentKind.row
         node.animationID = try input.int("row animation id")
         node.horizontalPositioning = try input.int("row horizontal positioning")
         node.verticalPositioning = try input.int("row vertical positioning")
@@ -2384,7 +2398,7 @@ enum NativeSwiftDocumentDecoder {
         try begin(node)
       case NativeSwiftWireOpcode.layoutColumn:  // Column
         let node = ParsedNode(kind: .column, componentID: try input.int("column component id"))
-        node.componentKind = "ColumnLayout"
+        node.componentKind = NativeSwiftComponentKind.column
         node.animationID = try input.int("column animation id")
         node.horizontalPositioning = try input.int("column horizontal positioning")
         node.verticalPositioning = try input.int("column vertical positioning")
@@ -2430,12 +2444,16 @@ enum NativeSwiftDocumentDecoder {
         // A spec among a component's own operations is that component's, the last one winning, as
         // the reference binds it. One nested in any body inside the component is not a direct
         // child, and belongs to nobody.
-        if let owner = stack.last, owner.kind != .root,
-          let opened = componentOpenDepths[ObjectIdentifier(owner)],
-          opened.expansion == suspendedInputs.count, opened.modifiers == modifierContainers.count
+        if let opened = stack.last, opened.node.kind != .root,
+          opened.expansionDepth == suspendedInputs.count,
+          opened.modifierDepth == modifierContainers.count
         {
+          let owner = opened.node
           owner.animationSpecID = id
           owner.animationSpec = spec
+          #if os(macOS)
+            owner.hasOnlySizes = false
+          #endif
         }
       case NativeSwiftWireOpcode.touchExpression:  // Touch expression
         let scrollOwner = modifierContainers.last?.scrollOwner
@@ -2916,10 +2934,13 @@ enum NativeSwiftDocumentDecoder {
             break
           }
           guard !stack.isEmpty else { throw input.malformed("Unmatched container end") }
-          stack.removeLast()
+          let closed = stack.removeLast().node
+          if closed.roundedClip != .none {
+            closed.settleRoundedClip(lastBackground: backgroundsAfterClips.removeLast())
+          }
         }
       case NativeSwiftWireOpcode.modifierWidthIn:  // Minimum/maximum width
-        let node = try nodeTakingOperation(stack, input: input)
+        let node = try nodeTakingSize(stack, input: input)
         node.minimumWidthWord = try input.word(NativeSwiftWireField.minimumWidth)
         node.maximumWidthWord = try input.word(NativeSwiftWireField.maximumWidth)
         node.layoutModifiers.append(
@@ -2927,7 +2948,7 @@ enum NativeSwiftDocumentDecoder {
             horizontal: true, required: false, minimumWord: node.minimumWidthWord,
             maximumWord: node.maximumWidthWord))
       case NativeSwiftWireOpcode.modifierHeightIn:  // Minimum/maximum height
-        let node = try nodeTakingOperation(stack, input: input)
+        let node = try nodeTakingSize(stack, input: input)
         node.minimumHeightWord = try input.word(NativeSwiftWireField.minimumHeight)
         node.maximumHeightWord = try input.word(NativeSwiftWireField.maximumHeight)
         node.layoutModifiers.append(
@@ -2939,7 +2960,7 @@ enum NativeSwiftDocumentDecoder {
         // types constrain a component outside the compositional measure: AndroidX's
         // `applyWidthConstraint` and `applyHeightConstraint` clamp for those alone, and the plain
         // horizontal and vertical ones only take part in measure version 5's modifier chain.
-        let node = try nodeTakingOperation(stack, input: input)
+        let node = try nodeTakingSize(stack, input: input)
         let type = try input.u8("dimension constraints type")
         typealias ConstraintType = NativeSwiftDimensionConstraintType
         guard (ConstraintType.horizontal...ConstraintType.requiredVertical).contains(type) else {
@@ -3008,7 +3029,7 @@ enum NativeSwiftDocumentDecoder {
         // Outside any component the semantics describe the document itself, beside its root
         // content description; they attach to the root once there is one. Refusing them refused
         // every document that describes itself this way.
-        let node = stack.last
+        let node = stack.last?.node
         let contentDescriptionID = try input.int("content description id")
         let role = try input.u8("semantic role")
         let textID = try input.int("semantic text id")
@@ -3034,6 +3055,9 @@ enum NativeSwiftDocumentDecoder {
           stateDescriptionID: stateDescriptionID, mode: mode <= Mode.merge ? mode : Mode.set,
           isEnabled: enabled != 0, isClickable: clickable != 0)
         if let node { node.accessibility = semantics } else { documentAccessibility = semantics }
+        #if os(macOS)
+          node?.hasOnlySizes = false
+        #endif
         accessibilityRecords.append(semantics)
       case NativeSwiftWireOpcode.rootContentBehavior:
         // How a host should scroll, align and size the root. The native hosts already fit the
@@ -3288,12 +3312,16 @@ enum NativeSwiftDocumentDecoder {
         let boundsID = try input.int("layout compute bounds id")
         let animateChanges = try input.u8("layout compute animate changes") != 0
         let steps = try readLayoutComputeBody()
-        if let owner = stack.last, let opened = componentOpenDepths[ObjectIdentifier(owner)],
-          opened.expansion == suspendedInputs.count, opened.modifiers == modifierContainers.count
+        if let opened = stack.last, opened.expansionDepth == suspendedInputs.count,
+          opened.modifierDepth == modifierContainers.count
         {
+          let owner = opened.node
           owner.layoutComputes.append(
             ParsedLayoutCompute(
               type: type, boundsID: boundsID, animateChanges: animateChanges, steps: steps))
+          #if os(macOS)
+            owner.hasOnlySizes = false
+          #endif
         }
       case NativeSwiftWireOpcode.macroBlock:
         // A MacroBlock is a MacroCall's slot argument, and the call captures its own. One read
@@ -3511,6 +3539,12 @@ enum NativeSwiftDocumentDecoder {
         || references(where: isTarget, includingReadsWhenRun: true, countingScrollExtents: false)
         || readByParticlesOrImpulses(where: isTarget)
     }
+    let sizeBoundComponentIDs = Set(componentValues.map(\.componentID))
+    let boundComponentIDs = sizeBoundComponentIDs.union(measuredScrolls.map(\.componentID))
+    #if os(macOS)
+      // The place of a read component is made of the views around it.
+      for componentID in boundComponentIDs { nodes[componentID]?.keepViewsAround() }
+    #endif
     return ParsedDocument(
       width: width, height: height, density: density, densityBehavior: densityBehavior,
       declaredMeasureVersion: measureVersion, root: root, nodes: nodes, texts: texts,
@@ -3546,9 +3580,8 @@ enum NativeSwiftDocumentDecoder {
       // A component offscreen buffer is not an image a host loads; it is drawn into.
       imageSnapshots: images.values.filter { !$0.isComponentOffscreenBuffer }
         .sorted { $0.id < $1.id }.map(\.snapshot),
-      boundComponentIDs: Set(componentValues.map(\.componentID))
-        .union(measuredScrolls.map(\.componentID)),
-      sizeBoundComponentIDs: Set(componentValues.map(\.componentID)),
+      boundComponentIDs: boundComponentIDs,
+      sizeBoundComponentIDs: sizeBoundComponentIDs,
       measuredScrollIDs: Set(measuredScrolls.map(\.componentID)),
       scrollsWithExtents: scrolls,
       floatExpressionsReadForward: floatExpressionsReadForward,
@@ -3738,11 +3771,31 @@ enum NativeSwiftDocumentDecoder {
     }
   }
 
+  /// A component whose end has not been read, with the expansion and modifier-container depths it
+  /// opened at. An operation read at exactly those depths is one of its direct children; anything
+  /// in a conditional, macro, canvas, impulse or modifier body is not.
+  private struct OpenComponent {
+    let node: ParsedNode
+    let expansionDepth: Int
+    let modifierDepth: Int
+  }
+
   /// The open component, marked as having an operation of its own.
   private static func nodeTakingOperation(
-    _ stack: [ParsedNode], input: WireReader
+    _ stack: [OpenComponent], input: WireReader
   ) throws -> ParsedNode {
-    guard let node = stack.last else { throw input.malformed("Modifier has no component") }
+    let node = try nodeTakingSize(stack, input: input)
+    #if os(macOS)
+      node.hasOnlySizes = false
+    #endif
+    return node
+  }
+
+  /// As `nodeTakingOperation`, for one that only gives the component a size or a padding.
+  private static func nodeTakingSize(
+    _ stack: [OpenComponent], input: WireReader
+  ) throws -> ParsedNode {
+    guard let node = stack.last?.node else { throw input.malformed("Modifier has no component") }
     node.hasOwnOperations = true
     return node
   }
@@ -3764,6 +3817,15 @@ enum ParsedLayoutModifier {
   case constraint(horizontal: Bool, required: Bool, minimumWord: UInt32, maximumWord: UInt32)
   case padding(ParsedInsetWords)
   case scroll(NativeSwiftScrollDirection)
+
+  fileprivate var isPadding: Bool {
+    if case .padding = self { true } else { false }
+  }
+
+  /// Whether what follows it can be larger than the box.
+  fileprivate var isRequiredSize: Bool {
+    if case .constraint(_, required: true, _, _) = self { true } else { false }
+  }
 }
 
 /// A modifier that moves or cuts where a press handler answers, or a handler itself, in wire
@@ -3774,6 +3836,14 @@ enum ParsedPressStep {
   /// `chainPosition` counts the layout modifiers written before it (`NativeSwiftChainFrames`).
   case clip(chainPosition: Int)
   case handler(NativeSwiftGestureKind, chainPosition: Int)
+
+  fileprivate var isClip: Bool {
+    if case .clip = self { true } else { false }
+  }
+
+  fileprivate var isOffset: Bool {
+    if case .offset = self { true } else { false }
+  }
 }
 
 /// One component of a decoded document.
@@ -3887,6 +3957,8 @@ final class ParsedNode {
   @exclusivity(unchecked) fileprivate(set) var layoutComputes: [ParsedLayoutCompute] = []
   /// Paddings, offsets, clips and press handlers in wire order, for `NativeSwiftPressRegion`.
   @exclusivity(unchecked) fileprivate(set) var pressSteps: [ParsedPressStep] = []
+  /// What the rounded clip cuts; settled once the component is read to its end.
+  @exclusivity(unchecked) fileprivate(set) var roundedClip = NativeSwiftRoundedClip.none
   /// Whether a modifier or an action was written on the component itself.
   fileprivate(set) var hasOwnOperations = false
   /// A `LayoutContent` with no operation of its own.
@@ -3894,9 +3966,66 @@ final class ParsedNode {
     kind == .content && !isCanvasContent && !hasOwnOperations && accessibility == nil
       && layoutComputes.isEmpty
   }
+  #if os(macOS)
+    /// As `NativeSwiftNodeSnapshot.mayOnlyAlign`, which only the Mac's player reads; the player
+    /// counts the children.
+    var mayOnlyAlign: Bool { hasOnlySizes && !keepsViewsAround }
+    /// Whether this is a box that has been given sizes and paddings only.
+    fileprivate var hasOnlySizes = false
+    /// Whether this component and all around it have been told to keep their views.
+    private var keepsViewsAround = false
+
+    /// This component and every one around it keep their views.
+    fileprivate func keepViewsAround() {
+      guard !keepsViewsAround else { return }
+      keepsViewsAround = true
+      parent?.keepViewsAround()
+    }
+  #endif
 
   init(kind: NativeSwiftNodeSnapshot.Kind, componentID: Int) {
     self.kind = kind
     self.componentID = componentID
+  }
+
+  /// Decides what the rounded clip cuts, once the component is read to its end. `lastBackground`
+  /// counts the layout modifiers before the last background after the clip.
+  fileprivate func settleRoundedClip(lastBackground: Int?) {
+    // A wrapper and a state layout paint only their content, and a root's clip has no size.
+    guard kind != .content, kind != .root, stateIndexID == nil,
+      let step = pressSteps.firstIndex(where: \.isClip),
+      step == pressSteps.lastIndex(where: \.isClip),
+      case .clip(let position) = pressSteps[step],
+      staysInTheBox(clipAt: position, step: step)
+    else {
+      roundedClip = .misplaced
+      return
+    }
+
+    if !layoutModifiers[..<position].contains(where: \.isPadding) {
+      roundedClip = .wholeBox
+    } else if !canBeCutByOneLayer(from: position, to: lastBackground) {
+      roundedClip = .misplaced
+    }
+  }
+
+  /// Whether the clip lies inside the component's box where that box is drawn. Elsewhere it would
+  /// show what the box hides, also over a parent whose own clip is not cut in its place.
+  private func staysInTheBox(clipAt position: Int, step: Int) -> Bool {
+    !layoutModifiers[..<position].contains(where: \.isRequiredSize)
+      && !pressSteps[step...].contains(where: \.isOffset)
+  }
+
+  /// Whether the clip has four equal radii, and nothing of the component is drawn outside it or
+  /// away from it.
+  private func canBeCutByOneLayer(from clip: Int, to lastBackground: Int?) -> Bool {
+    guard kind != .canvas, borderARGB == nil, borderColorID == nil,
+      cornerRadiusWords.allSatisfy({ $0 == cornerRadiusWords[0] })
+    else { return false }
+    guard let lastBackground else { return true }
+
+    // A background has no place of its own, so it is painted at the clip: right only where nothing
+    // moves it from there.
+    return !layoutModifiers[clip..<lastBackground].contains { $0.isPadding || $0.isRequiredSize }
   }
 }

@@ -1,6 +1,7 @@
 package ee.schimke.composeai.rcplayer.runtime
 
 import de.infix.testBalloon.framework.core.testSuite
+import ee.schimke.composeai.rcplayer.protocol.RcConditionalOperations
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcExtendedOpcode
 import ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation
@@ -8,6 +9,8 @@ import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
+import ee.schimke.composeai.rcplayer.protocol.RcNoArg
+import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcOperationCodec
 import ee.schimke.composeai.rcplayer.protocol.RcOperationSpec
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
@@ -90,6 +93,37 @@ val RcExtensionValuesTest by testSuite {
       state.setFloat(62, 5f)
       state.beginFrame()
       assertEquals(if (loops) "[n=]" else "[n=5]", state.currentText(ID))
+    }
+  }
+
+  for ((branch, right) in listOf("taken" to 0f, "not taken" to 1f)) {
+    test("what comes after a branch that is $branch reads what an extension evaluates in it") {
+      val document =
+        RcDocument(
+          RcHeader(RcVersion(1, 0, 0), legacyWidth = 20, legacyHeight = 20, modern = false),
+          listOf(
+            RcTextData(60, "!"),
+            RcConditionalOperations(
+              RcConditionalOperations.EQUAL,
+              RcFloatWord.literal(0f),
+              RcFloatWord.literal(right),
+            ),
+            Compute,
+            RcNoArg(RcOpcodes.CONTAINER_END),
+            RcTextMerge(61, ID, 60),
+          ),
+        )
+      val state = RcPlayerState(RcPlayerStateSeed(document))
+      state.extensionHandler =
+        object : RcExtensionHandler {
+          override fun evaluate(operation: RcExtensionOperation, values: RcExtensionValues) =
+            values.setText(ID, "now")
+
+          override fun perform(operation: RcExtensionOperation, values: RcExtensionValues) = Unit
+        }
+      state.beginFrame()
+      state.applyLayoutContentStateOperations(RcDocumentLinker.link(document).operations)
+      assertEquals("now!", state.text(61))
     }
   }
 

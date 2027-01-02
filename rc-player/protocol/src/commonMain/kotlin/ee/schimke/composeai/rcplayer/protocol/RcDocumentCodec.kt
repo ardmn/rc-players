@@ -2455,7 +2455,7 @@ private object PathDataCodec : RcOperationCodec<RcPathData> {
     val packed = input.readInt("idAndWinding")
     val idAndWinding =
       (packed and 0xff000000.toInt()) or
-        (input.resolveId(packed and 0x00ffffff, input.offset - 4, RcWireIdField.LOW24) and
+        (input.declarePathId(packed and 0x00ffffff, input.offset - 4, RcWireIdField.LOW24) and
           0x00ffffff)
     val count = input.readCount("words.count", input.limits.maxPathWords)
     return RcPathData(idAndWinding, List(count) { input.readFloatWord("words[$it]") })

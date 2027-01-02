@@ -1844,6 +1844,7 @@ private constructor(
       applyDirect: Boolean,
       allowPropertyBundleLookup: Boolean,
       enclosingComponentId: Int?,
+      isBranch: Boolean = false,
     ) {
       var currentTheme = inheritedTheme
       nodes.forEach { node ->
@@ -1852,7 +1853,11 @@ private constructor(
             if (
               applyDirect ||
                 (allowPropertyBundleLookup &&
-                  (node.operation is RcPropertyBundleLookup || node.operation is RcTheme))
+                  (node.operation is RcPropertyBundleLookup || node.operation is RcTheme)) ||
+                // What an extension evaluates follows from what it reads alone, so like a constant
+                // it is there whether the branch that declares it is taken or not: what comes
+                // after the branch may read it, and is resolved before the branch is drawn.
+                (isBranch && (node.operation is RcExtensionOperation || node.operation is RcTheme))
             ) {
               currentTheme =
                 applyContentStateOperation(
@@ -1924,6 +1929,7 @@ private constructor(
               isContentScope,
               isPropertyLookupScope,
               layoutId ?: enclosingComponentId,
+              isBranch = (applyDirect || isBranch) && node.operation is RcConditionalOperations,
             )
           }
         }

@@ -3,15 +3,26 @@ package ee.schimke.composeai.rcplayer.compose
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
 import de.infix.testBalloon.framework.core.testSuite
+import ee.schimke.composeai.rcplayer.edit.RcEncodedPicture
 import ee.schimke.composeai.rcplayer.edit.colorThemesAsFallbacks
+import ee.schimke.composeai.rcplayer.edit.resizeBitmaps
 import ee.schimke.composeai.rcplayer.edit.unwrapSingleChildBoxes
+import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
 import ee.schimke.composeai.rcplayer.protocol.RcColorTheme
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
+import ee.schimke.composeai.rcplayer.protocol.RcDrawBitmapScaled
+import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
+import ee.schimke.composeai.rcplayer.protocol.RcHeader
+import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import org.jetbrains.skia.Bitmap
+import org.jetbrains.skia.Color
+import org.jetbrains.skia.Paint
+import org.jetbrains.skia.Rect
+import org.jetbrains.skia.Surface
 
 /**
  * `rc-player-edit`'s ColorTheme fallback held to what a palette-less host drew: every catalog
@@ -58,6 +69,21 @@ val RcEditRewriteRenderTest by testSuite {
       }
     }
   }
+
+  // Fill width, fill height, fit, crop and fill bounds.
+  for (scaleType in 2..6) {
+    test("a picture of half the size is drawn in the same place, by scale type $scaleType") {
+      val original = photo(scaleType)
+      val resized = original.resizeBitmaps { RcEncodedPicture(40, 20, stripes(40, 20)) }
+      assertEquals(40, resized.operations.filterIsInstance<RcBitmapData>().single().width)
+      val before = render(original, RcPlayerTheme.Light)
+      val after = render(resized, RcPlayerTheme.Light)
+      assertTrue(before.any { it == Color.RED } && before.any { it == Color.BLUE })
+      // Only where the two colours meet may scaling show.
+      val different = before.indices.count { before[it] != after[it] }
+      assertTrue(different <= 2 * 100, "$different pixels")
+    }
+  }
 }
 
 private val corpus =
@@ -81,4 +107,37 @@ private fun render(document: RcDocument, theme: RcPlayerTheme): IntArray {
   } finally {
     scene.close()
   }
+}
+
+/** Red at the left and blue at the right. */
+private fun stripes(width: Int, height: Int): ByteArray {
+  val surface = Surface.makeRasterN32Premul(width, height)
+  surface.canvas.clear(Color.RED)
+  val right = Rect.makeXYWH(width / 2f, 0f, width / 2f, height.toFloat())
+  surface.canvas.drawRect(right, Paint().apply { color = Color.BLUE })
+  return surface.makeImageSnapshot().encodeToData()!!.bytes
+}
+
+private fun photo(scaleType: Int): RcDocument {
+  fun word(value: Int) = RcFloatWord.literal(value.toFloat())
+  return RcDocument(
+    RcHeader(RcVersion(1, 1, 0), legacyWidth = 100, legacyHeight = 100),
+    listOf(
+      RcBitmapData(57, 80, 40, RcBitmapData.TYPE_PNG_8888, 0, stripes(80, 40)),
+      RcDrawBitmapScaled(
+        imageId = 57,
+        srcLeft = word(0),
+        srcTop = word(0),
+        srcRight = word(80),
+        srcBottom = word(40),
+        dstLeft = word(10),
+        dstTop = word(10),
+        dstRight = word(90),
+        dstBottom = word(70),
+        scaleType = scaleType,
+        scaleFactor = word(1),
+        contentDescriptionId = 0,
+      ),
+    ),
+  )
 }
