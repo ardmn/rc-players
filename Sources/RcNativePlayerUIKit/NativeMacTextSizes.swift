@@ -17,10 +17,8 @@
     private var font: NSFont?
     /// The size the label's text takes at each width it was offered, so one width is laid out once.
     private var measured: [(offeredWidth: CGFloat, size: CGSize, fitsOnOneLine: Bool)] = []
-    /// What autosize chose for each space this text was measured in. The size is the one the
-    /// constraint it was measured under gave — as Compose chooses it — so layout reuses it rather
-    /// than searching again inside the box it produced, where "strictly shorter" would pick a
-    /// smaller one.
+    /// What autosize chose for each measured space. Layout reuses it: searching again in the box it
+    /// made would pick a smaller size, as a block there must be strictly shorter.
     var autosizedTexts: [Space: Autosized] = [:]
 
     /// The height of the text within `width`.
