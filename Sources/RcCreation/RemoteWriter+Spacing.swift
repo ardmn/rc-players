@@ -1,5 +1,3 @@
-import RcWireOperations
-
 extension RemoteWriter {
   /// The theme's `stackSpacing`, refused where it is a number that no gap can have.
   func stackSpacing() throws(RemoteEncodingError) -> RemoteFloat {
@@ -10,9 +8,8 @@ extension RemoteWriter {
     return spacing
   }
 
-  /// A spacer: flexible space along the enclosing stack, at least `minLength` points, or a fixed
-  /// gap.
-  func writeSpacer(length: RemoteFloat?, minLength: SpacerMinLength) throws(RemoteEncodingError) {
+  /// A spacer: flexible space along the enclosing stack, or a fixed gap.
+  func writeSpacer(_ length: RemoteSpacer.Length) throws(RemoteEncodingError) {
     // A box around a spacer would not carry its share of the stack.
     let saved = pendingModifiers
     defer { pendingModifiers = saved }
@@ -23,14 +20,15 @@ extension RemoteWriter {
     let axisIsWidth = Self.stackAxisIsWidth(parents.last?.kind)
     let ownSize: RemoteModifierElement =
       switch (axisIsWidth, length) {
-      case (true?, let length?): .frame(width: .exact(length), height: nil)
-      case (false?, let length?): .frame(width: nil, height: .exact(length))
-      case (nil, let length?): .frame(width: .exact(length), height: .exact(length))
+      case (true?, .fixed(let gap)): .frame(width: .exact(gap), height: nil)
+      case (false?, .fixed(let gap)): .frame(width: nil, height: .exact(gap))
+      case (nil, .fixed(let gap)): .frame(width: .exact(gap), height: .exact(gap))
       // A weight, not a frame, which would space it as the author's own frame does.
-      case (_, nil): .flexWeight(1)
+      case (_, .flexible): .flexWeight(1)
       }
     pendingModifiers.append(ownSize)
-    if length == nil {
+    if case .flexible(let authorsMinimum) = length {
+      let minLength = try spacerMinLength(authorsMinimum)
       // The minimum follows the nearest stack, as SwiftUI's `if` and modifiers add no view.
       let nearestStackAxisIsWidth = Self.stackAxisIsWidth(
         parents.last { $0.kind != .wrapper }?.kind)
@@ -51,8 +49,19 @@ extension RemoteWriter {
     try writeBox(kind: .spacer)
   }
 
+  /// The least length the author gave a spacer, or else the theme's `stackSpacing`.
+  private func spacerMinLength(_ authorsMinimum: Double?) throws(RemoteEncodingError)
+    -> SpacerMinLength
+  {
+    guard let authorsMinimum else { return .init(try stackSpacing()) }
+    guard authorsMinimum >= 0, authorsMinimum.isFinite else {
+      throw .invalidSpacerMinLength(authorsMinimum)
+    }
+    return .points(authorsMinimum)
+  }
+
   /// How long a flexible spacer is at least.
-  enum SpacerMinLength {
+  private enum SpacerMinLength {
     case points(Double)
     /// A length of the theme that the host may change while the document plays.
     case variable(RemoteFloat)

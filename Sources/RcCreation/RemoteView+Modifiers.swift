@@ -1,5 +1,3 @@
-import RcWireOperations
-
 extension RemoteView {
   private func modifier(_ element: RemoteModifierElement) -> RemoteModifiedContent<Self> {
     RemoteModifiedContent(content: self, modifier: element)

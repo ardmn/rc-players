@@ -175,3 +175,8 @@ enum SpacingReader: Hashable, Sendable {
     }
   }
 }
+
+extension RemoteEdgeSet {
+  /// Every set of the four edges, the empty one too.
+  static let everySet: [RemoteEdgeSet] = (0...all.rawValue).map(RemoteEdgeSet.init(rawValue:))
+}
