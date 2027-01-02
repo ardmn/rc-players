@@ -2726,12 +2726,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// The horizontal offset a marquee draws its text at, placed by `layout()`. The tree reports it as
   /// `scroll_x`.
   private(set) var marqueeOffset: CGFloat = 0
-  /// What autosize chose for each space this text was measured in. The size is the one the
-  /// constraint it was measured under gave — as Compose chooses it — so layout reuses it rather than
-  /// searching again inside the box it produced, where "strictly shorter" would pick a smaller one.
-  private var autosizedTexts: [MacAvailableSpace: MacAutosizedText] = [:]
-  /// The sizes the label's text was measured at, kept as long as the view.
-  private var textSizes = NativeMacTextSizes()
+  /// What this view's text was measured at; nil until a text is measured.
+  private var textSizes: NativeMacTextSizes<MacAvailableSpace, MacAutosizedText>?
   /// Whether the marquee can sweep and its content overflows, so it moves and needs frames.
   private var marqueeMoves = false
   private(set) var componentChildren: [NativeMacComponentView]
@@ -2744,7 +2740,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       guard layoutContext != oldValue else { return }
       componentChildren.forEach { $0.layoutContext = layoutContext }
       layoutCache.removeAll()
-      autosizedTexts.removeAll(keepingCapacity: true)
+      textSizes?.autosizedTexts.removeAll(keepingCapacity: true)
       // A dp-typed literal font size scales with the density as padding does; the labels were
       // configured before this view knew its context.
       for (label, text) in zip(labels, Self.labelTexts(for: node)) where text.autosize == nil {
@@ -2899,7 +2895,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     // A FitBox parent sets this again during its layout, exactly as it does on a fresh view.
     ignoresOwnVisibility = false
     layoutCache.removeAll()
-    autosizedTexts.removeAll(keepingCapacity: true)
+    textSizes?.autosizedTexts.removeAll(keepingCapacity: true)
     inputView?.update(next.custom)
     canvas?.update(commands: Self.canvasCommands(for: next))
     for (label, text) in zip(labels, Self.labelTexts(for: next)) {
@@ -3065,7 +3061,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// difference, not something this host imitates.
   private static func measuredText(
     _ label: NSTextField, text: NativeSwiftTextSnapshot, maxWidth: CGFloat
-  ) -> NativeMacTextSizes.Measurement {
+  ) -> NativeMacTextSizes<MacAvailableSpace, MacAutosizedText>.Measurement {
     guard let font = label.font else { return .init(size: .zero, fitsOnOneLine: false) }
     let measured = textLayoutSize(
       text, font: font, maxWidth: maxWidth,
@@ -3080,7 +3076,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// lines (0 for no cap).
   private static func textLayoutSize(
     _ text: NativeSwiftTextSnapshot, font: NSFont, maxWidth: CGFloat, maximumLines: Int
-  ) -> NativeMacTextSizes.Measurement {
+  ) -> NativeMacTextSizes<MacAvailableSpace, MacAutosizedText>.Measurement {
     guard maxWidth > 0 else { return .init(size: .zero, fitsOnOneLine: false) }
     let storage = NSTextStorage(string: text.value, attributes: [.font: font])
     let manager = NSLayoutManager()
@@ -3658,7 +3654,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
         // The size chosen for the space whose block fills this content box; searching afresh with
         // the box itself only when none was measured.
         let chosen =
-          autosizedTexts.values.min {
+          textSizes?.autosizedTexts.values.min {
             abs($0.size.width - content.width) + abs($0.size.height - content.height)
               < abs($1.size.width - content.width) + abs($1.size.height - content.height)
           }
@@ -3671,6 +3667,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
           label.font = Self.resized(font, to: chosen.fontSize)
         }
       }
+      let textSizes = self.textSizes ?? NativeMacTextSizes()
+      self.textSizes = textSizes
       for label in labels {
         // The field draws its text inset by its cell's padding, so it is widened by that much
         // either side and the glyphs start where the measured box does.
@@ -3781,12 +3779,14 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
           width: min(Self.unboundedWidth(of: label), available.width),
           height: Self.lineHeight(of: label))
       }
+      let textSizes = self.textSizes ?? NativeMacTextSizes()
+      self.textSizes = textSizes
       if let autosize = text.autosize {
         guard
           let chosen = Self.autosizedText(
             label, text: text, autosize: autosize, available: available)
         else { return .zero }
-        autosizedTexts[MacAvailableSpace(available)] = chosen
+        textSizes.autosizedTexts[MacAvailableSpace(available)] = chosen
         return chosen.size
       }
       return textSizes.size(of: label, text: text, within: available.width) {

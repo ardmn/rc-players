@@ -4,22 +4,27 @@
     import RcNativePlayerCore
   #endif
 
-  /// The size a label's text takes at each width it was offered, so one width is laid out once.
-  /// One store serves one view, whose text keeps its overflow and line limit.
-  @MainActor struct NativeMacTextSizes {
+  /// What one view measured of its text. Its text keeps its overflow and line limit.
+  @MainActor final class NativeMacTextSizes<Space: Hashable, Autosized> {
     /// What one layout found: the block, and whether the text stood whole on one line.
     struct Measurement {
       let size: CGSize
       let fitsOnOneLine: Bool
     }
 
-    private static let capacity = 16
+    private static var capacity: Int { 16 }
     private var words = ""
     private var font: NSFont?
+    /// The size the label's text takes at each width it was offered, so one width is laid out once.
     private var measured: [(offeredWidth: CGFloat, size: CGSize, fitsOnOneLine: Bool)] = []
+    /// What autosize chose for each space this text was measured in. The size is the one the
+    /// constraint it was measured under gave — as Compose chooses it — so layout reuses it rather
+    /// than searching again inside the box it produced, where "strictly shorter" would pick a
+    /// smaller one.
+    var autosizedTexts: [Space: Autosized] = [:]
 
     /// The height of the text within `width`.
-    mutating func height(
+    func height(
       of label: NSTextField, text: NativeSwiftTextSnapshot, within width: CGFloat,
       measure: (CGFloat) -> Measurement
     ) -> CGFloat {
@@ -28,7 +33,7 @@
     }
 
     /// The block the text takes within `width`, which `measure` lays out when no stored one serves.
-    mutating func size(
+    func size(
       of label: NSTextField, text: NativeSwiftTextSnapshot, within width: CGFloat,
       lineBreak: NativeResolvedLineBreak? = nil, measure: (CGFloat) -> Measurement
     ) -> CGSize {

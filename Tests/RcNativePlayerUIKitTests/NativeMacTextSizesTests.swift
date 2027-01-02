@@ -15,7 +15,7 @@
       let text = NativeSwiftTextSnapshot(
         value: "words", colorARGB: 0, size: 12, style: 0, weight: 400, familyID: 0,
         alignment: .left, overflow: NativeSwiftTextOverflow.clip, maximumLines: 1)
-      var sizes = NativeMacTextSizes()
+      let sizes = NativeMacTextSizes<Int, Int>()
       var measurements = 0
       func measurementsToAnswer(_ widths: [CGFloat]) -> Int {
         let before = measurements
@@ -42,9 +42,9 @@
       let text = NativeSwiftTextSnapshot(
         value: "words", colorARGB: 0, size: 12, style: 0, weight: 400, familyID: 0,
         alignment: .left, overflow: NativeSwiftTextOverflow.ellipsis, maximumLines: 1)
-      var sizes = NativeMacTextSizes()
+      let sizes = NativeMacTextSizes<Int, Int>()
       var measurements = 0
-      let measure: (CGFloat) -> NativeMacTextSizes.Measurement = { _ in
+      let measure: (CGFloat) -> NativeMacTextSizes<Int, Int>.Measurement = { _ in
         measurements += 1
         return .init(size: block, fitsOnOneLine: false)
       }
@@ -67,9 +67,9 @@
       let text = NativeSwiftTextSnapshot(
         value: "words", colorARGB: 0, size: 12, style: 0, weight: 400, familyID: 0,
         alignment: .left, overflow: overflow, maximumLines: 1)
-      var sizes = NativeMacTextSizes()
+      let sizes = NativeMacTextSizes<Int, Int>()
       var measurements = 0
-      let measure: (CGFloat) -> NativeMacTextSizes.Measurement = { _ in
+      let measure: (CGFloat) -> NativeMacTextSizes<Int, Int>.Measurement = { _ in
         measurements += 1
         return .init(size: CGSize(width: 50, height: 14), fitsOnOneLine: fitsOnOneLine)
       }
