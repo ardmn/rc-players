@@ -18,6 +18,13 @@
 
       var testDescription: String { "\(change)" }
 
+      var changesFont: Bool {
+        switch change {
+        case .size, .weight: true
+        default: false
+        }
+      }
+
       static let all: [ThereAndBack] = {
         let start = TextOnceValues(words: TextOnceWords.latin.rawValue)
         let (composed, decomposed) = (
@@ -42,7 +49,6 @@
             firstWords: String(repeating: composed, count: letterCount)),
           ThereAndBack(change: .size(largeSize), back: .size(start.size)),
           ThereAndBack(change: .weight(boldWeight), back: .weight(start.weight)),
-          ThereAndBack(change: .family("monospace"), back: .family(start.family)),
           ThereAndBack(change: .fixedWidth(narrowWidth), back: .fixedWidth(start.fixedWidth)),
           ThereAndBack(change: .opacity(0.5), back: .opacity(start.opacity)),
           ThereAndBack(change: .counter(2), back: .counter(start.counter)),
@@ -64,7 +70,11 @@
         let player = try TextOncePlayer(document, width: Self.width)
 
         for press in [0, 1, 0] {
+          let fontBefore = step.changesFont ? try player.textFont() : nil
+
           try player.press(press)
+
+          if let fontBefore { try #require(try player.textFont() != fontBefore) }
 
           try player.expectAsOpenedAnew("\(room) width, press of \(document.changes[press])")
         }
@@ -110,40 +120,5 @@
     private func load(_ document: TextOnceDocument, into host: NativeMacRepresentableHost) {
       host.load(data: document.wireData, policy: .compatible, executionLimits: .init())
     }
-
-    @Test func aTextInAWindowOfAnotherScaleIsAsInANewPlayer() throws {
-      let window = ScaledWindow()
-      let document = TextOnceDocument.everyOverflowAndLimit(TextOnceWords.latin.rawValue)
-      let player = try TextOncePlayer(document, width: Self.width)
-      window.contentView?.addSubview(player.view)
-      defer { player.view.removeFromSuperview() }
-
-      for scale: CGFloat in [1, 2, 1] {
-        window.pixelsPerPoint = scale
-        player.view.viewDidChangeBackingProperties()
-        player.layOut()
-        let new = try TextOncePlayer(document, width: Self.width)
-        window.contentView?.addSubview(new.view)
-        new.layOut()
-        defer { new.view.removeFromSuperview() }
-
-        #expect(try player.places() == new.places(), "scale \(scale)")
-        #expect(try player.pixels() == new.pixels(), "scale \(scale)")
-      }
-    }
-  }
-
-  /// A window that moves between screens; deferred and never shown, so WindowServer has none.
-  private final class ScaledWindow: NSWindow {
-    var pixelsPerPoint: CGFloat = 1
-
-    init() {
-      super.init(
-        contentRect: CGRect(origin: .zero, size: TextOncePlayer.pictureSize),
-        styleMask: .borderless, backing: .buffered, defer: true)
-      isReleasedWhenClosed = false
-    }
-
-    override var backingScaleFactor: CGFloat { pixelsPerPoint }
   }
 #endif

@@ -142,16 +142,14 @@
     @Test(arguments: TextOnceWords.allCases.filter { $0 != .empty && $0 != .onlyLineBreaks })
     func aTextWithWordsHasALabelAndPixels(words: TextOnceWords) throws {
       let document = TextOnceDocument(words.rawValue, lines: [TextOnceLine()])
-      let empty = TextOnceDocument(TextOnceWords.empty.rawValue, lines: [TextOnceLine()])
-      let width = TextOncePlayer.pictureSize.width
 
-      let (places, pixels) = try TextOncePlayer.opened(document, width: width) {
-        (try $0.places(), try $0.pixels())
-      }
-      let emptyPixels = try TextOncePlayer.opened(empty, width: width) { try $0.pixels() }
+      let (places, letters) = try TextOncePlayer.opened(
+        document, width: TextOncePlayer.widestWidth
+      ) { (try $0.places(), try $0.textPixels()) }
 
       #expect(places.allSatisfy { ($0.label?.width ?? 0) > 0 })
-      #expect(pixels != emptyPixels)
+      // The text's place paints nothing of its own.
+      #expect(letters.contains { $0 != 0 })
     }
 
     @Test(arguments: TextOnceWords.allCases, TextOnceLine.overflows)

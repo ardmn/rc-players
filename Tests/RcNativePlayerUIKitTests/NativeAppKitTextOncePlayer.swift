@@ -19,8 +19,8 @@
   @MainActor final class TextOncePlayer {
     /// Tall enough that no line of any document lacks room.
     static let tallHeight = 30_000
-    /// Wider than every document, and as tall as a picture needs.
-    static let pictureSize = CGSize(width: 400, height: 600)
+    /// Wider than every document.
+    static let widestWidth: CGFloat = 400
 
     let view: NSView
     private(set) var document: TextOnceDocument
@@ -86,16 +86,7 @@
     }
 
     private func readPlaces() throws -> [TextOncePlace] {
-      var components: [String: NSView] = [:]
-      func collect(_ parent: NSView) {
-        components[parent.accessibilityIdentifier()] = parent
-        for child in parent.subviews { collect(child) }
-      }
-      collect(view)
-      func component(_ id: Int) throws -> NSView {
-        let identifier = nativeComponentAccessibilityIdentifier(componentID: id)
-        return try #require(components[identifier], "component \(id)")
-      }
+      let component = componentsByID()
       return try (0..<lineCount).map { line in
         let text = try component(TextOnceIDs.text(line))
         return TextOncePlace(
@@ -103,6 +94,26 @@
           label: text.subviews.lazy.compactMap { $0 as? NSTextField }.first.map(frame(of:)),
           neighbour: frame(of: try component(TextOnceIDs.neighbour(line))))
       }
+    }
+
+    /// Looks a component up among the views the player has now.
+    private func componentsByID() -> (Int) throws -> NSView {
+      var components: [String: NSView] = [:]
+      func collect(_ parent: NSView) {
+        components[parent.accessibilityIdentifier()] = parent
+        for child in parent.subviews { collect(child) }
+      }
+      collect(view)
+      return { id in
+        let identifier = nativeComponentAccessibilityIdentifier(componentID: id)
+        return try #require(components[identifier], "component \(id)")
+      }
+    }
+
+    /// The font of the first line's text.
+    func textFont() throws -> NSFont {
+      let text = try componentsByID()(TextOnceIDs.text(0))
+      return try #require(text.subviews.lazy.compactMap { $0 as? NSTextField }.first?.font)
     }
 
     private func frame(of part: NSView) -> CGRect { part.convert(part.bounds, to: view) }
@@ -114,26 +125,32 @@
         .map { line, place in "\(line) at \(place.0), expected at \(place.1)" }
     }
 
-    /// The pixels at one pixel a point, whatever the screen has.
-    func pixels() throws -> Data {
-      try autoreleasepool { try drawnPixels() }
+    /// The pixels of each line, over its whole height.
+    func pixels() throws -> [Data] {
+      let component = componentsByID()
+      return try (0..<lineCount).map { try picture(of: component(TextOnceIDs.container($0))) }
     }
 
-    private func drawnPixels() throws -> Data {
-      let shown = CGRect(
-        origin: .zero,
-        size: CGSize(
-          width: view.bounds.width, height: min(view.bounds.height, Self.pictureSize.height)))
-      let bitmap = try #require(
-        NSBitmapImageRep(
-          bitmapDataPlanes: nil, pixelsWide: max(Int(shown.width.rounded(.up)), 1),
-          pixelsHigh: max(Int(shown.height), 1), bitsPerSample: 8, samplesPerPixel: 4,
-          hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0,
-          bitsPerPixel: 0))
-      bitmap.size = shown.size
-      view.cacheDisplay(in: shown, to: bitmap)
-      let bytes = try #require(bitmap.bitmapData)
-      return Data(bytes: bytes, count: bitmap.bytesPerRow * bitmap.pixelsHigh)
+    /// The pixels of the component that holds the first line's text.
+    func textPixels() throws -> Data {
+      try picture(of: componentsByID()(TextOnceIDs.text(0)))
+    }
+
+    /// One pixel a point, whatever the screen has.
+    private func picture(of part: NSView) throws -> Data {
+      try autoreleasepool {
+        let shown = part.bounds.size
+        let bitmap = try #require(
+          NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: max(Int(shown.width.rounded(.up)), 1),
+            pixelsHigh: max(Int(shown.height.rounded(.up)), 1), bitsPerSample: 8,
+            samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+            bytesPerRow: 0, bitsPerPixel: 0))
+        bitmap.size = shown
+        part.cacheDisplay(in: part.bounds, to: bitmap)
+        let bytes = try #require(bitmap.bitmapData)
+        return Data(bytes: bytes, count: bitmap.bytesPerRow * bitmap.pixelsHigh)
+      }
     }
 
     /// Expects the places and the pixels of a player opened anew with the document as it is now.

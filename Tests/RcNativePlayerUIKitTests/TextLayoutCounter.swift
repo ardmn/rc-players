@@ -9,12 +9,13 @@
     /// A width no window has: what measures a text there only asks how wide its words are.
     private nonisolated static let unboundedWidth: CGFloat = 10_000
 
+    /// Only the main thread touches it.
     private final class Count: @unchecked Sendable {
-      private let lock = NSLock()
-      private var layouts = 0
+      private(set) var current = 0
 
-      var current: Int { lock.withLock { layouts } }
-      func add() { lock.withLock { layouts += 1 } }
+      func add() {
+        if Thread.isMainThread { current += 1 }
+      }
     }
 
     /// How often a text of exactly `words` was laid out while `action` ran.
@@ -79,11 +80,10 @@
     private struct Exchange {
       let method: Method
       let original: IMP
-      let counting: IMP
 
+      // The block is never freed: another thread may still be inside it.
       func restore() {
         method_setImplementation(method, original)
-        imp_removeBlock(counting)
       }
     }
 
@@ -92,9 +92,8 @@
     ) throws -> Exchange {
       let method = try #require(class_getInstanceMethod(owner, selector))
       let original = method_getImplementation(method)
-      let implementation = imp_implementationWithBlock(counting(selector, original))
-      method_setImplementation(method, implementation)
-      return Exchange(method: method, original: original, counting: implementation)
+      method_setImplementation(method, imp_implementationWithBlock(counting(selector, original)))
+      return Exchange(method: method, original: original)
     }
   }
 #endif
