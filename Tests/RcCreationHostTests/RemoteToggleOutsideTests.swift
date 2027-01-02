@@ -1,5 +1,5 @@
 #if canImport(AppKit) && !targetEnvironment(macCatalyst)
-  import CoreGraphics
+  import AppKit
   import RcCreation
   import RcCreationAppleUI
   @_spi(RemoteComposeController) import RcNativePlayerCore
@@ -118,29 +118,58 @@
       case button, tapGesture
 
       @RemoteViewBuilder func around(
-        _ toggle: RemoteToggle, running action: RemoteAction
+        _ view: some RemoteView, running action: RemoteAction
       ) -> some RemoteView {
         switch self {
-        case .button: RemoteButton(action: action) { toggle }
-        case .tapGesture: toggle.onTapGesture(action)
+        case .button: RemoteButton(action: action) { view }
+        case .tapGesture: view.onTapGesture(action)
         }
       }
     }
 
-    @Test(arguments: Outside.allCases)
-    func aTapOnASwitchRunsOnlyTheSwitchsAction(outside: Outside) throws {
+    /// A switch that is on, over an empty part of what stands around it; a red box under both shows
+    /// that the outer action ran.
+    @MainActor private func player(_ outside: Outside) throws -> LivePlayer {
       let ran = RemoteVariable("ran", default: false)
-      let player = try SwitchPlayer(documentWidth: SwitchPlayer.documentWidth) {
+      return try LivePlayer {
         RemoteVStack {
-          outside.around(toggle, running: .set(ran, to: true))
-          RemoteText(RemoteBool(ran).select(ifTrue: "ran", ifFalse: "idle"))
+          outside.around(
+            toggle
+              .environment(\.appleTheme.toggleOn, Paint.green.remote)
+              .environment(\.appleTheme.toggleOff, Paint.blue.remote)
+              .padding(.bottom, RemoteFloat(Self.emptyPart)),
+            running: .set(ran, to: true))
+          Paint.red.remote.frame(width: 20, height: 20).visible(if: RemoteBool(ran))
         }
       }
+    }
 
-      try player.tapInnermost()
+    private static let emptyPart = 40.0
+    private static let pointOfTheSwitch = CGPoint(x: 100, y: 15)
+    private static let pointBelowTheSwitch = CGPoint(x: 100, y: 50)
 
-      #expect(try player.onlySwitch().spokenState == "Off")
-      #expect(try player.texts().last == "idle")
+    @MainActor @Test(arguments: Outside.allCases)
+    func aPressOnASwitchRunsOnlyTheSwitchsAction(outside: Outside) throws {
+      let player = try player(outside)
+      defer { player.close() }
+
+      try player.click(at: Self.pointOfTheSwitch)
+
+      let picture = try player.picture()
+      #expect(picture.bounds(of: .blue) != nil && picture.bounds(of: .green) == nil)
+      #expect(picture.bounds(of: .red) == nil)
+    }
+
+    @MainActor @Test(arguments: Outside.allCases)
+    func aPressBesideASwitchRunsTheOuterAction(outside: Outside) throws {
+      let player = try player(outside)
+      defer { player.close() }
+
+      try player.click(at: Self.pointBelowTheSwitch)
+
+      let picture = try player.picture()
+      #expect(picture.bounds(of: .green) != nil && picture.bounds(of: .blue) == nil)
+      #expect(picture.bounds(of: .red) != nil)
     }
   }
 #endif

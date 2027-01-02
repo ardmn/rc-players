@@ -153,7 +153,8 @@
       where matches: (NativeSwiftNodeSnapshot) -> Bool
     ) throws -> PartFrame {
       let root = try session.snapshot().root
-      let component = try node(where: matches).componentID
+      let found = root.shownNodesOfSwitches.first(where: matches)
+      let component = try #require(found).componentID
       return try #require(
         frames(under: root, .leftToRight, title: MeasuredTitle())[component])
     }
@@ -164,14 +165,6 @@
     ) throws -> NativeSwiftNodeSnapshot {
       let found = try session.snapshot().root.shownNodesOfSwitches.first(where: matches)
       return try #require(found)
-    }
-
-    /// Clicks the clickable node that no other clickable node is under, as a tap on it reaches it.
-    func tapInnermost() throws {
-      let clickable = try session.snapshot().root.shownNodesOfSwitches.filter(\.isClickable)
-      let innermost = try #require(
-        clickable.first { $0.shownNodesOfSwitches.filter(\.isClickable).count == 1 })
-      _ = try session.click(componentID: innermost.componentID, timeSeconds: 0)
     }
 
     /// The only switch of the document.

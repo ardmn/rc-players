@@ -1,8 +1,9 @@
 import RcCreation
 import RcCreationFoundation
 
-/// The colours and lengths Apple's controls draw with on one version of iOS, as `RemoteMaterialTheme` carries
-/// Material's. Choose a version's theme, or change some of its values:
+/// The colours and lengths Apple's controls draw with on one version of iOS, as
+/// `RemoteMaterialTheme` carries Material's. Choose a version's theme, or change some of its
+/// values:
 ///
 /// ```swift
 /// SettingsScreen().appleTheme(.iOS27)
@@ -64,8 +65,8 @@ public struct RemoteAppleTheme: Sendable {
     get { metricsOwner.metrics.toggleOverhang }
     set { metrics.toggleOverhang = newValue }
   }
-  /// Between a switch's title and its track, in points. The gap is never below 0: a spacing below
-  /// ``toggleOverhang`` counts as the overhang.
+  /// Between a switch's title and its track, in points. Left to right a spacing below
+  /// ``toggleOverhang`` counts as the overhang; right to left the gap is narrower by twice that.
   public var toggleTitleSpacing: RemoteFloat {
     get { metricsOwner.metrics.toggleTitleSpacing }
     set { metrics.toggleTitleSpacing = newValue }
