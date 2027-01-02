@@ -117,7 +117,7 @@ extension RemoteWriter {
 
   /// Not inlined, for the reason of `addChild`.
   @inline(never)
-  func open(
+  private func open(
     _ kind: ParentKind, spacesAutomatically: Bool, rowGap: Double, isAlignedFrame: Bool
   ) throws(RemoteEncodingError) {
     var automaticGap = spacesAutomatically ? try stackSpacing() : nil
