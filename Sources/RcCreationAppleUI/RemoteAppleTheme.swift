@@ -59,14 +59,14 @@ public struct RemoteAppleTheme: Sendable {
     set { metrics.toggleThumbInset = newValue }
   }
   /// How far a switch is drawn to the right of the room it takes in its row, in points. ``iOS18``
-  /// and ``iOS27`` have 2, so their switches end 2 points beyond the row's other content. It is the
-  /// least gap after the title as well: see ``toggleTitleSpacing``.
+  /// and ``iOS27`` have 2, so their switches end 2 points beyond the row's other content.
   public var toggleOverhang: RemoteFloat {
     get { metricsOwner.metrics.toggleOverhang }
     set { metrics.toggleOverhang = newValue }
   }
-  /// Between a switch's title and its track, in points. Left to right a spacing below
-  /// ``toggleOverhang`` counts as the overhang; right to left the gap is narrower by twice that.
+  /// Between a switch's title and its track, in points. A spacing below ``toggleOverhang`` counts
+  /// as the overhang. In a right-to-left layout a player that doesn't mirror offsets, as those for
+  /// iPhone and Mac, leaves a gap narrower by twice the overhang.
   public var toggleTitleSpacing: RemoteFloat {
     get { metricsOwner.metrics.toggleTitleSpacing }
     set { metrics.toggleTitleSpacing = newValue }

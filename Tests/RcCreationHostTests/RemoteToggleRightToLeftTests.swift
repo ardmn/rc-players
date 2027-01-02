@@ -27,8 +27,10 @@
       let shown = try SwitchPlayer(in: theme, isOn: true).onlySwitch(.rightToLeft)
 
       #expect(shown.track.width == theme.measured.track.width)
+      let tooFarRight = shown.track.x - theme.measured.rightToLeftTrack
+      #expect((0...2).contains(tooFarRight), "\(tooFarRight) points")
       withKnownIssue("A switch is 2 points too far right in a row laid out right to left") {
-        #expect(shown.track.x == theme.measured.rightToLeftTrack)
+        #expect(tooFarRight == 0)
       }
     }
   }

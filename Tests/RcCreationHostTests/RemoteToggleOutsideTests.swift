@@ -75,10 +75,14 @@
     /// The places are AndroidX's, in both versions.
     @Test(arguments: measureVersions)
     func aPaddingStandsAroundAFramedSwitch(version: Int) throws {
+      let bothPaddings = 32.0
       let shown = try tracks(version) {
         toggle.frame(width: 268).padding(.horizontal, 16)  // lint-ok: given
       }
 
+      let track = try #require(shown.first)
+      #expect(shown.count == 1 && track[1] - track[0] == 51)  // lint-ok: the track of iOS 18
+      #expect((0...bothPaddings).contains(235 - track[0]))  // lint-ok: AndroidX place
       withKnownIssue("Under version 4 our layout takes the padding out of the frame's width") {
         #expect(shown == [[235, 286]])  // lint-ok: AndroidX places
       } when: {
