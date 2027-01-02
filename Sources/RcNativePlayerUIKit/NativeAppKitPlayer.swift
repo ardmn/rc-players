@@ -3752,8 +3752,9 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
           node.text.map { text in
             // A marquee or an empty text is laid out once a layout, so it keeps nothing.
             node.marquee != nil || text.value.isEmpty
-              ? Self.measuredText(label, text: text, maxWidth: content.width, asksWholeLine: false)
-                .size.height
+              ? Self.measuredText(
+                label, text: text, maxWidth: content.width, asksWholeLine: false
+              ).size.height
               : keptTextSizes().height(of: label, text: text, within: content.width) {
                 Self.measuredText(label, text: text, maxWidth: $0, asksWholeLine: true)
               }

@@ -110,10 +110,10 @@
         }
       beginStack(opcode, id: TextOnceIDs.container(index), width: width)
       if line.container == .aligningBox {
-        let id = TextOnceIDs.box(index)
-        u8(Op.layoutBox).int(id).int(Self.noAnimationID).int(NativeSwiftPositioning.start)
+        let boxID = TextOnceIDs.box(index)
+        u8(Op.layoutBox).int(boxID).int(Self.noAnimationID).int(NativeSwiftPositioning.start)
           .int(NativeSwiftPositioning.top)
-        u8(Op.layoutContent).int(id + 10_000)  // lint-ok: R13 above every id of `TextOnceIDs`
+        u8(Op.layoutContent).int(boxID + 10_000)  // lint-ok: R13 above every id of `TextOnceIDs`
       }
       let words = line.ownWords == nil ? Variable.words : Variable.ownWords(index)
       switch line.writer {
