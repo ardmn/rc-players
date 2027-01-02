@@ -18,9 +18,20 @@
     let size: CGSize
   }
 
-  /// A view that measures a text. The player's own is private to its file.
+  /// A view that keeps what it measured of its text.
   @MainActor protocol NativeMacTextView: NSView {
     var textSizes: NativeMacTextSizes? { get set }
+  }
+
+  extension NativeMacTextView {
+    /// Made when the first size is kept: most views have no text.
+    func keptTextSizes() -> NativeMacTextSizes {
+      if let textSizes { return textSizes }
+
+      let newSizes = NativeMacTextSizes()
+      textSizes = newSizes
+      return newSizes
+    }
   }
 
   /// What one view measured of its text. Its text keeps its overflow and line limit.

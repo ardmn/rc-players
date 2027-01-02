@@ -3818,14 +3818,6 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     marqueeMoves || componentChildren.contains { $0.hasMovingMarquee }
   }
 
-  private func keptTextSizes() -> NativeMacTextSizes {
-    if let textSizes { return textSizes }
-
-    let newSizes = NativeMacTextSizes()
-    textSizes = newSizes
-    return newSizes
-  }
-
   /// The block the text takes within `width`, laid out only when it is not kept.
   private func textSize(
     of label: NSTextField, text: NativeSwiftTextSnapshot, within width: CGFloat
