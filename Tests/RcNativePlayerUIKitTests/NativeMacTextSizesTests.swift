@@ -22,7 +22,7 @@
         for width in widths {
           _ = sizes.size(of: label, text: text, within: width) { offered in
             measurements += 1
-            return CGSize(width: offered, height: 1)
+            return .init(size: CGSize(width: offered, height: 1), fitsOnOneLine: false)
           }
         }
         return measurements - before
@@ -44,9 +44,9 @@
         alignment: .left, overflow: NativeSwiftTextOverflow.ellipsis, maximumLines: 1)
       var sizes = NativeMacTextSizes()
       var measurements = 0
-      let measure: (CGFloat) -> CGSize = { _ in
+      let measure: (CGFloat) -> NativeMacTextSizes.Measurement = { _ in
         measurements += 1
-        return block
+        return .init(size: block, fitsOnOneLine: false)
       }
       _ = sizes.size(of: label, text: text, within: offered, measure: measure)
 
@@ -56,6 +56,28 @@
 
       #expect(measurementsForTheHeight == 1)
       #expect(measurements == 2)
+    }
+
+    @Test(
+      arguments: [NativeSwiftTextOverflow.clip, NativeSwiftTextOverflow.ellipsis], [true, false])
+    func onlyATextThatFitsOnOneLineServesAWiderRoom(overflow: Int, fitsOnOneLine: Bool) {
+      let offered: CGFloat = 100
+      let wider: CGFloat = 300
+      let label = NSTextField(labelWithString: "words")
+      let text = NativeSwiftTextSnapshot(
+        value: "words", colorARGB: 0, size: 12, style: 0, weight: 400, familyID: 0,
+        alignment: .left, overflow: overflow, maximumLines: 1)
+      var sizes = NativeMacTextSizes()
+      var measurements = 0
+      let measure: (CGFloat) -> NativeMacTextSizes.Measurement = { _ in
+        measurements += 1
+        return .init(size: CGSize(width: 50, height: 14), fitsOnOneLine: fitsOnOneLine)
+      }
+      _ = sizes.size(of: label, text: text, within: offered, measure: measure)
+
+      _ = sizes.size(of: label, text: text, within: wider, measure: measure)
+
+      #expect(measurements == (fitsOnOneLine ? 1 : 2))
     }
   }
 #endif

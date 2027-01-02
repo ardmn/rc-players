@@ -28,12 +28,7 @@
       }
     }
 
-    /// Words of one short line or none take another path only where nothing fits.
-    private nonisolated static let breakableWords = TextOnceWords.allCases.filter {
-      ![.short, .empty, .onlyLineBreaks].contains($0)
-    }
-
-    @Test(arguments: breakableWords)
+    @Test(arguments: TextOnceWords.allCases)
     func aTextIsPlacedAtEveryWidthAsInANewPlayer(words: TextOnceWords) throws {
       let document = try TextOnceDocument.somePairsOfOverflowAndLimit(words)
       let expected = try Dictionary(
@@ -56,6 +51,20 @@
         }
       } when: {
         words == .arabic
+      }
+    }
+
+    /// A tab at the end reaches its next stop only where the room does.
+    @Test func aTextEndingInATabIsPlacedAtEveryWiderWidthAsInANewPlayer() throws {
+      let document = TextOnceDocument.everyOverflowAndLimit("abc\t")
+      let narrowest = 20
+      let widest = 60
+      let player = try TextOncePlayer(document, width: narrowest)
+
+      for width in narrowest...widest {
+        player.resize(width: width)
+
+        try player.expectAsOpenedAnew("width \(width)")
       }
     }
 

@@ -80,11 +80,7 @@
         player.resize(width: Self.widerWidth)
       }
 
-      withKnownIssue("a wider room than a text was measured in lays it out once more") {
-        #expect(layouts == 0)
-      } when: {
-        container == .row || container == .column
-      }
+      #expect(layouts == 0)
     }
 
     @Test(arguments: TextOnceLine.Container.allCases)

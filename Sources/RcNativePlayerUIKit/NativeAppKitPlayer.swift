@@ -3002,21 +3002,23 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// difference, not something this host imitates.
   private static func measuredText(
     _ label: NSTextField, text: NativeSwiftTextSnapshot, maxWidth: CGFloat
-  ) -> CGSize {
-    guard let font = label.font else { return .zero }
-    let size = textLayoutSize(
+  ) -> NativeMacTextSizes.Measurement {
+    guard let font = label.font else { return .init(size: .zero, fitsOnOneLine: false) }
+    let measured = textLayoutSize(
       text, font: font, maxWidth: maxWidth,
       maximumLines: NativeTextPolicy.numberOfLines(
         overflow: text.overflow, maximum: text.maximumLines))
-    return CGSize(width: size.width.rounded(.up), height: size.height.rounded(.up))
+    let size = CGSize(
+      width: measured.size.width.rounded(.up), height: measured.size.height.rounded(.up))
+    return .init(size: size, fitsOnOneLine: measured.fitsOnOneLine)
   }
 
   /// The block TextKit lays `text` out in at `font`, within `maxWidth` and at most `maximumLines`
   /// lines (0 for no cap).
   private static func textLayoutSize(
     _ text: NativeSwiftTextSnapshot, font: NSFont, maxWidth: CGFloat, maximumLines: Int
-  ) -> CGSize {
-    guard maxWidth > 0 else { return .zero }
+  ) -> NativeMacTextSizes.Measurement {
+    guard maxWidth > 0 else { return .init(size: .zero, fitsOnOneLine: false) }
     let storage = NSTextStorage(string: text.value, attributes: [.font: font])
     let manager = NSLayoutManager()
     let container = NSTextContainer(
@@ -3031,7 +3033,21 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     storage.addLayoutManager(manager)
     manager.ensureLayout(for: container)
     let used = manager.usedRect(for: container)
-    return CGSize(width: min(used.width, maxWidth), height: used.height)
+    // A clipped line reports its room's width, TextKit does not report head or middle dots, and a
+    // tab's stop moves with the room.
+    var isWhole =
+      used.width < maxWidth && manager.numberOfGlyphs > 0 && !text.value.contains("\t")
+      && container.lineBreakMode != .byTruncatingHead
+      && container.lineBreakMode != .byTruncatingMiddle
+    if isWhole {
+      var firstLine = NSRange()
+      manager.lineFragmentRect(forGlyphAt: 0, effectiveRange: &firstLine)
+      isWhole =
+        NSMaxRange(firstLine) == manager.numberOfGlyphs
+        && manager.truncatedGlyphRange(inLineFragmentForGlyphAt: 0).location == NSNotFound
+    }
+    return .init(
+      size: CGSize(width: min(used.width, maxWidth), height: used.height), fitsOnOneLine: isWhole)
   }
 
   /// `font` at another point size, the rest of its description kept.
