@@ -164,6 +164,13 @@ public final class ee/schimke/composeai/rcplayer/edit/RcEmbedFontsKt {
 	public static final fun getFontFamilies (Lee/schimke/composeai/rcplayer/protocol/RcDocument;)Ljava/util/List;
 }
 
+public final class ee/schimke/composeai/rcplayer/edit/RcEncodedPicture {
+	public fun <init> (II[B)V
+	public final fun getData ()[B
+	public final fun getHeight ()I
+	public final fun getWidth ()I
+}
+
 public final class ee/schimke/composeai/rcplayer/edit/RcFlattenGraphicsLayersKt {
 	public static final fun flattenGraphicsLayers (Lee/schimke/composeai/rcplayer/protocol/RcDocument;)Lee/schimke/composeai/rcplayer/protocol/RcDocument;
 }
@@ -465,6 +472,10 @@ public final class ee/schimke/composeai/rcplayer/edit/RcProfiles {
 	public static final field OEM I
 	public static final field WEAR_WIDGETS I
 	public static final field WIDGETS I
+}
+
+public final class ee/schimke/composeai/rcplayer/edit/RcResizeBitmapsKt {
+	public static final fun resizeBitmaps (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Lkotlin/jvm/functions/Function1;)Lee/schimke/composeai/rcplayer/protocol/RcDocument;
 }
 
 public abstract interface class ee/schimke/composeai/rcplayer/edit/RcRewrite {

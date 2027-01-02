@@ -4,7 +4,6 @@ import androidx.compose.ui.text.font.FontFamily
 import ee.schimke.composeai.rcplayer.compose.RcDownloadedFont
 import ee.schimke.composeai.rcplayer.compose.RcFontVariations
 import ee.schimke.composeai.rcplayer.compose.RcTypefaceLoader
-import ee.schimke.composeai.rcplayer.compose.rcDownloadableFontFallback
 import ee.schimke.composeai.rcplayer.compose.rcDownloadedTypefaceLoader
 import java.net.URI
 import java.net.URLEncoder
@@ -21,8 +20,8 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * Only `fonts.googleapis.com` stylesheets and `fonts.gstatic.com` faces are accepted, both over
  * HTTPS and size-capped. A family that cannot be fetched — offline, unknown, or refused — falls
- * back to the player's default face rather than refusing the document, which is what the macOS app
- * does too: a missing font is a fidelity loss, not a reason not to look at the document.
+ * back to [RcPhoneTypefaces] rather than refusing the document, which is what the macOS app does
+ * too: a missing font is a fidelity loss, not a reason not to look at the document.
  */
 internal object RcGoogleFonts {
   private const val MAX_STYLESHEET_BYTES = 256 * 1024
@@ -39,13 +38,12 @@ internal object RcGoogleFonts {
   private val cache = ConcurrentHashMap<String, RcDownloadedFont>()
 
   /**
-   * A loader for [families]: downloaded faces where [download] allows and the fetch succeeds, the
-   * player's default face for the rest.
+   * A loader for [families]: downloaded faces where [download] allows and the fetch succeeds, and
+   * [RcPhoneTypefaces] for the rest and for text that names no family.
    */
   fun typefaces(families: List<String>, download: Boolean): RcTypefaceLoader {
-    if (families.isEmpty()) return RcTypefaceLoader.Default
     val downloaded = if (download) families.mapNotNull(::fetchOrNull) else emptyList()
-    val fallback = rcDownloadableFontFallback(families)
+    val fallback = RcPhoneTypefaces(families)
     if (downloaded.isEmpty()) return fallback
     return RcFirstTypefaceLoader(rcDownloadedTypefaceLoader(downloaded), fallback)
   }

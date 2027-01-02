@@ -45,33 +45,50 @@
       height: Int = ImagePlacementDocument.side
     ) throws -> PlacementPixels {
       let size = CGSize(width: width, height: height)
-      return try pixels(of: player, sized: size, shown: CGRect(origin: .zero, size: size))
+      return try laidOut(player, sized: size) {
+        try bitmap(of: player, shown: CGRect(origin: .zero, size: size))
+      }
     }
 
     /// The part of the document `page` shows. A document has its own size in a view of any size, so
     /// it is the bitmap that has more pixels a point.
-    /// Only a picture that is painted, a crop, has smoothed edges.
     static func pixels(
       of player: NSView, on page: PageScale, edgeSmoothing: EdgeSmoothing
     ) throws -> PlacementPixels {
       let document = CGFloat(ImagePlacementDocument.side)
       let shown = CGFloat(page.side)
-      return try pixels(
-        of: player, sized: CGSize(width: document, height: document),
-        shown: CGRect(
-          x: 0, y: player.isFlipped ? 0 : document - shown, width: shown, height: shown),
-        pixelsPerPoint: page.pixelsPerPoint, edgeSmoothing: edgeSmoothing)
+      return try laidOut(player, sized: CGSize(width: document, height: document)) {
+        try bitmap(
+          of: player,
+          shown: CGRect(
+            x: 0, y: player.isFlipped ? 0 : document - shown, width: shown, height: shown),
+          pixelsPerPoint: page.pixelsPerPoint, edgeSmoothing: edgeSmoothing)
+      }
     }
 
-    private static func pixels(
-      of player: NSView, sized size: CGSize, shown: CGRect, pixelsPerPoint: Int = 1,
-      edgeSmoothing: EdgeSmoothing = .none
-    ) throws -> PlacementPixels {
+    /// Runs `body` while `player` stands in the window, drawn by layers as in a window on a screen.
+    static func showing<Result>(_ player: NSView, _ body: () throws -> Result) rethrows -> Result {
+      player.wantsLayer = true
+      let side = ImagePlacementDocument.side
+      return try laidOut(player, sized: CGSize(width: side, height: side), body)
+    }
+
+    private static func laidOut<Result>(
+      _ player: NSView, sized size: CGSize, _ body: () throws -> Result
+    ) rethrows -> Result {
       window.setContentSize(size)
       window.contentView = player
       defer { window.contentView = nil }
       player.frame = CGRect(origin: .zero, size: size)
       player.layoutSubtreeIfNeeded()
+      return try body()
+    }
+
+    /// A drawing of the part `shown` of `player`, which is in the window, into a bitmap.
+    static func bitmap(
+      of player: NSView, shown: CGRect, pixelsPerPoint: Int = 1,
+      edgeSmoothing: EdgeSmoothing = .none
+    ) throws -> PlacementPixels {
       let bitmap = try #require(
         NSBitmapImageRep(
           bitmapDataPlanes: nil, pixelsWide: Int(shown.width) * pixelsPerPoint,

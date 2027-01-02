@@ -63,7 +63,8 @@ public class RcSlotTable private constructor(arena: ByteArray, capacity: Int) {
   /**
    * Applies [changeset] in place, checking it makes the document it names; returns the keys of the
    * groups it changed (component ids for a layout group, see [RcChangeset.key]), innermost first:
-   * what a player rebuilds, keeping every other group as it was.
+   * what a player rebuilds, keeping every other group as it was. A group put in whole, even one
+   * that was inside another group before, is not named: the group it was put in is.
    */
   public fun apply(changeset: ByteArray): RcChangesetResult {
     require(RcChangeset.isChangeset(changeset)) { "Not a changeset" }

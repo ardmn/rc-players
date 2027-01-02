@@ -104,6 +104,11 @@ private constructor(
   /** The `held` of the last [Resync] sent: further misses send no more until something lands. */
   private var resyncSentFor: Long? = null
   private var requestedWhole = false
+  /**
+   * The version last refused whole while a [Resync] was outstanding, or 0. Asking again would only
+   * bring it again; once the creator moves on from it, there is something new to ask for.
+   */
+  private var refusedAgain = 0L
 
   /** Applies [message]. Never throws for a bad message: it is answered with a [Resync]. */
   public fun receive(message: Downstream): Update =
@@ -188,12 +193,16 @@ private constructor(
       try {
         RcWireIndex.of(message.bytes, extensions, limits).also { if (decode) it.document() }
       } catch (e: RuntimeException) {
-        return Update(null, 0, resync(RcStreamMessage.RESYNC_DOCUMENT_REJECTED))
+        return refuse(message)
       }
-    if (next.contentHash64 != message.to) {
-      return Update(null, 0, resync(RcStreamMessage.RESYNC_DOCUMENT_REJECTED))
-    }
+    if (next.contentHash64 != message.to) return refuse(message)
     return landed(next, message.seq, if (continues()) RcIdRemap.Identity else null)
+  }
+
+  private fun refuse(message: Document): Update {
+    val asked = resync(RcStreamMessage.RESYNC_DOCUMENT_REJECTED)
+    if (asked.isEmpty()) refusedAgain = message.to
+    return Update(null, 0, asked)
   }
 
   /** Whether the version held is one of this stream's, so the next one continues it. */
@@ -205,6 +214,7 @@ private constructor(
     val base = current?.takeIf { heldFromStream && it.contentHash64 == message.from }
     if (base == null) {
       lastSeq = message.seq
+      if (message.from == refusedAgain) resyncSentFor = null
       return Update(null, 0, resync(RcStreamMessage.RESYNC_UNKNOWN_FROM))
     }
     val held = table ?: RcSlotTable.of(base)
@@ -261,6 +271,7 @@ private constructor(
       return emptyList()
     resyncSentFor = held
     requestedWhole = whole
+    refusedAgain = 0
     return listOf(Resync(held, reason))
   }
 }

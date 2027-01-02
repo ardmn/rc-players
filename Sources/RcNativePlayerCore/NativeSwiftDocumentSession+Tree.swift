@@ -235,8 +235,9 @@ extension NativeSwiftDocumentSession {
 
     var snapshot = NativeSwiftNodeSnapshot(
       kind: node.kind,
-      componentKind: node.componentKind,
       isCanvasContent: node.isCanvasContent,
+      isClickable: node.isClickable,
+      componentKind: node.componentKind,
       componentID: node.componentID,
       children: children,
       commands: try node.commands.compactMap { command -> NativeSwiftDrawCommandSnapshot? in
@@ -245,7 +246,6 @@ extension NativeSwiftDocumentSession {
           values: values, integers: integers, colors: resolvedColors, texts: texts,
           matrices: document.matrixExpressions)
       },
-      isClickable: node.isClickable,
       supportedGestures: node.actions.keys.sorted { $0.rawValue < $1.rawValue },
       accessibility: node.accessibility.map {
         NativeSwiftAccessibilitySnapshot(
@@ -260,8 +260,8 @@ extension NativeSwiftDocumentSession {
       // is what makes the container's own background and border cover the branch and not the
       // parent.
       widthType: resolvedWidth.type,
-      widthValue: resolvedWidth.value,
       heightType: resolvedHeight.type,
+      widthValue: resolvedWidth.value,
       heightValue: resolvedHeight.value,
       // A state layout takes the active child's size, so its own padding is dropped with its fill:
       // the reference reports an 80x80 container for an 80x80 child behind a 20pt padding modifier,
@@ -374,6 +374,11 @@ extension NativeSwiftDocumentSession {
     snapshot.measureVersion = measureVersion
     snapshot.onlyHoldsChildren =
       node.onlyHoldsChildren && !document.boundComponentIDs.contains(node.componentID)
+    #if os(macOS)
+      // Before version 5 a place may lie past what AppKit holds, and a child's place is read from it.
+      snapshot.mayOnlyAlign =
+        node.mayOnlyAlign && measureVersion >= NativeSwiftMeasureVersion.compositional
+    #endif
     snapshot.presentedVisibility = presentedVisibility ?? visibility
     snapshot.alignBy = node.alignByWord.flatMap { word -> Float? in
       guard node.kind == .text else { return 0 }
@@ -394,6 +399,11 @@ extension NativeSwiftDocumentSession {
     }.map { resolvedLayoutModifier($0, values: values) }
     snapshot.pressRegions = resolvedPressRegions(
       node.pressSteps, values: values, chainIsAsWritten: node.stateIndexID == nil)
+    snapshot.roundedClip = node.roundedClip
+    if node.roundedClip != .none, measureVersion < NativeSwiftMeasureVersion.compositional {
+      // Its layout can make a box smaller than AndroidX does, by the paddings after the clip.
+      snapshot.roundedClip = .misplaced
+    }
     return snapshot
   }
 

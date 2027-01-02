@@ -89,14 +89,14 @@
 
     /// The player has opened, attached the controller, and has nothing left to apply or deliver.
     func settle(
-      _ player: Player, _ what: String = "the player settles",
+      _ player: Player, _ what: String = "the player settles", within seconds: TimeInterval = 30,
       sourceLocation: SourceLocation = #_sourceLocation
     ) async throws {
       try await waitUntil(
         "\(what): names \(player.controller.names), opening \(player.view.isOpeningDocument), "
           + "busy \(player.view.isBusy), deliveries \(player.host.nativeUpdateTasks.keys.sorted()), "
           + "errors \(player.errors.all)",
-        sourceLocation: sourceLocation
+        within: seconds, sourceLocation: sourceLocation
       ) {
         !player.controller.names.isEmpty && !player.view.isOpeningDocument
           && !player.view.isBusy && player.host.nativeUpdateTasks.isEmpty

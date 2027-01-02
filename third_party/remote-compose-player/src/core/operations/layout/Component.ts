@@ -166,6 +166,12 @@ export class Component extends PaintOperation implements Container {
         }
     }
 
+    /**
+     * LOCAL (rc-players): how far down in this component its text's first baseline is, or its last
+     * one's; null without a text. Known once it is measured.
+     */
+    baseline(_last: boolean, _measure: MeasurePass): number | null { return null; }
+
     // --- Intrinsic size (matches Java Component.minIntrinsicHeight/Width) ---
 
     minIntrinsicHeight(): number {

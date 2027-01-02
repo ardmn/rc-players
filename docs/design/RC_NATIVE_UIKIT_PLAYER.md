@@ -791,7 +791,7 @@ reviewable without rerunning it:
 
 | Lane | Script | Covers |
 | --- | --- | --- |
-| Core | `scripts/measure-native-swift-core.sh` | Decode, first frame, steady-state frame cost over a second of animation, document replacement, and retained-session memory growth, per fixture, on any macOS host |
+| Core | `scripts/measure-native-swift-core.sh` | Decode, first frame, steady-state frame cost over a second of animation, document replacement, and retained-session memory growth, per fixture, on macOS or Linux; CI runs it on Linux |
 | UIKit | `scripts/measure-native-uikit-simulator.sh` | The packaged Release app on a fixed iPad simulator: view hierarchy, accessibility exposure, allocation, footprint, binary size, background/foreground recovery, deallocation |
 | AppKit | `scripts/measure-native-appkit.sh` | The packaged macOS player: native view-tree build, a real Core Graphics capture, steady-state frames driven end to end through the renderer (resolve, reconcile, lay out, draw), retained memory |
 

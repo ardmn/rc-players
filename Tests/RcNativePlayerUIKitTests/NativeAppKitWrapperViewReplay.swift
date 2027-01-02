@@ -16,10 +16,31 @@
     }
   }
 
+  extension WrapperPlayer {
+    /// The tree a host reads from this player.
+    func tree() throws -> [Int: DrawnComponent] {
+      view.layoutSubtreeIfNeeded()
+      return try DrawnComponent.reading(NativeAppKitWindowController.layoutTree(of: view))
+    }
+  }
+
   /// Where the replayed frame's tree puts a component, and whether it is gone there.
   struct DrawnComponent: Equatable {
     let frame: CGRect
     let isGone: Bool
+
+    /// The components of a player's tree by id.
+    static func reading(_ tree: [[String: Any]]) throws -> [Int: DrawnComponent] {
+      let drawn = try tree.map { entry in
+        let number = { (key: String) in try #require(entry[key] as? Double) }
+        let componentFrame = try CGRect(
+          x: number("x"), y: number("y"), width: number("width"), height: number("height"))
+        let component = DrawnComponent(
+          frame: componentFrame, isGone: try #require(entry["isGone"] as? Bool))
+        return (try #require(entry["id"] as? Int), component)
+      }
+      return Dictionary(drawn, uniquingKeysWith: { first, _ in first })
+    }
   }
 
   /// One frame of the replay, which plays the input steps and then captures the document.
@@ -49,9 +70,12 @@
       // Each capture opens a window, which WindowServer keeps until the flush.
       defer { CATransaction.flush() }
       let frame = try NativeAppKitWindowController.renderFrame(
-        data: document.wireData, timeSeconds: timeSeconds, executionLimits: .init(),
+        data: document.wireData, timeSeconds: timeSeconds,
+        executionLimits: .init(),
         values: NativeMacValueRequest(
-          floats: [String(WrapperVariables.scrollPosition)],
+          floats: [WrapperVariables.scrollPosition, WrapperVariables.measuredValue].map {
+            String($0)
+          },
           integers: document.integers.keys.map(String.init)),
         steps: try JSONDecoder().decode(
           [NativeMacInputStep].self, from: JSONSerialization.data(withJSONObject: steps)),
@@ -60,20 +84,17 @@
       picture = try WrapperPicture(
         try #require(bitmap.cgImage), pointsWide: CGFloat(WrapperDocument.side))
       values = try #require(frame.values)
-      let drawn = try frame.tree.map { entry in
-        let number = { (key: String) in try #require(entry[key] as? Double) }
-        let componentFrame = try CGRect(
-          x: number("x"), y: number("y"), width: number("width"), height: number("height"))
-        let component = DrawnComponent(
-          frame: componentFrame, isGone: try #require(entry["isGone"] as? Bool))
-        return (try #require(entry["id"] as? Int), component)
-      }
-      components = Dictionary(drawn, uniquingKeysWith: { first, _ in first })
+      components = try DrawnComponent.reading(frame.tree)
     }
 
-    var scrollPosition: Double? {
+    var scrollPosition: Double? { float(WrapperVariables.scrollPosition) }
+
+    /// What the document reads of its measured component.
+    var measuredValue: Double? { float(WrapperVariables.measuredValue) }
+
+    private func float(_ variable: Int) -> Double? {
       let floats = values["floats"] as? [String: Any]
-      return (floats?[String(WrapperVariables.scrollPosition)] as? NSNumber)?.doubleValue
+      return (floats?[String(variable)] as? NSNumber)?.doubleValue
     }
 
     /// Whether the click of `componentID` has run and written its variable.

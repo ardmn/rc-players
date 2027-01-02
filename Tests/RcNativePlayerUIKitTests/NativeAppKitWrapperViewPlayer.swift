@@ -14,7 +14,7 @@
     static let fineGridStep = 10
 
     let view: NSView
-    var window: NSWindow { WrapperWindow.window }
+    var window: NSWindow? { view.window }
     let document: WrapperDocument
     private let log = Log()
     /// Points between the presses of `observe`.
@@ -22,7 +22,11 @@
 
     var events: [String] { log.events }
 
-    init(_ document: WrapperDocument, gridStep: Int = WrapperPlayer.fineGridStep) throws {
+    /// Lays out first at `openedAt`, by default the document's own side.
+    init(
+      _ document: WrapperDocument, gridStep: Int = WrapperPlayer.fineGridStep,
+      openedAt size: CGSize? = nil
+    ) throws {
       self.document = document
       self.gridStep = gridStep
       let log = log
@@ -30,7 +34,12 @@
         data: document.wireData, inputs: NativeSwiftInputConfiguration(editable: true),
         onEvent: { log.events.append(String(describing: $0)) })
       try #require(WrapperWindow.containerOfRunningCase).addSubview(view)
-      resize(WrapperDocument.side)
+      if let size {
+        view.frame = NSRect(origin: .zero, size: size)
+        layout()
+      } else {
+        resize(WrapperDocument.side)
+      }
     }
 
     func resize(_ side: Int) {

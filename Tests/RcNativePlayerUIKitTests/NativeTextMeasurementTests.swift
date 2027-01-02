@@ -14,6 +14,8 @@
 
     /// A box narrower than `words`, so the text takes several lines in it.
     private static let narrowBoxWidth: CGFloat = 120
+    /// About one word of `words`, so that one line is a small part of the text.
+    private static let wordWidth: CGFloat = 40
     /// The test bitmaps are 8-bit RGBA, alpha last.
     private static let bytesPerPixel = 4
     private static let bitsPerComponent = 8
@@ -23,13 +25,14 @@
     private static let halfTransparentBlack: UInt32 = 0x8000_0000
 
     private func makeCommand(
-      colorARGB: UInt32 = opaqueBlack, overflow: Int = NativeSwiftTextOverflow.ellipsis,
+      value: String = words, colorARGB: UInt32 = opaqueBlack,
+      overflow: Int = NativeSwiftTextOverflow.ellipsis,
       maximumLines: Int = 2, alignment: NativeSwiftTextAlignment = .center,
       sizeIsDensityTyped: Bool = false
     ) -> NativeDrawCommand {
       NativeDrawCommand(
         text: NativeSwiftTextSnapshot(
-          value: Self.words, colorARGB: colorARGB, size: 16, style: 0, weight: 400,
+          value: value, colorARGB: colorARGB, size: 16, style: 0, weight: 400,
           familyID: -1, alignment: alignment, overflow: overflow, maximumLines: maximumLines,
           sizeIsDensityTyped: sizeIsDensityTyped))
     }
@@ -165,28 +168,28 @@
         Comment(rawValue: "tnum measured \(tabular) and pnum \(proportional)"))
     }
 
-    /// A laid out label with a measurement at `narrowBoxWidth`. Its text was then replaced without
-    /// telling it, so that only a new measurement gives another size.
-    private func measuredLabelWithAnotherText() -> (label: NativeTextLabel, measured: CGSize) {
+    /// A laid out label with a measurement at `narrowBoxWidth`.
+    private func measuredLabel() -> (label: NativeTextLabel, measured: CGSize) {
       let label = makeLabel()
       label.apply(documentScale: 1, layoutDensityScale: 1)
       let measured = label.preferredSize(maximumWidth: Self.narrowBoxWidth)
-      label.attributedText = NSAttributedString(string: "short")
       label.layoutIfNeeded()
       return (label, measured)
     }
 
-    @Test func aChangeOfTheAlphaAloneKeepsTheMeasuredLayout() {
-      let (label, measured) = measuredLabelWithAnotherText()
+    @Test func aChangeOfTheAlphaAloneKeepsTheMeasuredLayout() throws {
+      let (label, measured) = measuredLabel()
+      let layout = try #require(label.textLayout)
 
       label.update(command: makeCommand(colorARGB: Self.halfTransparentBlack), fontNames: [:])
 
+      #expect(label.textLayout === layout)
       #expect(label.preferredSize(maximumWidth: Self.narrowBoxWidth) == measured)
       #expect(!label.layer.needsLayout())
     }
 
     @Test func aChangeOfTheLineLimitMeasuresAgain() {
-      let (label, measured) = measuredLabelWithAnotherText()
+      let (label, measured) = measuredLabel()
 
       label.update(command: makeCommand(maximumLines: 1), fontNames: [:])
 
@@ -194,11 +197,37 @@
       #expect(label.layer.needsLayout())
     }
 
+    /// A higher room does not build the layout of a changed text again.
+    @Test func aChangedTextKeepsItsLayoutInAHigherRoom() throws {
+      let label = makeLabel(maximumLines: .max)
+      func height(in room: CGFloat) -> CGFloat {
+        label.layoutInComponent(
+          bounds: CGRect(x: 0, y: 0, width: Self.wordWidth, height: room), documentScale: 1,
+          layoutDensityScale: 1, layoutDirection: .leftToRight)
+        return label.frame.height
+      }
+      _ = height(in: 1)
+      label.update(
+        command: makeCommand(value: Self.words + " today", maximumLines: .max), fontNames: [:])
+      let low = height(in: 1)
+      let layout = try #require(label.textLayout)
+
+      let high = height(in: .greatestFiniteMagnitude)
+
+      #expect(low == 1)
+      #expect(high > 2 * label.font.lineHeight)
+      #expect(label.textLayout === layout)
+    }
+
     @Test func measuringDoesNotConfigureTheLabel() {
       let label = makeLabel()
+      label.apply(documentScale: 2, layoutDensityScale: 1)
       let font = label.font
       let text = label.attributedText
-      _ = label.preferredSize(maximumWidth: 120)
+
+      let size = label.preferredSize(maximumWidth: Self.narrowBoxWidth)
+
+      #expect(size.height > 0)
       #expect(label.font == font)
       #expect(label.attributedText == text)
     }

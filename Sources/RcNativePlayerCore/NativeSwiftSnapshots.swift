@@ -225,16 +225,29 @@ public struct NativeSwiftImageResourceSnapshot: Sendable {
   public let data: Data
 }
 
+/// What a component's rounded clip cuts.
+public enum NativeSwiftRoundedClip: Equatable, Sendable {
+  case none
+  case wholeBox
+  /// A clip that the component's one layer can't show, or that the component doesn't paint, and any
+  /// clip before measure version 5. It is drawn at the box, and at radius 0 not at all.
+  case misplaced
+  /// A clip inside the layout box, under measure version 5: `position` layout modifiers precede it.
+  case inside(position: Int)
+
+  /// Where in the layout modifiers a clip inside the box stands.
+  public var insetPosition: Int? {
+    if case .inside(let position) = self { position } else { nil }
+  }
+}
+
 public struct NativeSwiftNodeSnapshot: Sendable {
   public enum Kind: Sendable {
     case root, content, canvas, box, row, column, text, image, custom
   }
 
+  // The flags stand together, and so do the sizes: apart, each would take 8 bytes.
   public let kind: Kind
-  /// The AndroidX class name of the operation that produced this node — `BoxLayout`, `CoreText`,
-  /// `StateLayout` — as the conformance corpus's `tree` probe spells it. Empty for a structural
-  /// content wrapper, which the corpus never names.
-  public let componentKind: String
   /// Whether this is a `CanvasContent` (207) rather than an ordinary content wrapper. Both are
   /// `.content` with an empty `componentKind`, but a `CanvasLayout` holding a canvas content sizes
   /// every child to itself, while one without lays its children out as a `BoxLayout` does.
@@ -242,15 +255,24 @@ public struct NativeSwiftNodeSnapshot: Sendable {
   /// Whether this is a content wrapper with nothing of its own, whose size no value reads. The same
   /// in every frame of a document. One with siblings may still be a StateLayout's branch.
   @_spi(RemoteComposeController) public internal(set) var onlyHoldsChildren = false
+  #if os(macOS)
+    /// Whether this is a box with sizes and paddings only, with no host component or read component
+    /// inside, in measure version 5. The same in every frame of a document.
+    @_spi(RemoteComposeController) public internal(set) var mayOnlyAlign = false
+  #endif
+  public let isClickable: Bool
+  /// The AndroidX class name of the operation that produced this node — `BoxLayout`, `CoreText`,
+  /// `StateLayout` — as the conformance corpus's `tree` probe spells it. Empty for a structural
+  /// content wrapper, which the corpus never names.
+  public let componentKind: String
   public let componentID: Int
   public let children: [NativeSwiftNodeSnapshot]
   public let commands: [NativeSwiftDrawCommandSnapshot]
-  public let isClickable: Bool
   public let supportedGestures: [NativeSwiftGestureKind]
   public let accessibility: NativeSwiftAccessibilitySnapshot?
   public let widthType: Int
-  public let widthValue: Float
   public let heightType: Int
+  public let widthValue: Float
   public let heightValue: Float
   public let padding: NativeSwiftInsets
   public let minimumWidth: Float
@@ -350,6 +372,8 @@ public struct NativeSwiftNodeSnapshot: Sendable {
   /// Where each of the component's press handlers answers, in wire order. Empty for a component
   /// with none.
   public internal(set) var pressRegions: [NativeSwiftPressRegion] = []
+  /// What the component's rounded clip cuts, whatever its radius.
+  public internal(set) var roundedClip = NativeSwiftRoundedClip.none
 }
 
 /// Where one press handler (a click, multi-click or touch modifier) answers, as Compose UI's
@@ -440,6 +464,8 @@ public enum NativeSwiftLayoutModifier: Sendable, Equatable {
 public enum NativeSwiftComponentKind {
   public static let root = "RootLayoutComponent"
   public static let box = "BoxLayout"
+  public static let row = "RowLayout"
+  public static let column = "ColumnLayout"
   public static let textInput = "TextInputLayout"
 }
 

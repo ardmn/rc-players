@@ -61,25 +61,31 @@
       }
     }
 
+    /// `boxes` only align, so they have no view either: `NativeAppKitAligningBoxViewTests`.
     private func expectViewsOnlyForComponents(
-      _ document: WrapperDocument, sourceLocation: SourceLocation = #_sourceLocation
+      _ document: WrapperDocument, except boxes: [Int] = [],
+      sourceLocation: SourceLocation = #_sourceLocation
     ) throws {
       let player = try WrapperPlayer(document)
 
       let components = document.componentIDs.map { player.viewCount(of: $0) }
       let wrappers = document.wrapperIDs.map { player.viewCount(of: $0) }
 
-      #expect(components == components.map { _ in 1 }, sourceLocation: sourceLocation)
+      let expected = document.componentIDs.map { boxes.contains($0) ? 0 : 1 }
+      #expect(components == expected, sourceLocation: sourceLocation)
       #expect(wrappers == wrappers.map { _ in 0 }, sourceLocation: sourceLocation)
     }
 
     @Test(arguments: Parent.allCases, Scene.measureVersions)
     func aLoneWrapperInAContainerHasNoView(parent: Parent, measureVersion: Int) throws {
       let items = [Scene.wrapped([Scene.box(Scene.first)])]
+      let onlyAligns =
+        parent == .box && measureVersion == NativeSwiftMeasureVersion.compositional
 
       try expectViewsOnlyForComponents(
         WrapperDocument(
-          items: [Scene.parentNode(parent.kind, [], items)], measureVersion: measureVersion))
+          items: [Scene.parentNode(parent.kind, [], items)], measureVersion: measureVersion),
+        except: onlyAligns ? [Scene.parent] : [])
     }
 
     @Test func aLoneWrapperUnderTheRootHasNoView() throws {
@@ -92,20 +98,23 @@
       let items = [Scene.wrapped([Scene.box(Scene.first)])]
 
       try expectViewsOnlyForComponents(
-        WrapperDocument(items: [Scene.parentNode(.box, onParent.modifiers, items)]))
+        WrapperDocument(items: [Scene.parentNode(.box, onParent.modifiers, items)]),
+        except: onParent == .padding ? [Scene.parent] : [])
     }
 
     @Test(arguments: Children.allCases)
     func aLoneWrapperHasNoViewWhateverItsChildren(children: Children) throws {
       try expectViewsOnlyForComponents(
-        WrapperDocument(items: [Scene.parentNode([Scene.wrapped(children.items)])]))
+        WrapperDocument(items: [Scene.parentNode([Scene.wrapped(children.items)])]),
+        except: children == .several ? [] : [Scene.parent])
     }
 
     @Test(arguments: [2, Scene.deepNesting])
     func wrappersInsideWrappersHaveNoViews(depth: Int) throws {
       let items = [Scene.nested(depth: depth, [Scene.box(Scene.first)])]
 
-      try expectViewsOnlyForComponents(WrapperDocument(items: [Scene.parentNode(items)]))
+      try expectViewsOnlyForComponents(
+        WrapperDocument(items: [Scene.parentNode(items)]), except: [Scene.parent])
     }
   }
 

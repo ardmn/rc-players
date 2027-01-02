@@ -6,13 +6,16 @@ import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcExtendedOpcode
 import ee.schimke.composeai.rcplayer.protocol.RcExtensionBody
 import ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation
+import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
+import ee.schimke.composeai.rcplayer.protocol.RcIdOperation
 import ee.schimke.composeai.rcplayer.protocol.RcMacroDefine
 import ee.schimke.composeai.rcplayer.protocol.RcNoArg
 import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcOperationCodec
 import ee.schimke.composeai.rcplayer.protocol.RcOperationSpec
+import ee.schimke.composeai.rcplayer.protocol.RcPathData
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTextMerge
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
@@ -186,6 +189,17 @@ val RcDocumentExpanderTest by testSuite {
     assertEquals(rows.operations.first(), made.first())
     assertEquals(rows.operations.last(), made.last())
     assertEquals(6, made.size)
+  }
+
+  test("each copy has its own path, and draws that") {
+    val path = RcPathData(1 shl 24 or 44, listOf(RcFloatWord.literal(1f)))
+    val expander =
+      RcDocumentExpander(document(Rows(43), path, RcIdOperation(RcOpcodes.DRAW_PATH, 44), End))
+    val shown = expander.show("a", "b")
+    val paths = shown.filterIsInstance<RcPathData>()
+    assertEquals(2, paths.map { it.id }.distinct().size)
+    assertEquals(listOf(1, 1), paths.map { it.winding })
+    assertEquals(paths.map { it.id }, shown.filterIsInstance<RcIdOperation>().map { it.id })
   }
 
   test("a copy keeps its ids by its key, whatever its place") {

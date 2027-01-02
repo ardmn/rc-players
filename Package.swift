@@ -123,6 +123,7 @@ var targets: [Target] = [
         ? []
         : [
           "RcCreationFoundation", "RcCreationAppleUI", "RcNativePlayerUIKit",  // lint-ok: target names
+          "RcNativePlayerTestDocuments",  // lint-ok: a target name
         ])),
   .testTarget(
     name: "RcCreationAppleUITests",

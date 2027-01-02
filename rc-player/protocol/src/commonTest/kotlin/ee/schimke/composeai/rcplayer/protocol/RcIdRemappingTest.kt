@@ -69,6 +69,13 @@ val RcIdRemappingTest by testSuite {
     )
   }
 
+  test("a macro's path keeps an id nothing maps, and a copy's gets one of its own") {
+    val path = { id: Int -> RcPathData(1 shl 24 or id, listOf(nan(50)).map(::RcFloatWord)) }
+    val moved = { id: Int -> RcPathData(1 shl 24 or id, listOf(nan(150)).map(::RcFloatWord)) }
+    assertEquals(moved(70), remap(path(70)))
+    assertEquals(moved(170), remap(path(70), RcIdRemapper.allocating(mapping) { it + 100 }))
+  }
+
   test("graphics layer shadow colors are ids") {
     val layer = { spot: Int, alpha: Int ->
       RcGraphicsLayerModifier(
@@ -84,12 +91,15 @@ val RcIdRemappingTest by testSuite {
 
 private val mapping = mapOf(50 to 150, 51 to 151, 52 to 152, 60 to 60)
 
-private fun remap(operation: RcOperation): RcOperation {
+private fun remap(
+  operation: RcOperation,
+  remapper: RcIdRemapper = RcIdRemapper.expanding(mapping, mapping.values.toSet()),
+): RcOperation {
   val output = RcWireWriter()
   RcDocumentCodec.encodeOperation(output, operation)
   return RcDocumentCodec.decodeOperations(
       output.toByteArray(),
-      idRemapper = RcIdRemapper.expanding(mapping, mapping.values.toSet()),
+      idRemapper = remapper,
     )
     .single()
 }
