@@ -7,18 +7,15 @@
   @MainActor struct NativeMacTextSizesTests {
     private nonisolated static let roomWidth: CGFloat = 200
     private static let textWidth: CGFloat = 150
-    private static let words = "words"
     private static let font = NSFont.systemFont(ofSize: 12)
 
     private let sizes = NativeMacTextSizes()
 
     /// The widths that had to be laid out to answer `widths`, one after another.
-    private func laidOut(
-      _ widths: [CGFloat], words: String = words, font: NSFont = font
-    ) -> [CGFloat] {
+    private func laidOut(_ widths: [CGFloat], font: NSFont = font) -> [CGFloat] {
       widths.filter { width in
         var isLaidOut = false
-        let size = sizes.size(of: words, font: font, within: width) {
+        let size = sizes.size(font: font, within: width) {
           isLaidOut = true
           return Self.block(within: width)
         }
@@ -60,8 +57,10 @@
       let largerFont = NSFont.systemFont(ofSize: 20)
       _ = laidOut(widths)
 
-      #expect(laidOut(widths, words: "other") == widths)
-      #expect(laidOut(widths, words: "other", font: largerFont) == widths)
+      sizes.forgetBlocks()
+
+      #expect(laidOut(widths) == widths)
+      #expect(laidOut(widths, font: largerFont) == widths)
       #expect(laidOut(widths) == widths)
     }
   }

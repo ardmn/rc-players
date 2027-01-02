@@ -12,6 +12,11 @@
     /// The view that draws the words; nil without words.
     let label: CGRect?
     let neighbour: CGRect
+
+    /// Where each part begins and ends from top to bottom.
+    var rows: [ClosedRange<CGFloat>] {
+      [container, text, label ?? .zero, neighbour].map { $0.minY...$0.maxY }
+    }
   }
 
   /// A line that is not where it is in a player opened anew.
@@ -145,6 +150,11 @@
         let identifier = nativeComponentAccessibilityIdentifier(componentID: id)
         return try #require(components[identifier], "component \(id)")
       }
+    }
+
+    /// The view of a line's text.
+    func textView(_ line: Int = 0) throws -> NSView {
+      try componentsByID()(TextOnceIDs.text(line))
     }
 
     /// The font of the first line's text.

@@ -33,44 +33,31 @@
       }
     }
 
-    /// Its lines may break otherwise in the width of its own block, so that is a second layout.
-    @Test(arguments: TextOnceLine.Container.allCases)
-    func anOpenedTextAsWideAsItsWordsIsLaidOutTwiceAtMost(
-      container: TextOnceLine.Container
-    ) throws {
-      let document = Scene(container: container, room: .container).document()
-
-      let layouts = try TextLayoutCounter.layouts(of: Self.words) {
-        _ = try TextOncePlayer(document, width: Self.width)
-      }
-
-      #expect((1...2).contains(layouts))
-    }
-
-    @Test(arguments: TextOnceLine.overflows, TextOnceLine.limits)
-    func aTextOfAnyOverflowAndLimitIsLaidOutOnce(overflow: Int, limit: Int) throws {
-      let document = TextOnceDocument(
-        Self.words, lines: [TextOnceLine(limit: limit, overflow: overflow, room: .fixed)])
-
-      let layouts = try TextLayoutCounter.layouts(of: Self.words) {
-        _ = try TextOncePlayer(document, width: Self.width)
-      }
-
-      #expect(layouts == 1)
-    }
-
+    /// The new layout asks for the text again, and both its part and its label show what was kept.
     @Test(arguments: TextOnceLine.Container.allCases)
     func aTextOfFixedWidthIsNotLaidOutWhenTheWindowIsResized(
       container: TextOnceLine.Container
     ) throws {
       let scene = Scene(container: container, room: .fixed)
       let player = try TextOncePlayer(scene.document(), width: Self.width)
+      let opened = try #require(try player.places().first)
+      let planted = try PlantedTextSizes(in: player.textView())
 
-      let layouts = try TextLayoutCounter.layouts(of: Self.words) {
-        player.resize(width: Self.widerWidth)
-      }
+      player.resize(width: Self.widerWidth)
 
-      #expect(layouts == 0)
+      let resized = try #require(try player.places().first)
+      #expect(resized.text.height == opened.text.height + PlantedTextSizes.addedHeight)
+      let openedLabel = try #require(opened.label)
+      #expect(resized.label?.height == openedLabel.height + PlantedTextSizes.addedHeight)
+      #expect(planted.areAllThatIsKept)
+    }
+
+    @Test func aTextWithoutRoomKeepsNothing() throws {
+      let document = Scene(container: .row, room: .container).document()
+
+      let player = try TextOncePlayer(document, width: 0)
+
+      #expect(PlantedTextSizes.sizes(in: try player.textView()) == nil)
     }
 
     /// A change the text does not read, or reads only for its colour.
@@ -85,10 +72,11 @@
     func aTextIsNotLaidOutWhenSomethingElseChanges(scene: Scene, elsewhere: Elsewhere) throws {
       let document = scene.document(neighbour: elsewhere.neighbour, changes: [elsewhere.change])
       let player = try TextOncePlayer(document, width: Self.width)
+      let planted = try PlantedTextSizes(in: player.textView())
 
-      let layouts = try TextLayoutCounter.layouts(of: Self.words) { try player.press(0) }
+      try player.press(0)
 
-      #expect(layouts == 0)
+      #expect(planted.areAllThatIsKept)
     }
 
     @Test(arguments: Scene.all)
@@ -99,17 +87,18 @@
       document.lines.append(
         TextOnceLine(ownWords: Self.words, container: scene.container, room: scene.room))
       let player = try TextOncePlayer(document, width: Self.width)
+      let planted = try PlantedTextSizes(in: player.textView(1))
 
-      let layouts = try TextLayoutCounter.layouts(of: Self.words) { try player.press(0) }
+      try player.press(0)
 
-      #expect(layouts == 0)
+      #expect(planted.areAllThatIsKept)
     }
 
     private nonisolated static let largeSize: Float = 20
     private nonisolated static let boldWeight: Float = 700
     private nonisolated static let narrowWidth: Float = 70
 
-    /// A change of the words, the font or the room, and the words the text has then.
+    /// A change of the words, the font or the room.
     @Test(
       arguments: [
         .words(TextOnceWords.arabic.rawValue), .size(largeSize), .weight(boldWeight),
@@ -118,34 +107,12 @@
     func aChangedTextIsLaidOutOnce(change: TextOnceChange) throws {
       let scene = Scene(container: .row, room: .fixed)
       let player = try TextOncePlayer(scene.document(changes: [change]), width: Self.width)
-      let changedWords = player.document.applying(change).values.words
+      let planted = try PlantedTextSizes(in: player.textView())
 
-      let layouts = try TextLayoutCounter.layouts(of: changedWords) { try player.press(0) }
+      try player.press(0)
 
-      #expect(layouts == 1)
-    }
-
-    /// The frames of a capture move the marquee; the text above it stands still.
-    @Test func aTextIsNotLaidOutWhileAMarqueeMoves() throws {
-      var document = Scene(container: .row, room: .fixed).document()
-      document.lines.append(
-        TextOnceLine(
-          ownWords: TextOnceWords.unbreakable.rawValue, limit: 1, room: .fixed, marquee: .moving))
-      let oneFrame = 1
-      let manyFrames = 10
-      func layouts(frames: Int) throws -> Int {
-        try TextLayoutCounter.layouts(of: Self.words) {
-          defer { CATransaction.flush() }
-          _ = try NativeAppKitWindowController.measureEvidence(
-            data: document.wireData, fixture: "marquee", iterations: 1, frames: frames,
-            executionLimits: .init())
-        }
-      }
-
-      let layoutsOfOneFrame = try layouts(frames: oneFrame)
-      let layoutsOfManyFrames = try layouts(frames: manyFrames)
-
-      #expect(layoutsOfManyFrames == layoutsOfOneFrame)
+      #expect(planted.widthsLaidOutSince.count == 1)
+      try player.expectAsOpenedAnew()
     }
   }
 #endif

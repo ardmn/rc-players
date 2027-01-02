@@ -36,6 +36,8 @@
         TextOnceMisplacedLine(line: resize.line, place: $0, expected: $1)
       }
       #expect(misplaced.filter { !$0.hasKnownArabicDots } == [])
+      #expect(resized.places.map(\.rows) == new.places.map(\.rows))
+      #expect(resized.hasLetters)
       withKnownIssue("after one resize the dots leave the text a few points from a new player's") {
         #expect(misplaced == [])
       }
@@ -60,7 +62,7 @@
 
       // The place around the text is a new player's, and its words are shown.
       #expect(resized.places.map(\.container.origin) == new.places.map(\.container.origin))
-      #expect(resized.places.allSatisfy { $0.label != nil })
+      #expect(resized.hasLetters)
       withKnownIssue("after one resize autosize chooses another size than a new player") {
         #expect(resized == new)
       }
@@ -69,10 +71,13 @@
     private struct Look: Equatable {
       let places: [TextOncePlace]
       let pixels: [Data]
+      /// Whether the text's own part, which has no background, is painted anywhere.
+      let hasLetters: Bool
 
       @MainActor init(of player: TextOncePlayer) throws {
         places = try player.places()
         pixels = try player.pixels()
+        hasLetters = try player.textPixels().contains { $0 != 0 }
       }
     }
 

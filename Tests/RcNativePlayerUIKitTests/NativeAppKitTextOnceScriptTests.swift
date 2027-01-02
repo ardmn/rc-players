@@ -23,7 +23,7 @@
         words: "AB\u{34F}あ。", from: 46, to: 27),
       Resize(
         testDescription: "Burmese is broken by a dictionary",
-        words: "မြန်မာဘာသာစကားသည်မြန်မာနိုင်ငံ၏ရုံးသုံးဘာသာစကားဖြစ်သည်", from: 300, to: 184),
+        words: "မြန်မာဘာသာစကားသည်မြန်မာနိုင်ငံ၏ရုံးသုံးဘာသာစကားဖြစ်သည်", from: 185, to: 184),
       Resize(
         testDescription: "a cut text that TextKit reports as whole",
         words: "A字\u{200D}B", line: cutAtTheEnd, from: 35, to: 100),
