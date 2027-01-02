@@ -179,11 +179,7 @@ import Testing
 
   // MARK: Padding
 
-  /// Every set of the four edges, the empty one too.
-  static let edgeSets: [RemoteEdgeSet] = (0...RemoteEdgeSet.all.rawValue).map(
-    RemoteEdgeSet.init(rawValue:))
-
-  @Test(arguments: edgeSets)
+  @Test(arguments: RemoteEdgeSet.everySet)
   func onlyTheGivenEdgesFollowTheVariable(edges: RemoteEdgeSet) throws {
     let padded = SpacingReader.square().padding(edges)
     let numbered = try LiveLengthSession {
