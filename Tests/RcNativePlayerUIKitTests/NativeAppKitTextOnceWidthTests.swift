@@ -92,7 +92,8 @@
         })
       let player = try TextOncePlayer(document, width: widest)
 
-      try withKnownIssue("middle dots on two lines differ from a new player's without a store too") {
+      let knownIssue: Comment = "middle dots on two lines differ from a new player's without a store"
+      try withKnownIssue(knownIssue) {
         let misplaced = try (widths.reversed() + widths).flatMap { width in
           player.resize(width: width)
           return try player.misplacedLines(#require(expected[width])).map {
