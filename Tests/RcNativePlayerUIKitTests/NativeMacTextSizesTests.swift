@@ -13,15 +13,15 @@
 
     /// The widths that had to be laid out to answer `widths`, one after another.
     private func laidOut(_ widths: [CGFloat], font: NSFont = font) -> [CGFloat] {
-      widths.filter { width in
-        var isLaidOut = false
+      var laidOutWidths: [CGFloat] = []
+      for width in widths {
         let size = sizes.size(font: font, within: width) {
-          isLaidOut = true
+          laidOutWidths.append(width)
           return Self.block(within: width)
         }
         #expect(size == Self.block(within: width))
-        return isLaidOut
       }
+      return laidOutWidths
     }
 
     /// Another block for each width.

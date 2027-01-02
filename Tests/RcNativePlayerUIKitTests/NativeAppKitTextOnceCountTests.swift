@@ -41,15 +41,16 @@
       let scene = Scene(container: container, room: .fixed)
       let player = try TextOncePlayer(scene.document(), width: Self.width)
       let opened = try #require(try player.places().first)
-      let planted = try PlantedTextSizes(in: player.textView())
+      let sizes = try CountedTextSizes.standing(in: player)
 
       player.resize(width: Self.widerWidth)
 
       let resized = try #require(try player.places().first)
-      #expect(resized.text.height == opened.text.height + PlantedTextSizes.addedHeight)
+      #expect(resized.text.height == opened.text.height + CountedTextSizes.addedHeight)
       let openedLabel = try #require(opened.label)
-      #expect(resized.label?.height == openedLabel.height + PlantedTextSizes.addedHeight)
-      #expect(planted.areAllThatIsKept)
+      #expect(resized.label?.height == openedLabel.height + CountedTextSizes.addedHeight)
+      #expect(sizes.laidOutWidths == [])
+      #expect(try sizes.stands(in: player))
     }
 
     @Test func aTextWithoutRoomKeepsNothing() throws {
@@ -57,7 +58,20 @@
 
       let player = try TextOncePlayer(document, width: 0)
 
-      #expect(PlantedTextSizes.sizes(in: try player.textView()) == nil)
+      #expect(try player.textView().textSizes == nil)
+    }
+
+    /// The natural width and the width of the room, and the text's own for its label.
+    @Test func aTextAsWideAsItsWordsIsLaidOutOnceInEachWidthItIsAskedIn() throws {
+      let document = Scene(container: .leastWidth, room: .container).document()
+      let player = try TextOncePlayer(document, width: Self.width)
+      let sizes = CountedTextSizes()
+      try player.textView().textSizes = sizes
+
+      player.resize(width: Self.widerWidth)
+
+      #expect(sizes.laidOutWidths.contains(.greatestFiniteMagnitude))
+      #expect(Set(sizes.laidOutWidths).count == sizes.laidOutWidths.count)
     }
 
     /// A change the text does not read, or reads only for its colour.
@@ -72,11 +86,12 @@
     func aTextIsNotLaidOutWhenSomethingElseChanges(scene: Scene, elsewhere: Elsewhere) throws {
       let document = scene.document(neighbour: elsewhere.neighbour, changes: [elsewhere.change])
       let player = try TextOncePlayer(document, width: Self.width)
-      let planted = try PlantedTextSizes(in: player.textView())
+      let sizes = try CountedTextSizes.standing(in: player)
 
       try player.press(0)
 
-      #expect(planted.areAllThatIsKept)
+      #expect(sizes.laidOutWidths == [])
+      #expect(try sizes.stands(in: player))
     }
 
     @Test(arguments: Scene.all)
@@ -87,11 +102,12 @@
       document.lines.append(
         TextOnceLine(ownWords: Self.words, container: scene.container, room: scene.room))
       let player = try TextOncePlayer(document, width: Self.width)
-      let planted = try PlantedTextSizes(in: player.textView(1))
+      let sizes = try CountedTextSizes.standing(in: player, line: 1)
 
       try player.press(0)
 
-      #expect(planted.areAllThatIsKept)
+      #expect(sizes.laidOutWidths == [])
+      #expect(try sizes.stands(in: player, line: 1))
     }
 
     private nonisolated static let largeSize: Float = 20
@@ -107,12 +123,12 @@
     func aChangedTextIsLaidOutOnce(change: TextOnceChange) throws {
       let scene = Scene(container: .row, room: .fixed)
       let player = try TextOncePlayer(scene.document(changes: [change]), width: Self.width)
-      let planted = try PlantedTextSizes(in: player.textView())
+      let sizes = try CountedTextSizes.standing(in: player)
 
       try player.press(0)
 
-      #expect(planted.widthsLaidOutSince.count == 1)
-      try player.expectAsOpenedAnew()
+      #expect(sizes.laidOutWidths.count == 1)
+      #expect(try sizes.stands(in: player))
     }
   }
 #endif

@@ -59,7 +59,6 @@
       case none
       /// Waits longer than any test, so that two players show it alike at any moment.
       case waiting
-      case moving
     }
 
     enum Writer: Sendable {

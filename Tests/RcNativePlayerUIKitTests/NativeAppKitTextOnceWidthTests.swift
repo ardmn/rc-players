@@ -85,6 +85,7 @@
       "\u{3000}السريع   \t kار éä   \t ", "\t", "שלוםالسريعالثعلبa", softHyphenAmongArabic,
     ]
     private static let widthsWhereMiddleDotsDiffer: ClosedRange<CGFloat> = 161...163
+    private static let distanceWhereMiddleDotsDiffer: CGFloat = 10
     private nonisolated static let softHyphenAmongArabic =
       "x y الثعلب البني soft\u{AD}hyphen The quick brown fox jumps"
 
@@ -114,7 +115,8 @@
       // A resized player keeps the text's width from the wider room.
       let hasKnownIssue = words == Self.softHyphenAmongArabic && container == .row
       let (known, others) = Self.partition(misplaced) {
-        hasKnownIssue && $0.line.place.label != nil && $0.line.line.limit == 2
+        hasKnownIssue && $0.line.isOnlyWiderOrNarrower(by: Self.distanceWhereMiddleDotsDiffer)
+          && $0.line.line.limit == 2
           && $0.line.line.overflow == NativeSwiftTextOverflow.middleEllipsis
           && Self.widthsWhereMiddleDotsDiffer.contains($0.width)
       }

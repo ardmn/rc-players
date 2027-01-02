@@ -42,6 +42,11 @@
       }.max() ?? 0
     }
 
+    /// Whether every part begins and ends at its height, and its words are shown.
+    func isOnlyWiderOrNarrower(by knownDistance: CGFloat) -> Bool {
+      place.rows == expected.rows && distance <= knownDistance
+    }
+
     /// With or without kept sizes a resized player places an Arabic text with these dots, and
     /// nothing else, up to three points from a new player's place.
     var hasKnownArabicDots: Bool {
@@ -52,7 +57,7 @@
         case NativeSwiftTextOverflow.ellipsis: 1
         default: TextOnceLine.noLimit
         }
-      return line.hasDots && line.limit == knownLimit && distance <= knownDistance
+      return line.hasDots && line.limit == knownLimit && isOnlyWiderOrNarrower(by: knownDistance)
     }
   }
 
@@ -153,8 +158,8 @@
     }
 
     /// The view of a line's text.
-    func textView(_ line: Int = 0) throws -> NSView {
-      try componentsByID()(TextOnceIDs.text(line))
+    func textView(_ line: Int = 0) throws -> any NativeMacTextView {
+      try #require(componentsByID()(TextOnceIDs.text(line)) as? any NativeMacTextView)
     }
 
     /// The font of the first line's text.
