@@ -18,18 +18,28 @@
   }
 
   extension WrapperDocument {
+    /// Where a header tag's value type starts, above its key.
+    private static let headerTypeShift = 10
+
     var wireData: Data {
       let wire = NativeTestWire()
-      let header = [
+      var header = [
         (NativeSwiftHeaderKey.documentWidth, Self.side),
         (NativeSwiftHeaderKey.documentHeight, Self.side),
         (NativeSwiftHeaderKey.featureMeasureVersion, measureVersion),
       ]
+      if let dpDensity {
+        let floatTag = NativeSwiftHeaderValueType.float << Self.headerTypeShift
+        header += [
+          (floatTag | NativeSwiftHeaderKey.densityAtGeneration, Int(dpDensity.bitPattern)),
+          (NativeSwiftHeaderKey.densityBehavior, NativeSwiftDensityBehavior.dp),
+        ]
+      }
       wire.u8(Op.header).int(nativeSwiftHeaderMagic | 1).int(0).int(0).int(header.count)
       for (key, value) in header {
         wire.u16(key).u16(MemoryLayout<Int32>.size).int(value)
       }
-      wire.u8(Op.dataText).int(WrapperTexts.labelID).utf8(WrapperTexts.label)
+      wire.u8(Op.dataText).int(WrapperTexts.labelID).utf8(label)
       wire.u8(Op.dataText).int(WrapperTexts.inputID).utf8("")
       wire.u8(Op.dataText).int(WrapperTexts.configID).utf8(NativeSwiftInput.text)
       wire.u8(Op.dataText).int(WrapperTexts.keyID).utf8(WrapperTexts.key)
@@ -51,7 +61,10 @@
         wire.u8(Op.componentValue).int(NativeTestWire.ComponentValueType.width).int(measuredID)
           .int(WrapperVariables.measuredValue)
       }
+      wire.u8(Op.colorConstant).int(WrapperVariables.backgroundColor)
+        .int(WrapperColor.red.rawValue)
       wire.beginRoot()
+      wire.write(rootModifiers)
       for item in items { wire.write(item) }
       wire.end()
       return wire.data
@@ -89,62 +102,6 @@
       }
     }
 
-    private func open(_ kind: WrapperKind, componentID: Int) {
-      let (start, top) = (NativeSwiftPositioning.start, NativeSwiftPositioning.top)
-      let noSpacing: Float = 0
-      func layout(_ opcode: Int) {
-        u8(opcode).int(componentID).int(Self.noAnimationID).int(start).int(top)
-      }
-      switch kind {
-      case .box: layout(Op.layoutBox)
-      case .cornerBox:
-        u8(Op.layoutBox).int(componentID).int(Self.noAnimationID).int(NativeSwiftPositioning.end)
-          .int(NativeSwiftPositioning.bottom)
-      case .fitBox: layout(Op.layoutFitBox)
-      case .row:
-        layout(Op.layoutRow)
-        float(noSpacing)
-      case .column:
-        layout(Op.layoutColumn)
-        float(noSpacing)
-      case .flow:
-        layout(Op.layoutFlow)
-        float(noSpacing).int(Int(Int32.max)).int(Int(Int32.max))
-      case .collapsibleRow:
-        layout(Op.layoutCollapsibleRow)
-        float(noSpacing)
-      case .collapsibleColumn:
-        layout(Op.layoutCollapsibleColumn)
-        float(noSpacing)
-      case .state:
-        layout(Op.layoutState)
-        int(WrapperVariables.stateIndex)
-      case .canvas:
-        u8(Op.layoutCanvas).int(componentID).int(Self.noAnimationID)
-      case .text:
-        textLayout(
-          id: componentID, reading: WrapperTexts.labelID, color: NativeTestDocuments.opaqueBlack,
-          animationID: Self.noAnimationID)
-      case .image:
-        let fullAlpha: Float = 1
-        u8(Op.layoutImage).int(componentID).int(Self.noAnimationID).int(WrapperBitmap.imageID)
-          .int(NativeSwiftImageScaleType.fillBounds).float(fullAlpha)
-      case .textInput:
-        // Without a key and a value to return, the player hides the field.
-        typealias PropertyType = NativeSwiftCustomPropertyType
-        let properties = [
-          (NativeSwiftInput.value, PropertyType.stringProperty, WrapperTexts.inputID),
-          (NativeSwiftInput.valueReturn, PropertyType.textReturn, WrapperTexts.inputID),
-          (NativeSwiftInput.key, PropertyType.stringProperty, WrapperTexts.keyID),
-        ]
-        u8(Op.layoutCustom).int(componentID).int(Self.noAnimationID).int(WrapperTexts.configID)
-          .int(properties.count)
-        for (property, type, textID) in properties {
-          u16(property).u16(type).int(textID)
-        }
-      }
-    }
-
     private func fill(_ color: WrapperColor, side: Float) {
       paint(color)
       square(side)
@@ -161,23 +118,33 @@
 
     /// The expression that moves the scroll with a drag, as AndroidX writes it
     /// (`RemoteComposeWriter.java:4297-4309`).
-    private func dragScroll() {
-      let (start, minimum, velocity, touchEffects) = (Float(0), Float(0), Float(0), 3)
+    private func dragScroll(of axis: Int = NativeSwiftSystemVariables.touchX, start: Float = 0) {
+      let (minimum, velocity, touchEffects) = (Float(0), Float(0), 3)
       let (expressionWords, noStops, noEasing) = (3, 0, 0)
       let multiply = NativeSwiftFloatExpression.operatorWord(NativeSwiftFloatOperator.mul)
       let stopModeShift = 16
       u8(Op.touchExpression).int(WrapperVariables.scrollPosition).float(start).float(minimum)
         .int(Self.reference(WrapperVariables.scrollMaximum)).float(velocity).int(touchEffects)
-        .int(expressionWords).int(Self.reference(NativeSwiftSystemVariables.touchX)).float(-1)
+        .int(expressionWords).int(Self.reference(axis)).float(-1)
         .int(Int(Int32(bitPattern: multiply)))
         .int(NativeSwiftTouchStopMode.gently << stopModeShift | noStops).int(noEasing)
+    }
+
+    private func beginScroll(_ direction: NativeSwiftScrollDirection) {
+      u8(Op.modifierScroll).int(direction.rawValue)
+      for variable in [
+        WrapperVariables.scrollPosition, WrapperVariables.scrollMaximum,
+        WrapperVariables.scrollNotchMaximum,
+      ] {
+        int(Self.reference(variable))
+      }
     }
 
     private func dimension(_ opcode: Int, _ word: Int) {
       u8(opcode).int(NativeSwiftDimensionType.exact).int(word)
     }
 
-    private func write(_ modifiers: [WrapperModifier]) {
+    fileprivate func write(_ modifiers: [WrapperModifier]) {
       for modifier in modifiers { write(modifier) }
     }
 
@@ -192,6 +159,25 @@
         dimension(Op.modifierHeight, word(height))
       case .padding(let inset):
         u8(Op.modifierPadding).float(inset).float(inset).float(inset).float(inset)
+      case .unevenPadding(let left, let top, let right, let bottom):
+        u8(Op.modifierPadding).float(left).float(top).float(right).float(bottom)
+      case .boundPadding(let variable):
+        let inset = Self.reference(variable)
+        u8(Op.modifierPadding).int(inset).int(inset).int(inset).int(inset)
+      case .requiredWidth(let width):
+        u8(Op.modifierDimensionConstraints)
+          .u8(NativeSwiftDimensionConstraintType.requiredHorizontal).float(width).float(width)
+      case .requiredHeight(let height):
+        u8(Op.modifierDimensionConstraints)
+          .u8(NativeSwiftDimensionConstraintType.requiredVertical).float(height).float(height)
+      case .roundedClip(let radius):
+        u8(Op.modifierRoundedClipRect).float(radius).float(radius).float(radius).float(radius)
+      case .boundRoundedClip(let variable):
+        let radius = Self.reference(variable)
+        u8(Op.modifierRoundedClipRect).int(radius).int(radius).int(radius).int(radius)
+      case .cornerClip(let radii):
+        u8(Op.modifierRoundedClipRect)
+        for radius in radii { float(radius) }
       case .offset(let x, let y):
         u8(Op.modifierOffset).float(x).float(y)
       case .boundOffsetX(let variable):
@@ -246,17 +232,32 @@
           .int(WrapperVariables.measureBounds).u8(0)
         u8(Op.dynamicFloatList).int(WrapperVariables.measureBounds).float(boundsWords)
         end()
+      case .backgroundByID(let colorID):
+        let unusedChannels: [Float] = [0, 0, 0, 0]
+        u8(Op.modifierBackground).int(NativeSwiftModifierColorFlag.colorID).int(colorID)
+          .int(0).int(0)
+        for channel in unusedChannels { float(channel) }
+        int(NativeSwiftBackgroundShape.rectangle)
+      case .border(let width):
+        self.modifier(
+          ModifierChainDocument.Modifier.border(width: width, .green, shape: .rectangle))
+      case .fill:
+        let whole: Float = 1
+        for opcode in [Op.modifierWidth, Op.modifierHeight] {
+          u8(opcode).int(NativeSwiftDimensionType.fill).float(whole)
+        }
       case .clipRect:
         u8(Op.modifierClipRect)
       case .horizontalScroll:
-        u8(Op.modifierScroll).int(NativeSwiftScrollDirection.horizontal.rawValue)
-        for variable in [
-          WrapperVariables.scrollPosition, WrapperVariables.scrollMaximum,
-          WrapperVariables.scrollNotchMaximum,
-        ] {
-          int(Self.reference(variable))
-        }
+        beginScroll(.horizontal)
         dragScroll()
+        end()
+      case .verticalScroll:
+        beginScroll(.vertical)
+        end()
+      case .draggedVerticalScroll(let position):
+        beginScroll(.vertical)
+        dragScroll(of: NativeSwiftSystemVariables.touchY, start: position)
         end()
       }
     }

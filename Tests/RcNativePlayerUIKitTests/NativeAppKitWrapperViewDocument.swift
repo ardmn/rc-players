@@ -13,6 +13,10 @@
     static let width = 707
     static let measureBounds = NativeSwiftIDRegion.array + 1
     static let measuredValue = 708
+    static let padding = 709
+    /// Red.
+    static let backgroundColor = 710
+    static let radius = 711
 
     /// 1 once the click of `componentID` has run.
     static func pressed(_ componentID: Int) -> Int { firstPressed + componentID }
@@ -81,6 +85,27 @@
     case layoutCompute
     case clipRect
     case horizontalScroll
+    /// Names `WrapperVariables.scrollPosition`, but stands still: see `draggedVerticalScroll`.
+    case verticalScroll
+    /// A vertical scroll a drag moves, which stands at `position`: AndroidX scrolls no other kind
+    /// (`ScrollModifierOperation.java:164-171`).
+    case draggedVerticalScroll(position: Float)
+    case roundedClip(radius: Float)
+    /// The same variable radius at every corner.
+    case boundRoundedClip(variable: Int)
+    /// The radii in wire order: top left, top right, bottom left, bottom right.
+    case cornerClip(radii: [Float])
+    case unevenPadding(left: Float, top: Float, right: Float, bottom: Float)
+    /// The same variable padding on every edge.
+    case boundPadding(variable: Int)
+    case requiredWidth(Float)
+    case requiredHeight(Float)
+    /// As large as the parent lets it be.
+    case fill
+    /// The color variable `colorID`.
+    case backgroundByID(colorID: Int)
+    /// A green rectangle.
+    case border(width: Float)
   }
 
   enum WrapperKind {
@@ -88,6 +113,8 @@
     /// A box whose children lie in its bottom right corner.
     case cornerBox
     case text, image, textInput
+    /// A component of the host that no player knows.
+    case unknownCustom
     case canvas(draws: Bool)
   }
 
@@ -132,6 +159,7 @@
     private static let initialBoundWidth: Float = 40
 
     var items: [WrapperItem]
+    var rootModifiers: [WrapperModifier] = []
     var measureVersion = NativeSwiftMeasureVersion.compositional
     var integers = [
       WrapperVariables.firstVisibility: NativeSwiftVisibility.visible,
@@ -142,6 +170,10 @@
     ]
     /// A component whose measured width the document reads.
     var measuredID: Int?
+    /// What the text components show.
+    var label = WrapperTexts.label
+    /// The density a document in dp is written at; nil for one in pixels.
+    var dpDensity: Float?
 
     var withEveryWrapperKept: WrapperDocument {
       var document = self

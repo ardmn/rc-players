@@ -175,6 +175,15 @@ struct PlacementPixels: Equatable {
     bytes = Array(UnsafeRawBufferPointer(start: painted, count: width * height * 4))
   }
 
+  /// Whether `parts`, one below another, show the same.
+  func consists(of parts: [PlacementPixels]) -> Bool { bytes == parts.flatMap(\.bytes) }
+
+  /// Whether nothing is painted at this pixel.
+  func isPage(x: Int, y: Int) -> Bool {
+    let offset = (y * width + x) * 4
+    return bytes[offset..<offset + 3].elementsEqual(PlacementColour.page.channels)
+  }
+
   /// The edges of what is painted on the page, in points; nil when nothing is. An edge within a pixel
   /// is where the part of the pixel that is painted ends.
   func paintedBounds(pixelsPerPoint: CGFloat) -> CGRect? {

@@ -1,0 +1,1 @@
+ghcr.io/yschimke/ios-lab-runner:f0e9271-587f4fca7598@sha256:71ea995ad3fbadb0e55a1207e77d90744de228ac3660e41429a8d48ce1603bf5

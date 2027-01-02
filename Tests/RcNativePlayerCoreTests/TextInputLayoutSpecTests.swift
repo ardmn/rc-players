@@ -207,18 +207,22 @@ private enum OpenOutcome {
   ]
 
   /// Every value outside the plain variant, one attribute each, on top of single line.
-  fileprivate static let refusedAttributeSets: [[TextInputAttribute]] =
-    TextInputSpec.otherKeyboards.map { [.keyboard($0), .singleLine] }
-    + [[.keyboard(-1), .singleLine]]
-    + TextInputSpec.otherImeActions.map { [.imeAction($0), .singleLine] }
-    + TextInputSpec.otherFlags.map { [.flags(TextInputSpec.flagSingleLine | $0)] }
-    + TextInputSpec.otherFlags.map { [.flags($0)] }
-    + [[.flags(0)]]
-    + [[.maxLength(1), .singleLine], [.maxLength(-1), .singleLine]]
-    + TextInputSpec.filters.map { [.filter($0), .singleLine] }
-    + [[.hint(TextInputDocument.textID), .singleLine]]
-    + TextInputSpec.contentTypes.map { [.contentType($0), .singleLine] }
-    + [[]]
+  fileprivate static let refusedAttributeSets: [[TextInputAttribute]] = {
+    // One sum of all of these takes some compilers too long to type-check.
+    var sets: [[TextInputAttribute]] = []
+    sets += TextInputSpec.otherKeyboards.map { [.keyboard($0), .singleLine] }
+    sets += [[.keyboard(-1), .singleLine]]
+    sets += TextInputSpec.otherImeActions.map { [.imeAction($0), .singleLine] }
+    sets += TextInputSpec.otherFlags.map { [.flags(TextInputSpec.flagSingleLine | $0)] }
+    sets += TextInputSpec.otherFlags.map { [.flags($0)] }
+    sets += [[.flags(0)]]
+    sets += [[.maxLength(1), .singleLine], [.maxLength(-1), .singleLine]]
+    sets += TextInputSpec.filters.map { [.filter($0), .singleLine] }
+    sets += [[.hint(TextInputDocument.textID), .singleLine]]
+    sets += TextInputSpec.contentTypes.map { [.contentType($0), .singleLine] }
+    sets += [[]]
+    return sets
+  }()
 
   /// `TextInputLayout extends BoxLayout` at START/TOP (:70,191) and overrides no measure or
   /// layout pass, so it decodes to the node a START/TOP box does, under its own class name.

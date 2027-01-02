@@ -173,7 +173,7 @@ extension NativeLayoutEngine {
     value < 0 ? -1 : CGFloat(value) * context.dimensionConstraintScale
   }
 
-  private func scaledPaddingValues(
+  func scaledPaddingValues(
     _ left: Float, _ top: Float, _ right: Float, _ bottom: Float
   ) -> (left: CGFloat, top: CGFloat, right: CGFloat, bottom: CGFloat) {
     let scale = context.layoutUnitScale

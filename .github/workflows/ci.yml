@@ -56,7 +56,7 @@ jobs:
   # is the wider list covering shared Kotlin/Gradle inputs while excluding Android-, JVM-, desktop-
   # and Wasm-only source sets so changes confined to those targets do not queue macOS runners.
   #
-  # `native-swift` gates `apple-native-swift` (pure-Swift native player tests, fuzzing, packaging
+  # `native-swift` gates `apple-native-swift` (pure-Swift native player tests, packaging
   # and `rc-swift` mirror validation, which do not depend on `RcComposePlayer.xcframework`) so a
   # Kotlin-only change to `rc-player/*` does not pay for a 60-minute native Swift runner.
   #
@@ -88,6 +88,7 @@ jobs:
       native-swift: ${{ steps.filter.outputs.native-swift }}
       kotlin-version: ${{ steps.filter.outputs.kotlin-version }}
       native-core: ${{ steps.native-core-filter.outputs.native-core }}
+      native-ios: ${{ steps.native-ios-filter.outputs.native-ios }}
       jvm: ${{ steps.jvm-filter.outputs.jvm }}
       players: ${{ steps.jvm-filter.outputs.players }}
       web: ${{ steps.jvm-filter.outputs.web }}
@@ -130,7 +131,7 @@ jobs:
         run: |
           set -euo pipefail
           # The jobs in this file that run on Linux: an edit inside one is not an Apple change.
-          linux_jobs=(jvm-players jvm-web jvm native-core-linux)
+          linux_jobs=(jvm-players jvm-web jvm native-core-linux native-fuzz-linux native-ios-linux)
           required=true
           if git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null && \
             .github/scripts/ci-jobs-unchanged.sh "$BASE_SHA" "$HEAD_SHA" "${linux_jobs[@]}" && \
@@ -176,8 +177,6 @@ jobs:
               scripts/check-native-uikit-animation-simulator.sh \
               scripts/check-native-uikit-comparison.sh \
               scripts/measure-native-appkit.sh \
-              scripts/measure-native-swift-core.sh \
-              scripts/check-native-swift-fuzz.sh \
               scripts/check-native-swift-ios-tests.sh \
               scripts/measure-native-uikit-simulator.sh \
               scripts/measure-apple-players-macos.sh \
@@ -227,6 +226,8 @@ jobs:
               ':(glob)scripts/*native-uikit*' \
               ':(glob)scripts/*native-appkit*' \
               ':(glob)scripts/*swift*' \
+              ':(exclude)scripts/check-native-swift-fuzz.sh' \
+              ':(exclude)scripts/measure-native-swift-core.sh' \
               scripts/simulator-boot.sh \
               scripts/rc-catalog-corpus \
               docs/design/RC_PLAYER_SWIFT.md
@@ -253,9 +254,7 @@ jobs:
               scripts/update-package-swift.sh \
               scripts/check-native-uikit-package.sh \
               scripts/check-native-uikit-profile.sh \
-              scripts/check-native-swift-fuzz.sh \
               scripts/check-native-swift-ios-tests.sh \
-              scripts/measure-native-swift-core.sh \
               scripts/package-swift-render.sh \
               scripts/check-swift-render.sh \
               docs/design/RC_PLAYER_SWIFT.md
@@ -271,9 +270,9 @@ jobs:
           fi
           echo "kotlin-version=$kotlin_version" | tee -a "$GITHUB_OUTPUT"
 
-      # `native-core` gates `native-core-linux`. It used to be a step of that job, where it never
-      # skipped anything: git refuses the workspace inside a container job (its owner differs), so
-      # the base always looked unreadable. Here it also saves the runner.
+      # `native-core` gates `native-core-linux` and `native-fuzz-linux`. It used to be a step of the
+      # first, where it never skipped anything: git refuses the workspace inside a container job (its
+      # owner differs), so the base always looked unreadable. Here it also saves the runner.
       - name: Check whether the native core changed
         id: native-core-filter
         env:
@@ -283,7 +282,7 @@ jobs:
           set -euo pipefail
           native_core=true
           if git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null && \
-            .github/scripts/ci-jobs-unchanged.sh "$BASE_SHA" "$HEAD_SHA" jvm-players jvm-web jvm && \
+            .github/scripts/ci-jobs-unchanged.sh "$BASE_SHA" "$HEAD_SHA" jvm-players jvm-web jvm native-ios-linux && \
             git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- \
               Package.swift \
               Sources/RcNativePlayerCore \
@@ -302,12 +301,36 @@ jobs:
               distribution/rc-swift \
               scripts/stage-rc-swift-repo.sh \
               scripts/swift-container.sh \
+              scripts/check-native-swift-fuzz.sh \
+              scripts/measure-native-swift-core.sh \
               scripts/check-rc-swift-traits.py \
               scripts/rc-catalog-corpus/corpus
           then
             native_core=false
           fi
           echo "native-core=$native_core" | tee -a "$GITHUB_OUTPUT"
+
+      # `native-ios` gates `native-ios-linux`.
+      - name: Check whether the iOS tests on Linux are needed
+        id: native-ios-filter
+        env:
+          BASE_SHA: ${{ steps.range.outputs.base }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          native_ios=true
+          if git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null && \
+            .github/scripts/ci-jobs-unchanged.sh "$BASE_SHA" "$HEAD_SHA" jvm-players jvm-web jvm native-core-linux native-fuzz-linux && \
+            git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- \
+              Package.swift \
+              Sources \
+              Tests \
+              ':(exclude)Tests/RcPlayerAppleFontsTests' \
+              scripts/ios-linux
+          then
+            native_ios=false
+          fi
+          echo "native-ios=$native_ios" | tee -a "$GITHUB_OUTPUT"
 
       # `jvm` decides whether the JVM + Android lane runs, and `players` and `web` which of its two
       # jobs do. They are the opposite kind of list from the two above: not what a job covers, but
@@ -466,6 +489,79 @@ jobs:
           swift build --package-path "$work/rc-swift"
           python3 scripts/check-rc-swift-traits.py "$work/rc-swift"
           EOF
+
+  # Fuzzing and measuring the pure-Swift document core. Both need an optimized build, which the first
+  # step makes and the benchmark reuses. They ran on macOS before; nothing in the core is Apple's.
+  native-fuzz-linux:
+    name: Native Swift fuzz and benchmark (Linux)
+    needs: apple-changes
+    # Not skipped because its gate failed: only a successful gate saying `false` skips it.
+    if: ${{ !cancelled() && github.event.action != 'closed' && (needs.apple-changes.result != 'success' || needs.apple-changes.outputs.native-core != 'false') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The derived corpus, unsanitized and optimized (the script builds release when no sanitizer
+      # is set). A failing fuzz input is the whole point of this test, and the default temporary
+      # directory is not in the uploaded artifact.
+      - name: Fuzz the pure Swift document core
+        run: |
+          scripts/swift-container.sh <<'EOF'
+          RC_NATIVE_FUZZ_CORPUS_OUT="$PWD/build/native-fuzz-failures" scripts/check-native-swift-fuzz.sh
+          EOF
+      # The revision is passed in: git refuses the workspace inside the container, as another user
+      # owns it.
+      - name: Benchmark the pure Swift document core
+        run: |
+          scripts/swift-container.sh <<EOF
+          RC_SOURCE_REVISION="$GITHUB_SHA" scripts/measure-native-swift-core.sh
+          EOF
+      # The address-sanitized pass, shorter because the sanitizer is the expensive part, not the
+      # mutation count.
+      - name: Fuzz the pure Swift document core under AddressSanitizer
+        run: |
+          scripts/swift-container.sh <<'EOF'
+          RC_NATIVE_FUZZ_CORPUS_OUT="$PWD/build/native-fuzz-failures" \
+          RC_NATIVE_FUZZ_SANITIZE=address \
+          RC_NATIVE_FUZZ_ITERATIONS=24 \
+            scripts/check-native-swift-fuzz.sh
+          EOF
+      - name: Upload native core evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-evidence-core
+          path: |
+            build/native-swift-core-benchmark.json
+            build/native-fuzz-failures
+          if-no-files-found: ignore
+          retention-days: 1
+
+  # The iOS suites of the Swift package, built and run without a Mac: scripts/ios-linux/README.md.
+  # `apple-native-swift` runs them on Apple's simulator, on main only.
+  native-ios-linux:
+    name: Native Swift iOS tests (Linux)
+    needs: apple-changes
+    # Not skipped because its gate failed: only a successful gate saying `false` skips it.
+    if: ${{ !cancelled() && github.event.action != 'closed' && (needs.apple-changes.result != 'success' || needs.apple-changes.outputs.native-ios != 'false') }}
+    # arm64, as the tests are built for an iPhone's processor.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and run the iOS tests
+        run: scripts/ios-linux/test.sh
+      - name: Upload the logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-ios-linux-logs
+          path: build/ios-linux/*.log
+          if-no-files-found: ignore
 
   # The Linux lane: everything that does not need a Mac, in two jobs that run side by side.
   # `jvm-players` has the JVM and Android cuts of the whole player stack, the vendored Android player
@@ -1035,7 +1131,7 @@ jobs:
   #
   #   Wave 1 (parallel, after `apple-changes`):
   #     - `apple-tests`           Kotlin/Native Apple + wasm tests and ABI gate (`lane == true`)
-  #     - `apple-native-swift`    Pure-Swift tests, fuzzing, UIKit package & rc-swift-render (`required`)
+  #     - `apple-native-swift`    Pure-Swift tests, UIKit package & rc-swift-render (`required`)
   #     - `apple-link-framework`  3 parallel release links (`iosArm64`, `iosSimulatorArm64`, `macosArm64`)
   #   Wave 2 (after `apple-link-framework`):
   #     - `apple-xcframework`     Assembles `RcComposePlayer.xcframework` + reproducible zip/checksum
@@ -1177,7 +1273,7 @@ jobs:
   # Pure-Swift and native-only checks: none of these depend on `RcComposePlayer.xcframework`, so
   # they start immediately alongside the framework links instead of waiting for them.
   apple-native-swift:
-    name: Native Swift tests, fuzz, package and rc-swift-render
+    name: Native Swift tests, package and rc-swift-render
     needs: apple-changes
     if: ${{ needs.apple-changes.outputs.lane == 'true' && needs.apple-changes.outputs.native-swift == 'true' && !(startsWith(github.head_ref || github.ref_name, 'release-please--') && (github.event.pull_request.user.login || github.actor) == 'github-actions[bot]') }}
     runs-on: macos-26
@@ -1230,9 +1326,10 @@ jobs:
 
       # The package's SwiftPM test targets on the macOS host: the pure-Swift core, every
       # renderer-neutral policy in `RcNativePlayerUIKit`, and the SwiftUI overlay's controller
-      # backend for the native fallback. The fuzz suite is skipped here and run optimized below,
-      # because its elapsed-time budget was calibrated against an `-O` build. Native-only mode keeps
-      # the Kotlin binary target out of the package graph; nothing here needs the XCFramework.
+      # backend for the native fallback. The fuzz suite is skipped here and run optimized by
+      # `native-fuzz-linux`, because its elapsed-time budget was calibrated against an `-O` build.
+      # Native-only mode keeps the Kotlin binary target out of the package graph; nothing here needs
+      # the XCFramework.
       - name: Test the native Swift player on macOS
         env:
           RC_COMPOSE_PLAYER_NATIVE_ONLY: 1
@@ -1284,9 +1381,11 @@ jobs:
           done
 
       # The same test targets built for, and run on, an iOS simulator: the only place the UIKit
-      # renderer behind `#if canImport(UIKit)` is compiled as a package rather than through the
-      # sample app.
+      # renderer behind `#if canImport(UIKit)` is compiled by Xcode as a package rather than through the
+      # sample app. Not on pull requests: `native-ios-linux` runs the same tests there in a few
+      # minutes. Here they are held to Apple's own UIKit once a change is on main, and nightly.
       - name: Test the native Swift player on an iOS simulator
+        if: github.event_name != 'pull_request'
         run: scripts/check-native-swift-ios-tests.sh
 
       # visionOS has no Kotlin slice, so the overlay builds there against the native Swift player
@@ -1309,52 +1408,11 @@ jobs:
             -derivedDataPath build/native-swift-visionos \
             CODE_SIGNING_ALLOWED=NO
 
-      # The derived corpus, unsanitized and optimized (the script builds release when no sanitizer
-      # is set). A failing fuzz input is the whole point of this test, and the default temporary
-      # directory is not in the uploaded artifact.
-      - name: Fuzz the pure Swift document core
-        env:
-          RC_NATIVE_FUZZ_CORPUS_OUT: ${{ github.workspace }}/build/native-fuzz-failures
-        run: scripts/check-native-swift-fuzz.sh
-
-      # The address-sanitized pass, shorter because the sanitizer is the expensive part, not the
-      # mutation count.
-      - name: Fuzz the pure Swift document core under AddressSanitizer
-        env:
-          RC_NATIVE_FUZZ_CORPUS_OUT: ${{ github.workspace }}/build/native-fuzz-failures
-          RC_NATIVE_FUZZ_SANITIZE: address
-          RC_NATIVE_FUZZ_ITERATIONS: 24
-        run: scripts/check-native-swift-fuzz.sh
-
-      - name: Benchmark the pure Swift document core
-        run: scripts/measure-native-swift-core.sh
-
       # The release asset the preview server's `swift-appkit` lane downloads. The script renders a
       # fixture one-shot and through the worker frame protocol before it packages anything, so a
       # binary that cannot draw fails here rather than on someone's first render.
       - name: Build and smoke-test rc-swift-render
         run: scripts/package-swift-render.sh
-
-      - name: Stage native core evidence
-        if: always()
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/evidence"
-          if [ -f build/native-swift-core-benchmark.json ]; then
-            cp build/native-swift-core-benchmark.json "$RUNNER_TEMP/evidence/"
-          fi
-          if [ -d build/native-fuzz-failures ]; then
-            cp -R build/native-fuzz-failures "$RUNNER_TEMP/evidence/"
-          fi
-
-      - name: Upload native core evidence
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: native-evidence-core
-          path: ${{ runner.temp }}/evidence
-          if-no-files-found: ignore
-          retention-days: 1
 
       - name: Upload native Swift iOS test reports on failure
         if: failure()
@@ -1777,8 +1835,8 @@ jobs:
   # because a regression is reviewed from the numbers.
   apple-native-evidence:
     name: Bundle native performance evidence
-    needs: [apple-changes, apple-native-swift, apple-simulator-validation, apple-simulator-benchmarks]
-    if: ${{ always() && !cancelled() && !(startsWith(github.head_ref || github.ref_name, 'release-please--') && (github.event.pull_request.user.login || github.actor) == 'github-actions[bot]') && (needs.apple-native-swift.result != 'skipped' || needs.apple-simulator-validation.result != 'skipped' || needs.apple-simulator-benchmarks.result != 'skipped') }}
+    needs: [apple-changes, native-fuzz-linux, apple-simulator-validation, apple-simulator-benchmarks]
+    if: ${{ always() && !cancelled() && !(startsWith(github.head_ref || github.ref_name, 'release-please--') && (github.event.pull_request.user.login || github.actor) == 'github-actions[bot]') && (needs.native-fuzz-linux.result != 'skipped' || needs.apple-simulator-validation.result != 'skipped' || needs.apple-simulator-benchmarks.result != 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

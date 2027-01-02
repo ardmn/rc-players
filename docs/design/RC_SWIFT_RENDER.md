@@ -29,7 +29,7 @@ rc-swift-render --worker   # rc-render-jvm's binary frame protocol, version 2, o
 ## Where it comes from
 
 `scripts/package-swift-render.sh` builds it with SwiftPM in native-only mode, so the Kotlin binary
-target is not involved. Before packaging, `scripts/check-swift-render.sh` renders a fixture one shot
+target is not involved. Before packaging, `scripts/check-swift-render.sh` renders fixtures one shot
 and through the worker protocol.
 
 Every release attaches two assets:

@@ -225,17 +225,20 @@ enum NativeImageGeometry {
 
   /// AndroidX's `ImageScaling.adjustDrawToType` (ImageScaling.java:134-232): sizes and offsets cast
   /// as its `int` math does, in `CGFloat` so a huge value neither traps nor wraps; aspects compared
-  /// on the unrounded destination, as its `float` math does. Non-finite input gives `.zero`.
+  /// on the unrounded destination, as its `float` math does. `.zero` for a rectangle that is
+  /// not finite, and for a factor that is not in a fixed scale, the only one to use it.
   ///
   /// Without `cutsToWholePixels` nothing is cast: a caller that measures in points would lose a
   /// whole point. A length of the destination within `roomRounding` of a whole one is cast to it.
+  /// `ownScale` is the length in the destination of one pixel of a picture that keeps its own size.
   static func destination(
     source: CGRect,
     destination: CGRect,
     scaleType: Int,
     scaleFactor: CGFloat,
     cutsToWholePixels: Bool = true,
-    roomRounding: CGFloat = 0
+    roomRounding: CGFloat = 0,
+    ownScale: CGFloat = 1
   ) -> CGRect {
     // Java's `(int)` cast: toward zero, saturating at the `Int32` bounds, NaN to 0.
     func truncatedToInt32(_ value: CGFloat) -> CGFloat {
@@ -251,10 +254,16 @@ enum NativeImageGeometry {
     guard
       source.minX.isFinite, source.minY.isFinite, source.width.isFinite, source.height.isFinite,
       destination.minX.isFinite, destination.minY.isFinite,
-      destination.width.isFinite, destination.height.isFinite, scaleFactor.isFinite
+      destination.width.isFinite, destination.height.isFinite
     else { return .zero }
     let sourceWidth = truncatedToInt32(source.width)
     let sourceHeight = truncatedToInt32(source.height)
+    // The scale of a turned parent is off in its last digits, which `Float` rounds away.
+    func ownLength(_ length: CGFloat) -> CGFloat {
+      truncatedToInt32(CGFloat(Float(length * ownScale)))
+    }
+    let ownWidth = ownLength(sourceWidth)
+    let ownHeight = ownLength(sourceHeight)
     func roomLength(_ length: CGFloat) -> CGFloat {
       let whole = length.rounded()
       return truncatedToInt32(abs(length - whole) <= roomRounding ? whole : length)
@@ -267,10 +276,10 @@ enum NativeImageGeometry {
     var height = destinationHeight
     switch scaleType {
     case NativeUIKitImageScaleType.none:
-      width = sourceWidth
-      height = sourceHeight
+      width = ownWidth
+      height = ownHeight
     case NativeUIKitImageScaleType.inside:
-      if !(destinationHeight > sourceHeight && destinationWidth > sourceWidth) {
+      if !(destinationHeight > ownHeight && destinationWidth > ownWidth) {
         if singlePrecisionProduct(sourceWidth, destination.height)
           > singlePrecisionProduct(destination.width, sourceHeight)
         {
@@ -279,8 +288,8 @@ enum NativeImageGeometry {
           width = truncatedToInt32(destinationHeight * sourceWidth / sourceHeight)
         }
       } else {
-        width = sourceWidth
-        height = sourceHeight
+        width = ownWidth
+        height = ownHeight
       }
     case NativeUIKitImageScaleType.fitWidth:
       height = truncatedToInt32(destinationWidth * sourceHeight / sourceWidth)
@@ -304,8 +313,10 @@ enum NativeImageGeometry {
       }
     case NativeUIKitImageScaleType.fillBounds: break
     case NativeUIKitImageScaleType.fixed:
-      width = truncatedToInt32(singlePrecisionProduct(sourceWidth, scaleFactor))
-      height = truncatedToInt32(singlePrecisionProduct(sourceHeight, scaleFactor))
+      guard scaleFactor.isFinite else { return .zero }
+
+      width = ownLength(singlePrecisionProduct(sourceWidth, scaleFactor))
+      height = ownLength(singlePrecisionProduct(sourceHeight, scaleFactor))
     default: return .zero
     }
     let result = CGRect(

@@ -37,18 +37,20 @@ enum ChainCell: Sendable, Equatable {
   /// The first seeds again, centred: the sample checked right to left.
   static let centredSeedCount = 40
   /// Every cell with a golden.
-  static let all: [ChainCell] =
-    (0..<seedCount).map(ChainCell.seed) + (0..<centredSeedCount).map(ChainCell.centred)
-    + [.tallInsetClip, .tallInsetClipShiftedUp]
-    + [false, true].flatMap { paddingFirst in
-      [false, true].map { ChainCell.paddedCanvas(paddingFirst: paddingFirst, wrapsDrawing: $0) }
+  static let all: [ChainCell] = {
+    // In steps: one sum of all of these takes some compilers too long to type-check.
+    var cells = (0..<seedCount).map(ChainCell.seed)
+    cells += (0..<centredSeedCount).map(ChainCell.centred)
+    cells += [.tallInsetClip, .tallInsetClipShiftedUp]
+    for paddingFirst in [false, true] {
+      cells += [false, true].map { .paddedCanvas(paddingFirst: paddingFirst, wrapsDrawing: $0) }
     }
-    + ChainImageSizing.allCases.map(ChainCell.paddedImage)
-    + [false, true].map(ChainCell.decoratedText)
-    + ChainInnerClip.allCases.map { ChainCell.nestedClip(inner: $0) }
-    + [ChainOuterClip.smallerRadius, .none].map {
-      ChainCell.nestedClip(outer: $0, inner: .sameShape)
-    }
+    cells += ChainImageSizing.allCases.map(ChainCell.paddedImage)
+    cells += [false, true].map(ChainCell.decoratedText)
+    cells += ChainInnerClip.allCases.map { .nestedClip(inner: $0) }
+    cells += [ChainOuterClip.smallerRadius, .none].map { .nestedClip(outer: $0, inner: .sameShape) }
+    return cells
+  }()
 
   /// The golden's file name, without extension.
   var name: String {

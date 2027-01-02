@@ -524,7 +524,11 @@ import Testing
       }
       return result == KERN_SUCCESS ? UInt64(information.phys_footprint) : 0
     #else
-      return 0
+      // Linux's nearest to the footprint: the process's own memory, without the files it maps.
+      let status = (try? String(contentsOfFile: "/proc/self/status", encoding: .utf8)) ?? ""
+      let line = status.split(separator: "\n").first { $0.hasPrefix("RssAnon:") }
+      let kilobytes = line?.split(whereSeparator: \.isWhitespace).dropFirst().first
+      return kilobytes.flatMap { UInt64($0) }.map { $0 * 1024 } ?? 0
     #endif
   }
 }
