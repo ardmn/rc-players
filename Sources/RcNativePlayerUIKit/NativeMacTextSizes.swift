@@ -45,14 +45,14 @@
       of label: NSTextField, text: NativeSwiftTextSnapshot, within width: CGFloat,
       measure: (CGFloat) -> Measurement
     ) -> CGFloat {
-      // Dots change a block's width and keep its height, so a height is asked as of clipped text.
-      size(of: label, text: text, within: width, lineBreak: .clip, measure: measure).height
+      // Dots change a block's width and keep its height, so any narrower block serves a height.
+      size(of: label, text: text, within: width, isHeightOnly: true, measure: measure).height
     }
 
     /// The block the text takes within `width`, which `measure` lays out when no stored one serves.
     func size(
       of label: NSTextField, text: NativeSwiftTextSnapshot, within width: CGFloat,
-      lineBreak: NativeResolvedLineBreak? = nil, measure: (CGFloat) -> Measurement
+      isHeightOnly: Bool = false, measure: (CGFloat) -> Measurement
     ) -> CGSize {
       guard width > 0 else { return .zero }
       if !NativeRedrawEquality.same(words, text.value) || font != label.font {
@@ -66,8 +66,8 @@
         let isPlain = isPlain ?? Self.isPlain(words)
         self.isPlain = isPlain
         // Where dots go depends on the room, so with dots a block's width serves its offer alone.
-        let lineBreak = lineBreak ?? NativeTextPolicy.lineBreak(overflow: text.overflow)
-        let servesNarrower = lineBreak == .clip || lineBreak == .wordWrap
+        let lineBreak = NativeTextPolicy.lineBreak(overflow: text.overflow)
+        let servesNarrower = isHeightOnly || lineBreak == .clip || lineBreak == .wordWrap
         // A text that stood whole on one line takes the same block in any wider room.
         if isPlain,
           let known = measured.first(where: {

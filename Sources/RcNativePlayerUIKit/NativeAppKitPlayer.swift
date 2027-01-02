@@ -3166,9 +3166,10 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     storage.addLayoutManager(manager)
     manager.ensureLayout(for: container)
     let used = manager.usedRect(for: container)
-    // A clipped line reports its room's width, and TextKit does not report head or middle dots.
+    // A clipped line reports its room's width, to the last digits of a fraction, and TextKit does
+    // not report head or middle dots.
     var isWhole =
-      asksWholeLine && used.width < maxWidth && storage.length > 0
+      asksWholeLine && used.width.rounded(.up) < maxWidth
       // Two lines are at least this tall, and asking TextKit is not free.
       && used.height < 2 * font.pointSize
       && container.lineBreakMode != .byTruncatingHead
