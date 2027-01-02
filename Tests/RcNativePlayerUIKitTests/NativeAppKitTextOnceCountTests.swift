@@ -9,8 +9,8 @@
   /// (AndroidX 81a15b38f0c7, `TextLayout.java:182-191`, `:506-595`).
   @MainActor @Suite(RemovesWrapperPlayers()) struct NativeAppKitTextOnceCountTests {
     private nonisolated static let words = TextOnceWords.latin.rawValue
-    private static let width = 180
-    private static let widerWidth = 260
+    private static let width: CGFloat = 180
+    private static let widerWidth: CGFloat = 260
 
     /// A line of `words` in each container.
     struct Scene: CustomTestStringConvertible, Sendable {

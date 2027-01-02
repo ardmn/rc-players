@@ -9,8 +9,8 @@
     struct Resize: CustomTestStringConvertible, Sendable {
       let words: TextOnceWords
       let line: TextOnceLine
-      let from: Int
-      let to: Int
+      let from: CGFloat
+      let to: CGFloat
       var measureVersion = NativeSwiftMeasureVersion.compositional
 
       var testDescription: String { "\(words) from \(from) to \(to)" }

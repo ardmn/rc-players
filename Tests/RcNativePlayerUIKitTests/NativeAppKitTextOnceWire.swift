@@ -115,6 +115,7 @@
           .int(NativeSwiftPositioning.top)
         u8(Op.layoutContent).int(boxID + 10_000)  // lint-ok: R13 above every id of `TextOnceIDs`
       }
+      if line.isInThird { beginShare(TextOnceIDs.box(index)) }
       let words = line.ownWords == nil ? Variable.words : Variable.ownWords(index)
       switch line.writer {
       case .plain:
@@ -137,8 +138,15 @@
           .float(spacing).float(Self.slowMarquee)
       }
       end()
-      if line.container == .aligningBox { end(2) }
+      if line.container == .aligningBox || line.isInThird { end(2) }
       switch line.neighbour {
+      case .box where line.isInThird:
+        for id in [TextOnceIDs.neighbour(index), TextOnceIDs.spare(index)] {
+          beginShare(id, isPainted: true)
+          end(2)
+        }
+        end(2)
+        return
       case .box:
         beginBox(TextOnceIDs.neighbour(index), side: TextOnceDocument.neighbourSide)
         // A box that paints nothing has no view to be found.
@@ -176,6 +184,18 @@
 
     private func exact(_ opcode: Int, _ points: Float) {
       u8(opcode).int(NativeSwiftDimensionType.exact).float(points)
+    }
+
+    /// A box with one of the equal shares of its row, closed by `end(2)`.
+    private func beginShare(_ id: Int, isPainted: Bool = false) {
+      u8(Op.layoutBox).int(id).int(Self.noAnimationID).int(NativeSwiftPositioning.start)
+        .int(NativeSwiftPositioning.top)
+      u8(Op.modifierWidth).int(NativeSwiftDimensionType.weight).float(1)
+      if isPainted {
+        exact(Op.modifierHeight, TextOnceDocument.neighbourSide)
+        paintGray()
+      }
+      u8(Op.layoutContent).int(id + 10_000)  // lint-ok: R13 above every id of `TextOnceIDs`
     }
 
     private func paintGray() {

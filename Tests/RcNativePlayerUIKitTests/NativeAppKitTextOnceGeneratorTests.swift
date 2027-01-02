@@ -68,7 +68,7 @@
         : .press(random.int(in: 0...document.changes.count - 1))
     }
 
-    mutating func width() -> Int { random.int(in: Self.widths) }
+    mutating func width() -> CGFloat { CGFloat(random.int(in: Self.widths)) }
   }
 
   /// Random texts are, after each of their random steps, as in a player opened anew.
@@ -90,7 +90,7 @@
         for number in 1...Self.stepCount {
           let step = random.step(in: document)
           switch step {
-          case .resize(let width): player.resize(width: width)
+          case .resize(let width): player.resize(width: CGFloat(width))
           case .press(let change): try player.press(change)
           }
 

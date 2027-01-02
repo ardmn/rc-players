@@ -8,7 +8,7 @@
 
   /// A text that was measured before a change is, after it, as in a player opened anew.
   @MainActor @Suite(RemovesWrapperPlayers()) struct NativeAppKitTextOnceChangeTests {
-    private static let width = 180
+    private static let width: CGFloat = 180
 
     /// A change, and the one that takes it back.
     struct ThereAndBack: CustomTestStringConvertible, Sendable {

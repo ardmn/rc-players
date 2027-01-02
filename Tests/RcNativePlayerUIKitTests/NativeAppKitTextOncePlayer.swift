@@ -27,7 +27,7 @@
     private let lineCount: Int
 
     convenience init(
-      _ document: TextOnceDocument, width: Int, height: Int = TextOncePlayer.tallHeight
+      _ document: TextOnceDocument, width: CGFloat, height: Int = TextOncePlayer.tallHeight
     ) throws {
       let view = try NativeAppKitWindowController.makeView(data: document.wireData)
       try self.init(showing: view, document, width: width, height: height)
@@ -35,7 +35,7 @@
 
     /// Shows a view that plays `document` already.
     init(
-      showing view: NSView, _ document: TextOnceDocument, width: Int,
+      showing view: NSView, _ document: TextOnceDocument, width: CGFloat,
       height: Int = TextOncePlayer.tallHeight
     ) throws {
       self.view = view
@@ -47,7 +47,7 @@
 
     /// What `read` finds in a player opened anew, which is then removed.
     static func opened<Found>(
-      _ document: TextOnceDocument, width: Int, height: Int = TextOncePlayer.tallHeight,
+      _ document: TextOnceDocument, width: CGFloat, height: Int = TextOncePlayer.tallHeight,
       _ read: (TextOncePlayer) throws -> Found
     ) throws -> Found {
       try autoreleasepool {
@@ -57,8 +57,8 @@
       }
     }
 
-    func resize(width: Int, height: Int = TextOncePlayer.tallHeight) {
-      view.frame = CGRect(x: 0, y: 0, width: width, height: height)
+    func resize(width: CGFloat, height: Int = TextOncePlayer.tallHeight) {
+      view.frame = CGRect(x: 0, y: 0, width: width, height: CGFloat(height))
       layOut()
     }
 
@@ -126,7 +126,7 @@
           width: view.bounds.width, height: min(view.bounds.height, Self.pictureSize.height)))
       let bitmap = try #require(
         NSBitmapImageRep(
-          bitmapDataPlanes: nil, pixelsWide: max(Int(shown.width), 1),
+          bitmapDataPlanes: nil, pixelsWide: max(Int(shown.width.rounded(.up)), 1),
           pixelsHigh: max(Int(shown.height), 1), bitsPerSample: 8, samplesPerPixel: 4,
           hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0,
           bitsPerPixel: 0))
@@ -140,7 +140,7 @@
     func expectAsOpenedAnew(
       _ moment: Comment? = nil, sourceLocation: SourceLocation = #_sourceLocation
     ) throws {
-      let size = (width: Int(view.bounds.width), height: Int(view.bounds.height))
+      let size = (width: view.bounds.width, height: Int(view.bounds.height))
       let expected = try Self.opened(document, width: size.width, height: size.height) {
         (places: try $0.places(), pixels: try $0.pixels())
       }

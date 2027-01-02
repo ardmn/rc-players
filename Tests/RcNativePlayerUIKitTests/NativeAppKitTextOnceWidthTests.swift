@@ -6,9 +6,9 @@
 
   /// A text that was measured at other widths is where a player opened anew puts it.
   @MainActor @Suite(RemovesWrapperPlayers()) struct NativeAppKitTextOnceWidthTests {
-    private nonisolated static let allWidths = Array(20...300)
+    private nonisolated static let allWidths = (20...300).map { CGFloat($0) }
     /// Wide, narrow and repeated widths, for the tests with more kinds of documents.
-    private nonisolated static let sampledWidths = [
+    private nonisolated static let sampledWidths: [CGFloat] = [
       300, 181, 97, 60, 33, 20, 75, 240, 97,  // lint-ok: R13 arbitrary widths, one repeated
     ]
 
@@ -16,7 +16,7 @@
     enum Order: CaseIterable {
       case narrowToWide, wideToNarrow, mixed
 
-      var widths: [Int] {
+      var widths: [CGFloat] {
         switch self {
         case .narrowToWide: return allWidths
         case .wideToNarrow: return allWidths.reversed()
@@ -59,10 +59,10 @@
       let document = TextOnceDocument.everyOverflowAndLimit("abc\t")
       let narrowest = 20
       let widest = 60
-      let player = try TextOncePlayer(document, width: narrowest)
+      let player = try TextOncePlayer(document, width: CGFloat(narrowest))
 
       for width in narrowest...widest {
-        player.resize(width: width)
+        player.resize(width: CGFloat(width))
 
         try player.expectAsOpenedAnew("width \(width)")
       }
@@ -85,12 +85,12 @@
       let document = TextOnceDocument.everyOverflowAndLimit(words, container: container)
       let narrowest = 20
       let widest = 230
-      let widths = Array(narrowest...widest)
+      let widths = (narrowest...widest).map { CGFloat($0) }
       let expected = try Dictionary(
         uniqueKeysWithValues: widths.map { width in
           (width, try TextOncePlayer.opened(document, width: width) { try $0.places() })
         })
-      let player = try TextOncePlayer(document, width: widest)
+      let player = try TextOncePlayer(document, width: CGFloat(widest))
 
       // A resized player keeps the text's width from the wider room at widths 161 to 163.
       let knownIssue: Comment = "middle dots on two lines differ from a new player's with no store"
@@ -107,11 +107,31 @@
       }
     }
 
+    /// A third of a room has a fraction of a point, where TextKit gives other last digits.
+    @Test(arguments: [false, true])
+    func aCutTextAtAFractionOfAPointIsPlacedAsInANewPlayer(isInThird: Bool) throws {
+      let document = TextOnceDocument(
+        TextOnceWords.latin.rawValue, lines: [TextOnceLine(limit: 1, isInThird: isInThird)])
+      let shares: CGFloat = 3
+      let narrowToWide = 61...600
+      // In a third the row is the room; alone the text is.
+      let widths = narrowToWide.map { isInThird ? CGFloat($0) : CGFloat($0) / shares }
+      let player = try TextOncePlayer(document, width: widths[0])
+
+      for width in widths {
+        player.resize(width: width)
+
+        let expected = try TextOncePlayer.opened(document, width: width) { try $0.places() }
+        let misplaced = try player.misplacedLines(expected)
+        try #require(misplaced == [], "width \(width)")
+      }
+    }
+
     /// A marquee's text is laid out apart from the sizes a view keeps.
     @Test func aMarqueesTextHasNoHeightWhereItHasNoRoom() throws {
       let document = TextOnceDocument(
         TextOnceWords.latin.rawValue, lines: [TextOnceLine(limit: 1, marquee: .waiting)])
-      let none = 0
+      let none: CGFloat = 0
 
       let places = try TextOncePlayer.opened(document, width: none) { try $0.places() }
 
@@ -123,7 +143,7 @@
     func aTextWithWordsHasALabelAndPixels(words: TextOnceWords) throws {
       let document = TextOnceDocument(words.rawValue, lines: [TextOnceLine()])
       let empty = TextOnceDocument(TextOnceWords.empty.rawValue, lines: [TextOnceLine()])
-      let width = Int(TextOncePlayer.pictureSize.width)
+      let width = TextOncePlayer.pictureSize.width
 
       let (places, pixels) = try TextOncePlayer.opened(document, width: width) {
         (try $0.places(), try $0.pixels())
@@ -168,8 +188,8 @@
     }
 
     @Test func aTextWithoutWidthAndBackIsAsInANewPlayer() throws {
-      let wide = 200
-      let none = 0
+      let wide: CGFloat = 200
+      let none: CGFloat = 0
       for words in TextOnceWords.allCases {
         let document = TextOnceDocument.everyOverflowAndLimit(words.rawValue)
         let player = try TextOncePlayer(document, width: wide)
@@ -185,10 +205,10 @@
     /// More widths than the player has to remember.
     @Test func aTextThatReturnsToFortyWidthsIsPlacedAsInANewPlayer() throws {
       let document = TextOnceDocument.everyOverflowAndLimit(TextOnceWords.latin.rawValue)
-      let first = 40
-      let step = 5
+      let first: CGFloat = 40
+      let step: CGFloat = 5
       let count = 40
-      let widths = (0..<count).map { first + $0 * step }
+      let widths = (0..<count).map { first + CGFloat($0) * step }
       let player = try TextOncePlayer(document, width: first)
       for width in widths { player.resize(width: width) }
 

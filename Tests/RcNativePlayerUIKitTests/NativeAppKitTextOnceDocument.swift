@@ -85,6 +85,8 @@
     var neighbour = Neighbour.box
     var writer = Writer.plain
     var marquee = Marquee.none
+    /// The text has one of three equal shares of its row.
+    var isInThird = false
   }
 
   /// What the presses of a document change.
@@ -175,10 +177,12 @@
     private static let firstNeighbour = 3_000
     private static let firstButton = 4_000
     private static let firstBox = 5_000
+    private static let firstSpare = 6_000
     static func container(_ line: Int) -> Int { firstContainer + line }
     static func text(_ line: Int) -> Int { firstText + line }
     static func box(_ line: Int) -> Int { firstBox + line }
     static func neighbour(_ line: Int) -> Int { firstNeighbour + line }
+    static func spare(_ line: Int) -> Int { firstSpare + line }
     static func button(_ change: Int) -> Int { firstButton + change }
     static let column = 10
   }
