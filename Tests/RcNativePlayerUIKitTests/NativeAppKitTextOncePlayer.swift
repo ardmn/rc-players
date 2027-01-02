@@ -36,6 +36,19 @@
         ].map(abs)
       }.max() ?? 0
     }
+
+    /// With or without kept sizes a resized player places an Arabic text with these dots, and
+    /// nothing else, up to three points from a new player's place.
+    var hasKnownArabicDots: Bool {
+      let knownDistance: CGFloat = 3
+      let knownLimit =
+        switch line.overflow {
+        case NativeSwiftTextOverflow.middleEllipsis: 3
+        case NativeSwiftTextOverflow.ellipsis: 1
+        default: TextOnceLine.noLimit
+        }
+      return line.hasDots && line.limit == knownLimit && distance <= knownDistance
+    }
   }
 
   /// A player that shows a `TextOnceDocument`. Its suite needs `RemovesWrapperPlayers`.

@@ -30,8 +30,14 @@
 
     @Test(arguments: arabicWithDots)
     func anArabicTextWithDotsIsAfterAResizeAsInANewPlayer(resize: Resize) throws {
+      let (resized, new) = try looks(after: resize)
+
+      let misplaced = zip(resized.places, new.places).filter { $0 != $1 }.map {
+        TextOnceMisplacedLine(line: resize.line, place: $0, expected: $1)
+      }
+      #expect(misplaced.filter { !$0.hasKnownArabicDots } == [])
       withKnownIssue("after one resize the dots leave the text a few points from a new player's") {
-        try expectAsOpenedAnew(after: resize)
+        #expect(misplaced == [])
       }
     }
 
@@ -50,19 +56,35 @@
 
     @Test(arguments: autosized)
     func anAutosizedTextIsAfterAResizeAsInANewPlayer(resize: Resize) throws {
-      withKnownIssue("after one resize autosize places or draws the text unlike a new player") {
-        try expectAsOpenedAnew(after: resize)
+      let (resized, new) = try looks(after: resize)
+
+      // The place around the text is a new player's, and its words are shown.
+      #expect(resized.places.map(\.container.origin) == new.places.map(\.container.origin))
+      #expect(resized.places.allSatisfy { $0.label != nil })
+      withKnownIssue("after one resize autosize chooses another size than a new player") {
+        #expect(resized == new)
       }
     }
 
-    private func expectAsOpenedAnew(after resize: Resize) throws {
+    private struct Look: Equatable {
+      let places: [TextOncePlace]
+      let pixels: [Data]
+
+      @MainActor init(of player: TextOncePlayer) throws {
+        places = try player.places()
+        pixels = try player.pixels()
+      }
+    }
+
+    private func looks(after resize: Resize) throws -> (resized: Look, new: Look) {
       let document = TextOnceDocument(
         resize.words.rawValue, lines: [resize.line], measureVersion: resize.measureVersion)
       let player = try TextOncePlayer(document, width: resize.from)
 
       player.resize(width: resize.to)
 
-      try player.expectAsOpenedAnew()
+      let new = try TextOncePlayer.opened(document, width: resize.to) { try Look(of: $0) }
+      return (try Look(of: player), new)
     }
   }
 #endif

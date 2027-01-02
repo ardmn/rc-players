@@ -12,9 +12,6 @@
       300, 181, 97, 60, 33, 20, 75, 240, 97,  // lint-ok: R13 arbitrary widths, one repeated
     ]
 
-    /// With or without the store a resized player places some Arabic texts with dots this far off.
-    private static let knownDistanceOfArabicDots: CGFloat = 3
-
     /// The widths in the order a window takes them.
     enum Order: CaseIterable {
       case narrowToWide, wideToNarrow, mixed
@@ -52,8 +49,7 @@
       }
 
       let (known, others) = Self.partition(misplaced) {
-        words == .arabic && $0.line.line.hasDots
-          && $0.line.distance <= Self.knownDistanceOfArabicDots
+        words == .arabic && $0.line.hasKnownArabicDots
       }
       #expect(others.map(\.moment) == [])
       withKnownIssue("the Arabic text with dots is placed a few points from a new player's") {
@@ -85,7 +81,7 @@
 
     /// Texts a narrower or wider room breaks otherwise than their block suggests: tabs, both
     /// directions in one unbroken word, and a soft hyphen among Arabic letters.
-    private nonisolated static let textsThatAreNotPlain = [
+    private nonisolated static let textsBrokenByTheRoom = [
       "\u{3000}السريع   \t kار éä   \t ", "\t", "שלוםالسريعالثعلبa", softHyphenAmongArabic,
     ]
     private static let widthsWhereMiddleDotsDiffer: ClosedRange<CGFloat> = 161...163
@@ -93,9 +89,9 @@
       "x y الثعلب البني soft\u{AD}hyphen The quick brown fox jumps"
 
     @Test(
-      arguments: textsThatAreNotPlain,
+      arguments: textsBrokenByTheRoom,
       [TextOnceLine.Container.row, TextOnceLine.Container.greatestWidth])
-    func aTextThatIsNotPlainIsPlacedAtEveryNarrowerAndWiderWidthAsInANewPlayer(
+    func aTextBrokenByTheRoomIsPlacedAtEveryNarrowerAndWiderWidthAsInANewPlayer(
       words: String, container: TextOnceLine.Container
     ) throws {
       let document = TextOnceDocument.everyOverflowAndLimit(words, container: container)
@@ -118,7 +114,8 @@
       // A resized player keeps the text's width from the wider room.
       let hasKnownIssue = words == Self.softHyphenAmongArabic && container == .row
       let (known, others) = Self.partition(misplaced) {
-        hasKnownIssue && $0.line.line.overflow == NativeSwiftTextOverflow.middleEllipsis
+        hasKnownIssue && $0.line.place.label != nil && $0.line.line.limit == 2
+          && $0.line.line.overflow == NativeSwiftTextOverflow.middleEllipsis
           && Self.widthsWhereMiddleDotsDiffer.contains($0.width)
       }
       #expect(others.map(\.moment) == [])

@@ -3132,27 +3132,22 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// Line breaking is TextKit's own: where it wraps differently from Android, that is an accepted
   /// difference, not something this host imitates.
   private static func measuredText(
-    _ label: NSTextField, text: NativeSwiftTextSnapshot, maxWidth: CGFloat,
-    isPlain: () -> Bool = { false }
-  ) -> NativeMacTextSizes.Measurement {
-    guard let font = label.font else { return .init(size: .zero, fitsOnOneLine: false) }
-    let measured = textLayoutSize(
+    _ label: NSTextField, text: NativeSwiftTextSnapshot, maxWidth: CGFloat
+  ) -> CGSize {
+    guard let font = label.font else { return .zero }
+    let size = textLayoutSize(
       text, font: font, maxWidth: maxWidth,
       maximumLines: NativeTextPolicy.numberOfLines(
-        overflow: text.overflow, maximum: text.maximumLines),
-      isPlain: isPlain)
-    let size = CGSize(
-      width: measured.size.width.rounded(.up), height: measured.size.height.rounded(.up))
-    return .init(size: size, fitsOnOneLine: measured.fitsOnOneLine)
+        overflow: text.overflow, maximum: text.maximumLines))
+    return CGSize(width: size.width.rounded(.up), height: size.height.rounded(.up))
   }
 
   /// The block TextKit lays `text` out in at `font`, within `maxWidth` and at most `maximumLines`
   /// lines (0 for no cap).
   private static func textLayoutSize(
-    _ text: NativeSwiftTextSnapshot, font: NSFont, maxWidth: CGFloat, maximumLines: Int,
-    isPlain: () -> Bool
-  ) -> NativeMacTextSizes.Measurement {
-    guard maxWidth > 0 else { return .init(size: .zero, fitsOnOneLine: false) }
+    _ text: NativeSwiftTextSnapshot, font: NSFont, maxWidth: CGFloat, maximumLines: Int
+  ) -> CGSize {
+    guard maxWidth > 0 else { return .zero }
     let storage = NSTextStorage(string: text.value, attributes: [.font: font])
     let manager = NSLayoutManager()
     let container = NSTextContainer(
@@ -3167,27 +3162,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     storage.addLayoutManager(manager)
     manager.ensureLayout(for: container)
     let used = manager.usedRect(for: container)
-    // A clipped line reports its room's width, to the last digits of a fraction, and TextKit does
-    // not report head or middle dots.
-    var isWhole =
-      used.width.rounded(.up) < maxWidth
-      // Two lines are at least this tall, and asking TextKit is not free.
-      && used.height < 2 * font.pointSize
-      && container.lineBreakMode != .byTruncatingHead
-      && container.lineBreakMode != .byTruncatingMiddle
-      // Last, as it scans the words; only a plain text is served by a whole line.
-      && isPlain()
-    if isWhole {
-      var firstLine = NSRange()
-      manager.lineFragmentRect(forGlyphAt: 0, effectiveRange: &firstLine)
-      // Asked in characters: counting glyphs would make those of the whole text.
-      isWhole =
-        NSMaxRange(manager.characterRange(forGlyphRange: firstLine, actualGlyphRange: nil))
-        == storage.length
-        && manager.truncatedGlyphRange(inLineFragmentForGlyphAt: 0).location == NSNotFound
-    }
-    return .init(
-      size: CGSize(width: min(used.width, maxWidth), height: used.height), fitsOnOneLine: isWhole)
+    return CGSize(width: min(used.width, maxWidth), height: used.height)
   }
 
   /// `font` at another point size, the rest of its description kept.
@@ -3756,10 +3731,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
           node.text.map { text in
             // A marquee or an empty text is laid out once a layout, so it keeps nothing.
             node.marquee != nil || text.value.isEmpty
-              ? Self.measuredText(label, text: text, maxWidth: content.width).size.height
-              : keptTextSizes().height(of: label, text: text, within: content.width) {
-                Self.measuredText(label, text: text, maxWidth: $0, isPlain: $1)
-              }
+              ? Self.measuredText(label, text: text, maxWidth: content.width).height
+              : textSize(of: label, text: text, within: content.width).height
           }
           ?? label.intrinsicContentSize.height
         // An autosized block is sized with unrounded line heights (`autosizeBlockSize`) and TextKit
@@ -3850,6 +3823,15 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     return kept
   }
 
+  /// The block the text takes within `width`, laid out only when it is not kept.
+  private func textSize(
+    of label: NSTextField, text: NativeSwiftTextSnapshot, within width: CGFloat
+  ) -> CGSize {
+    keptTextSizes().size(of: text.value, font: label.font, within: width) {
+      Self.measuredText(label, text: text, maxWidth: width)
+    }
+  }
+
   // MARK: NativeLayoutItem
 
   var layoutChildren: [NativeMacComponentView] { componentChildren }
@@ -3876,11 +3858,9 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
         return chosen.size
       }
       if text.value.isEmpty {
-        return Self.measuredText(label, text: text, maxWidth: available.width).size
+        return Self.measuredText(label, text: text, maxWidth: available.width)
       }
-      return keptTextSizes().size(of: label, text: text, within: available.width) {
-        Self.measuredText(label, text: text, maxWidth: $0, isPlain: $1)
-      }
+      return textSize(of: label, text: text, within: available.width)
     case .image:
       return imageViews.first?.image.size ?? .zero
     default:

@@ -33,15 +33,18 @@
       }
     }
 
-    @Test(arguments: Scene.all)
-    func anOpenedTextIsLaidOutOnce(scene: Scene) throws {
-      let document = scene.document()
+    /// Its lines may break otherwise in the width of its own block, so that is a second layout.
+    @Test(arguments: TextOnceLine.Container.allCases)
+    func anOpenedTextAsWideAsItsWordsIsLaidOutTwiceAtMost(
+      container: TextOnceLine.Container
+    ) throws {
+      let document = Scene(container: container, room: .container).document()
 
       let layouts = try TextLayoutCounter.layouts(of: Self.words) {
         _ = try TextOncePlayer(document, width: Self.width)
       }
 
-      #expect(layouts == 1)
+      #expect((1...2).contains(layouts))
     }
 
     @Test(arguments: TextOnceLine.overflows, TextOnceLine.limits)
@@ -65,32 +68,6 @@
 
       let layouts = try TextLayoutCounter.layouts(of: Self.words) {
         player.resize(width: Self.widerWidth)
-      }
-
-      #expect(layouts == 0)
-    }
-
-    @Test(arguments: TextOnceLine.Container.allCases)
-    func aTextOnOneLineIsNotLaidOutInMoreRoom(container: TextOnceLine.Container) throws {
-      let short = TextOnceWords.short.rawValue
-      let scene = Scene(container: container, room: .container)
-      let player = try TextOncePlayer(scene.document(words: short), width: Self.width)
-
-      let layouts = try TextLayoutCounter.layouts(of: short) {
-        player.resize(width: Self.widerWidth)
-      }
-
-      #expect(layouts == 0)
-    }
-
-    @Test(arguments: TextOnceLine.Container.allCases)
-    func aTextIsNotLaidOutAgainAtAWidthItHadBefore(container: TextOnceLine.Container) throws {
-      let scene = Scene(container: container, room: .container)
-      let player = try TextOncePlayer(scene.document(), width: Self.width)
-      player.resize(width: Self.widerWidth)
-
-      let layouts = try TextLayoutCounter.layouts(of: Self.words) {
-        player.resize(width: Self.width)
       }
 
       #expect(layouts == 0)
